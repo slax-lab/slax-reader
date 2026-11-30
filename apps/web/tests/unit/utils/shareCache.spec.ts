@@ -37,6 +37,14 @@ describe('cached snapshot authorization and revision', () => {
     }
   })
 
+  it('carries the document Ray on cache validation', async () => {
+    const ray = '0123456789abcdef-HKG'
+    const backend = { fetch: vi.fn(async () => Response.json(metadata)) }
+
+    await expect(matchesCurrentSnapshot(await cached(), backend, 'snapshot', undefined, 'visitor', undefined, ray)).resolves.toBe(true)
+    expect(backend.fetch).toHaveBeenCalledWith(expect.any(String), { headers: { 'x-slax-ray-id': ray } })
+  })
+
   it('does not forward diagnostic stages from denied cache validation', async () => {
     const record = vi.fn()
     const backend = { fetch: async () => new Response(null, { status: 404, headers: { 'Server-Timing': 'core_access-owner;dur=12.0' } }) }
