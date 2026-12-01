@@ -4,18 +4,12 @@ import type { PopupBookmarkCheckpoint, PopupNotification, PopupNotificationResul
 
 export function clearPopupInbox(state: PopupSaveState | undefined, checkpoint: PopupBookmarkCheckpoint): PopupSaveState {
   if (state && checkpoint.seenAt <= state.inboxSeenAt) return state
-
+  // Everything readable is no newer than seenAt, so time alone clears it; a dismissed save that is reprocessing stays cleared.
   const dismissed = new Set(state?.dismissedIds)
-  if (state) {
-    const pending = new Set(state.pendingAtInboxIds)
-    for (const row of checkpoint.ready) {
-      if (row.createdAt > state.inboxSeenAt || pending.has(row.id)) dismissed.add(row.id)
-    }
-  }
   return {
     inboxSeenAt: checkpoint.seenAt,
     pendingAtInboxIds: checkpoint.pendingIds.filter(id => !dismissed.has(id)),
-    dismissedIds: [...dismissed]
+    dismissedIds: []
   }
 }
 
@@ -32,22 +26,20 @@ export function selectPopupNotifications(subscriptions: PopupSubscriptionNotific
   return (subscriptions.length ? subscriptions : saves).slice(0, 2)
 }
 
-const TOOLBAR_WATCH_ID = 'toolbar-notifications'
+export const POPUP_NOTIFICATIONS_KEY = 'slax:action-popup-notifications'
+export type StoredPopupNotifications = { result: PopupNotificationResult; storageKey: string | null; at: number }
 type PopupAccount = { userKey: string; storageKey: string }
-type PopupListener = (result: PopupNotificationResult, account: PopupAccount | null) => void
 
 export class PopupNotifications {
   private writes: Promise<unknown> = Promise.resolve()
-  private listeners = new Set<PopupListener>()
   private readonly startedAt = Date.now()
-  private watching = false
   private checking = false
   private dirty = false
   private generation = 0
 
   constructor(
     private session: Pick<SessionService, 'hasSession' | 'getToken'>,
-    private bridge: Pick<BridgeService, 'startPopupWatch' | 'stopPopupWatch' | 'popupNotifications' | 'readPopupSubscription'>,
+    private bridge: Pick<BridgeService, 'popupNotifications' | 'readPopupSubscription'>,
     private showToolbarDot: (hasUnread: boolean) => void
   ) {}
 
@@ -78,14 +70,16 @@ export class PopupNotifications {
     return next
   }
 
-  async inbox(checkpoint: PopupBookmarkCheckpoint) {
+  /** The current account's main Inbox was shown; clear the reminders it displayed. */
+  async inbox() {
     const account = await this.account()
-    if (!account || checkpoint.userKey !== account.userKey) return
+    if (!account) return
+    const checkpoint = (await this.bridge.popupNotifications(account.userKey))?.checkpoint
+    if (!checkpoint || checkpoint.userKey !== account.userKey) return
     if (await this.write(account, old => clearPopupInbox(old, checkpoint))) this.refresh()
   }
 
-  refresh(watchId?: string) {
-    if (watchId && watchId !== TOOLBAR_WATCH_ID) return
+  refresh() {
     this.dirty = true
     if (this.checking) return
     this.dirty = false
@@ -101,13 +95,15 @@ export class PopupNotifications {
 
   reset() {
     this.generation++
-    this.watching = false
     this.publish({ state: 'loading' })
   }
 
   private publish(result: PopupNotificationResult, account: PopupAccount | null = null) {
     this.showToolbarDot(result.state === 'ready' && result.items.length > 0)
-    this.listeners.forEach(listener => listener(result, account))
+    const stored: StoredPopupNotifications = { result, storageKey: account?.storageKey ?? null, at: Date.now() }
+    void Promise.resolve()
+      .then(() => browser.storage.session.set({ [POPUP_NOTIFICATIONS_KEY]: stored }))
+      .catch(() => console.warn('[popup] notifications could not be stored'))
   }
 
   private async read(generation: number) {
@@ -116,18 +112,6 @@ export class PopupNotifications {
     if (!account) {
       this.publish({ state: 'signed-out' })
       return
-    }
-    if (!this.watching) {
-      const started = await this.bridge.startPopupWatch(TOOLBAR_WATCH_ID)
-      if (this.generation !== generation) {
-        if (started) await this.bridge.stopPopupWatch(TOOLBAR_WATCH_ID)
-        return
-      }
-      if (!started) {
-        this.publish({ state: 'unavailable' })
-        return
-      }
-      this.watching = true
     }
 
     let state = await this.state(account)
@@ -143,7 +127,6 @@ export class PopupNotifications {
     if ((await this.account())?.storageKey !== account.storageKey || this.generation !== generation) return
 
     if (!result) {
-      this.watching = false
       this.publish({ state: 'unavailable' })
     } else if (!result.hasSynced || result.userKey !== account.userKey || !result.subscriptions || !result.saves) {
       this.publish({ state: 'loading' })
@@ -152,50 +135,28 @@ export class PopupNotifications {
     }
   }
 
-  connect(port: Browser.runtime.Port, checkLogin: (unauthorizedToken?: string) => Promise<boolean>) {
-    let closed = false
-    let items: PopupNotification[] = []
-    let displayedAccount: PopupAccount | null = null
-
-    const disconnect = () => {
-      closed = true
-      this.listeners.delete(send)
-    }
-    const send: PopupListener = (result, account) => {
-      displayedAccount = account
-      items = result.state === 'ready' ? result.items : []
-      try {
-        port.postMessage(result)
-      } catch {
-        disconnect()
+  /** Opens a notification the popup displayed; returns false when it is no longer the current account's. */
+  async openNotification(message: { kind?: unknown; id?: unknown; throughAt?: unknown }, checkLogin: (unauthorizedToken?: string) => Promise<boolean>) {
+    try {
+      if (!(await checkLogin())) return true
+      const stored = (await browser.storage.session.get(POPUP_NOTIFICATIONS_KEY))[POPUP_NOTIFICATIONS_KEY] as StoredPopupNotifications | undefined
+      const item = stored?.result.state === 'ready' ? stored.result.items.find(candidate => candidate.id === message.id && candidate.kind === message.kind) : undefined
+      const account = await this.account()
+      if (!item || !account || stored?.storageKey !== account.storageKey) return false
+      let selected = item
+      if (item.kind === 'subscription') {
+        const throughAt = message.throughAt
+        if (typeof throughAt !== 'string' || !Number.isFinite(Date.parse(throughAt)) || Date.parse(throughAt) > Date.parse(item.throughAt)) return false
+        selected = { ...item, throughAt }
       }
+      const token = await this.session.getToken()
+      const opened = await this.open(account, selected)
+      if (opened === 'auth-required') return !(await checkLogin(token ?? undefined))
+      return opened || !(await checkLogin())
+    } finally {
+      this.refresh()
     }
-
-    this.listeners.add(send)
-    port.onDisconnect.addListener(disconnect)
-    port.onMessage.addListener(message => {
-      if (message?.method !== 'open' || typeof message.id !== 'string') return
-      const item = items.find(candidate => candidate.id === message.id && candidate.kind === message.kind)
-      const account = displayedAccount
-      const respond = (ok: boolean) => { if (!closed) port.postMessage({ method: 'opened', ok }) }
-      void (async () => {
-        if (!(await checkLogin())) return true
-        if (!item || !account) return false
-        let selected = item
-        if (item.kind === 'subscription') {
-          const throughAt = message.throughAt
-          if (typeof throughAt !== 'string' || !Number.isFinite(Date.parse(throughAt)) || Date.parse(throughAt) > Date.parse(item.throughAt)) return false
-          selected = { ...item, throughAt }
-        }
-        const token = await this.session.getToken()
-        const opened = await this.open(account, selected)
-        if (opened === 'auth-required') return !(await checkLogin(token ?? undefined))
-        return opened || !(await checkLogin())
-      })().then(respond).catch(() => respond(false)).finally(() => this.refresh())
-    })
-    this.refresh()
   }
-
   private async open(account: PopupAccount, item: PopupNotification): Promise<boolean | 'auth-required'> {
     if ((await this.account())?.storageKey !== account.storageKey) return false
     const saved = item.kind === 'save'

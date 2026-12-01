@@ -1,4 +1,4 @@
-import { ACTION_POPUP_PORT, type ActionPopupBookmark, BookmarkActionType, type BookmarkLookupResult, MessageTypeAction } from '@/config/message'
+import { type ActionPopupBookmark, BookmarkActionType, type BookmarkLookupResult, MessageTypeAction } from '@/config/message'
 
 import { setExtensionLocale } from '@/utils/locale'
 import { ACCOUNT_LOCALE_KEY, normalizeBrowserLocale } from '@/utils/localeCore'
@@ -17,7 +17,7 @@ import { MessageHandler } from '@/entrypoints/background/messageHandler'
 import { MetricService } from '@/entrypoints/background/metricService'
 import { getSessionAccountKey, getTokenIdentityKeys, SessionService, userInfoMatchesIdentity } from '@/entrypoints/background/sessionService'
 import { StorageService } from '@/entrypoints/background/storageService'
-import { isPopupInboxPath, type PopupBookmarkCheckpoint } from '@commons/frontend-types/frontend'
+import { isPopupInboxPath } from '@commons/frontend-types/frontend'
 import type { MetricActionType } from '@slax-reader/contracts/analytics'
 import type { UserInfo } from '@slax-reader/contracts/interface'
 
@@ -39,9 +39,16 @@ export default defineBackground(() => {
     await browser.action.setPopup({ popup: (await sessionService.hasSession()) ? popupUrl : '' })
   }
   const isPopup = (sender: Browser.runtime.MessageSender | undefined) => sender?.id === browser.runtime.id && sender.url === popupUrl && !sender.tab
-  browser.runtime.onConnect.addListener(port => {
-    if (port.name === ACTION_POPUP_PORT && isPopup(port.sender)) popupNotifications.connect(port, checkPopupLogin)
-  })
+  // Shown means loaded in the active tab of a focused window; Inbox filters do not change what the main list contains.
+  const inboxShown = (tab: Browser.tabs.Tab) => {
+    if (!tab.active || tab.status !== 'complete' || !tab.url) return false
+    const url = new URL(tab.url)
+    const filter = url.searchParams.get('filter')
+    return url.origin === new URL(process.env.PUBLIC_BASE_URL || '').origin && isPopupInboxPath(url.pathname) && (!filter || filter === 'inbox') && !url.searchParams.has('view')
+  }
+  const noteInboxShown = (tab: Browser.tabs.Tab) => {
+    if (inboxShown(tab)) void popupNotifications.inbox().catch(() => {})
+  }
 
   const expireSession = (expectedToken?: string): Promise<void> => {
     popupNotifications.reset()
@@ -468,13 +475,20 @@ export default defineBackground(() => {
   // 监听其他页面发送的消息
   browser.runtime.onMessage.addListener((message, sender, sendResponse) => {
     if (message?.target === 'action-popup' && isPopup(sender)) {
+      if (message.method === 'open-notification') {
+        void popupNotifications.openNotification(message, checkPopupLogin).then(sendResponse, () => sendResponse(false))
+        return true
+      }
       if (!['open', 'open-inbox', 'bookmark-state', 'open-bookmark', 'save'].includes(message.method)) return false
       void (async () => {
         if (message.method === 'bookmark-state') {
           await sessionTransition
           if (!(await sessionService.hasSession())) return { ok: false }
         } else if (!(await checkPopupLogin())) return { ok: true, redirected: true }
-        if (message.method === 'open') return { ok: true }
+        if (message.method === 'open') {
+          popupNotifications.refresh()
+          return { ok: true }
+        }
         if (message.method === 'open-inbox') {
           await browser.tabs.create({ url: new URL('/bookmarks', process.env.PUBLIC_BASE_URL).href })
           return { ok: true }
@@ -529,18 +543,6 @@ export default defineBackground(() => {
         return save
       })().then(sendResponse).catch(() => sendResponse({ ok: false }))
       return true
-    }
-    if (message?.target === 'slax-background' && message.method === 'popup-inbox-checkpoint') {
-      if (!isLocaleSender(sender, browser.runtime.id, process.env.PUBLIC_BASE_URL || '') || !isPopupInboxPath(new URL(sender.url!).pathname)) return false
-      void popupNotifications.inbox(message.checkpoint as PopupBookmarkCheckpoint)
-        .then(() => sendResponse({ ok: true }), () => sendResponse({ ok: false }))
-      return true
-    }
-    if (message?.target === 'slax-background' && message.method === 'popup-notifications-changed') {
-      if (sender.id === browser.runtime.id && sender.url === browser.runtime.getURL('/offscreen.html') && !sender.tab && typeof message.watchId === 'string') {
-        popupNotifications.refresh(message.watchId)
-      }
-      return false
     }
     if (message?.target === 'pdf-save') {
       void import('./pdfOperations').then(async ({ pdfOperationMessage, trustedPdfAction, initializePdfAction }) => {
@@ -629,9 +631,10 @@ export default defineBackground(() => {
     if (receiveMessage.target === 'slax-background' && receiveMessage.method === 'powersync-status') {
       console.log('[powersync] connection status changed:', receiveMessage.status)
       const status = receiveMessage.status as unknown as PowerSyncStatusSnapshot
-      const wasSynced = lastPowerSyncStatus?.hasSynced
+      const previous = lastPowerSyncStatus
       onPowerSyncStatusChanged(status)
-      if (wasSynced !== status.hasSynced) popupNotifications.refresh()
+      // Each completed sync can change bookmarks or subscriptions; local writes refresh separately.
+      if (previous?.hasSynced !== status.hasSynced || previous?.lastSyncedAt !== status.lastSyncedAt) popupNotifications.refresh()
       return false
     }
 
@@ -700,6 +703,7 @@ export default defineBackground(() => {
     }
     if (changeInfo.status === 'loading') BrowserService.clearContentScript(tabId)
     if (tab.status !== 'complete') return
+    if (changeInfo.status === 'complete' || changeInfo.url) noteInboxShown(tab)
 
     try {
       if (!tab.url) {
@@ -724,6 +728,10 @@ export default defineBackground(() => {
     } catch (error) {
       logTabMessageError(`Error checking tab with id: ${tabId}`, error)
     }
+  })
+
+  browser.tabs.onActivated.addListener(({ tabId }) => {
+    void browser.tabs.get(tabId).then(noteInboxShown, () => {})
   })
 
   browser.tabs.onRemoved.addListener(tabId => {

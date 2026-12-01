@@ -4,11 +4,12 @@ import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import NotificationText from './NotificationText.vue'
 import DotLoading from '@/components/DotLoading.vue'
 
-import { ACTION_POPUP_PORT, type ActionPopupBookmark } from '@/config/message'
+import { type ActionPopupBookmark } from '@/config/message'
 
 import { $t, getExtensionLocale } from '@/utils/locale'
 import { initializeLocaleClient } from '@/utils/localeClient'
 
+import { POPUP_NOTIFICATIONS_KEY, type StoredPopupNotifications } from '@/entrypoints/background/popupNotifications'
 import type { PopupNotification, PopupNotificationResult } from '@commons/frontend-types/frontend'
 
 const locale = initializeLocaleClient()
@@ -33,9 +34,7 @@ const saveLabel = computed(() => {
 let source: { tabId: number; url: string } | undefined
 let bookmarkRead = 0
 let feedbackTimer: ReturnType<typeof setTimeout> | undefined
-let port: Browser.runtime.Port | undefined
 let disposed = false
-let reconnecting = false
 
 const items = computed(() => result.value.state === 'ready'
   ? result.value.items.filter(item => item.kind !== opening.value?.kind || item.id !== opening.value.id)
@@ -63,31 +62,14 @@ async function refreshBookmark() {
   }
 }
 
-function connect() {
-  port = browser.runtime.connect({ name: ACTION_POPUP_PORT })
-  port.onMessage.addListener((message: PopupNotificationResult | { method: 'opened'; ok: boolean }) => {
-    reconnecting = false
-    if ('method' in message) {
-      if (message.ok) window.close()
-      else {
-        opening.value = undefined
-        failed.value = true
-      }
-      return
-    }
-    result.value = message
-    if (message.state !== 'ready') opening.value = undefined
-    if (message.state !== 'signed-out') void refreshBookmark()
-  })
-  port.onDisconnect.addListener(() => {
-    port = undefined
-    opening.value = undefined
-    if (!disposed && !reconnecting) {
-      reconnecting = true
-      result.value = { state: 'loading' }
-      connect()
-    } else result.value = { state: 'unavailable' }
-  })
+function show(stored: StoredPopupNotifications | undefined) {
+  if (!stored || disposed) return
+  result.value = stored.result
+  if (stored.result.state !== 'ready') opening.value = undefined
+  if (stored.result.state !== 'signed-out') void refreshBookmark()
+}
+const onStorageChanged = (changes: Record<string, Browser.storage.StorageChange>, area: string) => {
+  if (area === 'session' && changes[POPUP_NOTIFICATIONS_KEY]) show(changes[POPUP_NOTIFICATIONS_KEY].newValue as StoredPopupNotifications | undefined)
 }
 onMounted(async () => {
   try {
@@ -97,17 +79,18 @@ onMounted(async () => {
       return
     }
   } catch {
-    // The notification port can still connect if the worker restarted during the check.
+    // Stored notifications can still be shown if the worker restarted during the check.
   }
   if (disposed) return
   visible.value = true
-  connect()
+  browser.storage.onChanged.addListener(onStorageChanged)
+  show((await browser.storage.session.get(POPUP_NOTIFICATIONS_KEY))[POPUP_NOTIFICATIONS_KEY] as StoredPopupNotifications | undefined)
   void refreshBookmark()
 })
 onUnmounted(() => {
   disposed = true
   clearTimeout(feedbackTimer)
-  port?.disconnect()
+  browser.storage.onChanged.removeListener(onStorageChanged)
   locale.dispose()
 })
 
@@ -151,17 +134,24 @@ async function act(method: 'save' | 'open-inbox' | 'open-bookmark') {
   }
 }
 
-function open(item: PopupNotification) {
-  if (opening.value || !port) return
+async function open(item: PopupNotification) {
+  if (opening.value) return
   failed.value = false
   labMessage.value = ''
   opening.value = item
-  port.postMessage({
-    method: 'open',
+  const opened = await browser.runtime.sendMessage({
+    target: 'action-popup',
+    method: 'open-notification',
     kind: item.kind,
     id: item.id,
     ...(item.kind === 'subscription' ? { throughAt: item.throughAt } : {})
-  })
+  }).catch(() => false)
+  if (opened === true) {
+    window.close()
+    return
+  }
+  opening.value = undefined
+  failed.value = true
 }
 </script>
 

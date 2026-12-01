@@ -8,13 +8,20 @@ const mocks = vi.hoisted(() => ({
   openTab: vi.fn(),
   hasSession: vi.fn(async () => false),
   status: vi.fn(async () => ({ ok: false })),
-  alarm: vi.fn(async () => {})
+  alarm: vi.fn(async () => {}),
+  inbox: vi.fn(async () => {})
 }))
+vi.mock('../src/entrypoints/background/popupNotifications', () => ({ PopupNotifications: class {
+  refresh = vi.fn()
+  reset = vi.fn()
+  inbox = mocks.inbox
+  openNotification = vi.fn(async () => true)
+} }))
 vi.mock('../src/entrypoints/background/browserService', () => ({ BrowserService: {
   activateContentScripts: mocks.activate, resetContentScripts: mocks.reset,
   setupBadge: mocks.badge, registerContextMenus: mocks.menus, openTab: mocks.openTab,
-  watchPinnedStatusChanges: vi.fn(), setToolbarNotificationDot: vi.fn()
-} }))
+  watchPinnedStatusChanges: vi.fn(), setToolbarNotificationDot: vi.fn(), clearContentScript: vi.fn()
+}, logTabMessageError: vi.fn() }))
 vi.mock('../src/entrypoints/background/localeAlarm', () => ({ ensureLocaleCalibrationAlarm: mocks.alarm }))
 vi.mock('../src/entrypoints/background/localeService', () => ({ LocaleService: class {
   initialize = async () => {}
@@ -36,10 +43,13 @@ const event = () => ({ addListener: vi.fn() })
 let installed: ReturnType<typeof event>
 let toolbar: ReturnType<typeof event>
 let messages: ReturnType<typeof event>
+let updated: ReturnType<typeof event>
+let activated: ReturnType<typeof event>
 const setPopup = vi.fn(async () => {})
 const createTab = vi.fn(async () => {})
 const updateTab = vi.fn(async () => {})
 const queryTabs = vi.fn(async (): Promise<{ id: number; url: string }[]> => [])
+const getTab = vi.fn(async (id: number) => ({ id, active: true, status: 'complete', url: 'https://example.com/' }))
 
 beforeEach(async () => {
   vi.clearAllMocks()
@@ -50,6 +60,8 @@ beforeEach(async () => {
   installed = event()
   toolbar = event()
   messages = event()
+  updated = event()
+  activated = event()
   queryTabs.mockResolvedValue([])
   vi.stubEnv('PUBLIC_BASE_URL', 'https://reader.test')
   vi.stubGlobal('analytics', { setEnabled: vi.fn() })
@@ -59,8 +71,8 @@ beforeEach(async () => {
     cookies: { onChanged: event() }, alarms: { onAlarm: event() },
     webRequest: { onCompleted: event() },
     runtime: { id: 'test', getURL: (path: string) => `chrome-extension://test${path}`, onConnect: event(), onInstalled: installed, onMessage: messages, setUninstallURL: vi.fn() },
-    tabs: { query: queryTabs, create: createTab, update: updateTab, onUpdated: event(), onRemoved: event(), onActivated: event() },
-    action: { onClicked: toolbar, setPopup }, contextMenus: { onClicked: event() }, commands: { onCommand: event() }
+    tabs: { query: queryTabs, create: createTab, update: updateTab, get: getTab, onUpdated: updated, onRemoved: event(), onActivated: activated },
+    action: { onClicked: toolbar, setPopup, setBadgeText: vi.fn(async () => {}) }, contextMenus: { onClicked: event() }, commands: { onCommand: event() }
   })
   vi.spyOn(console, 'log').mockImplementation(() => {})
   vi.spyOn(console, 'warn').mockImplementation(() => {})
@@ -137,4 +149,25 @@ test('pending activation does not delay authenticated install synchronization', 
   expect(mocks.openTab).not.toHaveBeenCalled()
   expect(analytics.setEnabled).toHaveBeenCalledWith(true)
   finishActivation()
+})
+
+test.each([
+  ['https://reader.test/bookmarks', true],
+  ['https://reader.test/bookmarks?filter=inbox', true],
+  ['https://reader.test/', true],
+  ['https://reader.test/bookmarks?filter=archive', false],
+  ['https://reader.test/bookmarks?view=rss', false],
+  ['https://reader.test/b/article', false],
+  ['https://other.test/bookmarks', false]
+])('a completed visible tab at %s clears popup reminders: %s', async (url, clears) => {
+  await updated.addListener.mock.calls[0][0](3, { status: 'complete' }, { id: 3, active: true, status: 'complete', url })
+  expect(mocks.inbox).toHaveBeenCalledTimes(clears ? 1 : 0)
+})
+
+test('switching to an already loaded Inbox tab clears popup reminders, a background load does not', async () => {
+  await updated.addListener.mock.calls[0][0](4, { status: 'complete' }, { id: 4, active: false, status: 'complete', url: 'https://reader.test/bookmarks' })
+  expect(mocks.inbox).not.toHaveBeenCalled()
+  getTab.mockResolvedValueOnce({ id: 4, active: true, status: 'complete', url: 'https://reader.test/bookmarks' })
+  activated.addListener.mock.calls[0][0]({ tabId: 4 })
+  await vi.waitFor(() => expect(mocks.inbox).toHaveBeenCalledOnce())
 })

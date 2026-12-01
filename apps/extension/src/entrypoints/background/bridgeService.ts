@@ -180,14 +180,6 @@ export class BridgeService {
     return this.call<{ ok: true }>('deleteMark', { markUid })
   }
 
-  async startPopupWatch(id: string) {
-    return this.call<boolean>('startPopupWatch', { id })
-  }
-
-  async stopPopupWatch(id: string) {
-    if (this.mounted) await browser.runtime.sendMessage({ target: 'slax-offscreen', method: 'stopPopupWatch', params: { id } })
-  }
-
   async popupNotifications(userKey: string, state?: PopupSaveState) {
     return this.call<{
       userKey: string | null

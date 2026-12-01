@@ -6,7 +6,7 @@ The toolbar action currently enters the save flow immediately. Users need an exp
 
 - Open a browser-native action popup with Save current page, Open Inbox, and up to two clickable account notifications.
 - Indicate unread account notifications with a red dot on the toolbar icon alongside the existing saved-page checkmark.
-- Reuse the existing save flow, collection unread rule, and PowerSync bridge. Show one notification of each kind when both kinds are available. Clear readable save reminders when the main Inbox is shown.
+- Reuse the existing save flow, collection unread rule, and PowerSync bridge. Show one notification of each kind when both kinds are available. Clear readable save reminders when the main Inbox is shown in the active tab.
 - Show each reminder on one line with a quoted subject, its full status, and a coral dot at the end of the row.
 - Use the Web's warm paper and accent roles in this popup through Extension-owned styles. Keep the existing Extension surfaces and PDF guidance profiles.
 - Store save reminder dismissals and the Inbox checkpoint in the current browser. Reuse the existing subscription cursor and upload path. No database migration or new HTTP endpoint is required.

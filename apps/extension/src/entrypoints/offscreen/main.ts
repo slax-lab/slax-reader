@@ -133,15 +133,6 @@ window.addEventListener('message', event => {
     return
   }
 
-  if (event.data?.type === 'slax-bridge-popup-changed' && typeof event.data.watchId === 'string') {
-    void runtimeBrowser.runtime.sendMessage({
-      target: 'slax-background',
-      method: 'popup-notifications-changed',
-      watchId: event.data.watchId
-    }).catch(() => undefined)
-    return
-  }
-
   if (event.data?.type === 'slax-bridge-sync-status') {
     void runtimeBrowser.runtime.sendMessage({
       target: 'slax-background',

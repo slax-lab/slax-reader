@@ -9,26 +9,17 @@ export const POPUP_BOOKMARK_READABLE_SQL = `(COALESCE(type, 0) <> 1 AND
   (COALESCE(${STATUS}, '') = 'success' OR
     (type = 2 AND COALESCE(JSON_EXTRACT(metadata, '$.pdf_document_id'), '') <> '')))`
 
-export const POPUP_NOTIFICATION_TABLES = ['sr_user_bookmark', 'sr_user_collection', 'sr_user_collection_subscriber', 'sr_collection_bookmark']
-
+/** The Inbox as shown now: readable saves up to seenAt are seen, and unfinished ones stay eligible once readable. */
 export async function readPopupInboxCheckpoint(db: PowerSyncDatabase, userKey: string): Promise<PopupBookmarkCheckpoint> {
   return db.readTransaction(async tx => {
-    const seenAt = Date.now()
-    const rows = await tx.getAll<{ id: string; created_at: string; ready: number }>(
-      `SELECT id, created_at, ${POPUP_BOOKMARK_READABLE_SQL} AS ready
-       FROM sr_user_bookmark
-       WHERE deleted_at IS NULL AND (${POPUP_BOOKMARK_READABLE_SQL} OR ${STATUS} IN ('pending', 'pending_retry', 'parseing'))`
+    const latest = await tx.getOptional<{ created_at: string | null }>(
+      `SELECT MAX(created_at) AS created_at FROM sr_user_bookmark WHERE deleted_at IS NULL AND ${POPUP_BOOKMARK_READABLE_SQL}`
     )
-    const ready: PopupBookmarkCheckpoint['ready'] = []
-    const pendingIds: string[] = []
-    for (const row of rows) {
-      if (!row.ready) pendingIds.push(row.id)
-      else {
-        const createdAt = toUtcDate(row.created_at).getTime()
-        if (Number.isFinite(createdAt)) ready.push({ id: row.id, createdAt })
-      }
-    }
-    return { userKey, seenAt, ready, pendingIds }
+    const pending = await tx.getAll<{ id: string }>(
+      `SELECT id FROM sr_user_bookmark WHERE deleted_at IS NULL AND NOT ${POPUP_BOOKMARK_READABLE_SQL} AND ${STATUS} IN ('pending', 'pending_retry', 'parseing')`
+    )
+    const newest = latest?.created_at ? toUtcDate(latest.created_at).getTime() : 0
+    return { userKey, seenAt: Math.max(Date.now(), Number.isFinite(newest) ? newest : 0), pendingIds: pending.map(row => row.id) }
   })
 }
 

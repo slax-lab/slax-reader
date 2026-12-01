@@ -86,13 +86,15 @@ The popup SHALL derive at most two current-account notifications from the existi
 
 #### Scenario: Save completes after an Inbox visit
 
-- **WHEN** the main Inbox displays a local snapshot while a bookmark is still processing
+- **WHEN** the main Inbox is shown while a bookmark is still processing
 - **THEN** its subsequent readable state can produce a reminder after reopening the popup
 
 #### Scenario: Inbox clears readable saves
 
-- **WHEN** the main Inbox displays a usable current-account snapshot
-- **THEN** all eligible readable save reminders in that snapshot are cleared in that browser and subscription unread cursors are unaffected
+- **WHEN** the current account's main Inbox loads in, or becomes, the active tab
+- **THEN** every readable save reminder created up to then is cleared in that browser and subscription unread cursors are unaffected
+- **WHEN** a filtered list or the RSS view is shown instead
+- **THEN** the reminders remain
 
 #### Scenario: Open a reminder
 
@@ -101,7 +103,7 @@ The popup SHALL derive at most two current-account notifications from the existi
 
 #### Scenario: Data temporarily unavailable
 
-- **WHEN** the current account or a usable local snapshot cannot be confirmed
+- **WHEN** the current account or a usable local result cannot be confirmed
 - **THEN** the popup hides the notification section without exposing a previous account's reminders
 
 #### Scenario: No unread reminders

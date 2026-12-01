@@ -6,7 +6,7 @@
 import { isAllowedExtensionOrigin, parseExtensionBridgeIds } from '~/utils/extensionBridge'
 import { lookupExtensionReaderBookmark, lookupExtensionSourceBookmark } from '~/utils/extensionBridgeBookmark'
 
-import { POPUP_BOOKMARK_READABLE_SQL, POPUP_NOTIFICATION_TABLES, readPopupInboxCheckpoint, readPopupNotifications } from '@/composables/bookmark/localPopupNotifications'
+import { POPUP_BOOKMARK_READABLE_SQL, readPopupInboxCheckpoint, readPopupNotifications } from '@/composables/bookmark/localPopupNotifications'
 import { setCollectionLastRead } from '@/composables/bookmark/useLocalCollections'
 import type { PopupSaveState } from '@commons/frontend-types/frontend'
 import type { PowerSyncDatabase } from '@powersync/web'
@@ -327,11 +327,8 @@ const getBridgeState = async () => {
   }
 }
 
-const popupWatches = new Map<string, () => void>()
-const invalidatePopupWatch = (watchId: string) => window.parent.postMessage({ type: 'slax-bridge-popup-changed', watchId }, '*')
 const popupOwner = useState<string | null>('powersync-owner', () => null)
 const popupAccount = () => ({ userKey: popupOwner.value, hasSynced: getSyncStatus().hasSynced })
-watch(popupOwner, () => popupWatches.forEach((_, id) => invalidatePopupWatch(id)))
 
 const handlers: Record<string, (params?: Record<string, unknown>) => Promise<unknown>> = {
   // 健康检查
@@ -377,26 +374,6 @@ const handlers: Record<string, (params?: Record<string, unknown>) => Promise<unk
       ...state,
       bookmark: bookmark?.url ? bookmark : null
     }
-  },
-
-  async startPopupWatch(params) {
-    const id = params?.id
-    if (typeof id !== 'string') return false
-    if (!popupWatches.has(id)) {
-      const stop = db!.onChange({
-        onChange: () => invalidatePopupWatch(id)
-      }, { tables: POPUP_NOTIFICATION_TABLES })
-      popupWatches.set(id, stop)
-    }
-    return true
-  },
-
-  async stopPopupWatch(params) {
-    const id = params?.id
-    if (typeof id !== 'string') return false
-    popupWatches.get(id)?.()
-    popupWatches.delete(id)
-    return true
   },
 
   async popupNotifications(params) {
@@ -503,8 +480,6 @@ onMounted(() => {
 onUnmounted(() => {
   cleanup?.()
   stopSyncStatusWatch?.()
-  popupWatches.forEach(stop => stop())
-  popupWatches.clear()
   stopSyncStatusWatch = null
 })
 </script>

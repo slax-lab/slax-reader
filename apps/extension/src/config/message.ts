@@ -134,8 +134,6 @@ export type MessageType =
       bookmarkId?: number
     }
 
-export const ACTION_POPUP_PORT = 'slax-action-popup'
-
 export type ActionPopupBookmark =
   | { state: 'unsaved' | 'saving' | 'saved' }
   | { state: 'readable'; id: string }
