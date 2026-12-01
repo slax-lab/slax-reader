@@ -1,12 +1,16 @@
 import Foundation
 
-enum ShareFailure: Error { case message(String) }
+enum ShareFailure: Error {
+  case message(String)
+  case authRequired(url: String, title: String?, rejectedSession: String?)
+}
 enum ShareCollector {
   @discardableResult
   static func collect(content: String, title: String?, diagnostics: ShareDiagnostics? = nil) async throws -> ShareResult {
     var result = ShareResult()
     defer { diagnostics?.update(result) }
     guard let range = content.range(of: "^((https|http)?://)[^\\s]+", options: .regularExpression) else { throw ShareFailure.message("Not have URL content to collect.") }
+    let targetURL = String(content[range])
     result.stage = "prefs"; result.reason = "prefs_unavailable"
     diagnostics?.advance(result.stage, reason: result.reason)
     let prefsStarted = Date()
@@ -30,7 +34,7 @@ enum ShareCollector {
     result.stage = "auth"; result.reason = values["_slax_sign_out_pending_v1"] as? Bool == true ? "signed_out" : "no_token"
     diagnostics?.advance(result.stage, reason: result.reason)
     guard values["_slax_sign_out_pending_v1"] as? Bool != true,
-      let token = values["auth_token"] as? String, !token.isEmpty else { throw ShareFailure.message("Not have auth info, please login first.") }
+      let token = values["auth_token"] as? String, !token.isEmpty else { throw ShareFailure.authRequired(url: targetURL, title: title, rejectedSession: nil) }
     let info = Bundle.main.infoDictionary ?? [:]
     let endpointKey = (values["selected_env"] as? String) == "BETA" ? "SlaxApiBetaURL" : "SlaxApiBaseURL"
     result.stage = "request"; result.reason = "endpoint_missing"
@@ -42,7 +46,7 @@ enum ShareCollector {
     request.setValue("application/json", forHTTPHeaderField: "Content-Type")
     request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
     request.setValue("SlaxReader/iOS \(version)", forHTTPHeaderField: "User-Agent")
-    var body: [String: String] = ["target_url": String(content[range])]
+    var body: [String: String] = ["target_url": targetURL]
     if let title { body["target_title"] = title }
     request.httpBody = try JSONSerialization.data(withJSONObject: body)
     let metrics = ShareNetworkMetrics()
@@ -67,7 +71,9 @@ enum ShareCollector {
       case 500...599: result.reason = "http_5xx"
       default: break
       }
-      if response.statusCode == 401 { throw ShareFailure.message("Auth expired, please reopen the app to login again.") }
+      if response.statusCode == 401 {
+        throw ShareFailure.authRequired(url: targetURL, title: title, rejectedSession: ShareHandoff.sessionFingerprint(origin: base, token: token))
+      }
       if response.statusCode == 400, let json, let message = json["message"] as? String, !message.isEmpty { throw ShareFailure.message(message) }
       guard response.statusCode == 200 || response.statusCode == 204 else { throw ShareFailure.message("Collection failed, please try again.") }
       result.stage = "done"
@@ -95,7 +101,7 @@ enum ShareCollector {
         var lookup = request
         lookup.url = url.deletingLastPathComponent().appendingPathComponent("exists")
         lookup.timeoutInterval = 3
-        lookup.httpBody = try JSONSerialization.data(withJSONObject: ["target_url": String(content[range])])
+        lookup.httpBody = try JSONSerialization.data(withJSONObject: ["target_url": targetURL])
         let confirmation = try? await ShareRequestDelegate(successOnHeaders: false).send(lookup, budget: 3)
         if Task.isCancelled { result.reason = "cancelled"; throw CancellationError() }
         struct ExistsResponse: Decodable {

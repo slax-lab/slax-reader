@@ -9,8 +9,8 @@ import XCTest
 
     func testSuccess() throws { try run("success", expected: "Success!") }
     func testLegacySuccess() throws { try run("legacy-success", expected: "Success!") }
-    func testSignedOut() throws { try run("signed-out", expected: "Not have auth info, please login first.") }
-    func testExpired() throws { try run("expired", expected: "Auth expired, please reopen the app to login again.") }
+    func testSignedOut() throws { try run("signed-out", expected: "Sign in to save", alternate: "登录后即可收藏", keep: true) }
+    func testExpired() throws { try run("expired", expected: "Your session expired", alternate: "登录已过期") }
     func testRejected() throws { try run("rejected", expected: "Controlled collection rejection") }
     func testFailed() throws { try run("failed", expected: "Collection failed, please try again.") }
     func testCancel() throws { try run("cancel", expected: "Collecting", cancel: true) }
@@ -90,7 +90,7 @@ import XCTest
         XCTAssertEqual(main.state, .notRunning)
     }
 
-    private func run(_ scenario: String, expected: String, cancel: Bool = false) throws {
+    private func run(_ scenario: String, expected: String, alternate: String? = nil, cancel: Bool = false, keep: Bool = false) throws {
         continueAfterFailure = false
         let main = XCUIApplication(bundleIdentifier: "app.slax.reader")
         XCTAssertEqual(main.state, .notRunning, "The real main application must remain closed")
@@ -108,7 +108,9 @@ import XCTest
         XCTAssertEqual(slax.identifier, "shareCell", "Only the inspected Slax Reader share activity may be selected")
         XCTAssertTrue(slax.isHittable)
         slax.tap()
-        XCTAssertTrue(sender.staticTexts[expected].waitForExistence(timeout: 10), "Missing native extension result: " + sender.debugDescription)
+        let expectedLabels = [expected] + (alternate.map { [$0] } ?? [])
+        let result = sender.staticTexts.matching(NSPredicate(format: "label IN %@", expectedLabels)).firstMatch
+        XCTAssertTrue(result.waitForExistence(timeout: 10), "Missing native extension result: " + sender.debugDescription)
         XCTAssertEqual(main.state, .notRunning)
         let screenshot = XCTAttachment(screenshot: sender.screenshot())
         screenshot.name = "cold-main-share-" + scenario
@@ -118,6 +120,13 @@ import XCTest
         tree.name = "cold-main-share-" + scenario + "-native-tree"
         tree.lifetime = .keepAlways
         add(tree)
+        if keep {
+            let keepLink = sender.buttons.matching(NSPredicate(format: "label IN %@", ["Keep link", "保留链接"])).firstMatch
+            XCTAssertTrue(keepLink.waitForExistence(timeout: 5))
+            keepLink.tap()
+            let pending = sender.staticTexts.matching(NSPredicate(format: "label IN %@", ["Link kept for later", "链接已暂存"])).firstMatch
+            XCTAssertTrue(pending.waitForExistence(timeout: 5), sender.debugDescription)
+        }
         if cancel {
             XCTContext.runActivity(named: "Dismiss the inspected Collecting extension through its native background") { _ in
                 sender.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.15)).tap()

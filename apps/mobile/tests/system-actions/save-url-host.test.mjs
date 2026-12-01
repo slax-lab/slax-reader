@@ -34,16 +34,33 @@ test('mounted App Intent host presents explicit claim and updates after save com
   });
 });
 
-test('cold signed-out receipt stays queued and nonblocking until admitted owner explicitly claims', async () => {
+test('cold Share links appear once in a scrollable batch after sign-in and only failures remain after confirmation', async () => {
   await withNativeHost(async host => {
     const owner = {userId: 'u', origin: 'https://api.example', generation: 'g'};
-    const journal = {items: [{id: 'cold-1', url: 'https://example.com', title: '', status: 'pending', owner: null}], async read() {return structuredClone(this.items);}, async write(items) {this.items = structuredClone(items);}};
-    let currentOwner = null, saved = 0, setReady;
-    const controller = new SaveURLController({journal, currentOwner: () => currentOwner, ready: () => Boolean(currentOwner), removeInvocation: async () => {}, save: async () => {saved++;}});
+    let holdNextRead, releaseRetry;
+    const journal = {items: [
+      {id: 'cold-1', url: 'https://example.com/titled', source: 'share', status: 'pending', owner: null},
+      {id: 'duplicate', url: 'https://example.com/titled', title: 'Shared title', source: 'share', status: 'pending', owner: null},
+      {id: 'cold-2', url: 'https://example.com/untitled', source: 'share', status: 'pending', owner: null},
+      {id: 'cold-3', url: 'https://example.com/also-untitled', source: 'share', status: 'pending', owner: null},
+    ], async read() {
+      if (holdNextRead) {
+        holdNextRead = false;
+        await new Promise(resolve => {releaseRetry = resolve;});
+      }
+      return structuredClone(this.items);
+    }, async write(items) {this.items = structuredClone(items);}};
+    let currentOwner = null, setReady, finishFirst, failSecond = true;
+    const saved = [];
+    const controller = new SaveURLController({journal, currentOwner: () => currentOwner, ready: () => Boolean(currentOwner), removeInvocation: async () => {}, save: async (url, title) => {
+      saved.push([url, title]);
+      if (title) return new Promise(resolve => {finishFirst = resolve;});
+      if (failSecond) throw new Error('offline');
+    }});
     const ui = {
       SourceText: ({children, testID}) => React.createElement('div', {'data-testid': testID}, children),
-      SourceButton: ({label, onPress, testID}) => React.createElement('button', {'data-testid': testID, onClick: onPress}, label),
-      SourceDialog: ({visible, children, title, testID}) => visible ? React.createElement('section', {'data-testid': testID}, title, children) : null,
+      SourceButton: ({label, onPress, testID, disabled}) => React.createElement('button', {'data-testid': testID, onClick: onPress, disabled}, label),
+      SourceDialog: ({visible, children, actions, title, testID}) => visible ? React.createElement('section', {'data-testid': testID}, title, children, actions) : null,
     };
     const {SaveURLHost} = await loadComponent('../../src/system-actions/SaveURLHost.tsx', {
       react: React, 'react-native': {...host.native, Platform: {OS: 'ios'}},
@@ -55,19 +72,51 @@ test('cold signed-out receipt stays queued and nonblocking until admitted owner 
       setReady = updateReady;
       return React.createElement(React.Fragment, null,
         React.createElement('button', {'data-testid': 'login-ready', onClick: () => {currentOwner = owner; updateReady(true);}}, 'login'),
-        React.createElement(SaveURLHost, {controller, router, owner: ready ? owner : null, ready, appIntents: {isAvailable: () => true, useAppIntents() {}}, t: key => key}));
+        React.createElement(SaveURLHost, {controller, router, owner: ready ? owner : null, ready, accountLabel: 'Reader account', t: (key, args) => args?.account ?? (args?.current ? `${args.current}/${args.count}` : `${key}${args?.count ?? ''}`)}));
     }
     const {withRenderedElement} = await import('../reader/parity-host.mjs');
     await withRenderedElement(React.createElement(Gate), async container => {
       await tick();
       assert.equal(container.querySelector('[data-testid="system-save-review"]'), null);
-      assert.equal(saved, 0); assert.equal(journal.items[0].status, 'pending');
+      assert.equal(saved.length, 0); assert.equal(journal.items[0].status, 'pending');
       await React.act(async () => container.querySelector('[data-testid="login-ready"]').click());
       await tick(); assert.ok(container.querySelector('[data-testid="system-save-review"]'));
-      assert.equal(saved, 0);
+      assert.match(container.textContent, /Reader account/);
+      const list = container.querySelector('[data-testid="share-save-list"]');
+      assert.ok(list);
+      assert.match(list.textContent, /Shared title.*https:\/\/example\.com\/untitled/);
+      assert.doesNotMatch(list.textContent, /example\.com\/titled/);
+      assert.equal(saved.length, 0);
       await React.act(async () => container.querySelector('[data-testid="system-save-claim"]').click());
-      await tick(); await tick();
-      assert.equal(saved, 1); assert.equal(journal.items[0].status, 'complete');
+      assert.equal(saved.length, 1);
+      assert.equal(container.querySelector('[data-testid="system-save-discard"]').disabled, true);
+      await React.act(async () => {finishFirst(); await tick();});
+      const failedList = container.querySelector('[data-testid="share-save-list"]');
+      assert.doesNotMatch(failedList.textContent, /Shared title/);
+      assert.match(failedList.textContent, /example\.com\/untitled/);
+      failSecond = false;
+      holdNextRead = true;
+      await React.act(async () => {container.querySelector('[data-testid="system-save-retry"]').click(); await tick();});
+      assert.doesNotMatch(container.textContent, /2\/2/, 'old failures must not count toward the retry');
+      await React.act(async () => {releaseRetry(); await tick();});
+      assert.equal(container.querySelector('[data-testid="system-save-review"]'), null);
+      assert.deepEqual(saved, [
+        ['https://example.com/titled', 'Shared title'],
+        ['https://example.com/untitled', undefined],
+        ['https://example.com/also-untitled', undefined],
+        ['https://example.com/untitled', undefined],
+        ['https://example.com/also-untitled', undefined],
+      ]);
+
+      journal.items.push(
+        {id: 'recovered-1', url: 'https://example.com/recovered-1', title: 'Previously confirmed', source: 'share', status: 'processing', owner},
+        {id: 'recovered-2', url: 'https://example.com/recovered-2', source: 'share', status: 'pending', owner},
+      );
+      await React.act(async () => {void controller.receive([]); await tick();});
+      assert.match(container.textContent, /system_save_share_remaining2/);
+      assert.equal(container.querySelector('[data-testid="system-save-discard"]').disabled, true);
+      await React.act(async () => {finishFirst(); await tick();});
+      assert.equal(container.querySelector('[data-testid="system-save-review"]'), null);
     });
     controller.dispose();
   });
