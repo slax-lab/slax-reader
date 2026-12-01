@@ -7,4 +7,4 @@
 
 ## Preview reviewed
 
-- **P2-11 — Labs guidance in the Mobile Add Content dialog.** On December 1, 2026, the requester accepted an interactive synthetic preview. It showed a Settings entry for confirmed-disabled RSS or PDF Labs, followed by return to the dialog with the typed link retained. Application implementation and hands-on acceptance are pending.
+- **P2-11 — Labs guidance in the Mobile Add Content dialog.** On December 1, 2026, the requester accepted an interactive synthetic preview. The implementation follows the reviewed Settings and draft-restoration flow. Post-implementation hands-on acceptance is pending.

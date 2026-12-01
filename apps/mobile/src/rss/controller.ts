@@ -4,14 +4,14 @@ import type {SessionRequestScope} from '../domain/session.ts';
 import {throwIfAborted} from '../utils/abort.ts';
 
 export interface RssState {
-  ready: boolean; enabled: boolean; confirmedEnabled: boolean; busy: boolean; subscriptions: RssSubscription[]; selected: string | null;
+  ready: boolean; enabled: boolean; confirmedEnabled: boolean; confirmedDisabled: boolean; busy: boolean; subscriptions: RssSubscription[]; selected: string | null;
   entries: RssEntry[]; cursor: string | null; hasMore: boolean; historyStatus: RssEntriesResponse['history_status']; retryAt: string | null; error: string | null;
 }
 interface CachedList {items: RssEntry[]; cursor: string | null; pages: number; versions: string; savedAt: number; hasMore: boolean; historyStatus: RssState['historyStatus']; retryAt: string | null}
 interface RssRun {signal: AbortSignal; generation: number; scope?: SessionRequestScope}
 /** REST rows re-walked from `before=anchor` (null: the top) through `pages` pages; `next_cursor` is the walk's deepest cursor. */
 interface HistoryWalk extends RssEntriesResponse {anchor: string | null; pages: number}
-const emptyState = (): RssState => ({ready: false, enabled: false, confirmedEnabled: false, busy: false, subscriptions: [], selected: null, entries: [], cursor: null, hasMore: false, historyStatus: 'exhausted', retryAt: null, error: null});
+const emptyState = (): RssState => ({ready: false, enabled: false, confirmedEnabled: false, confirmedDisabled: false, busy: false, subscriptions: [], selected: null, entries: [], cursor: null, hasMore: false, historyStatus: 'exhausted', retryAt: null, error: null});
 const errorCodes = new Set(['lab_disabled', 'invalid_feed', 'invalid_remark', 'unsafe_url', 'limit_reached', 'refresh_limited', 'source_unavailable', 'not_found', 'article_url_missing']);
 export function rssDisplayName(source: RssSubscription) { return source.remark?.trim() || source.title; }
 export function rssErrorCode(error: unknown): string {
@@ -285,17 +285,18 @@ export class RssController {
       try {scope?.assertCurrent();} catch {return false;}
       return !controller.signal.aborted && generation === this.generation && epoch === this.localEpoch && !this.disposed && this.isAccountActive();
     };
-    const disable = () => {
+    const disable = (confirmedDisabled = false) => {
       if (!current()) return;
-      this.cancel(); this.clearLocal(); this.lists.clear(); this.update({...emptyState(), ready: true});
+      this.cancel(); this.clearLocal(); this.lists.clear(); this.update({...emptyState(), ready: true, confirmedDisabled});
     };
     this.labRequest = controller;
     void (async () => {
       if (!current()) return;
       const result = await this.api.rssLabs(controller.signal);
       if (!current()) return;
-      if (result.features.some(item => item.key === 'rss' && item.enabled)) this.update({confirmedEnabled: true});
-      else disable();
+      const feature = result.features.find(item => item.key === 'rss');
+      if (feature?.enabled) this.update({confirmedEnabled: true});
+      else disable(feature?.enabled === false);
     })().catch(error => {
       // Transient failure preserves admitted data, but does not authorize acquisition.
       if (current()) this.update({confirmedEnabled: false});
@@ -321,7 +322,7 @@ export class RssController {
   }
   load = () => this.run(async run => {
     this.localUnavailable = false;
-    this.update({confirmedEnabled: false});
+    this.update({confirmedEnabled: false, confirmedDisabled: false});
     if (!this.stopLocal && this.local?.hasCachedData) {
       let cached = false;
       try {cached = await this.checked(() => this.local!.hasCachedData!(), run);}
@@ -329,10 +330,10 @@ export class RssController {
       if (cached) {this.update({enabled: true}); this.startLocal(true);}
     }
     if (this.localReady) {this.verifyCachedLab(); this.publishLocal(); return;}
-    const enabled = (await this.checked(() => this.api.rssLabs(run.signal), run)).features.some(item => item.key === 'rss' && item.enabled);
+    const feature = (await this.checked(() => this.api.rssLabs(run.signal), run)).features.find(item => item.key === 'rss');
     this.assertCurrent(run);
-    if (!enabled) {this.clearLocal(); this.lists.clear(); this.update({...emptyState(), ready: true, busy: true}); return;}
-    this.update({enabled, confirmedEnabled: true}); this.startLocal();
+    if (!feature?.enabled) {this.clearLocal(); this.lists.clear(); this.update({...emptyState(), ready: true, busy: true, confirmedDisabled: feature?.enabled === false}); return;}
+    this.update({enabled: true, confirmedEnabled: true}); this.startLocal();
     if (this.stopLocal) {this.publishLocal(); return;}
     await this.reload(run);
   });

@@ -146,7 +146,7 @@ async function harness(root, platform = 'ios', development = false) {
       '../components': {...v.ui, BookmarkRow: nil, LinkInputDialog, RssFeed, RssFeedSwitcher, SourceAvatar: nil, SourceMenu: props => {h.sortMenu = props; return null;}}, '../components/useVisibleSnapshot': await load('../../src/components/useVisibleSnapshot.ts', {react: React}), '../data': {readContinueReading: async () => null}, '../rss/controller': {RssController}, './collection-selection': await load('../../src/screens/collection-selection.ts'), '../components/feed-scroll': {FeedScrollPosition, useFeedScrollPosition: () => ({events: {}, reset})}, '../components/SourceDrawer': {SourceDrawer: v.native('SourceDrawer')}, '../components/FeedList': {FeedList: props => React.createElement(v.primitives.FlatList, props)}, '../components/useAppForeground': await load('../../src/components/useAppForeground.ts', {react: React, 'react-native': native}), '../utils/source-time': await load('../../src/utils/source-time.ts'), '../pdf/usePdfLab': {usePdfLab},
       '../observe': observe.module, '../observe/readiness': readiness,
     });
-    const navigator = {navigate: (...args) => h.navigations.push(args)};
+    const navigator = {navigate: (...args) => h.navigations.push(args), isFocused: () => h.focused};
     h.render = () => root.render(React.createElement(LibraryScreen, {navigation: navigator, route: {params: {}}}));
     await act(async () => h.render());
   };
@@ -315,6 +315,56 @@ test('Library marks interactive once per mount through the real hook, not again 
   assert.notEqual(switched.sort, 'inbox', 'The sort switch starts a new rows watch');
   await act(async () => switched.rows([]));
   assert.equal(h.observeCounter.marks, 1, 'A sort switch resetting rowsReady must not report a late second TTI');
+}));
+
+for (const platform of ['ios', 'android']) test(`${platform} Add Content opens Settings and restores an account-scoped draft once`, async () => mounted(async root => {
+  const h = await harness(root, platform);
+  h.labs = async () => ({features: [{key: 'pdf', enabled: false}]});
+  await h.loadLibrary();
+  const startAdd = () => act(async () => h.v.one('Pressable', props => props.accessibilityLabel === 'add_content_dialog_title').onPress());
+  const address = () => h.v.one('TextInput', props => props.accessibilityLabel === 'add_link_placeholder');
+  const dialogsVisible = () => h.v.all('SourceDialog').filter(props => props.testID === 'add-link' && props.visible);
+  const draft = 'https://example.test/read?ref=a%2Bb#keep';
+  await startAdd();
+  const onDidDismiss = dialogsVisible()[0].onDidDismiss;
+  assert.equal(h.hasText('add_content_labs_pdf_disabled'), true);
+  await act(async () => address().onChangeText(draft));
+  await act(async () => h.action('add_content_open_settings').onPress());
+  assert.deepEqual(dialogsVisible(), []);
+  if (platform === 'ios') {
+    assert.deepEqual(h.navigations, []);
+    await act(async () => onDidDismiss());
+  }
+  assert.deepEqual(h.navigations, [['Settings']]);
+  assert.deepEqual(h.changes, []); assert.deepEqual(h.created, []);
+  h.focused = false; await act(async () => h.render());
+  h.labs = async () => ({features: [{key: 'pdf', enabled: true}]});
+  h.clipboard = 'https://clipboard.test/other'; h.focused = true;
+  await act(async () => h.render());
+  assert.equal(dialogsVisible().length, 1); assert.equal(address().value, draft);
+  assert.equal(h.tab('file').accessibilityState.selected, false);
+  assert.equal(h.hasText('add_content_labs_pdf_disabled'), false);
+  await act(async () => h.timers.advance(1000));
+  assert.equal(address().value, draft); assert.equal(h.clipboardCalls, 0);
+  await act(async () => h.close().onPress());
+  h.focused = false; await act(async () => h.render());
+  h.focused = true; await act(async () => h.render());
+  assert.deepEqual(dialogsVisible(), []);
+
+  h.labs = async () => ({features: [{key: 'pdf', enabled: false}]});
+  h.focused = false; await act(async () => h.render());
+  h.focused = true; await act(async () => h.render());
+  await startAdd();
+  await act(async () => address().onChangeText(draft));
+  const secondDidDismiss = dialogsVisible()[0].onDidDismiss;
+  await act(async () => h.action('add_content_open_settings').onPress());
+  if (platform === 'ios') await act(async () => secondDidDismiss());
+  assert.deepEqual(h.navigations, [['Settings'], ['Settings']]);
+  h.focused = false; await act(async () => h.render());
+  h.owner = 'account-b'; h.focused = true; await act(async () => h.render());
+  assert.deepEqual(dialogsVisible(), []);
+  await startAdd();
+  assert.equal(address().value, '');
 }));
 
 for (const platform of ['ios', 'android']) test(`${platform} Library uploads a raw File at the inclusive limit and navigates only after the server row watcher`, async () => mounted(async root => {

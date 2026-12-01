@@ -1,5 +1,13 @@
 # Validation
 
+## P2-11 Mobile Labs guidance (2026-12-01)
+
+- The requester approved the Settings round trip in a synthetic interactive preview and confirmed Mobile 1.0.36 (811) for this follow-up.
+- Mounted Mobile tests exercise both iOS dismissal and Android navigation, exact URL restoration, refreshed Labs tabs, clipboard isolation, account replacement during Settings, and the existing acquisition and title editor behavior.
+- The focused add-dialog, PDF import, and RSS controller suites passed 149 tests with zero failures or skips. Mobile TypeScript checking and strict OpenSpec validation passed. The Native host suite reported Kotlin timeouts while the device build ran concurrently.
+- Independent review identified that an omitted capability can represent a retired experiment. Guidance now requires the corresponding Labs result to explicitly report the capability disabled. The existing request cache represents recent successful account-scoped results and invalidates after a Settings mutation.
+- Human hands-on acceptance of the implemented follow-up is pending under `DESIGN.md` section 10.2.
+
 ## Scope and provenance
 
 - Evidence date: 2026-11-17. Change: `add-content-tabs`; branch: `feat/add-content-tabs`; rebased onto `origin/dev` at `82f890c6`, with feature commit `f107122f`; target: `dev`.

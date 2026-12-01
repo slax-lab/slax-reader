@@ -16,9 +16,11 @@ type Mode = 'url' | 'feed' | 'file';
  * Add Link dialog. Acquisition mode tabs appear only when the caller supplies the corresponding
  * feature gate, so bookmark-title editing keeps using the original single-input appearance.
  */
-export function LinkInputDialog({visible, onDismiss, onSubmit, onSubmitFeed, onFeedAdded, feedError, initialTitle, initialMode = 'url', pdfEnabled = false, onPdfSaved, rssEnabled = false}: {
+export function LinkInputDialog({visible, onDismiss, onSubmit, onSubmitFeed, onFeedAdded, feedError, initialTitle, initialMode = 'url', initialUrl, pdfEnabled = false, onPdfSaved, rssEnabled = false,
+  rssDisabled = false, pdfDisabled = false, onOpenLabsSettings, onDidDismiss}: {
   visible: boolean; onDismiss(): void; onSubmit(text: string): void; initialTitle?: string; initialMode?: Mode; pdfEnabled?: boolean; onPdfSaved?(bookmarkId: string): void;
   onSubmitFeed?(url: string, name: string): Promise<boolean>; onFeedAdded?(): void; feedError?: string | null; rssEnabled?: boolean;
+  initialUrl?: string; rssDisabled?: boolean; pdfDisabled?: boolean; onOpenLabsSettings?(address: string): void; onDidDismiss?(): void;
 }) {
   const {t, fixtureOnly, nativeResourceOwner} = useMobile(), edit = initialTitle !== undefined;
   const [text, setText] = useState(initialTitle ?? ''), [error, setError] = useState<{key: string; color: string} | null>(null);
@@ -35,7 +37,9 @@ export function LinkInputDialog({visible, onDismiss, onSubmit, onSubmitFeed, onF
   useEffect(() => {if (mode !== available) setMode('url');}, [mode, available]);
   useEffect(() => {
     session.current++; submitting.current = false; setBusy(false); setFeedFailed(false);
-    if (!visible) return; setText(initialTitle ?? ''); setError(null); edited.current = false; setMode(tabs.includes(initialMode) ? initialMode : 'url'); setName(''); setDismissed(''); let active = true;
+    if (!visible) return; setText(initialTitle ?? initialUrl ?? ''); setError(null); edited.current = false; setMode(tabs.includes(initialMode) ? initialMode : 'url'); setName(''); setDismissed('');
+    if (initialUrl !== undefined) return;
+    let active = true;
     const timer = setTimeout(() => {
       input.current?.focus();
       if (!edit) void (fixtureOnly ? Promise.resolve('') : Clipboard.getStringAsync()).then(value => {
@@ -45,9 +49,11 @@ export function LinkInputDialog({visible, onDismiss, onSubmit, onSubmitFeed, onF
       }).catch(() => undefined);
     }, edit ? 100 : 350);
     return () => {session.current++; active = false; clearTimeout(timer);};
-  }, [visible, initialTitle, initialMode, edit, fixtureOnly, nativeResourceOwner]);
+  }, [visible, initialTitle, initialMode, initialUrl, edit, fixtureOnly, nativeResourceOwner]);
   const trimmed = text.trim(), httpUrl = /^https?:\/\//.test(trimmed);
   const hint = feedAvailable && available === 'url' && trimmed !== dismissed && isPossibleFeedUrl(trimmed);
+  const labsGuidance = rssDisabled && pdfDisabled ? 'add_content_labs_both_disabled' :
+    rssDisabled ? 'add_content_labs_rss_disabled' : pdfDisabled ? 'add_content_labs_pdf_disabled' : null;
   function switchMode(next: Mode) {if (!submitting.current && !pdfBusy) {if (next === 'file') input.current?.blur(); setMode(next); setError(null);}}
   async function submit() {
     if (submitting.current || pdfBusy || !visible) return;
@@ -72,7 +78,7 @@ export function LinkInputDialog({visible, onDismiss, onSubmit, onSubmitFeed, onF
   }
   const shownError = available === 'file' ? (pdfError ? {key: pdfError, color: C.danger} : null) : error ?? ((available === 'feed' || available === 'url' && !feedAvailable) && feedFailed ? {key: `rss_error_${feedError ?? 'source_unavailable'}`, color: C.danger} : null);
   const label = available === 'feed' ? t('rss_add') : available === 'file' ? t(pdfBusy ? 'pdf_uploading' : file ? 'pdf_upload' : 'pdf_pick') : t(edit ? 'btn_confirm' : 'add_link_btn_submit');
-  return <SourceDialog visible={visible && (edit || !picking && foreground)} onDismiss={dismiss} onDidDismiss={didDismiss} compact testID={edit ? undefined : IDs.AddLinkDialog}>
+  return <SourceDialog visible={visible && (edit || !picking && foreground)} onDismiss={dismiss} onDidDismiss={() => {didDismiss(); onDidDismiss?.();}} compact testID={edit ? undefined : IDs.AddLinkDialog}>
     <View style={styles.header}><SourceText style={[T.dialogTitle, {fontWeight: '500'}]}>{t(edit ? 'edit_title_dialog_title' : 'add_content_dialog_title')}</SourceText><Pressable testID={edit ? undefined : IDs.AddLinkClose} accessibilityRole="button" accessibilityLabel={t(pdfBusy ? 'rss_cancel' : 'btn_close')} hitSlop={10} onPress={dismiss}><SourceIcon name="ic_xs_dialog_close" /></Pressable></View>
     {tabs.length > 1 ? <View accessibilityRole="tablist" style={styles.tabs}>
       {tabs.map(tab => <Pressable key={tab} accessibilityRole="tab" accessibilityState={{selected: available === tab, disabled: submissionBusy}} disabled={submissionBusy} accessibilityLabel={t(`add_content_tab_${tab}`)} onPress={() => switchMode(tab)}
@@ -101,6 +107,11 @@ export function LinkInputDialog({visible, onDismiss, onSubmit, onSubmitFeed, onF
           </>}
         </Pressable>}
     </>}
+    {!edit && available === 'url' && labsGuidance && onOpenLabsSettings ? <View style={styles.labsGuidance}>
+      <SourceText style={[T.metadata, {color: C.secondaryText}]}>{t(labsGuidance)}</SourceText>
+      <TextAction testID="add-content-labs-settings" label={t('add_content_open_settings')} color={C.bodyText} style={{paddingHorizontal: 0, fontWeight: '600', textDecorationLine: 'underline'}}
+        disabled={submissionBusy} onPress={() => {if (!submitting.current && !pdfBusy) onOpenLabsSettings(text);}} />
+    </View> : null}
     {shownError ? <SourceText testID={IDs.AddLinkError} accessibilityLiveRegion="polite" style={[T.metadata, {color: shownError.color, marginTop: 8}]}>{t(shownError.key)}</SourceText> : null}
     {available !== 'file' || !savedId ? <SourceButton testID={edit ? undefined : IDs.AddLinkConfirm} label={label} busy={submissionBusy} disabled={submissionBusy} onPress={submit} style={{marginTop: 24}} /> : null}
   </SourceDialog>;
@@ -120,4 +131,5 @@ const styles = StyleSheet.create({
   fileInfo: {flex: 1, gap: 4},
   hint: {marginTop: 12, gap: 4},
   hintActions: {flexDirection: 'row', flexWrap: 'wrap', gap: 20, marginTop: 2},
+  labsGuidance: {flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', columnGap: 4, marginTop: 8},
 });

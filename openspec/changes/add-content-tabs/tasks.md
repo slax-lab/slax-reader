@@ -27,3 +27,9 @@
 - [x] 5.2 Run the existing affected shared/Web suites, Web typecheck/build, `pnpm mobile -- check`, and `pnpm mobile -- bundle`; verify successful outputs or explicitly record unrelated failures without claiming completion.
 - [ ] 5.3 Exercise the original URL-save, RSS-add, and PDF-upload scenarios through real application calls in an authorized test environment, and record results in `validation.md`; verify both native platforms before claiming full native acceptance and state any remaining platform gap.
 - [x] 5.4 Before implementation handoff or any future PR, obtain the Mobile version decision and required human hands-on acceptance, run the prescribed review and `openspec validate --all --strict`, and inspect `git status` for task-created artifacts; verify no commit, push, release, or unrelated cleanup occurred without authorization.
+
+## 6. P2-11 Mobile Labs guidance
+
+- [x] 6.1 Show guidance from confirmed-disabled Labs and keep the existing Settings controls and acquisition gates.
+- [x] 6.2 Restore the URL draft on return from Settings. Verify dismissal order, account replacement, unknown Labs state, and unchanged title editing.
+- [ ] 6.3 Exercise the running Mobile application, review for regressions, and record the current version decision and post-implementation hands-on acceptance.
