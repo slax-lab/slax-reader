@@ -252,19 +252,33 @@ export async function fetchFeed(url: string, validators: { etag?: string | null;
   try {
     url = publicTarget(url).href
     const deadline = Date.now() + timeoutMs
-    let response = await publicFetch(url, { headers }, { maxBytes: RSS_LIMITS.bytes, timeoutMs })
     let fallbackUsed = false
-    const fallback = async () => {
-      const retry = retryAfter(response.headers.get('Retry-After'))
-      await response.body?.cancel().catch(() => {})
+    const zyte = () => {
       const remaining = deadline - Date.now()
-      if (fallbackUsed || response.status === 429 || retry || !env?.ZYTE_API_KEY?.trim() || remaining <= 0) throw new RssError('source_unavailable', 502, retry)
+      if (fallbackUsed || !env?.ZYTE_API_KEY?.trim() || remaining <= 0) return null
       fallbackUsed = true
       // Start at the original public URL so redirect and conditional-header rules are reapplied.
       return new SlaxFetch(env).zyteResponse(url, headers, { maxBytes: RSS_LIMITS.bytes, timeoutMs: remaining })
     }
+    let response: Response
+    try {
+      response = await publicFetch(url, { headers }, { maxBytes: RSS_LIMITS.bytes, timeoutMs })
+    } catch (error) {
+      // A source that blocks or drops the Worker's own connection gets the single provider attempt.
+      const fallback = zyte()
+      if (!fallback) throw error
+      response = await fallback
+    }
+    const fallback = async () => {
+      const retry = retryAfter(response.headers.get('Retry-After'))
+      await response.body?.cancel().catch(() => {})
+      const next = response.status === 429 || retry ? null : zyte()
+      if (!next) throw new RssError('source_unavailable', 502, retry)
+      return next
+    }
     for (;;) {
-      if (challengeHeaders(response)) response = await fallback()
+      // Any refused direct response, not only a recognised challenge, gets the single provider attempt.
+      if (challengeHeaders(response) || (!response.ok && response.status !== 304 && !fallbackUsed)) response = await fallback()
       if (challengeHeaders(response)) {
         await response.body?.cancel()
         throw new RssError('source_unavailable', 502, retryAfter(response.headers.get('Retry-After')))

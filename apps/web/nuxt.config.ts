@@ -6,7 +6,7 @@ import { scopedPdfStyles } from './config/pdf-assets'
 import { emailLoginStartupScript } from './app/utils/emailLinkAuth'
 import { readerStartupScript } from './app/utils/readerStartup'
 
-import { writeBuildAssetsIndex } from '../../tooling/build-assets.mjs'
+import { writeBuildAssetNotFound, writeBuildAssetsIndex } from '../../tooling/build-assets.mjs'
 import { createPowerSyncAssetBuild } from '../../tooling/powersync-assets.mjs'
 import { POWER_SYNC_WORKER_GENERATION } from './app/local-first/version'
 import pkg from './package.json'
@@ -669,6 +669,7 @@ export default defineNuxtConfig({
         await powerSyncAssets.write(nitro.options.output.publicDir)
         // After the PowerSync index, so it is excluded; later releases recover old pages' assets from it.
         await writeBuildAssetsIndex(nitro.options.output.publicDir)
+        await writeBuildAssetNotFound(nitro.options.output.publicDir)
         writeWebBuildConfig(webBinding)
       })
     },

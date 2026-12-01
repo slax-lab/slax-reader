@@ -14,6 +14,9 @@ import { buildImageProxyUrl } from '@/utils/imager'
 import { fetchFeed, normalizeFeedUrl, RssError } from './rss/feed'
 import type { RssEntry, RssEntryDetail, RssSubscription, RssErrorCode, RssEntriesQuery, RssEntriesResponse, RssRefreshResponse } from '@slax-reader/contracts'
 
+// Below the five-minute cron interval so consecutive runs do not overlap.
+const RSS_TICK_BUDGET_MS = 4 * 60_000
+
 export function encodeRssCursor(userId: number, subscription: string | null, row: RssEntryRow): string {
   return btoa(JSON.stringify({ userId, subscription, at: row.sort_at.toISOString(), id: row.id }))
 }
@@ -151,11 +154,12 @@ export class RssService {
     }
   }
   async tick(ctx: ContextManager) {
-    // Claim only one concurrent batch at a time so leases do not expire waiting behind another batch.
-    for (let batch = 0; batch < 10; batch++) {
-      const rows = await this.repo.claimDue()
-      if (!rows.length) break
-      await Promise.all(rows.map(row => this.process(ctx, row)))
+    // Feeds are refreshed one at a time; whatever is still due when the budget ends waits for the next run.
+    const deadline = Date.now() + RSS_TICK_BUDGET_MS
+    while (Date.now() < deadline) {
+      const row = await this.repo.claimDue()
+      if (!row) break
+      await this.process(ctx, row)
     }
     await this.repo.prune()
     try {
