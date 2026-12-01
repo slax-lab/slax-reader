@@ -2,6 +2,7 @@ export const appMessages = {
   en: {
     newsletter_source: 'Newsletter',
     add_content_dialog_title: 'Add content',
+    detail_toolbar_more: 'More actions',
     add_content_tab_url: 'URL',
     add_content_tab_feed: 'Feed',
     add_content_feed_placeholder: 'RSS address',
@@ -181,6 +182,7 @@ export const appMessages = {
   zh: {
     newsletter_source: '邮件通讯',
     add_content_dialog_title: '添加内容',
+    detail_toolbar_more: '更多操作',
     add_content_tab_url: '链接',
     add_content_tab_feed: '订阅',
     add_content_feed_placeholder: 'RSS 地址',

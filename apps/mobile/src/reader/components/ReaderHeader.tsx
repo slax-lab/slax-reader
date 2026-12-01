@@ -15,7 +15,7 @@ export function ReaderHeaderMore({visibility, offset, t, onPress}: {visibility: 
   const visible = useSyncExternalStore(visibility.subscribe, visibility.getSnapshot)
   return <Animated.View testID="reader-header-more-container" pointerEvents={visible ? 'auto' : 'none'} accessibilityElementsHidden={!visible}
     importantForAccessibility={visible ? 'auto' : 'no-hide-descendants'} collapsable={false} style={{width: 48, height: 44, transform: [{translateY: offset}]}}>
-    <Pressable testID="reader-header-more" accessibilityRole="button" accessibilityLabel={t('detail_toolbar_share')} onPress={onPress}
+    <Pressable testID="reader-header-more" accessibilityRole="button" accessibilityLabel={t('detail_toolbar_more')} onPress={onPress}
       style={({pressed}) => ({width: 48, height: 44, alignItems: 'center', justifyContent: 'center', opacity: pressed ? .5 : 1})}><SourceIcon name="ic_floating_panel_more" size={24} testID="reader-header-more-icon" /></Pressable>
   </Animated.View>
 }
