@@ -1457,6 +1457,35 @@ export class BookmarkService extends BookmarkReadService {
     }
   }
 
+  public async retryFailedArticle(ctx: ContextManager, bookmarkUid: string) {
+    const userId = ctx.getUserId()
+    const relation = await this.bookmarkRepo.getUserBookmarkByUId(bookmarkUid, userId)
+    const bookmark = relation?.bookmark
+    if (
+      !relation ||
+      !bookmark ||
+      relation.deleted_at ||
+      relation.forked_from_id != null ||
+      relation.type !== 0 ||
+      bookmark.private_user !== userId ||
+      bookmark.moderation_result > 0
+    ) {
+      throw BookmarkNotFoundError()
+    }
+    if (bookmark.status !== queueStatus.FAILED) return null
+
+    const url = bookmark.target_url
+    const target = new URL(url)
+    if (target.protocol !== 'http:' && target.protocol !== 'https:') throw BookmarkNotFoundError()
+    const policy = new URLPolicie(ctx.env, target)
+    if (policy.isBlocked()) throw BlockTargetUrlError()
+    if (policy.isUrlShortcut() || readerBookmarkUuid(url, [ctx.env.FRONT_END_URL])) throw BookmarkNotFoundError()
+    await this.labService.assertUrlAllowed(ctx, url)
+
+    const revision = await this.bookmarkRepo.retryFailedCapture(bookmark.id, userId, bookmarkUid, bookmark.updated_at)
+    return revision ? { url, userId, bookmarkId: bookmark.id, captureRevision: revision.toISOString() } : null
+  }
+
   /** 获取书签标题和文本内容 */
   public async getBookmarkTitleAndTextContentTry(bookmarkId: number) {
     const bmRepo = this.bookmarkData

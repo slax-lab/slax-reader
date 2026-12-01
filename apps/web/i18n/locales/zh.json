@@ -343,6 +343,8 @@
       "video_not_support_tips": ">>> 视频无法播放，请访问原文浏览 <<<"
     },
     "bookmark_cell": {
+      "capture_unavailable": "未能抓取这篇文章。",
+      "capture_retry_requested": "已请求重新抓取，请稍后刷新查看结果。",
       "add_tag": "加标签",
       "title_required": "标题不能只包含空格，请输入标题。",
       "edit_title_placeholder": "请输入新标题",

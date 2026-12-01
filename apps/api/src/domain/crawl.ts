@@ -6,7 +6,7 @@ import { forkError } from '@/utils/bookmarkForkError'
 import { MediaSnapshotService } from './mediaSnapshot'
 import { BookmarkForkRepo, type MediaSnapshotRef } from '@/infra/repository/dbBookmarkFork'
 import type { MediaSnapshot } from '@/utils/mediaSnapshot'
-import { FetchError, SlaxFetch } from '../infra/external/remoteFetcher'
+import { FetchError, OriginFetchError, SlaxFetch } from '../infra/external/remoteFetcher'
 import { HtmlBuilder, YoutubeCue } from '../utils/htmlBuilder'
 import { extractYoutubeVideoId, isReutersUrl, shouldUseBrowserHtml, shouldUseZyteBrowserHtml } from '../utils/platformDetector'
 import { captionPlainText, captionSourceHash, youtubeCaptionKeys, type YoutubeCaptionDocument } from '../utils/youtubeCaption'
@@ -108,6 +108,12 @@ export class JavaScriptNoticeError extends Error {
     readonly textLength: number
   ) {
     super(message)
+  }
+}
+
+export class MissingArticleOriginError extends Error {
+  constructor(readonly status: 404 | 410) {
+    super(`article_origin_unavailable:${status}`)
   }
 }
 
@@ -523,24 +529,31 @@ export class CrawlService {
   public async fetchRegular(
     ctx: ContextManager,
     url: string,
-    mode?: 'zyte-browser-only'
+    mode?: 'zyte-browser-only' | 'legacy-weixin'
   ): Promise<fetchResult & { targetErrorStatus?: number; rawFallbackAfterBrowserFailure?: true }> {
     const fetcher = new SlaxFetch(ctx.env)
 
-    if (mode === 'zyte-browser-only') return fetcher.zyte(url, true)
-    const useZyteBrowserHtml = shouldUseZyteBrowserHtml(url)
+    const useZyteBrowserHtml = mode === 'zyte-browser-only' || shouldUseZyteBrowserHtml(url)
     console.log(`using Zyte browser html for ${url}: ${useZyteBrowserHtml}`)
 
     try {
       return await fetcher.zyte(url, useZyteBrowserHtml)
     } catch (zyteErr) {
+      if (mode !== 'legacy-weixin' && zyteErr instanceof OriginFetchError && (zyteErr.code === 404 || zyteErr.code === 410)) {
+        throw new MissingArticleOriginError(zyteErr.code)
+      }
+      if (mode === 'zyte-browser-only') throw zyteErr
       console.log(`Zyte fetch failed for ${url}: ${zyteErr}`)
     }
     try {
       const fallbackBrowserHtml = shouldUseBrowserHtml(url)
       const page = await fetcher.scrapingBot(url, fallbackBrowserHtml)
+      if (mode !== 'legacy-weixin' && (page.targetErrorStatus === 404 || page.targetErrorStatus === 410)) {
+        throw new MissingArticleOriginError(page.targetErrorStatus)
+      }
       return useZyteBrowserHtml && !fallbackBrowserHtml ? { ...page, rawFallbackAfterBrowserFailure: true } : page
     } catch (scrapingErr) {
+      if (scrapingErr instanceof MissingArticleOriginError) throw scrapingErr
       console.log(`ScrapingBot fetch failed for ${url}: ${scrapingErr}`)
     }
     throw ZyteTimeoutError()
@@ -1417,10 +1430,10 @@ export class CrawlService {
       } catch (e) {
         if (isWeixinBusinessTerminal(e)) throw e
         console.log(`dajiala fallback failed for ${url}, fallback to zyte: ${e}`)
-        return await this.fetchRegular(ctx, url)
+        return await this.fetchRegular(ctx, url, 'legacy-weixin')
       }
     }
-    return await this.fetchRegular(ctx, url)
+    return await this.fetchRegular(ctx, url, 'legacy-weixin')
   }
 
   /** parse：legacy 用 HTML；tikhub 合成 swiper/文章页后走 parseAndSaveContent */

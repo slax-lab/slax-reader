@@ -125,6 +125,56 @@ async function runWorkflow(wf: any, eventOverrides: Record<string, unknown> = {}
   return wf.run(event, mockStep)
 }
 
+describe('CrawlWorkflow regular origins that are missing', () => {
+  const url = 'https://example.com/missing'
+  const html = '<html><head><title>Example Domain</title></head><body><article><p>A readable-looking body returned for a missing source.</p></article></body></html>'
+  const primary = (statusCode: number, content = html) => Response.json({ url, statusCode, httpResponseBody: Buffer.from(content).toString('base64url'), browserHtml: content })
+  const fallback = (httpCode: number) => Response.json({ status: 'SUCCESS', httpCode, result: html })
+
+  test.each([
+    ['primary', 404],
+    ['fallback', 410],
+    ['browser retry', 404]
+  ] as const)('fails the owned capture before publishing an origin error from %s (%d)', async (provider, status) => {
+    const { wf, cs, bs, uph } = wireWorkflow()
+    const snapshots = createMockMediaSnapshots()
+    const service: CrawlService = Object.assign(Object.create(CrawlService.prototype), { snapshots })
+    cs.fetchRegular.mockImplementation(service.fetchRegular.bind(service))
+    cs.parseAndSaveContent.mockImplementation(service.parseAndSaveContent.bind(service))
+    const fetch = vi.spyOn(globalThis, 'fetch')
+    if (provider === 'primary') fetch.mockResolvedValueOnce(primary(status)).mockResolvedValueOnce(fallback(200))
+    if (provider === 'fallback') fetch.mockResolvedValueOnce(new Response(null, { status: 404 })).mockResolvedValueOnce(fallback(status))
+    if (provider === 'browser retry') fetch.mockResolvedValueOnce(primary(200, '<html><body><p>Please enable JS.</p></body></html>')).mockResolvedValueOnce(primary(status))
+    try {
+      await expect(runWorkflow(wf, { url })).rejects.toMatchObject({ name: 'NonRetryableError' })
+      expect(fetch).toHaveBeenCalledTimes(provider === 'primary' ? 1 : 2)
+      expect(cs.setCaptureStatus).toHaveBeenCalledWith(expect.anything(), 42, 'failed')
+      expect(bs.updateBookmarkStatus).toHaveBeenCalledWith(42, 'failed')
+      expect(snapshots.capture).not.toHaveBeenCalled()
+      expect(uph.processContentPostProcessing).not.toHaveBeenCalled()
+      expect(cs.pushBookmarkFailureAlert).not.toHaveBeenCalled()
+    } finally {
+      fetch.mockRestore()
+    }
+  })
+
+  test.each([200, 403])('keeps readable fallback content (%d) after a provider API 404', async status => {
+    const { wf, cs } = wireWorkflow()
+    const snapshots = createMockMediaSnapshots()
+    const service: CrawlService = Object.assign(Object.create(CrawlService.prototype), { snapshots })
+    cs.fetchRegular.mockImplementation(service.fetchRegular.bind(service))
+    cs.parseAndSaveContent.mockImplementation(service.parseAndSaveContent.bind(service))
+    const fetch = vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(new Response(null, { status: 404 })).mockResolvedValueOnce(fallback(status))
+    try {
+      await runWorkflow(wf, { url })
+      expect(snapshots.capture).toHaveBeenCalledOnce()
+      expect(cs.setCaptureStatus).not.toHaveBeenCalled()
+    } finally {
+      fetch.mockRestore()
+    }
+  })
+})
+
 describe('CrawlWorkflow acquisition Labs gates', () => {
   const youtube = 'https://www.youtube.com/watch?v=dQw4w9WgXcQ'
 

@@ -343,6 +343,8 @@
       "video_not_support_tips": ">>> Video cannot be played, please visit the original article <<<"
     },
     "bookmark_cell": {
+      "capture_unavailable": "Could not capture this article.",
+      "capture_retry_requested": "Capture requested. Refresh shortly to check the result.",
       "add_tag": "Add tag",
       "title_required": "Enter a title with at least one non-space character.",
       "edit_title_placeholder": "Enter title",
