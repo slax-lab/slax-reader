@@ -233,14 +233,15 @@ export class RssRepo {
       { timeout: 30_000 }
     )
   }
-  async claimDue(): Promise<RssFeedRow[]> {
+  async claimDue(): Promise<RssFeedRow | null> {
     const now = new Date(),
       until = new Date(now.valueOf() + 90_000),
       next = new Date(now.valueOf() + RSS_LIMITS.cooldownMs)
-    return this.prismaPg().$queryRaw`UPDATE sr_rss_feed SET lease_token=gen_random_uuid()::text,lease_until=${until},next_allowed_at=${next}
+    const rows = await this.prismaPg().$queryRaw<RssFeedRow[]>`UPDATE sr_rss_feed SET lease_token=gen_random_uuid()::text,lease_until=${until},next_allowed_at=${next}
       WHERE id IN (SELECT f.id FROM sr_rss_feed f WHERE f.next_fetch_at<=${now} AND f.next_allowed_at<=${now} AND (f.lease_until IS NULL OR f.lease_until<=${now})
         AND EXISTS (SELECT 1 FROM sr_rss_subscription s JOIN sr_user u ON u.id=s.user_id AND u.deleted_at IS NULL JOIN sr_user_lab_feature l ON l.user_id=s.user_id AND l.feature='rss' AND l.enabled WHERE s.feed_id=f.id)
-        ORDER BY f.next_fetch_at LIMIT 10 FOR UPDATE OF f SKIP LOCKED) RETURNING *`
+        ORDER BY f.next_fetch_at LIMIT 1 FOR UPDATE OF f SKIP LOCKED) RETURNING *`
+    return rows[0] ?? null
   }
   private async lockLease(tx: Tx, row: RssFeedRow) {
     const locked = await tx.$queryRaw`SELECT id FROM sr_rss_feed WHERE id=${row.id} AND lease_token=${row.lease_token} AND lease_until>${new Date()} FOR UPDATE`

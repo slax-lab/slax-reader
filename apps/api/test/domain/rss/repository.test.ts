@@ -163,7 +163,7 @@ describe('RSS PostgreSQL repository', () => {
     const first = await repo.claim(1, sub.id)
     expect(first.claimed).toBe(true)
     expect((await repo.claim(1, sub.id)).claimed).toBe(false)
-    expect(await repo.claimDue()).toEqual([])
+    expect(await repo.claimDue()).toBeNull()
     await db.query('UPDATE sr_rss_feed SET lease_token=$1 WHERE id=(SELECT feed_id FROM sr_rss_subscription WHERE id=$2)', ['newer', sub.id])
     await repo.finish(first, new RssError('source_unavailable', 502))
     expect((await repo.subscriptions(1))[0].error).toBeNull()
@@ -210,13 +210,13 @@ describe('RSS PostgreSQL repository', () => {
   test('304 keeps validators and entries, and due claims exclude disabled accounts', async () => {
     const sub = await add(1, 'https://example.com/feed', await feed())
     await due(sub.id)
-    const [claim] = await repo.claimDue()
+    const claim = (await repo.claimDue())!
     await repo.finish(claim, { unchanged: true })
     expect((await repo.subscriptions(1))[0]).toMatchObject({ etag: 'one', lease_token: null, error: null })
     expect(await repo.entries(1, null, null, 20)).toHaveLength(1)
     await due(sub.id)
     await db.query('UPDATE sr_user_lab_feature SET enabled=false')
-    expect(await repo.claimDue()).toEqual([])
+    expect(await repo.claimDue()).toBeNull()
   })
   test('pagination handles identical dates without duplicates', async () => {
     await add(
@@ -315,11 +315,24 @@ describe('shared Feed ownership and lifecycle', () => {
     await due(a.id)
     await db.query('UPDATE sr_user_lab_feature SET enabled=false WHERE user_id=1')
     const claimed = await repo.claimDue()
-    expect(claimed).toHaveLength(1)
-    expect(await repo.finish(claimed[0], { unchanged: true })).toBe(true)
+    expect(claimed).not.toBeNull()
+    expect(await repo.claimDue()).toBeNull()
+    expect(await repo.finish(claimed!, { unchanged: true })).toBe(true)
     await db.query('UPDATE sr_user_lab_feature SET enabled=false')
     await due(a.id)
-    expect(await repo.claimDue()).toEqual([])
+    expect(await repo.claimDue()).toBeNull()
+  })
+  test('due feeds are claimed one at a time, oldest first', async () => {
+    const a = await add(1, 'https://example.com/a', await feed())
+    const b = await add(1, 'https://example.com/b', await feed())
+    await due(a.id)
+    await db.query(
+      "UPDATE sr_rss_feed SET next_fetch_at=now()-interval '2 hour',next_allowed_at=now()-interval '1 hour' WHERE id=(SELECT feed_id FROM sr_rss_subscription WHERE id=$1)",
+      [b.id]
+    )
+    expect((await repo.claimDue())?.feed_url).toContain('/b')
+    expect((await repo.claimDue())?.feed_url).toContain('/a')
+    expect(await repo.claimDue()).toBeNull()
   })
   test('Labs invalidates the shared lease only when the last active subscriber disables RSS', async () => {
     const a = await add(1, 'https://example.com/feed', await feed())
