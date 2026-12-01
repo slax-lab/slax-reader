@@ -14,7 +14,8 @@ import { buildImageProxyUrl } from '@/utils/imager'
 import { fetchFeed, normalizeFeedUrl, RssError } from './rss/feed'
 import type { RssEntry, RssEntryDetail, RssSubscription, RssErrorCode, RssEntriesQuery, RssEntriesResponse, RssRefreshResponse } from '@slax-reader/contracts'
 
-// Below the five-minute cron interval so consecutive runs do not overlap.
+// Bounds how long one run keeps claiming feeds; a feed claimed near the deadline finishes past it, and an overlapping
+// run is safe because claims are leased.
 const RSS_TICK_BUDGET_MS = 4 * 60_000
 
 export function encodeRssCursor(userId: number, subscription: string | null, row: RssEntryRow): string {

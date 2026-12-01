@@ -265,9 +265,9 @@ export async function fetchFeed(url: string, validators: { etag?: string | null;
       response = await publicFetch(url, { headers }, { maxBytes: RSS_LIMITS.bytes, timeoutMs })
     } catch (error) {
       // A source that blocks or drops the Worker's own connection gets the single provider attempt.
-      const fallback = zyte()
-      if (!fallback) throw error
-      response = await fallback
+      const viaProvider = zyte()
+      if (!viaProvider) throw error
+      response = await viaProvider
     }
     const fallback = async () => {
       const retry = retryAfter(response.headers.get('Retry-After'))
