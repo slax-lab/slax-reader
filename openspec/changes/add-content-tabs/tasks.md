@@ -32,4 +32,4 @@
 
 - [x] 6.1 Show guidance from confirmed-disabled Labs and keep the existing Settings controls and acquisition gates.
 - [x] 6.2 Restore the URL draft on return from Settings. Verify dismissal order, account replacement, unknown Labs state, and unchanged title editing.
-- [ ] 6.3 Exercise the running Mobile application, review for regressions, and record the current version decision and post-implementation hands-on acceptance.
+- [x] 6.3 Exercise the running Mobile application, review for regressions, and record the current version decision and post-implementation hands-on acceptance.
