@@ -109,8 +109,10 @@ export function LinkInputDialog({visible, onDismiss, onSubmit, onSubmitFeed, onF
     </>}
     {!edit && available === 'url' && labsGuidance && onOpenLabsSettings ? <View style={styles.labsGuidance}>
       <SourceText style={[T.metadata, {color: C.secondaryText}]}>{t(labsGuidance)}</SourceText>
-      <TextAction testID="add-content-labs-settings" label={t('add_content_open_settings')} color={C.bodyText} style={{paddingHorizontal: 0, fontWeight: '600', textDecorationLine: 'underline'}}
-        disabled={submissionBusy} onPress={() => {if (!submitting.current && !pdfBusy) onOpenLabsSettings(text);}} />
+      <Pressable testID="add-content-labs-settings" accessibilityRole="link" accessibilityState={{disabled: submissionBusy}} hitSlop={4} style={styles.labsSettingsLink}
+        disabled={submissionBusy} onPress={() => {if (!submitting.current && !pdfBusy) onOpenLabsSettings(text);}}>
+        <SourceText style={[T.metadata, {color: submissionBusy ? C.mutedText : C.link}]}>{t('add_content_open_settings')}</SourceText>
+      </Pressable>
     </View> : null}
     {shownError ? <SourceText testID={IDs.AddLinkError} accessibilityLiveRegion="polite" style={[T.metadata, {color: shownError.color, marginTop: 8}]}>{t(shownError.key)}</SourceText> : null}
     {available !== 'file' || !savedId ? <SourceButton testID={edit ? undefined : IDs.AddLinkConfirm} label={label} busy={submissionBusy} disabled={submissionBusy} onPress={submit} style={{marginTop: 24}} /> : null}
@@ -131,5 +133,6 @@ const styles = StyleSheet.create({
   fileInfo: {flex: 1, gap: 4},
   hint: {marginTop: 12, gap: 4},
   hintActions: {flexDirection: 'row', flexWrap: 'wrap', gap: 20, marginTop: 2},
-  labsGuidance: {flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', columnGap: 4, marginTop: 8},
+  labsGuidance: {flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', columnGap: 16, marginTop: 8},
+  labsSettingsLink: {minHeight: 40, justifyContent: 'center'},
 });

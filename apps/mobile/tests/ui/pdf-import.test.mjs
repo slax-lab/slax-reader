@@ -324,12 +324,13 @@ for (const platform of ['ios', 'android']) test(`${platform} Add Content opens S
   const startAdd = () => act(async () => h.v.one('Pressable', props => props.accessibilityLabel === 'add_content_dialog_title').onPress());
   const address = () => h.v.one('TextInput', props => props.accessibilityLabel === 'add_link_placeholder');
   const dialogsVisible = () => h.v.all('SourceDialog').filter(props => props.testID === 'add-link' && props.visible);
+  const openSettings = () => act(async () => h.v.one('Pressable', props => props.testID === 'add-content-labs-settings').onPress());
   const draft = 'https://example.test/read?ref=a%2Bb#keep';
   await startAdd();
   const onDidDismiss = dialogsVisible()[0].onDidDismiss;
   assert.equal(h.hasText('add_content_labs_pdf_disabled'), true);
   await act(async () => address().onChangeText(draft));
-  await act(async () => h.action('add_content_open_settings').onPress());
+  await openSettings();
   assert.deepEqual(dialogsVisible(), []);
   if (platform === 'ios') {
     assert.deepEqual(h.navigations, []);
@@ -357,7 +358,7 @@ for (const platform of ['ios', 'android']) test(`${platform} Add Content opens S
   await startAdd();
   await act(async () => address().onChangeText(draft));
   const secondDidDismiss = dialogsVisible()[0].onDidDismiss;
-  await act(async () => h.action('add_content_open_settings').onPress());
+  await openSettings();
   if (platform === 'ios') await act(async () => secondDidDismiss());
   assert.deepEqual(h.navigations, [['Settings'], ['Settings']]);
   h.focused = false; await act(async () => h.render());

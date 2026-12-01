@@ -48,7 +48,7 @@ Only URL mode with confirmed RSS enablement SHALL evaluate a valid HTTP(S) addre
 
 ### Requirement: Mobile explains disabled Labs in Add Content
 
-The Mobile acquisition dialog SHALL show compact Settings guidance in URL mode for RSS or PDF Labs with a confirmed disabled state. It SHALL name only the confirmed-disabled capabilities. The guidance SHALL be absent from title editing, from modes other than URL, and when no capability is confirmed disabled.
+The Mobile acquisition dialog SHALL show compact Settings guidance in URL mode for RSS or PDF Labs with a confirmed disabled state. It SHALL name only the confirmed-disabled capabilities and use the same metadata typography, link color, and accessibility role as View Original in the Reader header. The guidance SHALL be absent from title editing, from modes other than URL, and when no capability is confirmed disabled.
 
 #### Scenario: The current account has disabled experiments
 - **WHEN** Mobile opens Add Content and a Labs response confirms RSS or PDF is disabled

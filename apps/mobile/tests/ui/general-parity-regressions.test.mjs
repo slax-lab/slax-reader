@@ -247,7 +247,7 @@ test('File remains independent of the Feed callback and title editing ignores al
   assert.equal(h.v.all('Pressable').filter(props => props.accessibilityRole === 'tab').length, 0);
   assert.equal(h.address().value, 'Existing title'); assert.equal(h.v.one('SourceButton').label, 'btn_confirm');
   assert.equal(h.hint(), false);
-  assert.equal(h.v.all('TextAction').some(props => props.label === 'add_content_open_settings'), false);
+  assert.equal(h.v.all('Pressable').some(props => props.testID === 'add-content-labs-settings'), false);
   await act(async () => h.address().onChangeText('  Renamed title  '));
   await act(async () => h.address().onSubmitEditing());
   assert.deepEqual(h.submitted, ['Renamed title']); assert.deepEqual(h.feeds, []); assert.deepEqual(h.imports, []);
@@ -266,7 +266,10 @@ test('URL mode explains only confirmed disabled Labs and passes the exact draft 
   assert.deepEqual(guidance(), ['add_content_labs_both_disabled']);
   const address = ' https://example.test/page?q=a%2Bb#keep ';
   await act(async () => h.address().onChangeText(address));
-  await act(async () => h.v.one('TextAction', props => props.label === 'add_content_open_settings').onPress());
+  const settings = h.v.one('Pressable', props => props.testID === 'add-content-labs-settings');
+  assert.equal(settings.accessibilityRole, 'link');
+  assert.deepEqual(flat(settings.children.props.style), {...theme.mobileTypography.metadata, color: theme.mobileColors.link});
+  await act(async () => settings.onPress());
   assert.deepEqual(opened, [address]); assert.deepEqual(h.submitted, []); assert.deepEqual(h.feeds, []);
 }));
 

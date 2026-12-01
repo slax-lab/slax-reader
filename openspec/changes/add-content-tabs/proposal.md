@@ -37,6 +37,8 @@ Web mixes URL saving and PDF selection in one form, while Mobile opens separate 
 
 On December 1, 2026, the requester exercised an interactive preview of the Settings entry and return flow, then approved implementing P2-11 on the online-feedback branch. The preview used synthetic state. It established the interaction requirements: name only confirmed-disabled Labs, open the existing Settings screen without changing switches, and return to Add Content with the typed link intact. Changes to a switch take effect through the existing Labs checks. Implementation acceptance is recorded separately.
 
+After exercising the implemented flow on the iPhone 12, the requester confirmed that the interaction worked and asked to match the Reader header's View Original link treatment for Open Settings.
+
 ### Original acquisition tabs
 
 The change requester requested a real-component Web and App demo in the isolated `feat/add-content-tabs` worktree, based on `origin/dev` at `2203281e`, and rejected a standalone mock implementation.

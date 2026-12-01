@@ -4,9 +4,11 @@
 
 - The requester approved the Settings round trip in a synthetic interactive preview and confirmed Mobile 1.0.36 (811) for this follow-up.
 - Mounted Mobile tests exercise both iOS dismissal and Android navigation, exact URL restoration, refreshed Labs tabs, clipboard isolation, account replacement during Settings, and the existing acquisition and title editor behavior.
-- The focused add-dialog, PDF import, and RSS controller suites passed 149 tests with zero failures or skips. Mobile TypeScript checking and strict OpenSpec validation passed. The Native host suite reported Kotlin timeouts while the device build ran concurrently.
+- A concurrent Mobile check timed out in six Kotlin and Swift host cases. All six passed a serial replay, and a fresh Mobile check passed all 1,407 tests after the device build stopped. iOS and Android JavaScript bundles exported successfully. After the link refinement, the focused add-dialog, PDF import, and RSS controller suites passed all 149 tests, and strict OpenSpec validation passed all 202 items.
 - Independent review identified that an omitted capability can represent a retired experiment. Guidance now requires the corresponding Labs result to explicitly report the capability disabled. The existing request cache represents recent successful account-scoped results and invalidates after a Settings mutation.
-- Human hands-on acceptance of the implemented follow-up is pending under `DESIGN.md` section 10.2.
+- An iOS 26.5 iPhone 17 Pro simulator exercised the Chinese light-profile UI at 402 pt using the actual Mobile application with synthetic Labs data. XCTest opened Add Content, entered a URL with the software keyboard visible, tapped Open Settings, used native Back, and checked the exact URL in the resumed dialog. The fixture kept RSS disabled. Enabling a capability and refreshing the tabs was exercised in the mounted suites.
+- The signed 1.0.36 (811) app installed and launched on the requester's iPhone 12. This developer build used a generator-produced Firebase-free AppDelegate and excluded the missing Firebase configuration. The tracked build inputs were restored.
+- On December 1, 2026, the requester exercised the implemented flow and confirmed that it worked. They requested that Open Settings match View Original from the Reader header. The refinement uses the Reader metadata typography, link color, link role, and spacing. Human confirmation of the revised appearance is pending.
 
 ## Scope and provenance
 
