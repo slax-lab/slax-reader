@@ -13,4 +13,4 @@
 ## 3. Verification
 
 - [x] 3.1 Run affected API and Web checks and exercise the missing, retry-success, valid, and inaccessible cases in a running environment with controlled source responses. Record commands, outcomes, and gaps in `validation.md`.
-- [ ] 3.2 Complete the Web verification matrix and obtain the change requester's hands-on acceptance before the task pull request. Record the acceptance in `validation.md`, run `pnpm exec openspec validate --all --strict`, and complete the repository review passes.
+- [x] 3.2 Complete the Web verification matrix and obtain the change requester's hands-on acceptance before the task pull request. Record the acceptance in `validation.md`, run `pnpm exec openspec validate --all --strict`, and complete the repository review passes.

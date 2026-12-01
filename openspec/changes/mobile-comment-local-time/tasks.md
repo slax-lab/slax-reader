@@ -14,4 +14,4 @@
 
 - [x] 3.1 Run the Mobile checks and strict OpenSpec validation. Exercise the HTML and PDF comment panel in a running Mobile fixture and record the evidence or an agent verification gap.
 - [x] 3.2 Review annotation threading and permissions for regressions and record the Mobile version decision.
-- [ ] 3.3 Record human hands-on acceptance before opening the pull request.
+- [x] 3.3 Record human hands-on acceptance before opening the pull request.
