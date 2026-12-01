@@ -196,6 +196,7 @@ export function ReaderScreen({navigation, route}: MobileScreenProps<'Reader'>) {
       pdf={isPdf ? {notesEnabled: Boolean(pdf && documentReady && !contentError && policy.showMarks && annotations.pdfMarkInfos.length)} : undefined}
       t={t} onDismiss={interactions.dismissToolbar} onDidDismiss={interactions.toolbarDidDismiss} onAction={interactions.action} />
     <ReaderCommentPanel visible={Boolean(panel)} mark={panel?.mark ?? null} text={panel?.text ?? ''} draftState={annotations.draftState} reply={annotations.reply} currentUserAvatar={String(bookmark.user.picture ?? '')}
+      currentAuthorId={currentUserId ? stableUserId : null}
       hideProfiles={!policy.showProfile} allowLine={policy.allowLine} allowComment={policy.allowComment} autoFocus={appActive && life.routeVisible && life.transitionReady && (panel?.autoFocus ?? false)} busy={annotations.markBusy}
       menu={appActive && life.routeVisible ? annotations.commentMenu : null} onMenu={annotations.setCommentMenu} t={t} onClose={annotations.dismissPanel}
       onCopy={() => run(annotations.copyText())} onCopyComment={comment => run(annotations.copyComment(comment))} onHighlight={() => run(annotations.highlight())} onReply={annotations.replyTo}

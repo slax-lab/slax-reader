@@ -129,11 +129,13 @@ export function buildReaderMarks(records: MarkRecord[], profiles: MarkCommentPro
       avatar: policy.showProfile ? userUuid === currentUser.id ? String(currentUser.picture ?? '') : profile?.avatar ?? '' : '',
     }
     const approx = jsonObject(record.approx_source)
+    // The HTML bridge constructs a Date before the native panel receives the comment.
+    const createdAt = [2, 3, 5].includes(record.type) ? new Date(parseSourceTimestamp(record.created_at)) : null
     return [{ id: id(record.id), uuid: record.id, user_id: userId, type: record.type as ReaderMarkDetail['mark_list'][number]['type'],
       source: source ?? id(String(metadata.parent_id ?? '')), approx_source: source !== null && typeof approx.exact === 'string' ? approx as ReaderApprox : null,
       parent_id: id(String(metadata.parent_id ?? '')), root_id: id(String(metadata.root_id ?? '')),
       parent_uid: String(metadata.parent_id ?? ''), root_uid: String(metadata.root_id ?? ''),
-      comment: record.comment, created_at: record.created_at, is_deleted: record.is_deleted !== 0,
+      comment: record.comment, created_at: createdAt && Number.isFinite(createdAt.getTime()) ? createdAt.toISOString() : record.created_at, is_deleted: record.is_deleted !== 0,
     }]
   })
   return { mark_list, user_list: users }
