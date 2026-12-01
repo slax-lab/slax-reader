@@ -44,8 +44,8 @@ export function FloatingActions({visible, isCollection, starred, archived, outli
 
 export {ReaderSheet} from './components/ReaderSheet'
 
-export function ReaderToolbar({visible, collection, youtube, starred, archived, pdf, t, onDismiss, onDidDismiss, onAction}: {visible: boolean; collection: boolean; youtube: boolean; starred: boolean; archived: boolean; pdf?: {notesEnabled: boolean}; t: Translate; onDismiss(): void; onDidDismiss?(): void; onAction(id: string): void}) {
-  const actions: {id: string; label: string; icon: MobileAssetName; pro?: boolean; disabled?: boolean}[] = [
+export function ReaderToolbar({visible, collection, youtube, starred, archived, pdf, appearanceAvailable, t, onDismiss, onDidDismiss, onAction}: {visible: boolean; collection: boolean; youtube: boolean; starred: boolean; archived: boolean; pdf?: {notesEnabled: boolean}; appearanceAvailable?: boolean; t: Translate; onDismiss(): void; onDidDismiss?(): void; onAction(id: string): void}) {
+  const actions: {id: string; label: string; icon?: MobileAssetName; pro?: boolean; disabled?: boolean}[] = [
     {id: 'outline', label: t('detail_toolbar_summary'), icon: 'ic_bottom_panel_summary', pro: true},
     ...(pdf ? [{id: 'pdf-notes', label: t('pdf_notes'), icon: 'ic_bottom_panel_comment' as const, disabled: !pdf.notesEnabled}] : []),
     ...(youtube ? [{id: 'transcript', label: t('detail_toolbar_transcript'), icon: 'ic_bottom_panel_transcript' as const}] : []),
@@ -55,11 +55,12 @@ export function ReaderToolbar({visible, collection, youtube, starred, archived, 
     {id: 'share', label: t('detail_toolbar_share'), icon: 'ic_bottom_panel_share'},
     {id: 'feedback', label: t('detail_toolbar_feedback'), icon: 'ic_bottom_panel_feedback'},
     ...(!collection ? [{id: 'delete', label: t('detail_toolbar_delete'), icon: 'ic_bottom_panel_delete' as const}] : []),
+    ...(appearanceAvailable ? [{id: 'appearance', label: t('reader_appearance_title')}] : []),
   ]
   const inset = useSafeAreaInsets()
   return <SourceSheetModal visible={visible} onDismiss={onDismiss} onDidDismiss={onDidDismiss}>
     <View style={[styles.toolbarSheet, {paddingBottom: inset.bottom + 24}]}><View style={styles.toolbarGrid}>{actions.map(action => <Pressable key={action.id} onPress={() => {if (!action.disabled) onAction(action.id)}} disabled={action.disabled} accessibilityState={{disabled: Boolean(action.disabled)}} style={[styles.toolbarItem, action.disabled && {opacity: .4}]} accessibilityRole="button" accessibilityLabel={action.label} testID={`reader-toolbar-${action.id}`}>
-      {({pressed}) => <><View style={styles.toolbarIcon}>{pressed && !action.disabled ? <View pointerEvents="none" style={[StyleSheet.absoluteFill, {borderRadius: 16, backgroundColor: C.pressedOverlay}]} /> : null}<SourceIcon name={action.icon} size={24} />{action.pro ? <SourceIcon name="ic_bottom_panel_pro" size={24} style={styles.toolbarPro} /> : null}</View>
+      {({pressed}) => <><View style={styles.toolbarIcon}>{pressed && !action.disabled ? <View pointerEvents="none" style={[StyleSheet.absoluteFill, {borderRadius: 16, backgroundColor: C.pressedOverlay}]} /> : null}{action.icon ? <SourceIcon name={action.icon} size={24} /> : <SourceText accessible={false} style={T.body}>Aa</SourceText>}{action.pro ? <SourceIcon name="ic_bottom_panel_pro" size={24} style={styles.toolbarPro} /> : null}</View>
       <SourceText style={[T.toolbarLabel, {marginTop: 8}]}>{action.label}</SourceText></>}
     </Pressable>)}</View></View>
   </SourceSheetModal>

@@ -30,7 +30,7 @@ export interface ReaderScope extends ReaderIdentity, ReaderLifetime {
 }
 export type ReaderTelemetry = ReturnType<typeof useTelemetry>
 export type ReaderLocalSnapshot = {revision: number; values: Record<string, unknown>}
-export type ReaderOverlay = 'toolbar' | 'overview' | 'tags' | 'edit' | 'delete' | 'subscription' | null
+export type ReaderOverlay = 'toolbar' | 'appearance' | 'overview' | 'tags' | 'edit' | 'delete' | 'subscription' | null
 export interface ReaderDocumentTransitions {
   acceptRecord(record: BookmarkRecord): void
   hydrateProfiles(profiles: MarkCommentProfile[]): void

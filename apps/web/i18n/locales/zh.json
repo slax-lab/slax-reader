@@ -117,6 +117,18 @@
     "invalid_file": "请选择 PDF 文件。",
     "upload_failed": "PDF 上传失败，请重试。"
   },
+  "reader_appearance": {
+    "title": "阅读外观",
+    "size": "字号",
+    "typeface": "字体",
+    "small": "小",
+    "standard": "标准",
+    "large": "大",
+    "original": "原字体",
+    "serif": "衬线",
+    "sans-serif": "无衬线",
+    "reset": "恢复默认"
+  },
   "common": {
     "app": {
       "name": "Slax Reader",

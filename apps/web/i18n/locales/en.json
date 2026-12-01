@@ -117,6 +117,18 @@
     "invalid_file": "Choose a PDF file.",
     "upload_failed": "PDF upload failed. Please retry."
   },
+  "reader_appearance": {
+    "title": "Reading appearance",
+    "size": "Text size",
+    "typeface": "Typeface",
+    "small": "Small",
+    "standard": "Standard",
+    "large": "Large",
+    "original": "Original",
+    "serif": "Serif",
+    "sans-serif": "Sans serif",
+    "reset": "Restore defaults"
+  },
   "common": {
     "app": {
       "name": "Slax Reader",
