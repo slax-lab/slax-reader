@@ -392,10 +392,19 @@ describe('Fork service publication boundary', () => {
     }
   })
 
+  it('projects a sent receipt only for a successful copy of this source', async () => {
+    source.forked_from_id = null
+    repo.viewerStatus = vi.fn(async () => ({ status: 'success', uuid: 'copy', receipt: source.uuid }))
+    expect(await service.metadata(ctx, source)).toMatchObject({ viewer_fork_status: 'success', viewer_fork_receipt: 'sent' })
+    repo.viewerStatus = vi.fn(async () => ({ status: 'success', uuid: 'copy', receipt: 'another-source' }))
+    expect((await service.metadata(ctx, source)).viewer_fork_receipt).toBeUndefined()
+  })
+
   it.each(['pending', 'pending_retry', 'parseing', 'success', 'failed'])('projects viewer Fork state for %s', async status => {
     repo.viewerStatus = vi.fn(async () => ({ status: status === 'success' || status === 'failed' ? status : 'pending', uuid: 'copy' }))
     source.forked_from_id = null
     expect(await service.metadata(ctx, source)).toMatchObject({ viewer_fork_status: status === 'success' || status === 'failed' ? status : 'pending', viewer_fork_uid: 'copy' })
+    expect((await service.metadata(ctx, source)).viewer_fork_receipt).toBeUndefined()
   })
 
   it('never queries another viewer state for an anonymous request', async () => {

@@ -33,8 +33,8 @@ The public reader SHALL explain that saving lets the reader return to the articl
 - **THEN** the reader sees an actionable failure in context and may explicitly retry
 - **WHEN** the copy's synchronized state has not changed since the reader's action
 - **THEN** the page retains the accepted processing state without resubmitting the copy
-- **WHEN** the page cannot observe the reader's copy locally
-- **THEN** admission confirms the save without an email-sent claim
+- **WHEN** local sync cannot follow the reader's copy
+- **THEN** the page reads the reader's status from the server, with bounded reads that pause in the background, and still shows success, failure and the email-sent line from that status
 
 ### Requirement: Accessible theme-aware visual treatment
 

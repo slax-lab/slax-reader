@@ -105,6 +105,7 @@ describe.runIf(!!url)('Fork publication against PostgreSQL', () => {
       vi.unstubAllGlobals()
     }
     expect(await repo.receiptSource(relation.bookmark_id, request.userId)).toBe(request.source.uuid)
+    expect(await repo.viewerStatus(request.userId, request.source.id, request.targetUrl)).toEqual({ status: 'success', uuid: relation.uuid, receipt: request.source.uuid })
     const copy = await client.sr_user_bookmark.findUniqueOrThrow({ where: { id: relation.id }, include: { bookmark: true } })
     expect(copy.metadata).toMatchObject({ fork_receipt: request.source.uuid, bookmark: { status: 'success' } })
 

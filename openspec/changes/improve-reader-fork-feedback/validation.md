@@ -102,3 +102,12 @@ This revision keeps the reader feedback and receipt behavior and replaces their 
 - Worker runtime: `FORK_SMOKE=1 pnpm api -- test:http` sent receipts for the HTML, shortcut and podcast sources through the captured Resend fixture. Each copy row carried its source UUID in `fork_receipt`, the reader's private metadata returned `viewer_fork_uid`, and anonymous metadata omitted it. The run then failed at the existing media publication retry assertion (`forkSmoke.ts:671`) amid `missing_vector_maintenance_workflow` errors. The unmodified branch failed in the same media path with a request timeout, as recorded in Running environment.
 - PowerSync behavior: the installed `@powersync/shared-internals` 1.6.0 `watchWithCallback` runs its query once on registration (`triggerImmediate`), so the button reads the copy's current state before the reader acts.
 - Not verified: the reader page against a deployed PowerSync stream. The component tests drive the copy row through the local-copy composable, and the Worker smoke confirms the server writes that the stream carries.
+
+## Server fallback when local sync cannot follow the copy
+
+The local-sync revision confirmed a save on acknowledgement when the page had no local database, and waited indefinitely when the database was starting, offline or before its first sync. Mobile browsers start PowerSync without a shared worker, and an initialization that times out leaves the page on REST. This follow-up restores the metadata-only read from #756 as a bounded fallback whenever local sync is not connected with a completed first sync.
+
+- The viewer status read again bypasses the Hyperdrive cache and returns `viewer_fork_receipt: 'sent'` only for a successful copy whose marker names the source.
+- 497 API tests passed, including the receipt projection for this source only. API typecheck passed and lint had no errors. With a task-owned PostgreSQL 17 container, all 48 Fork and media integration tests passed, including the uncached status read returning the marker.
+- 822 Web tests passed across the Snapshot, Modal, page, server and local-first suites. New cases cover a save confirmed by server reads, the email line from the server, a failed copy reported instead of confirmed, reads paused in the background and resumed on return, and no server reads while local sync follows the copy. Web `vue-tsc` passed. The changed files had no lint errors. Strict OpenSpec validation passed 195 items.
+- Not verified: a real mobile browser whose PowerSync initialization fails.

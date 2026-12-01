@@ -331,16 +331,21 @@ export class BookmarkForkRepo {
     }
   }
 
-  async viewerStatus(userId: number, sourceId: number, targetUrl: string): Promise<{ status: 'pending' | 'success' | 'failed' | null; uuid?: string }> {
-    const relation = await this.client().sr_user_bookmark.findFirst({
-      where: { user_id: userId, deleted_at: null, bookmark: { target_url: targetUrl, private_user: userId } },
-      include: { bookmark: true }
-    })
-    if (!relation) return { status: null }
-    const status = relation.bookmark.status
-    if (['pending', 'pending_retry', 'parseing', 'retrying', 'pending_import'].includes(status)) return { status: 'pending', uuid: relation.uuid }
-    if (status === 'failed') return { status: 'failed', uuid: relation.uuid }
-    return { status: status === 'success' && relation.forked_from_id === sourceId ? 'success' : null, uuid: relation.uuid }
+  async viewerStatus(userId: number, sourceId: number, targetUrl: string): Promise<{ status: 'pending' | 'success' | 'failed' | null; uuid?: string; receipt?: string | null }> {
+    // A reader that cannot follow its copy through local sync reads this after admission; a cached row would be stale.
+    const [copy] = await this.client().$queryRaw<{ status: string; forked_from_id: number | null; uuid: string; receipt: string | null }[]>`
+      SELECT bookmark.status, copy.forked_from_id, copy.uuid, copy.metadata->>'fork_receipt' AS receipt FROM sr_user_bookmark copy
+      JOIN sr_bookmark bookmark ON bookmark.id = copy.bookmark_id
+      WHERE copy.user_id = ${userId} AND copy.deleted_at IS NULL
+        AND bookmark.target_url = ${targetUrl} AND bookmark.private_user = ${userId}
+        AND CURRENT_TIMESTAMP IS NOT NULL
+      LIMIT 1
+    `
+    if (!copy) return { status: null }
+    const { status, uuid, receipt } = copy
+    if (['pending', 'pending_retry', 'parseing', 'retrying', 'pending_import'].includes(status)) return { status: 'pending', uuid }
+    if (status === 'failed') return { status: 'failed', uuid }
+    return { status: status === 'success' && copy.forked_from_id === sourceId ? 'success' : null, uuid, receipt }
   }
 
   /** The source UUID of the last receipt sent for this copy; it reaches the reader through PowerSync. */

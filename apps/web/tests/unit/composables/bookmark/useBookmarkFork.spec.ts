@@ -4,7 +4,7 @@ import SnapshotForkButton from '~/components/Snapshot/SnapshotForkButton.vue'
 
 import { bindSnapshotEmail, consumeSnapshotSaveFeedback, finishSnapshotEmail, finishSnapshotSave, startSnapshotSave } from '~/utils/bookmarkFork'
 
-import { mockNuxtImport } from '@nuxt/test-utils/runtime'
+import { mockNuxtImport, registerEndpoint } from '@nuxt/test-utils/runtime'
 import { flushPromises, mount } from '@vue/test-utils'
 import { useBookmarkFork } from '~/composables/bookmark/useBookmarkFork'
 import type { LocalForkCopy } from '~/composables/bookmark/useLocalForkCopy'
@@ -12,7 +12,9 @@ import { beforeEach, expect, it, vi } from 'vitest'
 
 const mocks = vi.hoisted(() => ({ post: vi.fn(), login: vi.fn(), toast: vi.fn(), user: null as any }))
 type CopySlot = { value: LocalForkCopy | null }
-const local = vi.hoisted(() => ({ copies: new Map<string, CopySlot>(), available: true as boolean, slot: null as unknown as (uid: string) => CopySlot }))
+const local = vi.hoisted(() => ({ copies: new Map<string, CopySlot>(), following: true as boolean, slot: null as unknown as (uid: string) => CopySlot }))
+const server = vi.hoisted(() => ({ fetch: vi.fn() }))
+registerEndpoint('/api/content/source', (event: { path?: string; node?: { req?: { url?: string } } }) => server.fetch(event.path ?? event.node?.req?.url))
 vi.mock('~/composables/bookmark/useLocalForkCopy', async () => {
   const { computed, ref, toValue } = await import('vue')
   // Rows arrive later than the first read, as PowerSync results do; each copy UUID keeps one reactive slot.
@@ -23,7 +25,7 @@ vi.mock('~/composables/bookmark/useLocalForkCopy', async () => {
   return {
     useLocalForkCopy: (uid: MaybeRef<string | null>) => ({
       copy: computed(() => local.slot(toValue(uid) ?? '').value),
-      available: ref(local.available)
+      following: ref(local.following)
     })
   }
 })
@@ -52,7 +54,9 @@ beforeEach(() => {
   useRuntimeConfig().public.PUBLIC_BASE_URL = 'https://reader.test'
   mocks.user = reactive({ isLogin: true, userInfo: { userId: 1 }, generation: 0 })
   local.copies.clear()
-  local.available = true
+  local.following = true
+  server.fetch.mockReset()
+  server.fetch.mockResolvedValue({ metadata: { viewer_fork_status: 'pending', has_fork: false, fork: null } })
   Object.defineProperty(navigator, 'onLine', { value: true, configurable: true })
 })
 const sourceUuid = '00000000-0000-4000-8000-000000000001'
@@ -153,15 +157,102 @@ it('ignores a reused copy until its state changes after the click', async () => 
   button.unmount()
 })
 
-it('treats admission as the confirmation when the page has no local database', async () => {
-  local.available = false
-  const button = mountButton()
-  mocks.post.mockResolvedValueOnce({ bmId: '', bookmark_uid: 'copy' })
-  await button.get('button').trigger('click')
-  await flushPromises()
-  expect(button.get('button').attributes('aria-busy')).toBe('false')
-  expect(button.get('.fork-feedback').text()).toContain('bookmark_fork.saved_copy')
-  button.unmount()
+it('reads the server status when local sync cannot follow the copy', async () => {
+  vi.useFakeTimers()
+  try {
+    local.following = false
+    const button = mountButton()
+    mocks.post.mockResolvedValueOnce({ bmId: '', bookmark_uid: 'copy' })
+    await button.get('button').trigger('click')
+    await flushPromises()
+    expect(button.get('button').attributes('aria-busy')).toBe('true')
+    await vi.advanceTimersByTimeAsync(10)
+    await flushPromises()
+    expect(server.fetch).toHaveBeenCalledWith(expect.stringContaining('/api/content/source?meta=1'))
+
+    server.fetch.mockResolvedValue({ metadata: { viewer_fork_status: 'success', viewer_fork_uid: 'copy', has_fork: false, fork: null } })
+    await vi.advanceTimersByTimeAsync(3000)
+    await flushPromises()
+    expect(button.get('button').attributes('aria-busy')).toBe('false')
+    expect(button.get('.fork-feedback').text()).toContain('bookmark_fork.saved_copy')
+    expect(button.text()).not.toContain('bookmark_fork.email_sent')
+
+    server.fetch.mockResolvedValue({ metadata: { viewer_fork_status: 'success', viewer_fork_receipt: 'sent', has_fork: false, fork: null } })
+    await vi.advanceTimersByTimeAsync(5000)
+    await flushPromises()
+    expect(button.text()).toContain('bookmark_fork.email_sent')
+    const reads = server.fetch.mock.calls.length
+    await vi.advanceTimersByTimeAsync(120_000)
+    expect(server.fetch).toHaveBeenCalledTimes(reads)
+    button.unmount()
+  } finally {
+    vi.useRealTimers()
+  }
+})
+
+it('reports a failed copy from the server fallback instead of confirming admission', async () => {
+  vi.useFakeTimers()
+  try {
+    local.following = false
+    const button = mountButton()
+    mocks.post.mockResolvedValueOnce({ bmId: '', bookmark_uid: 'copy' })
+    await button.get('button').trigger('click')
+    await flushPromises()
+    server.fetch.mockResolvedValue({ metadata: { viewer_fork_status: 'failed', viewer_fork_uid: 'copy', has_fork: false, fork: null } })
+    await vi.advanceTimersByTimeAsync(10)
+    await flushPromises()
+    await flushPromises()
+    expect(button.get('button').text()).toBe('bookmark_fork.retry')
+    expect(button.find('.fork-feedback').text()).toContain('bookmark_fork.failed_title')
+    button.unmount()
+  } finally {
+    vi.useRealTimers()
+  }
+})
+
+it('stops server reads in the background and reads again on return', async () => {
+  vi.useFakeTimers()
+  const hidden = ref<DocumentVisibilityState>('visible')
+  vi.spyOn(document, 'visibilityState', 'get').mockImplementation(() => hidden.value)
+  try {
+    local.following = false
+    const button = mountButton()
+    mocks.post.mockResolvedValueOnce({ bmId: '', bookmark_uid: 'copy' })
+    await button.get('button').trigger('click')
+    await flushPromises()
+    await vi.advanceTimersByTimeAsync(10)
+    await flushPromises()
+    hidden.value = 'hidden'
+    document.dispatchEvent(new Event('visibilitychange'))
+    await vi.advanceTimersByTimeAsync(10)
+    await flushPromises()
+    const reads = server.fetch.mock.calls.length
+    await vi.advanceTimersByTimeAsync(60_000)
+    expect(server.fetch).toHaveBeenCalledTimes(reads)
+    hidden.value = 'visible'
+    document.dispatchEvent(new Event('visibilitychange'))
+    await vi.advanceTimersByTimeAsync(10)
+    await flushPromises()
+    expect(server.fetch.mock.calls.length).toBeGreaterThan(reads)
+    button.unmount()
+  } finally {
+    vi.useRealTimers()
+  }
+})
+
+it('does not read the server while local sync follows the copy', async () => {
+  vi.useFakeTimers()
+  try {
+    const button = mountButton()
+    mocks.post.mockResolvedValueOnce({ bmId: '', bookmark_uid: 'copy' })
+    await button.get('button').trigger('click')
+    await flushPromises()
+    await vi.advanceTimersByTimeAsync(60_000)
+    expect(server.fetch).not.toHaveBeenCalled()
+    button.unmount()
+  } finally {
+    vi.useRealTimers()
+  }
 })
 
 it('continues a save admitted during sign-in from its copy row', async () => {

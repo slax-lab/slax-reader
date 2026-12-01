@@ -358,7 +358,7 @@ export class BookmarkForkService {
     return { content_key: keys.content_key, content_md_key: state.text_status === 'ready' ? keys.content_md_key : '', content_word_count: source.bookmark.content_word_count }
   }
 
-  async metadata(ctx: ContextManager, destination: Pick<ForkSource, 'id' | 'user_id' | 'forked_from_id' | 'bookmark' | 'metadata'>): Promise<BookmarkForkMetadata> {
+  async metadata(ctx: ContextManager, destination: Pick<ForkSource, 'id' | 'uuid' | 'user_id' | 'forked_from_id' | 'bookmark' | 'metadata'>): Promise<BookmarkForkMetadata> {
     const result: BookmarkForkMetadata = {
       has_fork: destination.forked_from_id != null,
       fork: null,
@@ -369,6 +369,7 @@ export class BookmarkForkService {
         const viewer = await this.repo.viewerStatus(ctx.getUserId(), destination.id, this.destinationUrl(destination, ctx.getUserId()))
         result.viewer_fork_status = viewer.status
         if (viewer.uuid) result.viewer_fork_uid = viewer.uuid
+        if (viewer.status === 'success' && viewer.receipt === destination.uuid) result.viewer_fork_receipt = 'sent'
       } catch (error) {
         if (!(error instanceof MultiLangError)) throw error
       }

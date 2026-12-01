@@ -89,6 +89,8 @@ export interface BookmarkForkMetadata {
   viewer_fork_status?: 'pending' | 'success' | 'failed' | null
   /** Viewer-only: the reader's own copy behind viewer_fork_status. */
   viewer_fork_uid?: string
+  /** Viewer-only: the provider accepted this copy's receipt for this source. */
+  viewer_fork_receipt?: 'sent'
   has_fork: boolean
   fork: BookmarkForkAttribution | null
 }

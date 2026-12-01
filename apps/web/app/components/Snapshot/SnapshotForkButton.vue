@@ -102,8 +102,10 @@ const { t } = useI18n()
 const account = useAccountContext()
 const source = toRef(props, 'bookmarkUid')
 const copyUid = ref<string | null>(props.viewerForkUid ?? null)
-const { copy, available } = useLocalForkCopy(copyUid)
+const { copy, following } = useLocalForkCopy(copyUid)
 const intended = ref(false)
+// When local sync cannot follow the copy (no database, offline, first sync pending), read the server status instead.
+const observation = shallowRef<BookmarkForkMetadata>()
 // A reused copy row can still show an earlier save when this attempt starts; only a later change belongs to it.
 const baseline = shallowRef<LocalForkCopy | null>(null)
 const localStatus = computed<BookmarkForkMetadata['viewer_fork_status'] | undefined>(() => {
@@ -114,12 +116,18 @@ const localStatus = computed<BookmarkForkMetadata['viewer_fork_status'] | undefi
   return row.status === 'success' || row.status === 'failed' ? row.status : undefined
 })
 watch(localStatus, value => { if (value) baseline.value = null })
-const status = computed(() => localStatus.value ?? props.viewerForkStatus)
-// Without a local database this page cannot observe the copy, so admission is the confirmation, as before.
-const { fork, pending, processing, saved, error, loginOpen } = useBookmarkFork(source, status, () => available.value === false)
+// A finished result from either source wins, so a lagging local row cannot pull a confirmed save back to processing.
+const status = computed(() => {
+  const local = localStatus.value
+  const server = observation.value?.viewer_fork_status
+  if (local === 'success' || local === 'failed') return local
+  if (server === 'success' || server === 'failed') return server
+  return local ?? server ?? props.viewerForkStatus
+})
+const { fork, pending, processing, saved, error, loginOpen } = useBookmarkFork(source, status)
 const busy = computed(() => pending.value || processing.value)
 const confirmed = computed(() => saved.value && intended.value)
-const mailSent = computed(() => confirmed.value && !!copy.value && copy.value.receipt === props.bookmarkUid)
+const mailSent = computed(() => confirmed.value && (copy.value?.receipt === props.bookmarkUid || observation.value?.viewer_fork_receipt === 'sent'))
 const failure = computed(() => busy.value || saved.value ? '' : error.value || (intended.value && status.value === 'failed' ? t('bookmark_fork.failed') : ''))
 const feedbackDismissed = ref(false)
 const feedbackVisible = computed(() => !feedbackDismissed.value && (busy.value || confirmed.value || !!failure.value))
@@ -162,9 +170,71 @@ function disableLeavingSurface(element: Element) {
 const { height } = useElementSize(surface, undefined, { box: 'border-box' })
 watchEffect(() => emit('cardHeight', cardVisible.value ? height.value : 0))
 
+// While local sync cannot follow the copy, read the server with backoff. The copy step can take minutes; a receipt
+// follows publication within seconds or not at all, so receipt reads stop early. A foreground return reads again.
+const visibility = useDocumentVisibility()
+const receiptReads = ref(0)
+const awaitingReceipt = computed(() => confirmed.value && !mailSent.value && receiptReads.value < 3)
+const needsServer = computed(() => !following.value && (processing.value || awaitingReceipt.value))
+let timer: ReturnType<typeof setTimeout> | undefined
+let controller: AbortController | undefined
+let attempts = 0
+let mounted = false
+
+function stopReading() {
+  clearTimeout(timer)
+  timer = undefined
+  controller?.abort()
+  controller = undefined
+}
+
+function readServer(delay = Math.min(2000 * 1.5 ** attempts, 30_000)) {
+  if (!mounted || !needsServer.value || visibility.value === 'hidden' || timer || controller || attempts >= 20) return
+  timer = setTimeout(async () => {
+    timer = undefined
+    const request = new AbortController()
+    controller = request
+    attempts++
+    if (confirmed.value) receiptReads.value++
+    try {
+      const { metadata } = await $fetch<{ metadata: BookmarkForkMetadata }>(`/api/content/${encodeURIComponent(props.bookmarkUid)}`, {
+        query: { meta: '1' },
+        signal: request.signal,
+        retry: 0,
+        timeout: 5000
+      })
+      if (request.signal.aborted) return
+      observation.value = metadata
+      if (metadata.viewer_fork_uid) copyUid.value = metadata.viewer_fork_uid
+    } catch {
+      // A failed read keeps the accepted save in progress.
+    } finally {
+      if (!request.signal.aborted) {
+        controller = undefined
+        readServer()
+      }
+    }
+  }, delay)
+}
+
+watch(needsServer, needed => {
+  if (!needed) return stopReading()
+  attempts = 0
+  readServer(0)
+})
+// The receipt follows publication within seconds, so reading for it restarts the backoff.
+watch(confirmed, done => { if (done) attempts = 0 })
+watch(visibility, state => {
+  if (state === 'hidden') return stopReading()
+  attempts = 0
+  readServer(0)
+})
 watch([source, () => account.context.value.generation], () => {
+  stopReading()
   intended.value = false
   baseline.value = null
+  observation.value = undefined
+  receiptReads.value = 0
   copyUid.value = props.viewerForkUid ?? null
   feedbackDismissed.value = false
 }, { flush: 'sync' })
@@ -183,6 +253,7 @@ function dismissFeedback() {
 }
 
 onMounted(() => {
+  mounted = true
   const resuming = consumeSnapshotSaveFeedback(props.bookmarkUid, account.token.value)
   intended.value = resuming !== null
   if (resuming) copyUid.value = resuming
@@ -192,8 +263,13 @@ onMounted(() => {
     url.searchParams.delete('save_failed')
     history.replaceState(history.state, '', url)
   }
+  readServer(0)
 })
-onBeforeUnmount(() => emit('cardHeight', 0))
+onBeforeUnmount(() => {
+  mounted = false
+  stopReading()
+  emit('cardHeight', 0)
+})
 
 async function activate() {
   if (disabled.value) return
@@ -202,7 +278,10 @@ async function activate() {
     return
   }
   feedbackDismissed.value = false
+  stopReading()
   baseline.value = copy.value
+  observation.value = undefined
+  receiptReads.value = 0
   const result = await fork(props.bookmarkUid)
   if (result) {
     intended.value = true
