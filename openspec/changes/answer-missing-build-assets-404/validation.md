@@ -29,6 +29,10 @@ Production build served by `wrangler pages dev`:
 
 Chrome against the same build: after `/login` loaded, every later `/_nuxt/*.js` request was redirected to a missing file. A client navigation to `/guide` received 404 for its chunks, Nuxt's chunk-error handling reloaded the document at `/guide` (`navigation` type `navigate`), and no page error was raised. Without the page the same chunks returned 200 HTML.
 
+## Human hands-on acceptance
+
+On 2026-12-01 the prepared preview was opened in the requester's own Chrome: the production build of this branch (`pnpm web -- build` with the CI placeholder environment) served by `wrangler pages dev` on `http://127.0.0.1:8801`, beside production. Before the preview, `curl` against it returned 404 with `Cache-Control: no-store` for `/_nuxt/zz-missing.js` and `/_nuxt/builds/meta/zz-missing.json`, and 200 HTML for `/bookmarks` and `/login`; production returned 200 HTML with `max-age=31536000, immutable` for the same missing asset. The requester (daguang) checked `/_nuxt/zz-missing.js` locally and on production and the local `/login` route, and accepted the change with no adjustment requested.
+
 ## Declared gaps
 
 - Edge caching of a 404 on the production zone was not exercised; `wrangler pages dev` reproduces Pages asset serving and `_headers`, not the zone cache. After deployment, confirm `curl -I https://r.slax.com/_nuxt/<missing>.js` returns 404 twice without `cf-cache-status: HIT`.
