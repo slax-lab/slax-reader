@@ -26,13 +26,15 @@ const cookieOptions = () => ({
 
 const feedbackCookieName = (source: string) => `slax_save_feedback_${source}`
 
-export function consumeSnapshotSaveFeedback(source: string, token: string | null | undefined) {
+/** The copy UUID ('' when unknown) of a save admitted during sign-in for this session, or null. */
+export function consumeSnapshotSaveFeedback(source: string, token: string | null | undefined): string | null {
   const cookies = useCookies()
   const name = feedbackCookieName(source)
-  const value = cookies.get(name, { doNotParse: true })
-  if (!value) return false
+  const value = cookies.get(name, { doNotParse: true }) as string | undefined
+  if (!value) return null
   cookies.remove(name, cookieOptions())
-  return value === tokenFingerprint(token)
+  const [fingerprint, copy = ''] = value.split(':')
+  return fingerprint === tokenFingerprint(token) ? copy : null
 }
 
 // The reader and the provider callback can run on different session-sharing hosts.
@@ -71,7 +73,10 @@ export async function finishSnapshotSave(target: string, attribution: WebAuthAtt
       signal: admission.signal,
       errorInterceptors: () => {}
     }, true)
-    if (accepted) cookies.set(feedbackCookieName(attribution.source_bookmark_id), tokenFingerprint(token), { ...cookieOptions(), maxAge: 5 * 60 })
+    if (accepted) {
+      const copy = accepted.bookmark_uid && SNAPSHOT_BOOKMARK_ID_PATTERN.test(accepted.bookmark_uid) ? accepted.bookmark_uid : ''
+      cookies.set(feedbackCookieName(attribution.source_bookmark_id), `${tokenFingerprint(token)}:${copy}`, { ...cookieOptions(), maxAge: 5 * 60 })
+    }
     else url.searchParams.set('save_failed', '1')
   } catch {
     signal.throwIfAborted()

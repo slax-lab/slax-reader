@@ -94,8 +94,7 @@
     "view_bookmarks": "已存文章",
     "failed_title": "未能保存这篇文章",
     "retry": "重试",
-    "checking": "正在读取…",
-    "check_status": "查看进度"
+    "checking": "正在读取…"
   },
   "pdf": {
     "local_upload": "本地上传",

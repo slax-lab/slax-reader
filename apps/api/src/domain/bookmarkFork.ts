@@ -156,7 +156,6 @@ export class BookmarkForkService {
         userId: ctx.getUserId(),
         source,
         targetUrl: this.destinationUrl(source, ctx.getUserId()),
-        sendReceipt: job.receiptTitle !== undefined,
         uuid: job.destinationUuid,
         content,
         destination: { id: job.destinationId, bookmark_id: bookmarkId, updated_at: revision, requireLive: true },
@@ -177,8 +176,7 @@ export class BookmarkForkService {
 
   async deliverReceipt(ctx: ContextManager, bookmarkId: number, job: ForkWorkflowJob) {
     const userId = ctx.getUserId()
-    const revision = new Date(job.revision)
-    if (job.receiptTitle === undefined || !(await this.repo.hasPendingReceipt(userId, job.sourceId, bookmarkId, revision))) return
+    if (job.receiptTitle === undefined || (await this.repo.receiptSource(bookmarkId, userId)) === job.sourceUuid) return
 
     const apiKey = ctx.env.RESEND_API_KEY?.trim()
     const account = await this.users.getUserInfo(userId)
@@ -188,10 +186,7 @@ export class BookmarkForkService {
     const email = [mail, account.email, ...providers.map(binding => binding.user_name)].find(
       address => address && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(address.trim()) && !/@(?:appleid\.apple\.com|[^@]*\.invalid)$/i.test(address.trim())
     )
-    if (!apiKey || account.deleted_at || !email) {
-      await this.failReceipt(ctx, bookmarkId, job)
-      return
-    }
+    if (!apiKey || account.deleted_at || !email) return
 
     const title = job.receiptTitle
       .replace(/[\s\p{Cf}]+/gu, ' ')
@@ -210,11 +205,7 @@ export class BookmarkForkService {
       text: message
     })
     if (!outcome || outcome.status >= 500 || [408, 409, 429].includes(outcome.status)) throw new Error('Fork receipt service unavailable')
-    await this.repo.completeReceipt(userId, job.sourceId, bookmarkId, revision, outcome.ok ? 'sent' : 'failed')
-  }
-
-  async failReceipt(ctx: ContextManager, bookmarkId: number, job: ForkWorkflowJob) {
-    await this.repo.completeReceipt(ctx.getUserId(), job.sourceId, bookmarkId, new Date(job.revision), 'failed')
+    if (outcome.ok) await this.repo.recordReceipt(bookmarkId, userId, job.sourceUuid)
   }
 
   private featureForFork(source: ForkSource, pdf: boolean, mediaKind: string | undefined) {
@@ -375,10 +366,9 @@ export class BookmarkForkService {
     }
     if (ctx.getUserId() && destination.user_id !== ctx.getUserId()) {
       try {
-        result.viewer_fork_status = await this.repo.viewerStatus(ctx.getUserId(), destination.id, this.destinationUrl(destination, ctx.getUserId()))
-        if (result.viewer_fork_status === 'success') {
-          result.viewer_fork_receipt = await this.repo.viewerReceiptStatus(ctx.getUserId(), destination.id)
-        }
+        const viewer = await this.repo.viewerStatus(ctx.getUserId(), destination.id, this.destinationUrl(destination, ctx.getUserId()))
+        result.viewer_fork_status = viewer.status
+        if (viewer.uuid) result.viewer_fork_uid = viewer.uuid
       } catch (error) {
         if (!(error instanceof MultiLangError)) throw error
       }

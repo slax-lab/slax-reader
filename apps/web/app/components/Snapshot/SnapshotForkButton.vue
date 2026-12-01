@@ -50,9 +50,6 @@
             <AppIcon name="rss.close" :size="15" />
           </button>
         </div>
-        <button v-if="needsStatus && pollWindowEnded" type="button" class="fork-link fork-check" @click="restartPolling">
-          {{ $t('bookmark_fork.check_status') }}
-        </button>
       </div>
     </Transition>
   </div>
@@ -66,9 +63,6 @@
             <div class="fork-copy">
               <p :key="feedbackTitle" class="fork-title">{{ feedbackTitle }}</p>
               <p v-if="feedbackText" :key="feedbackText" class="fork-description">{{ feedbackText }}</p>
-              <button v-if="needsStatus && pollWindowEnded" type="button" class="fork-link" @click="restartPolling">
-                {{ $t('bookmark_fork.check_status') }}
-              </button>
             </div>
           </div>
           <button ref="cardAction" v-bind="actionAttributes" class="fork-button" @click="activate">
@@ -91,12 +85,13 @@ import { consumeSnapshotSaveFeedback } from '~/utils/bookmarkFork'
 
 import type { BookmarkForkMetadata } from '@slax-reader/contracts'
 import { useBookmarkFork } from '~/composables/bookmark/useBookmarkFork'
+import { type LocalForkCopy, useLocalForkCopy } from '~/composables/bookmark/useLocalForkCopy'
 import { useAccountContext } from '~/composables/useAccountContext'
 
 const props = withDefaults(defineProps<{
   bookmarkUid: string
   viewerForkStatus?: BookmarkForkMetadata['viewer_fork_status']
-  viewerForkReceipt?: BookmarkForkMetadata['viewer_fork_receipt']
+  viewerForkUid?: string
   ready?: boolean
   mobile?: boolean
   panelOpen?: boolean
@@ -106,15 +101,25 @@ const ribbonId = useId()
 const { t } = useI18n()
 const account = useAccountContext()
 const source = toRef(props, 'bookmarkUid')
-const observation = shallowRef<BookmarkForkMetadata>()
-const status = computed(() => observation.value ? observation.value.viewer_fork_status : props.viewerForkStatus)
-const receipt = computed(() => observation.value ? observation.value.viewer_fork_receipt : props.viewerForkReceipt)
-const { fork, pending, processing, saved, error, loginOpen, reconcile } = useBookmarkFork(source, status)
+const copyUid = ref<string | null>(props.viewerForkUid ?? null)
+const { copy, available } = useLocalForkCopy(copyUid)
 const intended = ref(false)
-const resumed = ref(false)
-const busy = computed(() => pending.value || processing.value || (resumed.value && status.value == null))
+// A reused copy row can still show an earlier save when this attempt starts; only a later change belongs to it.
+const baseline = shallowRef<LocalForkCopy | null>(null)
+const localStatus = computed<BookmarkForkMetadata['viewer_fork_status'] | undefined>(() => {
+  const row = copy.value
+  if (!row || !(intended.value || props.viewerForkStatus === 'pending')) return undefined
+  if (baseline.value && row.status === baseline.value.status && row.updatedAt === baseline.value.updatedAt) return undefined
+  if (['pending', 'pending_retry', 'parseing', 'retrying', 'pending_import'].includes(row.status)) return 'pending'
+  return row.status === 'success' || row.status === 'failed' ? row.status : undefined
+})
+watch(localStatus, value => { if (value) baseline.value = null })
+const status = computed(() => localStatus.value ?? props.viewerForkStatus)
+// Without a local database this page cannot observe the copy, so admission is the confirmation, as before.
+const { fork, pending, processing, saved, error, loginOpen } = useBookmarkFork(source, status, () => available.value === false)
+const busy = computed(() => pending.value || processing.value)
 const confirmed = computed(() => saved.value && intended.value)
-const mailSent = computed(() => confirmed.value && receipt.value === 'sent')
+const mailSent = computed(() => confirmed.value && !!copy.value && copy.value.receipt === props.bookmarkUid)
 const failure = computed(() => busy.value || saved.value ? '' : error.value || (intended.value && status.value === 'failed' ? t('bookmark_fork.failed') : ''))
 const feedbackDismissed = ref(false)
 const feedbackVisible = computed(() => !feedbackDismissed.value && (busy.value || confirmed.value || !!failure.value))
@@ -157,78 +162,13 @@ function disableLeavingSurface(element: Element) {
 const { height } = useElementSize(surface, undefined, { box: 'border-box' })
 watchEffect(() => emit('cardHeight', cardVisible.value ? height.value : 0))
 
-const visibility = useDocumentVisibility()
-const pollWindowEnded = ref(false)
-let timer: ReturnType<typeof setTimeout> | undefined
-let controller: AbortController | undefined
-let attempts = 0
-let mounted = false
-const awaitingReceipt = computed(() => confirmed.value && receipt.value === 'pending')
-const needsStatus = computed(() => processing.value || resumed.value || awaitingReceipt.value)
-
-function stopPolling() {
-  clearTimeout(timer)
-  timer = undefined
-  controller?.abort()
-  controller = undefined
-}
-
-function schedulePoll(delay = 1500) {
-  if (!mounted || !props.ready || !needsStatus.value || visibility.value === 'hidden' || timer || controller || pollWindowEnded.value) return
-  timer = setTimeout(async () => {
-    timer = undefined
-    const request = new AbortController()
-    controller = request
-    attempts++
-    try {
-      const { metadata } = await $fetch<{ metadata: BookmarkForkMetadata }>(`/api/content/${encodeURIComponent(props.bookmarkUid)}`, {
-        query: { meta: '1' },
-        signal: request.signal,
-        retry: 0,
-        timeout: 5000
-      })
-      if (!request.signal.aborted) {
-        observation.value = metadata
-        reconcile(metadata.viewer_fork_status)
-        if (metadata.viewer_fork_status != null) resumed.value = false
-      }
-    } catch {
-      // A metadata failure leaves the admitted copy in progress.
-    } finally {
-      if (request.signal.aborted) return
-      controller = undefined
-      if (attempts >= 20) pollWindowEnded.value = true
-      schedulePoll()
-    }
-  }, delay)
-}
-
-function restartPolling() {
-  attempts = 0
-  pollWindowEnded.value = false
-  schedulePoll(0)
-}
-
-watch([needsStatus, () => props.ready], ([needed, ready]) => {
-  if (needed && ready) restartPolling()
-  else stopPolling()
-})
-watch(awaitingReceipt, waiting => {
-  if (waiting) restartPolling()
-})
-watch(visibility, visible => {
-  if (visible === 'hidden') stopPolling()
-  else restartPolling()
-})
 watch([source, () => account.context.value.generation], () => {
-  stopPolling()
-  observation.value = undefined
   intended.value = false
-  resumed.value = false
+  baseline.value = null
+  copyUid.value = props.viewerForkUid ?? null
   feedbackDismissed.value = false
-  if (needsStatus.value) restartPolling()
 }, { flush: 'sync' })
-watch(() => props.viewerForkStatus, () => { observation.value = undefined })
+watch(() => props.viewerForkUid, uid => { if (uid) copyUid.value = uid })
 
 watch(loginOpen, async open => {
   if (open) return
@@ -243,23 +183,17 @@ function dismissFeedback() {
 }
 
 onMounted(() => {
-  mounted = true
   const resuming = consumeSnapshotSaveFeedback(props.bookmarkUid, account.token.value)
-  intended.value = resuming
-  resumed.value = resuming && status.value == null
+  intended.value = resuming !== null
+  if (resuming) copyUid.value = resuming
   const url = new URL(location.href)
   if (url.searchParams.get('save_failed') === '1') {
     error.value = t('bookmark_fork.retry_after_login')
     url.searchParams.delete('save_failed')
     history.replaceState(history.state, '', url)
   }
-  schedulePoll()
 })
-onBeforeUnmount(() => {
-  mounted = false
-  stopPolling()
-  emit('cardHeight', 0)
-})
+onBeforeUnmount(() => emit('cardHeight', 0))
 
 async function activate() {
   if (disabled.value) return
@@ -268,9 +202,11 @@ async function activate() {
     return
   }
   feedbackDismissed.value = false
-  if (await fork(props.bookmarkUid)) {
+  baseline.value = copy.value
+  const result = await fork(props.bookmarkUid)
+  if (result) {
     intended.value = true
-    restartPolling()
+    if (result.bookmark_uid) copyUid.value = result.bookmark_uid
   }
 }
 </script>

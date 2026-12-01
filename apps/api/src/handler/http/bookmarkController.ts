@@ -211,8 +211,8 @@ export class BookmarkController {
         ctx.execution.waitUntil(this.bookmarkAddOrchestrator.kickoffWorkflow(ctx, result.workflowParams))
       }
 
-      // 按现有客户端约定固定返回空字符串
-      return Successed({ bmId: '' } satisfies AddBookmarkResponse)
+      // 按现有客户端约定 bmId 固定返回空字符串；Fork 额外返回读者自己的副本 UUID
+      return Successed({ bmId: '', ...(result.bookmarkUid ? { bookmark_uid: result.bookmarkUid } : {}) } satisfies AddBookmarkResponse)
     } catch (e) {
       this.saveFailed(ctx, request, req.target_url, sourceBookmarkId, this.failureClass(e))
       // Labs 拦截是预期行为：文案原样透出，前端据 LAB_FEATURE_DISABLED 引导去设置页

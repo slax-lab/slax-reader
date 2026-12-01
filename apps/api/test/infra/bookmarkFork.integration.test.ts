@@ -55,7 +55,6 @@ describe.runIf(!!url)('Fork publication against PostgreSQL', () => {
     source = await repo.source(users[1], relation.uuid)
   })
   afterAll(async () => {
-    await client.sr_bookmark_fork_receipt.deleteMany({ where: { user_id: { in: users } } })
     await client.sr_user_bookmark_tag.deleteMany({ where: { user_id: { in: users } } })
     await client.sr_user_tag.deleteMany({ where: { user_id: { in: users } } })
     await client.sr_bookmark_comment.deleteMany({ where: { user_id: { in: users } } })
@@ -77,24 +76,19 @@ describe.runIf(!!url)('Fork publication against PostgreSQL', () => {
 
   const lab = (feature: string) => client.sr_user_lab_feature.findUnique({ where: { user_id_feature: { user_id: users[1], feature } } })
 
-  it('publishes one receipt for a source and projects it only for the matching publication', async () => {
+  it('records one accepted receipt on the copy and skips a repeated delivery', async () => {
     const request = input(`https://fork-receipt.test/${crypto.randomUUID()}`)
-    const admitted = await repo.admit({ userId: request.userId, source: request.source, targetUrl: request.targetUrl, uuid: request.uuid })
-    const { relation } = admitted
+    const { relation } = await repo.admit({ userId: request.userId, source: request.source, targetUrl: request.targetUrl, uuid: request.uuid })
     const claim = { id: relation.id, bookmark_id: relation.bookmark_id, updated_at: relation.bookmark.updated_at, requireLive: true }
-    const sourceId = request.source.id
-    expect(await repo.viewerReceiptStatus(request.userId, sourceId)).toBeUndefined()
-    expect(await repo.hasPendingReceipt(request.userId, sourceId, relation.bookmark_id, claim.updated_at)).toBe(false)
+    await repo.publish({ ...request, destination: claim })
+    expect(await repo.receiptSource(relation.bookmark_id, request.userId)).toBeNull()
 
-    await repo.publish({ ...request, destination: claim, sendReceipt: true })
-    expect(await repo.hasPendingReceipt(request.userId, sourceId, relation.bookmark_id, claim.updated_at)).toBe(true)
-    expect(await repo.viewerReceiptStatus(request.userId, sourceId)).toBe('pending')
     const service = Object.assign(Object.create(BookmarkForkService.prototype) as BookmarkForkService, {
       repo, users: new UserRepo(() => { throw new Error('Unexpected D1 access') }, () => client)
     })
     const ctx = { getUserId: () => request.userId, getlang: () => 'en', env: { RESEND_API_KEY: 'fixture-key' } } as Parameters<BookmarkForkService['deliverReceipt']>[0]
     const job = {
-      sourceId, receiptTitle: request.source.bookmark.title, revision: claim.updated_at.toISOString()
+      sourceId: request.source.id, sourceUuid: request.source.uuid, receiptTitle: request.source.bookmark.title, revision: claim.updated_at.toISOString()
     } as Parameters<BookmarkForkService['deliverReceipt']>[2]
     const send = vi.fn<typeof fetch>()
       .mockResolvedValueOnce(new Response(null, { status: 503 }))
@@ -102,42 +96,21 @@ describe.runIf(!!url)('Fork publication against PostgreSQL', () => {
     vi.stubGlobal('fetch', send)
     try {
       await expect(service.deliverReceipt(ctx, relation.bookmark_id, job)).rejects.toThrow('Fork receipt service unavailable')
-      expect(await repo.viewerReceiptStatus(request.userId, sourceId)).toBe('pending')
+      expect(await repo.receiptSource(relation.bookmark_id, request.userId)).toBeNull()
       await service.deliverReceipt(ctx, relation.bookmark_id, job)
       await service.deliverReceipt(ctx, relation.bookmark_id, job)
       expect(send).toHaveBeenCalledTimes(2)
       expect(send.mock.calls[0][1]?.headers).toEqual(send.mock.calls[1][1]?.headers)
-      expect(JSON.parse(String(send.mock.calls[1][1]?.body))).toMatchObject({
-        subject: 'Fork Success — your article is saved',
-        text: expect.stringContaining('https://r.slax.com/')
-      })
     } finally {
       vi.unstubAllGlobals()
     }
-    expect(await repo.viewerReceiptStatus(request.userId, sourceId)).toBe('sent')
-    expect(await repo.viewerReceiptStatus(users[0], sourceId)).toBeUndefined()
+    expect(await repo.receiptSource(relation.bookmark_id, request.userId)).toBe(request.source.uuid)
+    const copy = await client.sr_user_bookmark.findUniqueOrThrow({ where: { id: relation.id }, include: { bookmark: true } })
+    expect(copy.metadata).toMatchObject({ fork_receipt: request.source.uuid, bookmark: { status: 'success' } })
 
     const next = await repo.admit({ userId: request.userId, source: request.source, targetUrl: request.targetUrl, uuid: crypto.randomUUID() })
-    const nextClaim = { ...claim, updated_at: next.relation.bookmark.updated_at }
-    await repo.publish({ ...request, destination: nextClaim, sendReceipt: true })
-    expect(await repo.viewerReceiptStatus(request.userId, sourceId)).toBeUndefined()
-    expect(await repo.hasPendingReceipt(request.userId, sourceId, relation.bookmark_id, nextClaim.updated_at)).toBe(false)
-    expect(await client.sr_bookmark_fork_receipt.count({ where: { user_id: request.userId, source_id: sourceId } })).toBe(1)
-  })
-
-  it('clears the reader’s pending Fork receipts when closing their account', async () => {
-    const reader = await client.sr_user.create({ data: { email: `${crypto.randomUUID()}@fork.test`, created_at: new Date(), last_login_at: new Date() } })
-    users.push(reader.id)
-    const request = { ...input(`https://fork-deletion.test/${crypto.randomUUID()}`), userId: reader.id }
-    const { relation } = await repo.admit(request)
-    const revision = relation.bookmark.updated_at
-    await repo.publish({ ...request, destination: { id: relation.id, bookmark_id: relation.bookmark_id, updated_at: revision, requireLive: true }, sendReceipt: true })
-    expect(await repo.hasPendingReceipt(reader.id, request.source.id, relation.bookmark_id, revision)).toBe(true)
-
-    const userRepo = new UserRepo(() => { throw new Error('Unexpected D1 access') }, () => client)
-    await userRepo.markUserAsDeleted(reader.id)
-    expect(await client.sr_bookmark_fork_receipt.count({ where: { user_id: reader.id } })).toBe(0)
-    expect(await repo.hasPendingReceipt(reader.id, request.source.id, relation.bookmark_id, revision)).toBe(false)
+    await repo.publish({ ...request, destination: { ...claim, updated_at: next.relation.bookmark.updated_at } })
+    expect(await repo.receiptSource(relation.bookmark_id, request.userId)).toBe(request.source.uuid)
   })
 
   it('enables the selected Lab on create and keeps its timestamp on refresh', async () => {
@@ -369,9 +342,9 @@ describe.runIf(!!url)('Fork publication against PostgreSQL', () => {
     )
     expect(capture!.admitted).toBe(false)
     expect(capture!.updated_at).toEqual(raw.updated_at)
-    expect(await repo.viewerStatus(users[1], source!.id, targetUrl)).toBe('pending')
+    expect((await repo.viewerStatus(users[1], source!.id, targetUrl)).status).toBe('pending')
     expect(await repo.failWrite(raw.id, raw.updated_at)).toBe(true)
-    expect(await repo.viewerStatus(users[1], source!.id, targetUrl)).toBe('failed')
+    expect((await repo.viewerStatus(users[1], source!.id, targetUrl)).status).toBe('failed')
     const retry = await repo.admit(args)
     expect(retry.relation.bookmark.updated_at.getTime()).toBeGreaterThan(raw.updated_at.getTime())
     expect(await repo.failWrite(raw.id, raw.updated_at)).toBe(false)
@@ -383,17 +356,17 @@ describe.runIf(!!url)('Fork publication against PostgreSQL', () => {
     await client.sr_user_bookmark.update({ where: { id: first.relation.id }, data: { forked_from_id: 999999 } })
     const admitted = await repo.admit({ userId: users[1], source: source!, targetUrl, uuid: crypto.randomUUID() })
     expect(admitted.relation.forked_from_id).toBe(999999)
-    expect(await repo.viewerStatus(users[1], source!.id, targetUrl)).toBe('pending')
+    expect((await repo.viewerStatus(users[1], source!.id, targetUrl)).status).toBe('pending')
     await repo.failWrite(admitted.relation.bookmark_id, admitted.relation.bookmark.updated_at)
     expect((await client.sr_user_bookmark.findUniqueOrThrow({ where: { id: first.relation.id } })).forked_from_id).toBe(999999)
-    expect(await repo.viewerStatus(users[1], source!.id, targetUrl)).toBe('failed')
+    expect((await repo.viewerStatus(users[1], source!.id, targetUrl)).status).toBe('failed')
     await client.sr_bookmark.update({ where: { id: first.relation.bookmark_id }, data: { status: 'success' } })
-    expect(await repo.viewerStatus(users[1], source!.id, targetUrl)).toBeNull()
+    expect((await repo.viewerStatus(users[1], source!.id, targetUrl)).status).toBeNull()
     await client.sr_user_bookmark.update({ where: { id: first.relation.id }, data: { forked_from_id: source!.id } })
-    expect(await repo.viewerStatus(users[1], source!.id, targetUrl)).toBe('success')
-    expect(await repo.viewerStatus(users[0], source!.id, targetUrl)).toBeNull()
+    expect((await repo.viewerStatus(users[1], source!.id, targetUrl)).status).toBe('success')
+    expect((await repo.viewerStatus(users[0], source!.id, targetUrl)).status).toBeNull()
     await client.sr_user_bookmark.update({ where: { id: first.relation.id }, data: { deleted_at: new Date() } })
-    expect(await repo.viewerStatus(users[1], source!.id, targetUrl)).toBeNull()
+    expect((await repo.viewerStatus(users[1], source!.id, targetUrl)).status).toBeNull()
   })
 
   it('cannot publish a Fork whose admitted relation was trashed or deleted during copy', async () => {

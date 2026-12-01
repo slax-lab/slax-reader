@@ -1,4 +1,4 @@
-import { computed, reactive, ref } from 'vue'
+import { computed, type MaybeRef, reactive, ref } from 'vue'
 
 import SnapshotForkButton from '~/components/Snapshot/SnapshotForkButton.vue'
 
@@ -7,9 +7,30 @@ import { bindSnapshotEmail, consumeSnapshotSaveFeedback, finishSnapshotEmail, fi
 import { mockNuxtImport } from '@nuxt/test-utils/runtime'
 import { flushPromises, mount } from '@vue/test-utils'
 import { useBookmarkFork } from '~/composables/bookmark/useBookmarkFork'
+import type { LocalForkCopy } from '~/composables/bookmark/useLocalForkCopy'
 import { beforeEach, expect, it, vi } from 'vitest'
 
 const mocks = vi.hoisted(() => ({ post: vi.fn(), login: vi.fn(), toast: vi.fn(), user: null as any }))
+type CopySlot = { value: LocalForkCopy | null }
+const local = vi.hoisted(() => ({ copies: new Map<string, CopySlot>(), available: true as boolean, slot: null as unknown as (uid: string) => CopySlot }))
+vi.mock('~/composables/bookmark/useLocalForkCopy', async () => {
+  const { computed, ref, toValue } = await import('vue')
+  // Rows arrive later than the first read, as PowerSync results do; each copy UUID keeps one reactive slot.
+  local.slot = uid => {
+    if (!local.copies.has(uid)) local.copies.set(uid, ref(null))
+    return local.copies.get(uid)!
+  }
+  return {
+    useLocalForkCopy: (uid: MaybeRef<string | null>) => ({
+      copy: computed(() => local.slot(toValue(uid) ?? '').value),
+      available: ref(local.available)
+    })
+  }
+})
+const setCopy = async (uid: string, row: { status: string; updatedAt: string; receipt?: string | null } | null) => {
+  local.slot(uid).value = row && { receipt: null, ...row }
+  await flushPromises()
+}
 vi.mock('~/stores/user', () => ({ useUserStore: () => mocks.user }))
 vi.mock('~/composables/useAccountContext', () => ({ useAccountContext: () => ({ sync: () => {}, context: computed(() => ({ generation: mocks.user.generation })), token: ref('test-session') }) }))
 const cookies = vi.hoisted(() => new Map<string, string>())
@@ -30,12 +51,14 @@ beforeEach(() => {
   cookies.clear()
   useRuntimeConfig().public.PUBLIC_BASE_URL = 'https://reader.test'
   mocks.user = reactive({ isLogin: true, userInfo: { userId: 1 }, generation: 0 })
+  local.copies.clear()
+  local.available = true
   Object.defineProperty(navigator, 'onLine', { value: true, configurable: true })
 })
 const sourceUuid = '00000000-0000-4000-8000-000000000001'
 const deferred = () => { let resolve!: (value: any) => void; const promise = new Promise(r => { resolve = r }); return { promise, resolve } }
-const mountButton = (status: 'pending' | 'success' | 'failed' | null = null, source = 'source') => mount(SnapshotForkButton, {
-  props: { bookmarkUid: source, viewerForkStatus: status },
+const mountButton = (status: 'pending' | 'success' | 'failed' | null = null, source = 'source', viewerForkUid?: string) => mount(SnapshotForkButton, {
+  props: { bookmarkUid: source, viewerForkStatus: status, viewerForkUid },
   global: { mocks: { $t: (key: string) => key } }
 })
 
@@ -86,7 +109,7 @@ it('attributes anonymous and signed-in clicks to the same source snapshot', asyn
   button.unmount()
 })
 
-it('uses add_url admission without requiring a destination UUID; shares request and saved state', async () => {
+it('follows the admitted copy through local sync and shows the receipt for this source', async () => {
   const a = mountButton(), b = mountButton()
   const pending = deferred()
   mocks.post.mockReturnValueOnce(pending.promise)
@@ -95,18 +118,63 @@ it('uses add_url admission without requiring a destination UUID; shares request 
   expect(mocks.post).toHaveBeenCalledOnce()
   expect(mocks.post.mock.calls[0][0]).toMatchObject({ url: '/v1/bookmark/add_url', body: { target_url: 'https://reader.test/b/source', tags: [], snapshot_save: true } })
   expect(b.get('button').attributes('aria-disabled')).toBe('true')
-  pending.resolve({ bmId: '' })
+  pending.resolve({ bmId: '', bookmark_uid: 'copy' })
   await flushPromises()
   expect(a.get('button').text()).toBe('bookmark_fork.submitting')
-  expect(a.get('button').attributes('aria-disabled')).toBe('true')
-  expect(b.get('button').attributes('aria-disabled')).toBe('true')
   expect(a.get('button').attributes('aria-busy')).toBe('true')
-  await a.setProps({ viewerForkStatus: 'success', viewerForkReceipt: 'pending' })
+  expect(b.get('button').attributes('aria-disabled')).toBe('true')
+
+  await setCopy('copy', { status: 'parseing', updatedAt: '1' })
+  expect(a.get('button').attributes('aria-busy')).toBe('true')
+  await setCopy('copy', { status: 'success', updatedAt: '2' })
   expect(a.get('button').attributes('aria-busy')).toBe('false')
+  expect(a.get('.fork-feedback').text()).toContain('bookmark_fork.saved_copy')
   expect(a.text()).not.toContain('bookmark_fork.email_sent')
-  await a.setProps({ viewerForkReceipt: 'sent' })
+  await setCopy('copy', { status: 'success', updatedAt: '2', receipt: 'another-source' })
+  expect(a.text()).not.toContain('bookmark_fork.email_sent')
+  await setCopy('copy', { status: 'success', updatedAt: '2', receipt: 'source' })
   expect(a.text()).toContain('bookmark_fork.email_sent')
   a.unmount(); b.unmount()
+})
+
+it('ignores a reused copy until its state changes after the click', async () => {
+  await setCopy('copy', { status: 'failed', updatedAt: '1' })
+  const button = mountButton('failed', 'source', 'copy')
+  expect(button.get('button').text()).toBe('bookmark_fork.action')
+  mocks.post.mockResolvedValueOnce({ bmId: '', bookmark_uid: 'copy' })
+  await button.get('button').trigger('click')
+  await flushPromises()
+  expect(button.get('button').attributes('aria-busy')).toBe('true')
+  expect(button.find('.fork-feedback.is-error').exists()).toBe(false)
+  await setCopy('copy', { status: 'parseing', updatedAt: '2' })
+  await setCopy('copy', { status: 'failed', updatedAt: '2' })
+  expect(button.get('button').text()).toBe('bookmark_fork.retry')
+  expect(button.get('.fork-feedback').text()).toContain('bookmark_fork.failed_title')
+  button.unmount()
+})
+
+it('treats admission as the confirmation when the page has no local database', async () => {
+  local.available = false
+  const button = mountButton()
+  mocks.post.mockResolvedValueOnce({ bmId: '', bookmark_uid: 'copy' })
+  await button.get('button').trigger('click')
+  await flushPromises()
+  expect(button.get('button').attributes('aria-busy')).toBe('false')
+  expect(button.get('.fork-feedback').text()).toContain('bookmark_fork.saved_copy')
+  button.unmount()
+})
+
+it('continues a save admitted during sign-in from its copy row', async () => {
+  const { tokenFingerprint } = await import('~/utils/accountContext')
+  cookies.set('slax_save_feedback_source', `${tokenFingerprint('test-session')}:copy`)
+  await setCopy('copy', { status: 'parseing', updatedAt: '1' })
+  const button = mountButton(null)
+  await flushPromises()
+  expect(button.get('button').attributes('aria-busy')).toBe('true')
+  await setCopy('copy', { status: 'success', updatedAt: '2' })
+  expect(button.get('.fork-feedback').text()).toContain('bookmark_fork.saved_copy')
+  expect(cookies.has('slax_save_feedback_source')).toBe(false)
+  button.unmount()
 })
 
 it.each(['pending', 'success'] as const)('uses persisted %s from page detail and supports deliberate URL refresh', async status => {
@@ -133,18 +201,10 @@ it('reconciles failed/deleted copies on a fresh detail and permits explicit retr
   button.unmount()
 })
 
-it('shows a normal save on revisit and opens failure feedback for the current attempt', async () => {
+it('shows a normal save on revisit without earlier failure feedback', async () => {
   const button = mountButton('failed')
   expect(button.get('button').text()).toBe('bookmark_fork.action')
   expect(button.find('.fork-feedback').exists()).toBe(false)
-
-  mocks.post.mockResolvedValueOnce({ bmId: '' })
-  await button.get('button').trigger('click')
-  await flushPromises()
-  await button.setProps({ viewerForkStatus: 'pending' })
-  await button.setProps({ viewerForkStatus: 'failed' })
-  expect(button.get('button').text()).toBe('bookmark_fork.retry')
-  expect(button.get('.fork-feedback').text()).toContain('bookmark_fork.failed_title')
   button.unmount()
 })
 
@@ -197,8 +257,8 @@ it('resumes only the explicit admission attempt and consumes it once', async () 
   await finishSnapshotSave(redirect, undefined, 'test-session', signal)
   expect(mocks.post).not.toHaveBeenCalled()
   expect(await finishSnapshotSave(redirect, attribution, 'test-session', signal)).toBe(location.href)
-  expect(consumeSnapshotSaveFeedback(sourceUuid, 'test-session')).toBe(true)
-  expect(consumeSnapshotSaveFeedback(sourceUuid, 'test-session')).toBe(false)
+  expect(consumeSnapshotSaveFeedback(sourceUuid, 'test-session')).toBe('')
+  expect(consumeSnapshotSaveFeedback(sourceUuid, 'test-session')).toBeNull()
   expect(mocks.post).toHaveBeenCalledWith(expect.objectContaining({ body: { target_url: 'https://reader.test/b/' + sourceUuid, tags: [], snapshot_save: true } }))
   await finishSnapshotSave(redirect, attribution, 'test-session', signal)
   expect(mocks.post).toHaveBeenCalledOnce()

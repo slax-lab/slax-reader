@@ -10,6 +10,7 @@ import { LabService } from '../lab'
 
 export interface PreWorkflowResult {
   bookmarkId: number
+  bookmarkUid?: string
   isShortcut: boolean
   workflowParams: {
     url: string
@@ -40,7 +41,12 @@ export class BookmarkAddOrchestrator {
         return { bookmarkId: res, isShortcut: true, workflowParams: null }
       }
       if ('kind' in res) {
-        return { bookmarkId: res.bookmark_id, isShortcut: false, workflowParams: null }
+        return {
+          bookmarkId: res.bookmark_id,
+          bookmarkUid: 'bookmark_uid' in res && typeof res.bookmark_uid === 'string' ? res.bookmark_uid : undefined,
+          isShortcut: false,
+          workflowParams: null
+        }
       }
 
       // 普通类型：需要触发 workflow

@@ -31,8 +31,10 @@ The public reader SHALL explain that saving lets the reader return to the articl
 - **THEN** the action immediately shows localized progress and blocks duplicate activation
 - **WHEN** admission or background copying fails
 - **THEN** the reader sees an actionable failure in context and may explicitly retry
-- **WHEN** a status check temporarily fails after admission
-- **THEN** the page retains the accepted processing state and can reconcile it without resubmitting the copy
+- **WHEN** the copy's synchronized state has not changed since the reader's action
+- **THEN** the page retains the accepted processing state without resubmitting the copy
+- **WHEN** the page cannot observe the reader's copy locally
+- **THEN** admission confirms the save without an email-sent claim
 
 ### Requirement: Accessible theme-aware visual treatment
 

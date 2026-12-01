@@ -35,7 +35,7 @@ The system SHALL send one confirmation per distinct source article saved through
 #### Scenario: Reader closes the account
 
 - **WHEN** a reader's account is marked deleted
-- **THEN** the reader's stored Fork receipts are removed as part of account revocation
+- **THEN** the reader's receipt markers are removed with their personal copies
 
 ### Requirement: Localized receipt and truthful delivery feedback
 

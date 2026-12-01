@@ -195,7 +195,7 @@ export async function prepareForkSmoke(resources: LocalResources, container: str
           })
           let destinationUuid = ''
           if (response.result.code === 200) {
-            assert.deepEqual(response.result.data, { bmId: '' })
+            assert.equal(response.result.data.bmId, '')
             const target = sql(`SELECT b.target_url FROM sr_user_bookmark ub JOIN sr_bookmark b ON b.id=ub.bookmark_id WHERE ub.uuid=${sqlString(sourceUuid)}`).replace(
               /^slax-pdf:\/\/[0-9]+\//,
               'slax-pdf://1/'
@@ -268,15 +268,14 @@ export async function prepareForkSmoke(resources: LocalResources, container: str
           }
           saved[name] = dest
           if (receiptSources.has(name)) {
-            const sourceId = sql(`SELECT id FROM sr_user_bookmark WHERE uuid=${sqlString(src.uuid)}`)
             let receipt = ''
-            for (let attempt = 0; attempt < 40 && receipt !== 'sent'; attempt++) {
-              receipt = sql(`SELECT status FROM sr_bookmark_fork_receipt WHERE user_id=1 AND source_id=${Number(sourceId)}`)
-              if (receipt !== 'sent') await new Promise(resolve => setTimeout(resolve, 250))
+            for (let attempt = 0; attempt < 40 && receipt !== src.uuid; attempt++) {
+              receipt = sql(`SELECT metadata->>'fork_receipt' FROM sr_user_bookmark WHERE uuid=${sqlString(dest.uuid)}`)
+              if (receipt !== src.uuid) await new Promise(resolve => setTimeout(resolve, 250))
             }
-            assert.equal(receipt, 'sent', `Resend fixture accepted the ${name} receipt`)
-            assert.equal((await detail(src.uuid)).result.data.viewer_fork_receipt, 'sent')
-            assert.equal((await detail(src.uuid, true)).result.data.viewer_fork_receipt, undefined)
+            assert.equal(receipt, src.uuid, `Resend fixture accepted the ${name} receipt`)
+            assert.equal((await detail(src.uuid)).result.data.viewer_fork_uid, dest.uuid)
+            assert.equal((await detail(src.uuid, true)).result.data.viewer_fork_uid, undefined)
           }
           const duplicate = await fork(src.uuid)
           assert.equal(duplicate.destinationUuid, dest.uuid)

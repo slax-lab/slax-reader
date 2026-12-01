@@ -20,7 +20,7 @@ const forkState = (user: object) => {
   return state
 }
 
-export function useBookmarkFork(source?: MaybeRef<string>, status?: MaybeRef<BookmarkForkMetadata['viewer_fork_status'] | undefined>) {
+export function useBookmarkFork(source?: MaybeRef<string>, status?: MaybeRef<BookmarkForkMetadata['viewer_fork_status'] | undefined>, admissionConfirms: () => boolean = () => false) {
   const lastSource = ref('')
   const error = ref('')
   const loginOpen = ref(false)
@@ -31,8 +31,8 @@ export function useBookmarkFork(source?: MaybeRef<string>, status?: MaybeRef<Boo
   const key = computed(() => `${account.context.value.generation}:${user.isLogin ? user.userInfo?.userId : 'anonymous'}:${source ? toValue(source) : lastSource.value}`)
   const pending = computed(() => state.requests.has(key.value))
   const persisted = computed(() => status && toValue(status))
-  const saved = computed(() => persisted.value === 'success')
-  const processing = computed(() => persisted.value === 'pending' || state.accepted.has(key.value))
+  const saved = computed(() => persisted.value === 'success' || (state.accepted.has(key.value) && admissionConfirms()))
+  const processing = computed(() => !saved.value && (persisted.value === 'pending' || state.accepted.has(key.value)))
   if (source && status) watch([key, () => toValue(status)], ([current, value]) => {
     if (value === undefined) return
     if (value !== null) state.accepted.delete(current)
@@ -84,7 +84,7 @@ export function useBookmarkFork(source?: MaybeRef<string>, status?: MaybeRef<Boo
       if (!result) return null
       account.sync()
       if (account.context.value.generation !== generation || !user.isLogin || user.userInfo?.userId !== accountId || (source && toValue(source) !== sourceUuid)) return null
-      if (source && persisted.value !== 'pending' && persisted.value !== 'success') state.accepted.add(key)
+      if (source) state.accepted.add(key)
       return result
     } catch {
       if (account.context.value.generation === generation && (!source || toValue(source) === sourceUuid) && !error.value) error.value = t('bookmark_fork.failed')
@@ -93,9 +93,5 @@ export function useBookmarkFork(source?: MaybeRef<string>, status?: MaybeRef<Boo
       state.requests.delete(key)
     }
   }
-  function reconcile(status: BookmarkForkMetadata['viewer_fork_status']) {
-    if (status) state.accepted.delete(key.value)
-  }
-
-  return { fork, pending, processing, saved, error, loginOpen, reconcile }
+  return { fork, pending, processing, saved, error, loginOpen }
 }

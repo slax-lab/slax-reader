@@ -26,7 +26,7 @@
                 :key="`${accountGeneration}:${bookmarkUid}`"
                 :bookmark-uid="bookmarkUid"
                 :viewer-fork-status="detail.viewer_fork_status"
-                :viewer-fork-receipt="detail.viewer_fork_receipt"
+                :viewer-fork-uid="detail.viewer_fork_uid"
                 :ready="detail.viewer_fork_status !== undefined"
                 :mobile="isH5"
                 :panel-open="activePanel !== null"
@@ -367,7 +367,7 @@ const {
     }
   }
 
-  if (import.meta.server && !authenticatedSsr && res.metadata) res.metadata = { ...res.metadata, fork: null, viewer_fork_receipt: undefined, viewer_fork_status: res.metadata.viewer_fork_status ?? null }
+  if (import.meta.server && !authenticatedSsr && res.metadata) res.metadata = { ...res.metadata, fork: null, viewer_fork_uid: undefined, viewer_fork_status: res.metadata.viewer_fork_status ?? null }
   return { ...res, generation }
 })
 // A response for an earlier session is never exposed, even before a watcher runs.

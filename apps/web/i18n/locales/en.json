@@ -94,8 +94,7 @@
     "view_bookmarks": "Saved articles",
     "failed_title": "Couldn’t save this article",
     "retry": "Try again",
-    "checking": "Checking…",
-    "check_status": "Check status"
+    "checking": "Checking…"
   },
   "pdf": {
     "local_upload": "Local upload",

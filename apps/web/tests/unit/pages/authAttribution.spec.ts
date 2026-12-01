@@ -65,7 +65,7 @@ describe('OAuth callback provenance', () => {
     }))
     expect(post).toHaveBeenCalledBefore(navigate)
     expect(navigate).toHaveBeenCalledExactlyOnceWith(`${location.origin}/b/${snapshotSource}`, { external: true })
-    expect(consumeSnapshotSaveFeedback(snapshotSource, 'fixture-token')).toBe(true)
+    expect(consumeSnapshotSaveFeedback(snapshotSource, 'fixture-token')).toBe('')
   })
 
   it('drops snapshot provenance with a non-UUID source without failing the callback', async () => {

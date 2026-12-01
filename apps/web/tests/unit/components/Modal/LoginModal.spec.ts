@@ -254,7 +254,7 @@ describe('Modal/LoginModal', () => {
     }))
     expect(post).toHaveBeenCalledBefore(navigateTo)
     expect(navigateTo).toHaveBeenCalledExactlyOnceWith(`${location.origin}/b/${source}`, { external: true })
-    expect(consumeSnapshotSaveFeedback(source, 'session')).toBe(true)
+    expect(consumeSnapshotSaveFeedback(source, 'session')).toBe('')
   })
 
   it('aborts a pending email code request when the modal closes', async () => {

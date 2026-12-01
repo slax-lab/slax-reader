@@ -72,6 +72,8 @@ export interface RemoveBookmarkTagRequest extends BookmarkRef {
 /** Existing create responses return an empty string when no bookmark was created. */
 export interface AddBookmarkResponse {
   bmId: number | ''
+  /** The reader's own copy when the URL is a shared reader article. */
+  bookmark_uid?: string
 }
 
 export type BookmarkForkAttribution =
@@ -85,7 +87,8 @@ export type BookmarkForkAttribution =
 export interface BookmarkForkMetadata {
   /** Viewer-only availability: active/failed same-resource saves; success requires exact Fork provenance. */
   viewer_fork_status?: 'pending' | 'success' | 'failed' | null
-  viewer_fork_receipt?: 'pending' | 'sent' | 'failed'
+  /** Viewer-only: the reader's own copy behind viewer_fork_status. */
+  viewer_fork_uid?: string
   has_fork: boolean
   fork: BookmarkForkAttribution | null
 }
