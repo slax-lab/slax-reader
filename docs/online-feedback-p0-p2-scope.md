@@ -7,18 +7,13 @@
 
 ## Deferred by the requester
 
+- **P0-8 — Library startup fails with a file lock after registration.** On December 2, 2026, the requester deferred this item until there is a reproducible device case. This investigation reviewed the startup and recovery paths but did not obtain a device reproduction or an error code. Reopen when there is evidence that locates the failure in native storage ownership or SQLite initialization.
 - **P2-2 — Extension collector activation in already-open tabs.** The requester deferred this item from the current batch on December 1, 2026.
 - **P2-14 — Retry timing after a first RSS subscription returns HTTP 429.** The requester deferred this item from the current batch on December 1, 2026.
 
 ## Existing behavior retained
 
 - **P1-5 — Web PowerSync recovery after a JWT expires.** On December 2, 2026, the requester opted to keep the existing recovery path. Web retries the sync connection with backoff and obtains fresh sync credentials when needed. If the main session has expired or the credential endpoint rejects it, Web uses its existing session recovery flow. Revisit this item if sync stays disconnected or reauthentication fails to restore it.
-
-## Follow-up work
-
-| Item | Status and approach |
-| --- | --- |
-| **P0-8 — Library startup fails with a file lock after registration** | Reproduce on a device and identify whether native storage ownership or SQLite initialization fails. Fix ownership release if that is the cause, or retry a confirmed transient database lock within the existing startup flow. |
 
 ## Implemented and awaiting hands-on acceptance
 
