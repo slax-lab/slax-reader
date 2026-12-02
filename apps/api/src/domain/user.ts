@@ -42,11 +42,12 @@ import { GA4AnalyticsClient } from '@/infra/external/ga4Analytics'
 import { LogsService } from '@/domain/logs'
 import { submitServerEvent } from '@/domain/events'
 import { Hashid } from '@/utils/hashids'
-import { parseClientSource } from '@/utils/clientPlatform'
+import { parseClientSource, resolvePlatform } from '@/utils/clientPlatform'
 import { LabService } from '@/domain/lab'
 import { resolveDeviceId } from '@/utils/eventContext'
 import { Auth } from '@/utils/jwt'
 import { RequestUtils } from '@/utils/requestUtils'
+import { getRegistrationLocale, type RegistrationLocale } from '@/utils/registrationLocale'
 import { SlaxAuth } from '@/utils/auth'
 import { hashMD5, hashSHA256 } from '@/utils/strings'
 import { diagnosticDownloadUrl, downloadDiagnostic, uploadDiagnostic, type DiagnosticAttachment } from '@/utils/diagnosticAttachment'
@@ -191,15 +192,17 @@ export class UserService {
     const identity = await new SlaxAuth(ctx.env).login(req)
     if ((req.type !== 'apple' && req.type !== 'google') || !identity.sub) throw RegisterUserError()
     const { email, name, picture, given_name, family_name } = identity
-    const profile = UserService.getUserReuqestInfo(request, { email, name, picture, given_name, family_name, last_login_at: new Date() } as userInfoPO)
+    const platform = req.platform || resolvePlatform(request)
+    const locale = platform === 'web' ? getRegistrationLocale(request) ?? 'en' : undefined
+    const profile = UserService.getUserReuqestInfo(request, { email, name, picture, given_name, family_name, last_login_at: new Date() } as userInfoPO, locale)
     const avatar = await this.bucketClient().putRemoteIfKeyExists(picture, 'image/avartar')
     if (avatar) profile.picture = `${ctx.env.IMAGE_PREFIX}${avatar.key}`
     const { user, isNew } = await this.loginIdentities.signInWithProvider(req.type, identity.sub, profile)
     return this.completeLogin(ctx, request, user, isNew, req.type)
   }
 
-  private async loginByVerifiedEmail(ctx: ContextManager, request: Request, key: string, deliveryEmail: string) {
-    const profile = UserService.getUserReuqestInfo(request, { email: deliveryEmail, lang: 'en', last_login_at: new Date() } as userInfoPO)
+  private async loginByVerifiedEmail(ctx: ContextManager, request: Request, key: string, deliveryEmail: string, registrationLocale?: RegistrationLocale) {
+    const profile = UserService.getUserReuqestInfo(request, { email: deliveryEmail, lang: 'en', last_login_at: new Date() } as userInfoPO, registrationLocale)
     const { user, isNew } = await this.loginIdentities.signInWithEmail(key, deliveryEmail, profile)
     return this.completeLogin(ctx, request, user, isNew, 'email')
   }
@@ -539,13 +542,14 @@ export class UserService {
     return 'ok'
   }
 
-  public static getUserReuqestInfo = <T extends userInfoPO>(request: Request, userInfo: T): T => {
+  public static getUserReuqestInfo = <T extends userInfoPO>(request: Request, userInfo: T, registrationLocale?: RegistrationLocale): T => {
     // 获取真实的请求IP
     if (request.headers.has('x-real-ip')) {
       userInfo.last_login_ip = request.headers.get('x-real-ip') || ''
     }
-    // 从header头中获取语言信息
-    if (request.headers.has('accept-language')) {
+    if (registrationLocale) {
+      userInfo.lang = registrationLocale
+    } else if (request.headers.has('accept-language')) {
       const lang = request.headers.get('accept-language')?.split(',')
       userInfo.lang = lang && lang.length > 1 ? lang[1] : 'en'
     }
@@ -564,10 +568,11 @@ export class UserService {
     return userInfo
   }
 
-  public async sendEmailCode(ctx: ContextManager, email: string, scope: EmailCodeSendContext) {
+  public async sendEmailCode(ctx: ContextManager, request: Request, email: string, scope: EmailCodeSendContext) {
     const emailKey = email.toLowerCase()
     const deliveryEmail = scope.purpose === 'login' ? ((await this.userRepo.getLoginEmailRecipient(emailKey)) ?? email) : email
-    return this.emailCodes.sendCode(ctx.env, { ...scope, emailKey, deliveryEmail })
+    const registrationLocale = scope.purpose === 'login' && resolvePlatform(request) === 'web' ? getRegistrationLocale(request) : undefined
+    return this.emailCodes.sendCode(ctx.env, { ...scope, emailKey, deliveryEmail, registrationLocale })
   }
 
   public async userLogin(ctx: ContextManager, request: Request): Promise<userLoginResp> {
@@ -580,8 +585,10 @@ export class UserService {
       return this.trackLogin(ctx, request, result, parseWebAuthAttribution(req.auth_attribution))
     }
     if (req.type === 'email' || req.type === 'email_link') {
-      const { key, delivery } = req.type === 'email_link' ? await this.emailCodes.verifyLink(ctx.env, req) : await this.emailCodes.verifyCode(ctx.env, { ...req, purpose: 'login' })
-      const result = await this.loginByVerifiedEmail(ctx, request, key, delivery)
+      const verified = req.type === 'email_link' ? await this.emailCodes.verifyLink(ctx.env, req) : await this.emailCodes.verifyCode(ctx.env, { ...req, purpose: 'login' })
+      // The link callback may run on an unrelated page or device.
+      const locale = verified.registrationLocale ?? (resolvePlatform(request) === 'web' ? getRegistrationLocale(request, req.type === 'email') ?? 'en' : undefined)
+      const result = await this.loginByVerifiedEmail(ctx, request, verified.key, verified.delivery, locale)
       return this.trackLogin(ctx, request, result, parseWebAuthAttribution(req.auth_attribution))
     }
     const attribution = req.type === 'google' ? parseWebAuthAttribution(req.auth_attribution) : req.type === 'apple' ? parseAppleAuthAttribution(req.auth_attribution) : undefined
