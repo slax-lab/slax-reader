@@ -53,7 +53,7 @@ const config: ExpoConfig = {
   runtimeVersion: fixtureMode || (process.env.SLAX_MOBILE_DEV_MANIFEST === '1' && process.env.SLAX_MOBILE_OTA !== '1') ? '1.0.0' : productionBuild ? {policy: 'nativeVersion'} : `${buildVersion.version}(${buildVersion.build})`,
   updates,
   orientation: 'portrait',
-  userInterfaceStyle: 'light',
+  userInterfaceStyle: 'automatic',
   scheme: uiFixture ? fixtureScheme : [sourceAuth.iosApplicationScheme, 'slaxreader'],
   experiments: {inlineModules: {watchedDirectories: fixtureMode ? [] : ['app-intents']}},
   icon: './assets/app-icon.png',

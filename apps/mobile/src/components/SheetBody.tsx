@@ -3,12 +3,13 @@ import {StyleSheet, View, type StyleProp, type ViewStyle} from 'react-native';
 import {Gesture, GestureDetector, GestureHandlerRootView} from 'react-native-gesture-handler';
 import Animated, {cancelAnimation, ReduceMotion, runOnJS, useAnimatedScrollHandler, useAnimatedStyle, useSharedValue, withTiming} from 'react-native-reanimated';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
-import {mobileColors as C} from '../theme';
+import {useMobileColors} from '../theme/appearance';
 
 export function SheetBody({visible, busy, onDismiss, children, style, contentContainerStyle, bottomPadding, handleColor}: {
   visible: boolean; busy?: boolean; onDismiss(): void; children: React.ReactNode;
   style?: StyleProp<ViewStyle>; contentContainerStyle?: StyleProp<ViewStyle>; bottomPadding: number; handleColor?: string;
 }) {
+  const C = useMobileColors();
   const inset = useSafeAreaInsets();
   const drag = useSharedValue(0), height = useSharedValue(1), scroll = useSharedValue(0), start = useSharedValue(0);
   const touchX = useSharedValue(0), touchY = useSharedValue(0), generation = useSharedValue(0), dragging = useSharedValue(false);
@@ -47,11 +48,11 @@ export function SheetBody({visible, busy, onDismiss, children, style, contentCon
   const moving = useAnimatedStyle(() => ({transform: [{translateY: drag.value}]}));
   return <GestureHandlerRootView style={{flexShrink: 1}}><Animated.View accessibilityViewIsModal
     onLayout={event => {height.value = event.nativeEvent.layout.height;}}
-    style={[styles.sheet, style, {paddingBottom: inset.bottom + bottomPadding}, moving]}>
+    style={[styles.sheet, {backgroundColor: C.readerBackground}, style, {paddingBottom: inset.bottom + bottomPadding}, moving]}>
     <GestureDetector gesture={handle}><View collapsable={false} style={{alignSelf: 'stretch'}}><View style={[styles.handle, handleColor ? {backgroundColor: handleColor} : undefined]} /></View></GestureDetector>
     <GestureDetector gesture={content}><Animated.View style={{flexShrink: 1}} collapsable={false}>
       <GestureDetector gesture={native}><Animated.ScrollView onScroll={onScroll} scrollEventThrottle={16} bounces={false} keyboardShouldPersistTaps="handled" contentContainerStyle={[{gap: 16}, contentContainerStyle]}>{children}</Animated.ScrollView></GestureDetector>
     </Animated.View></GestureDetector>
   </Animated.View></GestureHandlerRootView>;
 }
-const styles = StyleSheet.create({sheet: {maxHeight: '100%', paddingHorizontal: 24, backgroundColor: C.readerBackground, borderTopLeftRadius: 24, borderTopRightRadius: 24}, handle: {alignSelf: 'center', backgroundColor: '#79747E', height: 4, width: 32, borderRadius: 2, marginVertical: 22}});
+const styles = StyleSheet.create({sheet: {maxHeight: '100%', paddingHorizontal: 24, borderTopLeftRadius: 24, borderTopRightRadius: 24}, handle: {alignSelf: 'center', backgroundColor: '#79747E', height: 4, width: 32, borderRadius: 2, marginVertical: 22}});

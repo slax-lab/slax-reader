@@ -6,7 +6,8 @@ import {SourceText} from '../components'
 import {bookmarkCacheKey, PREFERENCE_KEYS, type PreferenceValues} from '../data'
 import type {MobileScreenProps} from '../navigation/types'
 import {useReadingMobile, useMobileSettings, useControlledUpgradeReaderObserver} from '../runtime'
-import {mobileColors as C, mobileTypography as T} from '../theme'
+import {mobileColors} from '../theme'
+import {useMobileColors} from '../theme/appearance'
 import {readerNativeAdapter} from '../native/reader'
 import {useTelemetry} from '../telemetry'
 import type {ReaderEvent} from '../reader'
@@ -56,6 +57,8 @@ export function ReaderScreen({navigation, route}: MobileScreenProps<'Reader'>) {
   const settings = useReaderSettings()
   const readerTextSize = useMobileSettings(readReaderTextSize), readerTypeface = useMobileSettings(readReaderTypeface)
   const appearance = useMemo(() => ({size: readerTextSize, typeface: readerTypeface}), [readerTextSize, readerTypeface])
+  const C = useMobileColors()
+  const night = C !== mobileColors
   const observer = useControlledUpgradeReaderObserver(), safeArea = useSafeAreaInsets(), telemetry = useTelemetry()
   const markInteractive = useObserveMarkInteractive()
   const isIos = Platform.OS === 'ios', controlledFixture = Boolean(__DEV__ && fixtureOnly)
@@ -116,16 +119,20 @@ export function ReaderScreen({navigation, route}: MobileScreenProps<'Reader'>) {
   const showPdfPrototypeControl = Boolean(__DEV__ && fixtureOnly && isIos && isPdf)
   const togglePdfPrototype = useCallback(() => {void writePreferences(values => {values.pdf_dual_page_prototype = values.pdf_dual_page_prototype !== true}).catch(fail)}, [writePreferences, fail])
   const headerMore = useCallback(() => <ReaderHeaderSlot>
-    {showPdfPrototypeControl ? <Pressable accessibilityRole="switch" accessibilityLabel={`Dual-page prototype: ${dualPagePrototypeEnabled ? 'On' : 'Off'}`} accessibilityState={{checked: dualPagePrototypeEnabled}} testID="pdf-dual-page-prototype-toggle" onPress={togglePdfPrototype} style={({pressed}) => [styles.pdfPrototypeControl, pressed && {opacity: .5}]}>
+    {showPdfPrototypeControl ? <Pressable accessibilityRole="switch" accessibilityLabel={`Dual-page prototype: ${dualPagePrototypeEnabled ? 'On' : 'Off'}`} accessibilityState={{checked: dualPagePrototypeEnabled}} testID="pdf-dual-page-prototype-toggle" onPress={togglePdfPrototype} style={({pressed}) => [styles.pdfPrototypeControl, {backgroundColor: C.surface}, pressed && {opacity: .5}]}>
       <SourceText style={{fontSize: 13}}>{`Dual-page prototype: ${dualPagePrototypeEnabled ? 'On' : 'Off'}`}</SourceText>
     </Pressable> : null}
     <ReaderHeaderMore visibility={interactions.headerMoreVisible} offset={interactions.headerMoreOffset} t={t} onPress={interactions.showToolbar} />
-  </ReaderHeaderSlot>, [showPdfPrototypeControl, dualPagePrototypeEnabled, togglePdfPrototype, interactions.headerMoreVisible, interactions.headerMoreOffset, interactions.showToolbar, t])
-  // Transparent chrome and the same-size right slot are static route options (navigation/reader-route); only the slot's content is filled here.
+  </ReaderHeaderSlot>, [C.surface, showPdfPrototypeControl, dualPagePrototypeEnabled, togglePdfPrototype, interactions.headerMoreVisible, interactions.headerMoreOffset, interactions.showToolbar, t])
+  // The route owns the transparent layout and the size of the right slot.
   useLayoutEffect(() => {
     if (isPreview) return
-    navigation.setOptions({headerRight: headerMore, unstable_headerRightItems: () => [{type: 'custom', element: headerMore(), hidesSharedBackground: true}]})
-  }, [navigation, headerMore, isPreview])
+    // NativeStack sizes this backdrop with its measured bar, keeping controls legible over the light PDF page.
+    const headerBackground = isPdf && night
+      ? () => <View pointerEvents="none" style={[StyleSheet.absoluteFill, {backgroundColor: C.readerBackground}]} />
+      : undefined
+    navigation.setOptions({headerRight: headerMore, unstable_headerRightItems: () => [{type: 'custom', element: headerMore(), hidesSharedBackground: true}], headerBackground})
+  }, [navigation, headerMore, isPreview, isPdf, night, C.readerBackground])
   const [containerHeight, setContainerHeight] = useState(1)
   const infoPack = useMemo(() => ({metadataUrl: originalUrl, bookmarkId, platform: config.platform, version: config.version}), [originalUrl, bookmarkId, config.platform, config.version])
   // Header, footer and HTML host callbacks keep their identity across toolbar/selection/panel/AI updates so the
@@ -153,6 +160,7 @@ export function ReaderScreen({navigation, route}: MobileScreenProps<'Reader'>) {
   const hostShared = useMemo(() => ({cacheKey, resourceOwner: resourceOwnerAtMount, currentUserId: stableUserId, marks: annotations.markDetail, initialPosition: document.initialPosition,
     header, headerSafeAreaPoints, commentPanelVisible, isRouteRemoved}),
   [cacheKey, resourceOwnerAtMount, stableUserId, annotations.markDetail, document.initialPosition, header, headerSafeAreaPoints, commentPanelVisible, isRouteRemoved])
+  const readerSurface = useMemo(() => ({backgroundColor: C.readerBackground}), [C.readerBackground])
   const htmlEvent = useEvent(event)
   const htmlExternalUrl = useEvent((url: string) => interactions.external(url))
   const htmlPositionChange = useEvent((position: number, nearBottom: boolean) => interactions.scroll(position, nearBottom))
@@ -173,14 +181,14 @@ export function ReaderScreen({navigation, route}: MobileScreenProps<'Reader'>) {
   const imageActionSheet = (surface: ImageActionSurface) => images.request?.surface === surface ?
     <ImageActionSheet visible={images.visible} t={t} onSave={images.save} onShare={images.share} onCancel={images.cancel} onDidDismiss={images.dismissed} /> : null
   const imageActionNotice = (surface: ImageActionSurface) => images.notice?.surface === surface ? <ImageActionNotice message={t(`image_action_${images.notice.kind}`)} /> : null
-  const footer = useMemo(() => isPreview ? <View style={{paddingHorizontal: 20, paddingTop: 24, paddingBottom: 24 + safeArea.bottom}}><View style={{height: 0.5, backgroundColor: '#E9E5DF', marginBottom: 20}} />{saveButton}</View> : undefined,
-    [isPreview, safeArea.bottom, saveButton])
+  const footer = useMemo(() => isPreview ? <View style={{paddingHorizontal: 20, paddingTop: 24, paddingBottom: 24 + safeArea.bottom}}><View style={{height: 0.5, backgroundColor: C === mobileColors ? '#E9E5DF' : C.divider, marginBottom: 20}} />{saveButton}</View> : undefined,
+    [isPreview, safeArea.bottom, saveButton, C])
 
-  return <View style={[styles.root, {marginLeft: safeArea.left, marginRight: safeArea.right}]} testID="reader-screen" onLayout={event => setContainerHeight(event.nativeEvent.layout.height)}>
+  return <View style={[styles.root, readerSurface, {marginLeft: safeArea.left, marginRight: safeArea.right}]} testID="reader-screen" onLayout={event => setContainerHeight(event.nativeEvent.layout.height)}>
     <ReaderContent isPdf={isPdf} isPreview={isPreview} loading={document.loading} html={html} hostKey={`${cacheKey}:${pdf?.document_id ?? ''}:${document.readerGeneration}`}
       top={safeArea.top} title={title} header={header} transitionReady={life.transitionReady} contentError={contentError} nativeFailure={document.nativeFailure} rssError={document.rssError} t={t}
       reload={reload} retryPdf={document.retryPdf} retryNative={retryNative}
-      pdfProps={pdf ? {...hostShared, ref: document.attachPdfHost, style: {flex: 1}, descriptor: pdf, cacheDirectory: fixtureOnly?.pdfNativeOwner ? undefined : fixtureOnly?.dataDirectory,
+      pdfProps={pdf ? {...hostShared, ref: document.attachPdfHost, style: readerSurface, descriptor: pdf, cacheDirectory: fixtureOnly?.pdfNativeOwner ? undefined : fixtureOnly?.dataDirectory,
         adaptivePdf: {enabled: Boolean(__DEV__ && fixtureOnly && isIos && dualPagePrototypeEnabled)},
         bookmarkId, collectionOwnerId, labels: {loading: t('pdf_loading'), error: t('pdf_load_failed'), mark: t('pdf_notes')},
         // PDF callbacks stay per-render closures: each captures its own host lease, which keeps a retired host's late callbacks inert.
@@ -189,7 +197,7 @@ export function ReaderScreen({navigation, route}: MobileScreenProps<'Reader'>) {
         onPositionChange: position => {if (document.isPdfHostCurrent()) document.pdfPosition.current = position},
         onScrollMetrics: (position, nearBottom) => {if (document.isPdfHostCurrent()) interactions.scroll(position, nearBottom)}, onPositionFlush: document.persistPdf,
       } : null}
-      htmlProps={{...hostShared, ref: reader, cacheDirectory: fixtureOnly?.dataDirectory, appearance: appearanceAvailable ? appearance : undefined, html: html ?? '', baseUrl: config.webUrl, infoPack, locale,
+      htmlProps={{...hostShared, ref: reader, cacheDirectory: fixtureOnly?.dataDirectory, appearance: appearanceAvailable ? appearance : undefined, nightMode: night, style: readerSurface, html: html ?? '', baseUrl: config.webUrl, infoPack, locale,
         rewriteImageTransports: !isPreview || Boolean(__DEV__ && fixtureOnly), footerOnlyForLongDocument: true, nativeAdapter: readerNativeAdapter,
         onEvent: htmlEvent, onError: fail, onExternalUrl: htmlExternalUrl, onPositionChange: htmlPositionChange, footer,
         onFixtureLifecycle: diagnostics.onFixtureLifecycle ? fixtureLifecycle : undefined, onObservation: diagnostics.onObservation ? observation : undefined,
@@ -235,6 +243,6 @@ export function ReaderScreen({navigation, route}: MobileScreenProps<'Reader'>) {
   </View>
 }
 const styles = StyleSheet.create({
-  root: {flex: 1, backgroundColor: C.readerBackground},
-  pdfPrototypeControl: {minHeight: 44, paddingHorizontal: 12, justifyContent: 'center', borderRadius: 8, backgroundColor: C.surface},
+  root: {flex: 1},
+  pdfPrototypeControl: {minHeight: 44, paddingHorizontal: 12, justifyContent: 'center', borderRadius: 8},
 })

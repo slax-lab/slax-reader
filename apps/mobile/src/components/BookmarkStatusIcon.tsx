@@ -1,7 +1,8 @@
 import React, {useEffect, useRef, useState} from 'react';
 import {StyleSheet, View} from 'react-native';
 import type {MobileAssetName} from '../../assets';
-import {mobileColors as C} from '../theme';
+import {mobileColors} from '../theme';
+import {useMobileColors} from '../theme/appearance';
 import {SourceIcon} from './SourceUI';
 
 export type BookmarkDownloadStatus = 'NONE' | 'DOWNLOADING' | 'COMPLETED' | 'FAILED';
@@ -23,6 +24,7 @@ export function bookmarkStatusIcon(status: BookmarkDownloadStatus, sort: Bookmar
 
 /** Keeps one row's status glyph stable while several automatic caches write concurrently. */
 export function BookmarkStatusIcon({status, sort, label, testID}: {status: BookmarkDownloadStatus; sort: BookmarkStatusSort; label: string; testID?: string}) {
+  const C = useMobileColors();
   const [displayed, setDisplayed] = useState<BookmarkDownloadStatus>(status);
   const shownAt = useRef(0), timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   useEffect(() => {
@@ -34,7 +36,7 @@ export function BookmarkStatusIcon({status, sort, label, testID}: {status: Bookm
     } else setDisplayed(status);
     return () => {if (timer.current) {clearTimeout(timer.current); timer.current = null;}};
   }, [status, displayed]);
-  return <View style={styles.status}><SourceIcon name={bookmarkStatusIcon(displayed, sort)} size={12} label={label} testID={testID} /></View>;
+  return <View style={[styles.status, {backgroundColor: C.background}]}><SourceIcon name={bookmarkStatusIcon(displayed, sort)} size={12} style={C === mobileColors ? undefined : {tintColor: C.mutedText}} label={label} testID={testID} /></View>;
 }
 
-const styles = StyleSheet.create({status: {width: 18, height: 18, borderRadius: 9, backgroundColor: C.background, justifyContent: 'center', alignItems: 'center'}});
+const styles = StyleSheet.create({status: {width: 18, height: 18, borderRadius: 9, justifyContent: 'center', alignItems: 'center'}});

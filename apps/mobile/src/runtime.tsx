@@ -4,7 +4,7 @@ import {nativeEmailLinks} from './native/email-links';
 import {EmailLinkLoginNotice} from './auth/EmailLinkLoginNotice';
 import {AvatarResourcesContext} from './components/AvatarResources';
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
-import {AppState, Platform} from 'react-native';
+import {AppState, Platform, useColorScheme} from 'react-native';
 import { getLocales } from 'expo-localization';
 import {File} from 'expo-file-system';
 import {createMobileDiagnostics} from './diagnostics/native';
@@ -27,6 +27,9 @@ import {SaveURLHost} from './system-actions/SaveURLHost';
 import {createSaveURLController, createSystemEntryRouter, createSystemSurfacesController} from './system-actions/adapters';
 import type {SystemSurfacesController} from './system-actions/system-surfaces';
 import {systemSurfaceCapabilities, systemSurfacePreferences} from './settings/system-surface-preferences';
+import {readMobileAppearancePreference, writeMobileAppearancePreference, type MobileAppearancePreference} from './data/preferences';
+import {resolveMobileNightMode} from './theme';
+import {MobileAppearanceScope} from './theme/appearance';
 
 const idleCredentials: CredentialReadinessState = {status: 'idle'};
 const noCredentialSubscription = () => () => {};
@@ -78,8 +81,13 @@ function createSettingsStore(initial: PreferenceValues) {
   };
 }
 const staticSubscription = () => () => {};
+function MobileAppearance({children}: {children: React.ReactNode}) {
+  const preference = useMobileSettings(readMobileAppearancePreference);
+  const scheme = useColorScheme();
+  return <MobileAppearanceScope night={resolveMobileNightMode(preference, scheme)}>{children}</MobileAppearanceScope>;
+}
 function MobileContexts({services, reading, settings, webSession, children}: {services: MobileServices; reading: MobileServices; settings: SettingsStore; webSession: MobileWebSession; children: React.ReactNode}) {
-  return <MobileContext.Provider value={services}><ReadingContext.Provider value={reading}><SettingsContext.Provider value={settings}><WebSessionContext.Provider value={webSession}>{children}</WebSessionContext.Provider></SettingsContext.Provider></ReadingContext.Provider></MobileContext.Provider>;
+  return <MobileContext.Provider value={services}><ReadingContext.Provider value={reading}><SettingsContext.Provider value={settings}><WebSessionContext.Provider value={webSession}><MobileAppearance>{children}</MobileAppearance></WebSessionContext.Provider></SettingsContext.Provider></ReadingContext.Provider></MobileContext.Provider>;
 }
 function FixtureContexts({value, children}: {value: MobileContextValue; children: React.ReactNode}) {
   const settings = useMemo<SettingsStore>(() => ({getSnapshot: () => value.settings, subscribe: staticSubscription}), [value.settings]);
@@ -288,6 +296,15 @@ export function useMobileSettings<T>(select?: (settings: PreferenceValues) => T)
   const snapshot = useCallback(() => select ? select(store.getSnapshot()) : store.getSnapshot(), [store, select]);
   return useSyncExternalStore(store.subscribe, snapshot);
 }
+export function useMobileAppearancePreference() {
+  const {runtime} = useMobile();
+  const preference = useMobileSettings(readMobileAppearancePreference);
+  const setPreference = useCallback(async (value: MobileAppearancePreference) => {
+    await runtime.preferences.update(values => writeMobileAppearancePreference(values, value));
+  }, [runtime]);
+  return {preference, setPreference};
+}
+
 export function useWebSession(): MobileWebSession {
   const context = useContext(WebSessionContext);
   if (!context) throw new Error('MobileProvider is missing');

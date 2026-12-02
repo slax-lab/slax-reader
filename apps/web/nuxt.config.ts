@@ -118,6 +118,7 @@ const ENV_PROFILES: Record<SlaxEnv, EnvProfile> = {
 
 const profile = ENV_PROFILES[env] ?? ENV_PROFILES.development
 const embeddedAgreements = ['/en/terms', '/zh/terms', '/en/privacy', '/zh/privacy']
+const themedAgreements = embeddedAgreements.flatMap(path => [`${path}/app-light`, `${path}/app-dark`])
 
 // 站点根 URL（结构化/OG 用）
 const siteBaseUrl = `${(envConfig.PUBLIC_BASE_URL as string) || ''}`.replace(/\/$/, '')
@@ -401,6 +402,9 @@ export default defineNuxtConfig({
     routeRules: {
       // Embedded documents are static. Hydrating the global locale can replace an existing Web language cookie.
       ...Object.fromEntries(embeddedAgreements.map(path => [path, { ssr: true, prerender: true, noScripts: true }])),
+      ...Object.fromEntries(themedAgreements.map(path => [path, { ssr: true, prerender: true, noScripts: true, robots: false }])),
+      '/delete-account-notice/app': { ssr: true, prerender: false, streaming: false, robots: false },
+      '/subscription/inapp-purchase': { streaming: false },
       '/.well-known/apple-app-site-association': {
         headers: { 'content-type': 'application/json' }
       },

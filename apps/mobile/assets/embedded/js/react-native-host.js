@@ -420,6 +420,10 @@
                     case 'captureSelection': value = bridge.captureCurrentSelection(); break;
                     case 'drawMarks': value = bridge.drawMarks(JSON.stringify(request.argument)); break;
                     case 'setAppearance': value = changeAppearance(request.argument); break;
+                    case 'setNightMode':
+                        if (typeof request.argument !== 'boolean') throw new Error('Invalid Reader night mode');
+                        document.documentElement.toggleAttribute('data-reader-night', request.argument);
+                        break;
                     case 'scrollToAnchor': value = bridge.scrollToAnchor(request.argument); break;
                     case 'scrollTo':
                         window.scrollTo({ top: request.argument.y, behavior: request.argument.animated ? 'smooth' : 'instant' });

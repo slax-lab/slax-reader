@@ -118,7 +118,8 @@ The Mobile application preserves the existing Android/iOS application's presenta
 
 - Preserve the source light application shell (`#F5F5F3`), reader background (`#FCFCFC`), white surfaces, green action color (`#16B998`), and distinct RSS treatment. Do not import Web or Extension profile values.
 - The human-reviewed `resume-ios-share-after-sign-in` change carries the existing Mobile primary-action treatment into the native Share handoff and the in-app Share confirmation. White labels on `#16B998` have 2.49:1 contrast, an exception for those enabled primary actions.
-- Treat the shell, scoped HTML reader document, and operating-system surfaces as separate renderers. The shell and source reader document remain light under a dark system appearance; the original iOS share panel and system controls retain their source native appearance behavior.
+- Treat the shell, scoped HTML reader document, and operating-system surfaces as separate renderers. Mobile Settings offers Day, Night and Follow System. Follow System is the default. The resolved palette applies to app-owned navigation, screens, dialogs and embedded documents. Night uses warm charcoal surfaces, soft light text, Slax green actions and the existing warm annotation treatment. PDF page content, images and third-party media keep their original rendering. Native share and other system-owned surfaces use the platform presentation.
+- Slax Web documents hosted by Mobile use the matching Web light or dark palette. The browser's saved Web preference stays independent. The About page keeps the original logo and uses a dark backplate in Night.
 - Keep source component measurements in logical dp/points. Asset pixel dimensions do not define their display sizes. Compute safe-area, keyboard, and native-header insets at runtime; do not replace them with a fixed guessed status-bar height.
 - The source ships no font files. Preserve its authored sizes, weights, line heights, and default-family intent, then establish actual wrapping and font metrics from matched Android and iOS source renders. A named reader serif fallback is not evidence that the font is available.
 - Keep Chinese and English labels, source accessibility names and scaling, selected/pressed/disabled/loading/error states, and source motion intent. The user's performance-first follow-up explicitly permits eliminating artificial readiness waits and unnecessary loading transitions; content readiness must not be delayed solely to reproduce a timer. Interactive tracking should remain coupled to native input rather than waiting for React renders. Typography or unrelated control-layout changes still require explicit review rather than being assumed necessary for the framework migration.
@@ -196,7 +197,7 @@ The Web core layout treats `768px` as its primary mobile transition. Individual 
 | Public article iframe and Shadow DOM content | Inject only the scoped token declarations needed by the renderer |
 | Open Graph, Satori, canvas, charts, and exported images | Renderer-owned palette; document deliberate fixed colors |
 | Extension | Fixed-dark profile until a separate reviewed theme change is implemented |
-| Mobile shell and embedded reader | Preserve the source light profile; compare source/target under light and dark system appearance |
+| Mobile shell and embedded reader | Verify Day and Night across app-owned routes and documents. Verify Follow System under both system appearances |
 | Mobile native system and share surfaces | Preserve source platform appearance, system bars, insets, and the narrowly documented native-back exception |
 | Brand and service logos | Preserve approved fixed colors unless a monochrome variant is explicitly supplied |
 

@@ -1,7 +1,7 @@
 <template>
   <div class="terms">
     <main :lang="documentLocale">
-      <div class="terms-wrapper">
+      <div class="terms-wrapper app-document-content">
         <ContentRenderer v-if="page" :value="page" />
       </div>
     </main>
@@ -9,7 +9,10 @@
 </template>
 
 <script setup lang="ts">
-definePageMeta({ alias: ['/:agreementLocale(en|zh)/terms'] })
+definePageMeta({
+  alias: ['/en/terms', '/zh/terms', '/en/terms/app-light', '/en/terms/app-dark', '/zh/terms/app-light', '/zh/terms/app-dark'],
+  middleware: 'app-document-appearance'
+})
 const { page, documentLocale } = await useAgreementDocument('terms')
 </script>
 

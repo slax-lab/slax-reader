@@ -18,7 +18,7 @@ const { mockQueryCollection, mockUseHead, mockUseAsyncData, mockUseI18n, locale,
     // 必须返回 Vue ref（{ data: ref(...) }），与 privacy.spec 同因
     mockUseAsyncData: vi.fn(),
     mockUseI18n: vi.fn(() => ({ locale: localeRef, t: (key: string, _values: object, options: { locale: string }) => key + '/' + options.locale, loadLocaleMessages: vi.fn() })),
-    route: { params: {} as { agreementLocale?: string } },
+    route: { path: '/terms' },
     locale: localeRef
   }
 })
@@ -43,7 +43,7 @@ const SuspenseWrapper = defineComponent({
 
 beforeEach(() => {
   locale.value = 'en'
-  route.params = {}
+  route.path = '/terms'
   mockUseHead.mockClear()
   mockUseAsyncData.mockClear()
   mockUseAsyncData.mockImplementation((_key: unknown, fn: () => Promise<unknown>) => {
@@ -58,8 +58,8 @@ afterEach(() => {
 })
 
 describe('pages/(open_docs)/terms.vue', () => {
-  it.each([['en', 'zh'], ['zh', 'en']])('renders the %s link independently of the %s Web preference', async (hint, preference) => {
-    route.params = { agreementLocale: hint }
+  it.each([['en', 'zh', ''], ['zh', 'en', '/app-dark']])('renders the %s link independently of the %s Web preference', async (hint, preference, suffix) => {
+    route.path = `/${hint}/terms${suffix}`
     locale.value = preference
     mockQueryCollection.mockReturnValue({ path: () => ({ first: vi.fn().mockResolvedValue({ body: hint }) }) })
     mountWithApp(SuspenseWrapper, { global: { stubs: { ContentRenderer: true } } })

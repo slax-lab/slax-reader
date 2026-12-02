@@ -5,7 +5,7 @@
         <button :class="['language-tab', { active: currentLang === 'zh' }]" @click="currentLang = 'zh'">中文</button>
         <button :class="['language-tab', { active: currentLang === 'en' }]" @click="currentLang = 'en'">English</button>
       </div>
-      <div class="delete-account-notice-wrapper">
+      <div class="delete-account-notice-wrapper app-document-content">
         <ContentRenderer v-if="currentPage" :value="currentPage" />
       </div>
     </main>
@@ -13,6 +13,8 @@
 </template>
 
 <script setup lang="ts">
+definePageMeta({ alias: ['/delete-account-notice/app'], middleware: 'app-document-appearance' })
+
 const { t } = useI18n()
 
 const currentLang = ref<'zh' | 'en'>('zh')

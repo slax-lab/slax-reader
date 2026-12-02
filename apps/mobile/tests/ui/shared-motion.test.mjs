@@ -5,6 +5,7 @@ import {drawerMotionModule, installedMotionHost, loadWorkletComponent} from './i
 import {motionModules} from './motion-modules.mjs';
 
 const theme = await loadComponent('../../src/theme/index.ts', {});
+const appearance = await loadComponent('../../src/theme/appearance.tsx', {react: React, './index': theme});
 
 test('shared reduced-motion subscription fences stale initial reads, removed listeners and remounts', nativeBoundary, async () => withNativeHost(async host => {
   const reads = [], subscriptions = [], snapshots = new Map();
@@ -117,7 +118,7 @@ test('a newer row drag supersedes an in-flight settle, taps are never swallowed 
   const {BookmarkRow} = loadWorkletComponent(new URL('../../src/components/BookmarkRow.tsx', import.meta.url), {
     react: React, 'react-native': native, 'react-native-reanimated': motion.reanimated, 'react-native-gesture-handler': motion.gestures, 'react-native-worklets': motion.worklets,
     'expo-haptics': {impactAsync: async () => {}, selectionAsync: async () => {}, ImpactFeedbackStyle: {Medium: 'medium'}},
-    '../data/repositories': {bookmarkDisplayTitle: item => item.title}, '../theme': theme, '../theme/testIds': {mobileTestIds: {}},
+    '../data/repositories': {bookmarkDisplayTitle: item => item.title}, '../theme': theme, '../theme/appearance': appearance, '../theme/testIds': {mobileTestIds: {}},
     './SourceUI': {SourceIcon: () => null}, './SourceLine': {SourceLine: () => null}, './SourceMenu': {SourceMenu: () => null},
     './BookmarkStatusIcon': {BookmarkStatusIcon: () => null, bookmarkDownloadStatus: value => value === 1 ? 'DOWNLOADING' : value === 2 ? 'COMPLETED' : value === 3 ? 'FAILED' : 'NONE'},
   });

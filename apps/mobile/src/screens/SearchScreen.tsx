@@ -11,10 +11,13 @@ import {searchRows, type SearchRow, type SearchSection} from '../search/presenta
 import {useLibrarySearch} from '../search/useLibrarySearch';
 import type {SearchArticle} from '../search/types';
 import type {MobileScreenProps} from '../navigation/types';
-import {mobileColors as C} from '../theme';
+import {type MobilePalette} from '../theme';
+import {useMobileColors} from '../theme/appearance';
 import {parseSourceTimestamp} from '../utils/source-time';
 
 export function SearchScreen({navigation}: MobileScreenProps<'Search'>) {
+  const C = useMobileColors();
+  const styles = useMemo(() => createStyles(C), [C]);
   const search = useLibrarySearch(), {t, state} = search, insets = useSafeAreaInsets();
   const surface = useRef<React.ComponentRef<typeof View>>(null);
   const [keyboardOffset, setKeyboardOffset] = useState(0);
@@ -78,7 +81,7 @@ export function SearchScreen({navigation}: MobileScreenProps<'Search'>) {
   </View>;
 }
 
-const styles = StyleSheet.create({
+const createStyles = (C: MobilePalette) => StyleSheet.create({
   screen: {flex: 1, backgroundColor: C.readerBackground},
   helper: {fontSize: 14, lineHeight: 20, color: C.searchSecondaryText, flexShrink: 1},
   heading: {minHeight: 48, flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 8, paddingHorizontal: 20, paddingTop: 14, paddingBottom: 8},

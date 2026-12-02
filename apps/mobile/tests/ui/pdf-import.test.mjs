@@ -25,6 +25,7 @@ async function load(file, boundaries = {}, globals = {}) {
   return exports;
 }
 const theme = await load('../../src/theme/index.ts');
+const appearance = await load('../../src/theme/appearance.tsx', {react: React, './index': theme});
 const contracts = await load('../../../../packages/contracts/src/pdf.ts');
 const {PDF_MAX_BYTES} = contracts;
 const deferred = () => {let resolve, reject; const promise = new Promise((yes, no) => {resolve = yes; reject = no;}); return {promise, resolve, reject};};
@@ -94,7 +95,7 @@ async function harness(root, platform = 'ios', development = false) {
   const navigation = {useFocusEffect: callback => React.useEffect(() => h.focused ? callback() : undefined, [callback, h.focused])};
   const native = {...v.primitives, Platform: {OS: platform, select: values => values[platform] ?? values.default}, StyleSheet: {create: value => value, absoluteFill: {}, hairlineWidth: 0.5}, PixelRatio: {roundToNearestPixel: value => value}, Animated: {}, Linking: {}, useWindowDimensions: () => ({width: 375, height: 800, fontScale: 1}), AppState: {currentState: 'active', addEventListener(name, callback) {assert.equal(name, 'change'); listeners.add(callback); return {remove() {listeners.delete(callback);}};}}};
   const labsCache = await load('../../src/settings/labs-cache.ts');
-  const common = {react: React, 'react-native': native, '../runtime': {useMobile, useMobileSettings: () => mobile.settings}, '../theme': theme, '../theme/testIds': {mobileTestIds: {AddLinkDialog: 'add-link', AddLinkError: 'link-error'}}, './SourceUI': v.ui, '../settings/labs-cache': labsCache};
+  const common = {react: React, 'react-native': native, '../runtime': {useMobile, useMobileSettings: () => mobile.settings}, '../theme': theme, '../theme/appearance': appearance, '../theme/testIds': {mobileTestIds: {AddLinkDialog: 'add-link', AddLinkError: 'link-error'}}, './SourceUI': v.ui, '../settings/labs-cache': labsCache};
   const pdfImportSession = await load('../../src/pdf/usePdfImportSession.ts', {...common, 'expo-file-system': {File}, '@slax-reader/contracts/pdf': contracts, '../native/pdf-import': {pickPdf() {h.pickCalls++; return h.pick();}, removePickedPdf: async uri => {h.removed.push(uri);}}}, {...timers, __DEV__: development});
   const {LinkInputDialog} = await load('../../src/components/LinkInputDialog.tsx', {...common, '../pdf/usePdfImportSession': pdfImportSession, 'expo-clipboard': {getStringAsync: async () => {h.clipboardCalls++; return h.clipboard;}}}, timers);
   const {usePdfLab} = await load('../../src/pdf/usePdfLab.ts', {...common, '@react-navigation/native': navigation});
@@ -168,7 +169,8 @@ async function harness(root, platform = 'ios', development = false) {
     const rssLab = await load('../../src/settings/useRssLab.ts', {...common, '@react-navigation/native': navigation, './labs-cache': labsCache});
     const settingsView = await load('../../src/settings/SettingsView.tsx', {...common, '../components': v.ui, '../components/SourceParagraph': {SourceParagraph: nil}});
     const {SettingsScreen} = await load('../../src/screens/SettingsScreen.tsx', {
-      ...common, '../pdf/usePdfLab': {usePdfLab}, '../settings/account-scope': scope,
+      ...common, '../runtime': {...common['../runtime'], useMobileAppearancePreference: () => ({preference: 'system', setPreference: async () => {}})},
+      '../pdf/usePdfLab': {usePdfLab}, '../settings/account-scope': scope,
       '../settings/useSettingsState': settingsState, '../settings/useRssLab': rssLab, '../settings/SettingsView': settingsView,
       '../settings/usePasskeys': {usePasskeys: () => ({})}, '../native/passkeys': {nativePasskeys: {isSupported: () => false}},
       '../settings/AccountSignInMethods': {AccountSignInMethods: nil}, '../settings/useLinkedPlatforms': {useLinkedPlatforms: () => ({})},

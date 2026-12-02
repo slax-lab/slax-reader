@@ -1,7 +1,7 @@
 import React from 'react'
 import {Pressable, ScrollView, StyleSheet, View} from 'react-native'
 import {SourceText} from '../../components'
-import {mobileColors as C} from '../../theme'
+import {useMobileColors} from '../../theme/appearance'
 import {defaultReaderAppearance, readerTextSizes, readerTypefaces, type ReaderAppearance} from '../appearance'
 import type {Translate} from '../state/types'
 import {ReaderSheet} from './ReaderSheet'
@@ -15,11 +15,12 @@ interface ReaderAppearanceSheetProps {
 }
 
 export function ReaderAppearanceSheet({visible, appearance, t, onChange, onDismiss}: ReaderAppearanceSheetProps) {
+  const C = useMobileColors()
   function choices<Value extends string>(values: readonly Value[], selected: Value, change: (value: Value) => void) {
     return <View style={styles.choices}>{values.map(value => {
       const checked = value === selected
       return <Pressable key={value} accessibilityRole="radio" accessibilityState={{checked}} onPress={() => change(value)}
-        style={({pressed}) => [styles.choice, checked && styles.selectedChoice, pressed && styles.pressed]}>
+        style={({pressed}) => [styles.choice, {borderColor: checked ? C.accent : C.border}, pressed && {backgroundColor: C.pressedOverlay}]}>
         <SourceText style={[styles.choiceLabel, checked && styles.selectedLabel]}>{t(`reader_appearance_${value.replace('-', '_')}`)}</SourceText>
       </Pressable>
     })}</View>
@@ -47,9 +48,7 @@ const styles = StyleSheet.create({
   title: {fontSize: 16, fontWeight: '600', flexShrink: 1},
   label: {fontSize: 14, fontWeight: '500'},
   choices: {flexDirection: 'row', gap: 8},
-  choice: {flex: 1, minHeight: 44, padding: 6, alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: C.border, borderRadius: 8},
-  selectedChoice: {borderColor: C.accent},
-  pressed: {backgroundColor: C.pressedOverlay},
+  choice: {flex: 1, minHeight: 44, padding: 6, alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderRadius: 8},
   choiceLabel: {fontSize: 14, textAlign: 'center'},
   selectedLabel: {fontWeight: '700'},
   button: {minHeight: 44, minWidth: 44, alignSelf: 'flex-start', justifyContent: 'center'},

@@ -17,6 +17,7 @@ async function load(file, boundaries = {}, globals = {}) {
   boundaries = {'./SourceDrawer': drawer, '../components/SourceDrawer': drawer, '../components/SearchGlyph': {SearchGlyph: () => null}, '../utils/source-url': sourceUrls,
     ...observeRelativeBoundaries(boundaries), ...boundaries};
   if (file.endsWith('/LinkInputDialog.tsx')) {
+    boundaries['../theme/appearance'] = appearance;
     boundaries['@slax-reader/contracts/rss'] = await load('../../../../packages/contracts/src/rss.ts', {}, {URL});
     boundaries['../pdf/usePdfImportSession'] = await load('../../src/pdf/usePdfImportSession.ts', {
       react: React, 'react-native': {...boundaries['react-native'], AppState: {currentState: 'active', addEventListener: () => ({remove() {}})}},
@@ -33,6 +34,7 @@ async function load(file, boundaries = {}, globals = {}) {
   return exports;
 }
 const theme = await load('../../src/theme/index.ts');
+const appearance = await load('../../src/theme/appearance.tsx', {react: React, './index': theme});
 const time = await load('../../src/utils/source-time.ts');
 async function mounted(run) {
   const {Window} = await import(pathToFileURL(domPath).href);
@@ -88,14 +90,21 @@ test('source timestamps use UTC fallback in every host timezone and retain expli
 for (const platform of ['android', 'ios']) test(`mounted ${platform} Login preserves dismiss/disagree distinction, pending provider and shared WebView identity`, async () => mounted(async root => {
   const v = views(), authentication = [], sessions = [];
   let height = 800;
-  const WebView = v.native('WebView');
+  const WebViewPrimitive = v.native('WebView');
+  const WebView = React.forwardRef((props, ref) => {
+    React.useImperativeHandle(ref, () => ({injectJavaScript() {}}), []);
+    return React.createElement(WebViewPrimitive, props);
+  });
   const sessionState = {status: 'unauthenticated'};
   const locale = platform === 'ios' ? 'en' : 'zh';
   const mobile = {t: value => value, locale, config: {webUrl: 'https://example.test'}, api: {login: async request => ({token: request.provider, user_id: 'one'}), emailLoginStatus: async () => ({enabled: false})}, sessions: {getSnapshot: () => sessionState, captureIdentity: () => () => {}, accept: async (token, userId, onStarted) => {onStarted?.(() => {}); sessions.push([token, userId]);}}};
   const {LoginScreen} = await load('../../src/screens/LoginScreen.tsx', {
     react: React, 'react-native': {...v.primitives, Alert: {alert() {}}, Platform: {OS: platform}, StyleSheet: {create: value => value, absoluteFill: {}}, useWindowDimensions: () => ({width: 375, height})},
     'react-native-safe-area-context': {useSafeAreaInsets: () => ({top: 44, bottom: 34})}, 'react-native-webview': {WebView}, '../../assets': {mobileAssets: {}}, '../auth/providers': {authenticate: async provider => {authentication.push(provider); return {provider};}},
-    '../runtime': {useMobile: () => mobile}, '../theme': theme, '../theme/testIds': {mobileTestIds: {}}, '../telemetry': {useTelemetry: () => telemetry}, '../native/fixture-document': {}, '../components/fixture-actions': {}, '../auth/login': await load('../../src/auth/login.ts', {'../domain/diagnostics.ts': await load('../../src/domain/diagnostics.ts')}),
+    '../runtime': {useMobile: () => mobile},
+    '../native/app-document-appearance': await load('../../src/native/app-document-appearance.ts', {react: React}, {URL}),
+    '../components/SourceUI': v.ui,
+    '../theme/appearance': await load('../../src/theme/appearance.tsx', {react: React, './index': theme}), '../theme': theme, '../theme/testIds': {mobileTestIds: {}}, '../telemetry': {useTelemetry: () => telemetry}, '../native/fixture-document': {}, '../components/fixture-actions': {}, '../auth/login': await load('../../src/auth/login.ts', {'../domain/diagnostics.ts': await load('../../src/domain/diagnostics.ts')}),
     '../auth/EmailCodeDialog': {EmailCodeDialog: () => null}, '../auth/email-auth-errors': await load('../../src/auth/email-auth-errors.ts'),
     '../native/passkeys': {nativePasskeys: {isSupported: () => false}},
     '../auth/useEmailLogin': await load('../../src/auth/useEmailLogin.ts', {react: React, './passkeys': await load('../../src/auth/passkeys.ts')}),
@@ -109,7 +118,7 @@ for (const platform of ['android', 'ios']) test(`mounted ${platform} Login prese
   await act(async () => render());
   await provider(platform === 'ios' ? 'apple' : 'google');
   assert.deepEqual(authentication, []);
-  assert.equal(v.one('WebView').source.uri, `https://example.test/${locale}/${platform === 'ios' ? 'privacy' : 'terms'}`);
+  assert.equal(v.one('WebView').source.uri, `https://example.test/${locale}/${platform === 'ios' ? 'privacy' : 'terms'}/app-light`);
   const firstWebView = [...v.nodes.values()].find(node => node.name === 'WebView').key;
   const tabs = v.all('Pressable').filter(props => props.accessibilityRole === 'tab');
   assert.ok(tabs.every(props => flat(props.style).alignItems === 'center'));
@@ -120,7 +129,7 @@ for (const platform of ['android', 'ios']) test(`mounted ${platform} Login prese
   assert.equal(flat(v.one('WebView').containerStyle).flex, 0);
   assert.equal(flat(v.one('Pressable', props => text(props.children) === 'agreement_btn_agree').style).marginHorizontal, 16);
   await act(async () => tabs.find(props => !props.accessibilityState.selected).onPress());
-  assert.equal(v.one('WebView').source.uri, `https://example.test/${locale}/${platform === 'ios' ? 'terms' : 'privacy'}`);
+  assert.equal(v.one('WebView').source.uri, `https://example.test/${locale}/${platform === 'ios' ? 'terms' : 'privacy'}/app-light`);
   assert.equal([...v.nodes.values()].find(node => node.name === 'WebView').key, firstWebView, 'Switching source URL does not reconstruct the native WebView');
   await act(async () => v.one('Modal').onRequestClose());
   await link('user_agreement'); await action('agree');
@@ -177,6 +186,7 @@ test('mounted RSS editor keeps rename failure, busy state, selectable readonly U
   let state = {enabled: true, busy: false, selected: 'feed-a', subscriptions: [{id: 'feed-a', feed_url: 'https://source.test/feed.xml', remark: 'Original', next_allowed_at: '2020-01-01T00:00:00Z'}], entries: [], ready: true, hasMore: false};
   const controller = {edit: async (...values) => {edits.push(values); return ok;}};
   const {RssFeed} = await load('../../src/components/RssFeed.tsx', {
+    '../theme/appearance': appearance,
     react: React, 'react-native': {...v.primitives, StyleSheet: {create: value => value, absoluteFill: {}}}, '../runtime': {useMobile: () => ({t: value => value})}, '../rss/controller': {rssDisplayName: source => source.remark}, '../theme': theme, './SourceUI': v.ui, './SourceLine': {SourceLine: v.native('SourceLine')}, './SourceMenu': {SourceMenu: v.native('SourceMenu')}, './AppImage': {AppImage: v.native('AppImage')}, './fixture-actions': {}, './feed-scroll': {useFeedScrollPosition: () => ({events: {}, reset() {}})}, './FeedList': {FeedList: props => React.createElement(v.primitives.FlatList, props)},
   });
   const position = {source: 'feed-a', select() {}};
@@ -357,7 +367,7 @@ for (const platform of ['android', 'ios']) test(`actual ${platform} subscription
     react: React, 'react-native': {...v.primitives, Platform: {OS: platform}, StatusBar: nil, StyleSheet: {create: value => value}, useWindowDimensions: () => ({fontScale: 1})},
     'expo-app-intents': {isAvailable: () => false, useAppIntents() {}},
     '@react-navigation/native': {NavigationContainer: v.native('NavigationContainer'), createNavigationContainerRef: () => React.createRef()}, '@react-navigation/native-stack': {createNativeStackNavigator: () => ({Navigator: v.native('Navigator'), Group: v.native('Group'), Screen: props => {screens.push(props); return null;}})},
-    'react-native-gesture-handler': {GestureHandlerRootView: nil}, 'react-native-safe-area-context': {SafeAreaProvider: nil, SafeAreaView: nil}, './runtime': {MobileProvider: nil, useMobile: () => ({t: value => value, upgrade: {status: 'ready'}, session: {status: 'authenticated', session: {userId: 'user'}}})}, './theme': theme, './telemetry': {useTelemetry: () => telemetry}, './components/SourceLine': {SourceLine: nil},
+    'react-native-gesture-handler': {GestureHandlerRootView: nil}, 'react-native-safe-area-context': {SafeAreaProvider: nil, SafeAreaView: nil}, './theme/appearance': appearance, './runtime': {MobileProvider: nil, useMobileSettings: select => select({}), useMobile: () => ({t: value => value, upgrade: {status: 'ready'}, session: {status: 'authenticated', session: {userId: 'user'}}})}, './theme': theme, './telemetry': {useTelemetry: () => telemetry}, './components/SourceLine': {SourceLine: nil},
   };
   for (const name of ['Login', 'Library', 'Reader', 'Settings', 'About', 'Feedback', 'DeleteAccount', 'Subscription', 'Debug']) boundaries[`./screens/${name}Screen`] = {[`${name}Screen`]: nil};
   boundaries['./screens/AppRecoveryScreen'] = {AppRecoveryScreen: nil};
@@ -386,15 +396,15 @@ for (const zone of ['Asia/Shanghai', 'America/Los_Angeles']) test(`mounted Libra
     Object.assign(context.runtime, {getRepositories: () => subscriptions, getAccountPreferences: () => context.preferences, getUpgradeSnapshot: () => context.upgrade});
     const reset = () => {};
     class FeedScrollPosition {reset() {}}
-    const components = {...v.ui, BookmarkRow: nil, LinkInputDialog: nil, RssFeed: nil, RssFeedSwitcher: nil, ScreenSurface: v.native('ScreenSurface'), SourceAvatar: nil, SourceMenu: nil};
+    const components = {...v.ui, BookmarkRow: nil, LinkInputDialog: nil, RssFeed: nil, RssFeedSwitcher: nil, ScreenSurface: v.native('ScreenSurface'), SourceAvatar: nil, SourceMenu: nil, SourceSwitch: nil};
     const {LibraryScreen} = await load('../../src/screens/LibraryScreen.tsx', {
       react: React, 'react-native': {...v.primitives, Animated: {}, AppState: {currentState: 'active', addEventListener: () => ({remove() {}})}, Linking: {}, PixelRatio: {roundToNearestPixel: value => value}, Platform: {OS: 'ios', select: values => values.default}, StyleSheet: {create: value => value, absoluteFill: {}}, useWindowDimensions: () => ({width: 375, height: 800})},
       '@react-navigation/native': {useFocusEffect: callback => React.useEffect(callback, [callback])}, 'react-native-safe-area-context': {useSafeAreaInsets: () => ({top: 44, bottom: 34})}, 'expo-network': {useNetworkState: () => ({isConnected: true})},
       '../telemetry': {useTelemetry: () => telemetry}, '../components/LibrarySyncAvatar': {LibrarySyncAvatar: nil}, '../components/LibrarySyncStatus': {LibrarySyncStatus: nil}, '../components/SourceSyncAvatar': {SourceSyncAvatar: nil}, '../components/SourceLine': {SourceLine: nil}, '../components/SourceRing': {SourceCircle: nil}, '../components/SourceShape': {SourceShape: v.native('SourceShape')}, '../components/sync-state': {sourceSyncState: () => ({kind: 'idle'})}, '../components/fixture-actions': {},
       './LibraryDataStatus': {LibraryDataStatus: nil}, '../pdf/usePdfLab': {usePdfLab: () => ({ready: true, enabled: false})},
-      '../components': components, '../components/useVisibleSnapshot': await load('../../src/components/useVisibleSnapshot.ts', {react: React}), '../data': {readContinueReading: async () => null}, '../rss/controller': {RssController}, '../runtime': {useMobile: () => context}, '../theme': theme, '../theme/testIds': {mobileTestIds: {}}, './collection-selection': selection, '../components/feed-scroll': {FeedScrollPosition, useFeedScrollPosition: () => ({events: {}, reset})}, '../components/SourceDrawer': {SourceDrawer: v.native('SourceDrawer')}, '../components/FeedList': {FeedList: props => React.createElement(v.primitives.FlatList, props)}, '../components/useAppForeground': {useAppForeground: () => true}, '../utils/source-time': time,
+      '../components': components, '../components/useVisibleSnapshot': await load('../../src/components/useVisibleSnapshot.ts', {react: React}), '../data': {readContinueReading: async () => null}, '../rss/controller': {RssController}, '../runtime': {useMobile: () => context}, '../theme': theme, '../theme/appearance': appearance, '../theme/testIds': {mobileTestIds: {}}, './collection-selection': selection, '../components/feed-scroll': {FeedScrollPosition, useFeedScrollPosition: () => ({events: {}, reset})}, '../components/SourceDrawer': {SourceDrawer: v.native('SourceDrawer')}, '../components/FeedList': {FeedList: props => React.createElement(v.primitives.FlatList, props)}, '../components/useAppForeground': {useAppForeground: () => true}, '../utils/source-time': time,
     }, {Date: class extends Date {static now() {return Date.UTC(2026, 9, 11, 12);}}});
-    await act(async () => root.render(React.createElement(LibraryScreen, {navigation: {navigate() {}}, route: {params: {}}})));
+    await act(async () => root.render(React.createElement(LibraryScreen, {navigation: {navigate() {}, setOptions() {}}, route: {params: {}}})));
     assert.equal(v.all('View').some(props => props.testID === 'library-collection-strip'), false, 'No collection must not reserve a selector strip');
     const collection = {id: 'shared', name: 'Shared', ownerId: 'owner', status: 1, hasNew: false, subscriptionEndTime: '2026-10-11 13:00:00'};
     await act(async () => {onCollections([collection]); onSubscription([{subscription_end_time: collection.subscriptionEndTime}]);});

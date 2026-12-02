@@ -15,8 +15,20 @@ export const PREFERENCE_KEYS = {
   continueReading: 'continue_reading_bookmark', detailDoNotAlert: 'user_setting_detail_do_not_alert',
   readerTextSize: 'reader_text_size', readerTypeface: 'reader_typeface',
   language: 'user_language', cacheCount: 'cache_count', downloadImages: 'download_images',
-  environment: 'selected_env', deviceId: 'analytics_device_id',
+  environment: 'selected_env', deviceId: 'analytics_device_id', appearance: 'mobile_appearance',
 } as const;
+
+export type MobileAppearancePreference = 'light' | 'dark' | 'system';
+
+export function readMobileAppearancePreference(values: PreferenceValues): MobileAppearancePreference {
+  const value = values[PREFERENCE_KEYS.appearance];
+  return value === 'light' || value === 'dark' ? value : 'system';
+}
+
+export function writeMobileAppearancePreference(values: PreferenceValues, preference: MobileAppearancePreference): void {
+  if (preference === 'system') delete values[PREFERENCE_KEYS.appearance];
+  else values[PREFERENCE_KEYS.appearance] = preference;
+}
 
 function samePreferences(left: PreferenceValues, right: PreferenceValues): boolean {
   const keys = Object.keys(left);

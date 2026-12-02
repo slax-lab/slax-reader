@@ -1,7 +1,7 @@
 <template>
   <div class="privacy">
     <main :lang="documentLocale">
-      <div class="privacy-wrapper">
+      <div class="privacy-wrapper app-document-content">
         <ContentRenderer v-if="page" :value="page" />
       </div>
     </main>
@@ -9,7 +9,10 @@
 </template>
 
 <script setup lang="ts">
-definePageMeta({ alias: ['/:agreementLocale(en|zh)/privacy'] })
+definePageMeta({
+  alias: ['/en/privacy', '/zh/privacy', '/en/privacy/app-light', '/en/privacy/app-dark', '/zh/privacy/app-light', '/zh/privacy/app-dark'],
+  middleware: 'app-document-appearance'
+})
 const { page, documentLocale } = await useAgreementDocument('privacy')
 </script>
 

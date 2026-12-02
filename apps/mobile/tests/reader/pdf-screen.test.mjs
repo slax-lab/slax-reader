@@ -11,7 +11,7 @@ import * as input from '../../src/reader/input.ts'
 import * as coordinates from '../../src/reader/coordinates.ts'
 import {ReaderPositionWriter} from '../../src/reader/position.ts'
 import {ReaderCrashRecovery} from '../../src/reader/recovery.ts'
-import {mobileColors, mobileTypography} from '../../src/theme/index.ts'
+import {mobileColors, mobileNightColors, mobileTypography} from '../../src/theme/index.ts'
 import * as transportErrors from '../../src/data/transport-errors.ts'
 import * as pdfErrors from '../../src/reader/pdf-errors.ts'
 import {ApiError} from '../../src/data/api.ts'
@@ -34,6 +34,7 @@ async function screenFixture(host, options, run) {
   const nil = () => null, writes = [], markWrites = [], calls = [], copied = [], dialogs = new Map(), listeners = new Map(), appListeners = new Set(), timers = new Map()
   host.native.Platform.OS = options.platform ?? 'ios'
   let timerId = 0, record = options.missingRecord ? null : {...bookmark, ...options.bookmark}, pdf = {...descriptor, ...options.pdf}
+  let palette = mobileColors
   let owner = 'owner', recordChanged, settingsChanged, pdfProps, panelProps, menuProps, outlineProps, overviewProps, floatingProps, toolbarProps, headerOptions, back, capture = captured, metadataFailure = options.metadataFailure
   let local = {read_position: '999', pdf_read_position: JSON.stringify({document_id: documentId, position: 3.25}), ...options.local}
   let session = {status: 'authenticated', session: {userId: 'user', token: 'synthetic', refreshedAt: 0}}
@@ -97,6 +98,7 @@ async function screenFixture(host, options, run) {
     '../components': {...host.components, SourceDialog: props => {dialogs.set(props.title, props); return null}}, '../components/SourceRing': {SourceCircularProgress: nil},
     '../data': {...repositoriesModule, PREFERENCE_KEYS}, '../runtime': {useReadingMobile: () => mobile, useMobile: () => mobile, useMobileSettings: select => select ? select(mobile.settings ?? {}) : mobile.settings ?? {}, useControlledUpgradeReaderObserver: () => undefined}, '../rss/controller': {},
     '../theme': {mobileColors, mobileTypography}, '../native/reader': {}, '../native/image-actions': {imageActionPort: {save: async () => {}, share: async () => {}}}, '../native/platform': {}, '../telemetry': {useTelemetry: () => telemetry}, '../reader/share': {},
+    '../theme/appearance': {useMobileColors: () => palette},
     '../reader': {ReaderWebView: () => assert.fail('PDF must not mount the HTML reader'), composeReaderError: () => assert.fail('PDF must not compose an HTML error'), toolbarVisible: coordinates.toolbarVisible}, '../reader/input': input,
     '../reader/ReaderOverlays': {CommentPanel: props => {panelProps = props; return null}, SelectionMenu: props => {menuProps = props; return null}, OutlineSheet: props => {outlineProps = props; return null}, FloatingActions: props => {floatingProps = props; return null}, ReaderToolbar, TranscriptSheet: nil},
     '../reader/components/CommentPanel': {CommentPanel: props => {panelProps = props; return null}}, '../reader/components/OutlineSheet': {OutlineSheet: props => {outlineProps = props; return null}},
@@ -113,7 +115,8 @@ async function screenFixture(host, options, run) {
   await render(); await host.settle()
   const fixture = {
     reader: () => pdfProps, panel: () => panelProps, selection: () => menuProps, outline: () => outlineProps, overview: () => overviewProps, floating: () => floatingProps, toolbar: () => toolbarProps, back: () => back,
-    calls, writes, markWrites, copied, dialogs, metadataRequests, cacheStatusRequests, mounts, timers, download, render,
+    calls, writes, markWrites, copied, dialogs, metadataRequests, cacheStatusRequests, mounts, timers, download, render, headerOptions: () => headerOptions,
+    setPalette: value => {palette = value; return render()},
     text: () => host.window.document.body.textContent,
     openToolbar: () => withRenderedElement(headerOptions.headerRight(), () => act(async () => host.props.get('reader-header-more').onPress())),
     toolbarAction: async id => {await act(async () => host.props.get(`reader-toolbar-${id}`).onPress()); if (host.native.Platform.OS === 'ios') await act(async () => toolbarProps.onDidDismiss())},
@@ -130,6 +133,23 @@ async function screenFixture(host, options, run) {
   }
   await run(fixture)
 }
+
+test('a fixed-layout PDF has a native header background at night without remounting', nativeBoundary, async () => withNativeHost(async host => screenFixture(host, {}, async fixture => {
+  assert.equal(fixture.headerOptions().headerBackground, undefined)
+  const {descriptor, initialPosition} = fixture.reader()
+  const mountCount = fixture.mounts.length
+  await fixture.setPalette(mobileNightColors)
+  const background = fixture.headerOptions().headerBackground?.()
+  assert.ok(background, 'The native navigation region has its own surface above the light PDF page')
+  assert.equal(background.props.pointerEvents, 'none')
+  assert.equal(background.props.style[1].backgroundColor, mobileNightColors.readerBackground)
+  assert.equal(fixture.headerOptions().headerTransparent, undefined, 'The existing transparent layout remains in effect')
+  assert.equal(fixture.reader().descriptor, descriptor)
+  assert.equal(fixture.reader().initialPosition, initialPosition)
+  assert.equal(fixture.mounts.length, mountCount)
+  await fixture.setPalette(mobileColors)
+  assert.equal(fixture.headerOptions().headerBackground, undefined)
+})))
 
 for (const platform of ['ios', 'android']) test(`${platform} PDF waits for the repository type without exposing filenames or raw source metadata`, nativeBoundary, async () => withNativeHost(async host => screenFixture(host, {platform, missingRecord: true}, async fixture => {
   assert.equal(fixture.reader(), undefined)
