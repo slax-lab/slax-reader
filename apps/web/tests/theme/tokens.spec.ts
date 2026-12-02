@@ -130,6 +130,8 @@ const ROOT_ONLY_TOKENS = [
   '--slax-font-sans',
   '--slax-font-serif',
   '--slax-font-mono',
+  '--slax-reader-font-serif',
+  '--slax-reader-font-sans',
   '--slax-ease-spring',
   '--slax-dur-normal',
   '--slax-dur-fast'

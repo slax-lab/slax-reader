@@ -27,11 +27,14 @@
         </SnapshotTopBar>
       </template>
 
+      <ReaderAppearanceDialog ref="appearanceDialog" :appearance="appearance" @change="setAppearance" />
+
       <BookmarkArticleLocalFirst
         v-if="detail"
         :key="`${detail.pdf?.document_id ?? 'title'}-${bodyKey}`"
         ref="bookmarkArticle"
         :detail="detail"
+        :appearance="appearanceAvailable ? appearance : undefined"
         :invalid-title="invalidTitle"
         :marks="marks"
         :footer-via="footerVia"
@@ -225,6 +228,8 @@ import SnapshotCommentComposer from '~/components/Snapshot/SnapshotCommentCompos
 import SnapshotCommentList from '~/components/Snapshot/SnapshotCommentList.vue'
 import SnapshotForkButton from '~/components/Snapshot/SnapshotForkButton.vue'
 import SnapshotLocalDetail, { type SnapshotLocalSources } from '~/components/Snapshot/SnapshotLocalDetail.vue'
+import ReaderAppearanceDialog from '~/components/Article/ReaderAppearanceDialog.vue'
+import { hasReaderProse, useReaderAppearance } from '~/composables/useReaderAppearance'
 import SnapshotMoreMenu, { type MoreMenuAction } from '~/components/Snapshot/SnapshotMoreMenu.vue'
 import SnapshotPanelLoading from '~/components/Snapshot/SnapshotPanelLoading.vue'
 import SnapshotRightEdgeToolbar from '~/components/Snapshot/SnapshotRightEdgeToolbar.vue'
@@ -1103,17 +1108,23 @@ const menuLoading = ref(false)
 const invalidTitle = ref(false)
 
 // 标题与反馈均仅 owner 可见
+const { appearance, setAppearance } = useReaderAppearance()
+const appearanceDialog = ref<InstanceType<typeof ReaderAppearanceDialog>>()
+const appearanceAvailable = computed(() => hasReaderProse(detail.value))
+
 const moreMenuActions = computed<MoreMenuAction[]>(() => {
   const actions: MoreMenuAction[] = []
   if (isOwner.value) {
     actions.push({ id: 'edit_title', label: t('common.operate.edit_title'), icon: editTitleIcon })
     actions.push({ id: 'feedback', label: t('common.operate.report_issue'), icon: feedbackIcon })
   }
+  if (appearanceAvailable.value) actions.push({ id: 'reader_appearance', label: t('reader_appearance.title') })
   return actions
 })
 
-const moreMenuClick = (action: MoreMenuAction) => {
-  if (action.id === 'feedback') showFeedback()
+const moreMenuClick = (action: MoreMenuAction, trigger: HTMLButtonElement | null) => {
+  if (action.id === 'reader_appearance') appearanceDialog.value?.open(trigger)
+  else if (action.id === 'feedback') showFeedback()
   else if (action.id === 'edit_title') editTitle()
 }
 

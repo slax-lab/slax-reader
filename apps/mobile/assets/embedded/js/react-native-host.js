@@ -140,8 +140,10 @@
         listeners.push(function() { target.removeEventListener(event, handler, options); });
     }
     function height() {
-        return Math.max(document.body ? document.body.scrollHeight : 0,
-            document.body ? document.body.offsetHeight : 0, document.documentElement.scrollHeight);
+        var body = document.body;
+        var bodyHeight = body ? Math.max(body.scrollHeight, body.offsetHeight) : 0;
+        // Android sizes the WebView to the document, so the previous viewport is not a minimum content height.
+        return configuration.platform === 'android' ? bodyHeight : Math.max(bodyHeight, document.documentElement.scrollHeight);
     }
     function measure() {
         requestFrame = null;
@@ -215,6 +217,39 @@
             image.setAttribute('src', withoutRetry(image.getAttribute('src')) + '#slax-retry-' + attempt);
         }, true);
     }
+    function applyAppearance(prose, appearance) {
+        if (appearance.size === 'standard') prose.removeAttribute('data-reader-size');
+        else prose.setAttribute('data-reader-size', appearance.size);
+        if (appearance.typeface === 'original') prose.removeAttribute('data-reader-typeface');
+        else prose.setAttribute('data-reader-typeface', appearance.typeface);
+    }
+    function changeAppearance(argument) {
+        var prose = document.body.firstElementChild;
+        var android = configuration.platform === 'android';
+        var viewportTop = android ? argument.documentTop : window.scrollY;
+        var point = android ? viewportTop : window.innerHeight / 4;
+        var anchor, before, fraction;
+        if (viewportTop > 0) {
+            var blocks = prose.querySelectorAll('p, li, h1, h2, h3, h4, h5, h6, pre, blockquote, figure, td, div:not(:has(div, p, ul, ol, table, figure))');
+            for (var i = 0; i < blocks.length; i++) {
+                var rect = blocks[i].getBoundingClientRect();
+                if (rect.height > 0 && rect.bottom > point) {
+                    anchor = blocks[i];
+                    before = rect;
+                    fraction = Math.max(0, Math.min(1, (point - before.top) / before.height));
+                    break;
+                }
+            }
+        }
+        applyAppearance(prose, argument.appearance);
+        if (!anchor) return null;
+        var after = anchor.getBoundingClientRect();
+        var delta = after.top - before.top + (after.height - before.height) * fraction;
+        if (android) return {delta: delta, height: height()};
+        // A forced geometry read above has already applied the new line breaks.
+        if (Math.abs(delta) >= 1) window.scrollTo({top: window.scrollY + delta, behavior: 'instant'});
+        return null;
+    }
     function begin() {
         if (!active) return;
         if (configuration.observeInput === true) {
@@ -238,6 +273,7 @@
             else if (/^http:\/\//i.test(source)) image.setAttribute('src', source.replace(/^http:\/\//i, 'slaxstatic://'));
         });
         installImageRecovery();
+        if (configuration.appearance) applyAppearance(document.body.firstElementChild, configuration.appearance);
         scheduleMeasure();
         if (window.ResizeObserver) {
             observer = new ResizeObserver(scheduleMeasure);
@@ -383,6 +419,7 @@
                     case 'clearSelection': value = bridge.clearSelection(); break;
                     case 'captureSelection': value = bridge.captureCurrentSelection(); break;
                     case 'drawMarks': value = bridge.drawMarks(JSON.stringify(request.argument)); break;
+                    case 'setAppearance': value = changeAppearance(request.argument); break;
                     case 'scrollToAnchor': value = bridge.scrollToAnchor(request.argument); break;
                     case 'scrollTo':
                         window.scrollTo({ top: request.argument.y, behavior: request.argument.animated ? 'smooth' : 'instant' });

@@ -19,6 +19,8 @@
         </SnapshotTopBar>
       </template>
 
+      <ReaderAppearanceDialog ref="appearanceDialog" :appearance="appearance" @change="setAppearance" />
+
       <template #tips>
         <ClientOnly>
           <TopTips
@@ -44,6 +46,7 @@
         :key="detail.pdf?.document_id ?? 'title'"
         ref="bookmarkArticle"
         :detail="detail"
+        :appearance="appearanceAvailable ? appearance : undefined"
         :marks="marks"
         :pdf-load-error="pdfLoadError"
         @retry-pdf="loadBookmarkDetail"
@@ -145,6 +148,8 @@ import SnapshotBottomToolbar, { type BottomToolbarAction } from '~/components/Sn
 import SnapshotChatPanel from '~/components/Snapshot/SnapshotChatPanel.vue'
 import SnapshotCommentComposer from '~/components/Snapshot/SnapshotCommentComposer.vue'
 import SnapshotCommentList from '~/components/Snapshot/SnapshotCommentList.vue'
+import ReaderAppearanceDialog from '~/components/Article/ReaderAppearanceDialog.vue'
+import { hasReaderProse, useReaderAppearance } from '~/composables/useReaderAppearance'
 import SnapshotMoreMenu, { type MoreMenuAction } from '~/components/Snapshot/SnapshotMoreMenu.vue'
 import SnapshotRightEdgeToolbar from '~/components/Snapshot/SnapshotRightEdgeToolbar.vue'
 import SnapshotSharePopover from '~/components/Snapshot/SnapshotSharePopover.vue'
@@ -198,7 +203,15 @@ const shareText = computed(() => {
   })
 })
 
-const moreMenuActions = computed<MoreMenuAction[]>(() => [{ id: 'feedback', label: t('common.operate.feedback') }])
+const { appearance, setAppearance } = useReaderAppearance()
+const appearanceDialog = ref<InstanceType<typeof ReaderAppearanceDialog>>()
+const appearanceAvailable = computed(() => hasReaderProse(detail.value))
+
+const moreMenuActions = computed<MoreMenuAction[]>(() => {
+  const actions: MoreMenuAction[] = [{ id: 'feedback', label: t('common.operate.feedback') }]
+  if (appearanceAvailable.value) actions.push({ id: 'reader_appearance', label: t('reader_appearance.title') })
+  return actions
+})
 
 // Phase 3：activePanel + BottomToolbar（s 页仅 top 按钮）
 const activePanel = ref<SnapshotPanelId | null>(null)
@@ -515,8 +528,9 @@ const transferSaveClick = () => {
     })
 }
 
-const moreMenuClick = (action: MoreMenuAction) => {
-  if (action.id === 'feedback') {
+const moreMenuClick = (action: MoreMenuAction, trigger: HTMLButtonElement | null) => {
+  if (action.id === 'reader_appearance') appearanceDialog.value?.open(trigger)
+  else if (action.id === 'feedback') {
     showFeedback()
   }
 }

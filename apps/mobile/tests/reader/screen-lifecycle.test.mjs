@@ -62,6 +62,7 @@ for (const {platform, kind, initialRssError} of [
   const {createRoot} = await import('react-dom/client')
   const preferences = new PreferenceStore(new MemoryPreferences({user_id: 'fixture-user', continue_reading_bookmark: 'previous'}))
   let preferenceWrites = 0, optionWrites = 0, renders = 0, toolbarVisible = false, commentVisible = false, options, readerProps, selectionMenuProps, skeletonProps, galleryProps, refreshRows, articleReads = 0, backBlocked = false, toolbarProps, committedExits = 0
+  let appearanceProps
   const readerObserve = await countingObserve(loadComponent)
   const bookmarkWrites = [], collectionReads = [], localWrites = [], rssSaves = [], savedEntries = [], imageReads = []
   let failRssSave = true
@@ -133,6 +134,7 @@ for (const {platform, kind, initialRssError} of [
     '../reader/input': input,
     '../reader/ReaderOverlays': {CommentPanel: props => {commentVisible = props.visible; return null}, FloatingActions: nil, OutlineSheet: nil, ReaderToolbar: props => {toolbarVisible = props.visible; toolbarProps = props; return null}, SelectionMenu: props => {selectionMenuProps = props; return null}, TranscriptSheet: nil},
     '../reader/ImageGallery': {ImageGallery: props => {galleryProps = props; return null}}, '../reader/OverviewViews': {OverviewDialog: nil, OverviewExcerpt: nil},
+    '../reader/components/ReaderAppearanceSheet': {ReaderAppearanceSheet: props => {appearanceProps = props; return null}},
     '../reader/components/CommentPanel': {CommentPanel: props => {commentVisible = props.visible; return null}}, '../reader/components/OutlineSheet': {OutlineSheet: nil},
     '../reader/gallery-resource': {resolveGalleryImage},
     '../reader/ReaderSkeleton': {ReaderSkeleton: props => {skeletonProps = props; return null}},
@@ -184,6 +186,13 @@ for (const {platform, kind, initialRssError} of [
     await act(async () => {readerProps.onEvent({type: 'refreshContent'}, 'fixture-page')})
     assert.deepEqual(bookmarkWrites, [], 'Preference/watch/content refresh must not mark the bookmark read')
     if (kind !== 'rss') {
+      assert.equal(toolbarProps.appearanceAvailable, true)
+      assert.equal(appearanceProps.visible, false)
+      await act(async () => {appearanceProps.onChange({size: 'large'})})
+      assert.equal(readerProps.appearance.size, 'large')
+      assert.equal(readerProps.appearance.typeface, 'original')
+      await act(async () => {appearanceProps.onChange({size: 'standard', typeface: 'original'})})
+      assert.equal(readerProps.appearance.size, 'standard')
       assert.ok(articleReads >= 2, 'The actual cached article branch and explicit refresh both ran')
       await act(async () => {await readerProps.onPositionFlush(321, 'background', 'fixture-page')})
       const sourceCacheKey = bookmarkCacheKey('fixture-bookmark', kind === 'collection' ? 'fixture-owner' : undefined)
@@ -481,7 +490,8 @@ test('actual Android Reader waits for the native scroll content and viewport bef
   const {createRoot} = await import('react-dom/client')
   let containerProps, measuredHeaderProps, scrollProps, documentProps, appStateChanged
   let nativeContentHeight = 393 + 1, nativeViewportHeight = 914
-  const nativeCalls = [], persisted = [], published = []
+  const nativeCalls = [], persisted = [], published = [], appearanceCommands = []
+  let finishFirstChoice
   const NativeView = React.forwardRef(function NativeView(props, ref) {
     React.useImperativeHandle(ref, () => ({measureInWindow: callback => callback(0, 0)}), [])
     if (props.testID === 'reader-container') containerProps = props
@@ -502,7 +512,11 @@ test('actual Android Reader waits for the native scroll content and viewport bef
     documentProps = props
     React.useImperativeHandle(ref, () => ({async evaluateJavaScript(script) {
       return vm.runInNewContext(script, {window: {__SlaxReaderHost: {execute(command) {
-        return JSON.stringify({pageId: command.pageId, requestId: command.requestId, status: 'fulfilled', value: null})
+        const response = value => JSON.stringify({pageId: command.pageId, requestId: command.requestId, status: 'fulfilled', value})
+        if (command.operation !== 'setAppearance') return response(null)
+        appearanceCommands.push(command.argument)
+        if (appearanceCommands.length === 1) return new Promise(resolve => {finishFirstChoice = () => resolve(response({delta: 200, height: 2000}))})
+        return response({delta: 75, height: 2050})
       }}}})
     }, stopLoading() {}}), [])
     return null
@@ -524,11 +538,13 @@ test('actual Android Reader waits for the native scroll content and viewport bef
   }})
   const reader = React.createRef(), root = createRoot(window.document.body)
   try {
-    await act(async () => root.render(React.createElement(exported.ReaderWebView, {
+    const props = {
       ref: reader, cacheKey: 'fixture-bookmark', cacheDirectory: '/cache/slax-ui-fixtures/android-layout/', html: '<p>Actual article body</p>',
       currentUserId: 7, initialPosition: 240, header: React.createElement('div', null, 'Article header'),
       onPositionFlush: value => persisted.push(value), onPositionChange: value => published.push(value),
-    })))
+    }
+    const render = appearance => root.render(React.createElement(exported.ReaderWebView, {...props, appearance}))
+    await act(async () => render({size: 'standard', typeface: 'original'}))
     const pageId = /"pageId":"([^"]+)"/.exec(documentProps.source.html)[1]
     await act(async () => {
       containerProps.onLayout({nativeEvent: {layout: {height: 914}}})
@@ -562,6 +578,24 @@ test('actual Android Reader waits for the native scroll content and viewport bef
     })
     assert.deepEqual(published, [525])
     assert.deepEqual(persisted, [525], 'Background flush writes the latest real native position, not the saved request')
+    assert.equal(appearanceCommands.length, 0, 'Initial document already carries the preference')
+
+    await act(async () => {
+      appStateChanged('active')
+      scrollProps.onScroll({nativeEvent: {contentOffset: {y: 850}, contentSize: {height: nativeContentHeight}, layoutMeasurement: {height: nativeViewportHeight}}})
+      render({size: 'large', typeface: 'original'})
+    })
+    assert.equal(appearanceCommands.length, 1)
+    await act(async () => render({size: 'large', typeface: 'serif'}))
+    assert.equal(appearanceCommands.length, 1, 'The second change waits for first anchor compensation')
+    await act(async () => finishFirstChoice())
+    assert.deepEqual(appearanceCommands.map(command => command.documentTop), [457, 657])
+    assert.equal(nativeCalls.length, 1, 'Neither target fits the old native scroll range')
+    nativeContentHeight = 393 + 2050
+    await act(async () => scrollProps.onContentSizeChange(402, nativeContentHeight))
+    assert.equal(nativeCalls.at(-1).y, 1125, 'The committed layout restores both accumulated typography offsets')
+    assert.equal(/"pageId":"([^"]+)"/.exec(documentProps.source.html)[1], pageId, 'Typography keeps the document identity')
+
   } finally {
     await act(async () => root.unmount())
     await window.happyDOM.close()
