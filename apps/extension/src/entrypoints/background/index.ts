@@ -14,6 +14,7 @@ import { BrowserService, logTabMessageError } from '@/entrypoints/background/bro
 import { CONFIG } from '@/entrypoints/background/config'
 import { MessageHandler } from '@/entrypoints/background/messageHandler'
 import { MetricService } from '@/entrypoints/background/metricService'
+import { PendingCollection } from '@/entrypoints/background/pendingCollection'
 import { getSessionAccountKey, getTokenIdentityKeys, SessionService, userInfoMatchesIdentity } from '@/entrypoints/background/sessionService'
 import { StorageService } from '@/entrypoints/background/storageService'
 import type { MetricActionType } from '@slax-reader/contracts/analytics'
@@ -74,24 +75,45 @@ export default defineBackground(() => {
     .catch(error => console.warn('[locale] initialization failed', error))
   void ensureLocaleCalibrationAlarm().catch(error => console.warn('[locale] alarm initialization failed', error))
 
-  let loginInFlight: Promise<void> | null = null
+  let loginInFlight: Promise<number | undefined> | null = null
   const requireLogin = () => {
     if (loginInFlight) return loginInFlight
     loginInFlight = expireSession()
       .then(async () => {
         const loginUrl = `${process.env.PUBLIC_BASE_URL}/login?from=extension`
         const existing = (await browser.tabs.query({})).find(tab => tab.url === loginUrl)
-        if (existing?.id) {
+        if (existing?.id !== undefined) {
           await browser.tabs.update(existing.id, { active: true })
-        } else {
-          await browser.tabs.create({ url: loginUrl })
+          return existing.id
         }
+        return (await browser.tabs.create({ url: loginUrl })).id
       })
       .finally(() => {
         loginInFlight = null
       })
     return loginInFlight
   }
+  const signInOrigins = [process.env.PUBLIC_BASE_URL, process.env.AUTH_BASE_URL].flatMap(url => url ? [new URL(url).origin] : [])
+  const pendingCollection = new PendingCollection(
+    () => sessionService.hasSession(),
+    async (tab, resume, loginTabId) => {
+      const loginTab = await browser.tabs.get(loginTabId).catch(() => undefined)
+      if (loginTab?.url && !signInOrigins.includes(new URL(loginTab.url).origin)) return
+      await BrowserService.openCollectPopup(tab, 'open_collect', { checkLogin: () => sessionService.hasSession() }, resume)
+    }
+  )
+  const collectAuth = {
+    checkLogin: async (tab: Browser.tabs.Tab) => {
+      if (await sessionService.hasSession()) return true
+      if (tab.id !== undefined && tab.url) {
+        await pendingCollection.openSignIn({ tabId: tab.id, url: tab.url }, requireLogin)
+      } else {
+        await requireLogin()
+      }
+      return false
+    }
+  }
+  const reportPendingCollectionError = (error: unknown) => logTabMessageError('[collect] pending collection failed:', error)
   const CHECKUP_MIN_INTERVAL_MS = 3 * 60 * 1000
   let lastCheckupAt = 0
   let checkupInFlight: Promise<boolean> | null = null
@@ -154,7 +176,12 @@ export default defineBackground(() => {
       syncStatusWaiters.push(onTimeout)
     })
 
-  const authService = new AuthService(sessionService, requireLogin, () => bridgeService.userInfo(), userInfoMatchesSession)
+  const authService = new AuthService(
+    sessionService,
+    async () => { await requireLogin() },
+    () => bridgeService.userInfo(),
+    userInfoMatchesSession
+  )
   const messageHandler = new MessageHandler(authService)
 
   const queryBookmarkRef = async (url: string): Promise<BookmarkLookupResult> => {
@@ -250,7 +277,9 @@ export default defineBackground(() => {
 
   void storageService.clearUserData()
   sessionService.hasSession().then(hasSession => {
-    if (hasSession) void changesCheckup()
+    if (!hasSession) return
+    void pendingCollection.resume().catch(reportPendingCollectionError)
+    void changesCheckup()
   })
 
   // 监听cookie变化
@@ -284,6 +313,7 @@ export default defineBackground(() => {
     }).then(async () => {
       refreshLocale('session')
       if (!(await sessionService.hasSession())) return
+      if ((await sessionService.getToken()) === changeInfo.cookie.value) await pendingCollection.resume().catch(reportPendingCollectionError)
       await changesCheckup(true)
     })
   })
@@ -382,7 +412,7 @@ export default defineBackground(() => {
       refreshLocale('open')
       // track() checks the session itself, so the heartbeat does not need the login gate that PDF dispatch removed.
       void metricService.track().catch(error => console.warn('[collect] metric failed:', error))
-      tab && BrowserService.openCollectPopup(tab, 'open_collect', authService)
+      tab && BrowserService.openCollectPopup(tab, 'open_collect', collectAuth)
     }
   }
 
@@ -398,7 +428,7 @@ export default defineBackground(() => {
   browser.action.onClicked.addListener(async tab => {
     refreshLocale('open')
     void metricService.track().catch(error => console.warn('[collect] metric failed:', error))
-    BrowserService.openCollectPopup(tab, 'open_collect', authService)
+    BrowserService.openCollectPopup(tab, 'open_collect', collectAuth)
   })
 
   // 监听插件置顶状态变化，推送给所有标签页（不依赖 visibilitychange）
@@ -425,7 +455,7 @@ export default defineBackground(() => {
           if (tab.url?.startsWith('file:') && !(await browser.extension.isAllowedFileSchemeAccess())) {
             sendResponse(await initializePdfAction(tab))
           } else {
-            await BrowserService.openCollectPopup(tab, 'open_collect', authService)
+            await BrowserService.openCollectPopup(tab, 'open_collect', collectAuth)
             sendResponse({ ok: true, inline: true })
           }
           return
@@ -565,6 +595,8 @@ export default defineBackground(() => {
 
   // 监听标签页更新
   browser.tabs.onUpdated.addListener(async (tabId, changeInfo, tab) => {
+    if (changeInfo.url) void pendingCollection.pageChanged(tabId, changeInfo.url).catch(reportPendingCollectionError)
+    if (changeInfo.status === 'complete') void pendingCollection.resume(tabId).catch(reportPendingCollectionError)
     if (changeInfo.url || changeInfo.status === 'complete') configureAction(tab)
     if (changeInfo.status === 'loading' || changeInfo.url) {
       void import('./pdfOperations').then(({ invalidatePdfSource }) => invalidatePdfSource(tabId)).catch(() => {})
@@ -598,6 +630,7 @@ export default defineBackground(() => {
   })
 
   browser.tabs.onRemoved.addListener(tabId => {
+    void pendingCollection.tabClosed(tabId).catch(reportPendingCollectionError)
     void BrowserService.clearContentScript(tabId)
     void import('./pdfOperations').then(({ invalidatePdfSource }) => invalidatePdfSource(tabId, true)).catch(() => {})
   })
