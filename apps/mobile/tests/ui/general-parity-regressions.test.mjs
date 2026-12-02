@@ -240,16 +240,37 @@ for (const rssEnabled of [false, true]) for (const pdf of [false, true]) test(`u
 }));
 
 test('File remains independent of the Feed callback and title editing ignores all acquisition props', async () => mounted(async root => {
-  const h = await addDialogHarness(root, {onSubmitFeed: undefined});
+  const h = await addDialogHarness(root, {onSubmitFeed: undefined, rssDisabled: true, onOpenLabsSettings() {}});
   assert.equal(h.tab('file').accessibilityState.selected, false);
   assert.equal(h.v.all('Pressable').filter(props => props.accessibilityRole === 'tab').length, 2);
   h.props.initialTitle = 'Existing title'; h.props.initialMode = 'feed'; await act(async () => h.render());
   assert.equal(h.v.all('Pressable').filter(props => props.accessibilityRole === 'tab').length, 0);
   assert.equal(h.address().value, 'Existing title'); assert.equal(h.v.one('SourceButton').label, 'btn_confirm');
   assert.equal(h.hint(), false);
+  assert.equal(h.v.all('Pressable').some(props => props.testID === 'add-content-labs-settings'), false);
   await act(async () => h.address().onChangeText('  Renamed title  '));
   await act(async () => h.address().onSubmitEditing());
   assert.deepEqual(h.submitted, ['Renamed title']); assert.deepEqual(h.feeds, []); assert.deepEqual(h.imports, []);
+}));
+
+test('URL mode explains only confirmed disabled Labs and passes the exact draft to Settings', async () => mounted(async root => {
+  const opened = [];
+  const h = await addDialogHarness(root, {rssEnabled: false, pdfEnabled: false, onOpenLabsSettings: value => opened.push(value)});
+  const guidance = () => h.v.all('SourceText').filter(props => typeof props.children === 'string' && props.children.startsWith('add_content_labs_')).map(props => props.children);
+  assert.deepEqual(guidance(), []);
+  h.props.rssDisabled = true; await act(async () => h.render());
+  assert.deepEqual(guidance(), ['add_content_labs_rss_disabled']);
+  h.props.rssDisabled = false; h.props.pdfDisabled = true; await act(async () => h.render());
+  assert.deepEqual(guidance(), ['add_content_labs_pdf_disabled']);
+  h.props.rssDisabled = true; await act(async () => h.render());
+  assert.deepEqual(guidance(), ['add_content_labs_both_disabled']);
+  const address = ' https://example.test/page?q=a%2Bb#keep ';
+  await act(async () => h.address().onChangeText(address));
+  const settings = h.v.one('Pressable', props => props.testID === 'add-content-labs-settings');
+  assert.equal(settings.accessibilityRole, 'link');
+  assert.deepEqual(flat(settings.children.props.style), {...theme.mobileTypography.metadata, color: theme.mobileColors.link});
+  await act(async () => settings.onPress());
+  assert.deepEqual(opened, [address]); assert.deepEqual(h.submitted, []); assert.deepEqual(h.feeds, []);
 }));
 
 test('feed hint switch preserves the complete address, name draft, dismissal and accepted styles', async () => mounted(async root => {

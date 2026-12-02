@@ -4,7 +4,7 @@ import { parseHTML } from 'linkedom'
 import { NonRetryableError } from 'cloudflare:workflows'
 import { initializeInfrastructure, initializeCore } from '@/di/generated/core/dependency'
 import { ContextManager } from '@/utils/context'
-import { CrawlService, JavaScriptNoticeError, CrawlResult, TwitterFetched, ZhihuFetched } from '@/domain/crawl'
+import { CrawlService, JavaScriptNoticeError, MissingArticleOriginError, CrawlResult, TwitterFetched, ZhihuFetched } from '@/domain/crawl'
 import type { XHSData, WeiboData } from '@/const/moreapi/base'
 import type { RedditData } from '@/const/moreapi/reddit'
 import { isWeixinImageShower, isWeixinLegacyImageShower } from '@/const/moreapi/weixin'
@@ -220,6 +220,16 @@ export class CrawlWorkflow extends WorkflowEntrypoint<Env, CrawlWorkflowParams> 
       }
     }
 
+    const fetchRegular = (targetUrl: string, mode?: 'zyte-browser-only') =>
+      trackStep('zyte_fetching', async () => {
+        try {
+          return mode ? await crawlService.fetchRegular(ctxManager, targetUrl, mode) : await crawlService.fetchRegular(ctxManager, targetUrl)
+        } catch (error) {
+          if (error instanceof MissingArticleOriginError) throw new NonRetryableError(error.message)
+          throw error
+        }
+      })
+
     console.log(`Crawl workflow started for bookmark ${bookmarkId} with URL: ${url}`)
 
     // 预解析/抓取/保存内容
@@ -368,7 +378,7 @@ export class CrawlWorkflow extends WorkflowEntrypoint<Env, CrawlWorkflowParams> 
               return { kind: 'parsed', resolvedUrl: normalized, data: result, isSocialMedia: true }
             }
             default: {
-              const fetchRes = await trackStep('zyte_fetching', () => crawlService.fetchRegular(ctxManager, resolvedUrl))
+              const fetchRes = await fetchRegular(resolvedUrl)
               const canRetryNotice = !fetchRes.targetErrorStatus && !shouldUseZyteBrowserHtml(resolvedUrl)
               try {
                 const result = await trackStep('parsing', () => crawlService.parseAndSaveContent(ctxManager, fetchRes, bookmarkId, userBookmarkUuid, 'initial'), canRetryNotice)
@@ -398,7 +408,7 @@ export class CrawlWorkflow extends WorkflowEntrypoint<Env, CrawlWorkflowParams> 
           const fields = { event: 'capture_js_notice', hostname: new URL(initial.resolvedUrl).hostname, textLength: initial.textLength }
           console.info({ ...fields, outcome: 'retry_started' })
           try {
-            const page = await trackStep('zyte_fetching', () => crawlService.fetchRegular(ctxManager, initial.resolvedUrl, 'zyte-browser-only'))
+            const page = await fetchRegular(initial.resolvedUrl, 'zyte-browser-only')
             const data = await trackStep('parsing', () => crawlService.parseAndSaveContent(ctxManager, page, bookmarkId, userBookmarkUuid, 'retry'))
             console.info({ ...fields, outcome: 'recovered', renderedTextLength: data.textContent.trim().replace(/\s+/g, ' ').length })
             return { kind: 'parsed', resolvedUrl: initial.resolvedUrl, data, isSocialMedia: false }
@@ -418,7 +428,7 @@ export class CrawlWorkflow extends WorkflowEntrypoint<Env, CrawlWorkflowParams> 
       if (!(await crawlService.setCaptureStatus(ctxManager, bookmarkId, queueStatus.FAILED))) return
 
       const scope = err instanceof NonRetryableError && !errMsg.startsWith('zhihu_capture_unavailable:') ? 'workflow_fetch.business_terminal' : 'workflow_fetch.exhausted'
-      if (!errMsg.startsWith('pdf_lab_disabled:') && !errMsg.startsWith('url_lab_disabled:'))
+      if (!['pdf_lab_disabled:', 'url_lab_disabled:', 'article_origin_unavailable:'].some(prefix => errMsg.startsWith(prefix)))
         await alertFailure(scope, {
           bookmark_id: bookmarkId,
           url,

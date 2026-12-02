@@ -12,8 +12,8 @@ import {ReaderSheet} from './ReaderSheet'
 import {IconAction} from './IconAction'
 
 export interface CommentMenuAnchor {markId: number; x: number; y: number}
-export function CommentPanel({visible, mark, text, draft, reply, currentUserAvatar, hideProfiles, allowLine, allowComment, autoFocus, busy, menu, t, onMenu, onDraft, onClose, onCopy, onCopyComment, onHighlight, onReply, onDelete, canDelete, onSubmit}: {
-  visible: boolean; mark: ReaderMarkItem | null; text: string; draft: string; reply: ReaderComment | null; currentUserAvatar: string;
+export function CommentPanel({visible, mark, text, draft, reply, currentAuthorId, currentUserAvatar, hideProfiles, allowLine, allowComment, autoFocus, busy, menu, t, onMenu, onDraft, onClose, onCopy, onCopyComment, onHighlight, onReply, onDelete, canDelete, onSubmit}: {
+  visible: boolean; mark: ReaderMarkItem | null; text: string; draft: string; reply: ReaderComment | null; currentAuthorId: number | null; currentUserAvatar: string;
   hideProfiles: boolean; allowLine: boolean; allowComment: boolean; autoFocus: boolean; busy: boolean; t: Translate;
   menu: CommentMenuAnchor | null; onMenu(value: CommentMenuAnchor | null): void;
   onDraft(value: string): void; onClose(): void; onCopy(): void; onCopyComment(comment: ReaderComment): void; onHighlight(): void; onReply(comment: ReaderComment | null): void;
@@ -40,20 +40,28 @@ export function CommentPanel({visible, mark, text, draft, reply, currentUserAvat
     return rows
   }, [mark?.comments])
   const selectedComment = visible && menu ? flattenedComments.find(item => item.comment.markId === menu.markId && !item.comment.isDeleted)?.comment : undefined
+  const replyAuthor = reply && (flattenedComments.find(item => item.comment.markId === reply.markId)?.comment ?? reply)
   useEffect(() => {if (menu && !selectedComment) onMenu(null)}, [menu, selectedComment, onMenu])
   const stroke = Boolean(mark?.stroke.length)
+  const authorLabel = React.useCallback((comment: ReaderComment, replying = false) => {
+    if (replying && hideProfiles) return t('comment_panel_reply_to_comment')
+    const nickname = comment.username.trim(), own = comment.userId === currentAuthorId
+    if (replying && own && !nickname) return t('comment_panel_reply_to_self')
+    const label = nickname || t(own ? 'comment_panel_current_user' : 'comment_panel_other_user')
+    return replying ? t('comment_panel_reply_prefix') + label : label
+  }, [currentAuthorId, hideProfiles, t])
   const row = React.useCallback((comment: ReaderComment, child = false): React.ReactElement => <View key={comment.markId} style={child ? {marginLeft: 28} : undefined}>
     <Pressable testID={`reader-comment-${comment.markId}`} accessibilityRole="button" disabled={comment.isDeleted}
       onPress={() => {if (allowComment && !comment.isDeleted) {onReply(comment); input.current?.focus()}}}
       onLongPress={event => {if (!comment.isDeleted) onMenu({markId: comment.markId, x: event.nativeEvent.pageX, y: event.nativeEvent.pageY - event.nativeEvent.locationY})}}
       style={({pressed}) => [{paddingTop: child ? 8 : 20, paddingLeft: child ? 8 : 20, paddingBottom: 8, backgroundColor: pressed || selectedComment?.markId === comment.markId ? C.background : 'transparent'}]}>
       <View style={{flexDirection: 'row', alignItems: 'center', paddingRight: 20}}>
-        {!hideProfiles ? <><SourceAvatar uri={comment.avatar} size={20} label={t('comment_panel_user_avatar')} /><SourceText numberOfLines={1} style={[styles.commentMeta, {marginLeft: 8, flexShrink: 1}]}>{comment.username || t('comment_panel_unknown_user')}</SourceText><View style={{height: 9, width: .5, backgroundColor: '#D8D8D8', marginHorizontal: 6}} /></> : null}
+        {!hideProfiles ? <><SourceAvatar uri={comment.avatar} size={20} label={t('comment_panel_user_avatar')} /><SourceText numberOfLines={1} style={[styles.commentMeta, {marginLeft: 8, flexShrink: 1}]}>{authorLabel(comment)}</SourceText><View style={{height: 9, width: .5, backgroundColor: '#D8D8D8', marginHorizontal: 6}} /></> : null}
         <SourceText numberOfLines={1} style={styles.commentMeta}>{sourceDisplayTime(comment.createdAt) || comment.createdAt}</SourceText>
       </View>
       <SourceText style={{fontSize: 15, lineHeight: 24, color: C.text, marginTop: 8, paddingLeft: 28, paddingRight: 20}}>{comment.isDeleted ? t('comment_panel_deleted') : comment.comment}</SourceText>
     </Pressable>
-  </View>, [allowComment, onReply, onMenu, selectedComment?.markId, hideProfiles, t])
+  </View>, [allowComment, onReply, onMenu, selectedComment?.markId, hideProfiles, authorLabel, t])
   const renderComment = React.useCallback(({item}: {item: {comment: ReaderComment; depth: number}}) => row(item.comment, item.depth > 0), [row])
   const action = (name: MobileAssetName, label: string, description: string, press: () => void, loading = false) => <Pressable accessibilityRole="button" accessibilityLabel={description} disabled={loading} accessibilityState={{disabled: loading}} onPress={press} hitSlop={8} style={({pressed}) => [styles.commentAction, {opacity: pressed ? .5 : 1}]}>
     {loading ? <ActivityIndicator size={18} color={C.secondaryText} /> : <SourceIcon name={name} size={20} />}<SourceText style={[T.helper, {color: loading ? '#33333366' : C.secondaryText}]}>{label}</SourceText>
@@ -72,7 +80,7 @@ export function CommentPanel({visible, mark, text, draft, reply, currentUserAvat
       {allowComment ? <View style={styles.commentEditor}>
         <View style={styles.commentInputContainer}>
           {!hideProfiles ? <View style={{paddingTop: 7}}><SourceAvatar uri={currentUserAvatar} size={24} label={t('comment_panel_current_user_avatar')} /></View> : null}
-          <View style={{flex: 1}}>{reply ? <Pressable onPress={() => onReply(null)}><SourceText style={[T.helper, {color: C.link}]}>{t('comment_panel_reply_prefix')}{reply.username || t('comment_panel_unknown_user')}</SourceText></Pressable> : null}
+          <View style={{flex: 1}}>{replyAuthor ? <Pressable onPress={() => onReply(null)}><SourceText style={[T.helper, {color: C.link}]}>{authorLabel(replyAuthor, true)}</SourceText></Pressable> : null}
             <TextInput selectionColor={C.accent} cursorColor={C.accent} ref={input} testID="reader-comment-input" multiline maxLength={1500} value={draft} onChangeText={onDraft} placeholder={t('comment_panel_placeholder')} placeholderTextColor="#BBBBBB" style={styles.commentInput} />
           </View>
         </View><Pressable testID="reader-comment-send" accessibilityRole="button" disabled={!draft.trim() || busy} accessibilityState={{disabled: !draft.trim() || busy}} onPress={onSubmit} style={({pressed}) => [styles.commentSend, {backgroundColor: draft.trim() ? C.accent : '#99999929', opacity: pressed && draft.trim() ? .7 : 1}]}><SourceText style={{fontSize: 16, lineHeight: 26, color: draft.trim() ? C.surface : C.mutedText}}>{t('comment_panel_send')}</SourceText></Pressable>

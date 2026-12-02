@@ -130,6 +130,60 @@ describe('components/BookmarkList/BookmarkCell', () => {
   })
 
   describe('渲染 + computed', () => {
+    it('shows a failed capture and retries the existing URL without removing the row', async () => {
+      const bookmark = makeBookmarkItem({ status: BookmarkParseStatus.FAILED, bookmark_user_uuid: 'failed-bookmark' })
+      const wrapper = mountCell({ bookmark })
+      const recovery = wrapper.get('.bookmark-capture-recovery')
+      mockPost.mockResolvedValueOnce({ bmId: '' })
+
+      await recovery.get('button').trigger('click')
+      await flushPromises()
+
+      expect(mockPost).toHaveBeenCalledOnce()
+      expect(mockPost).toHaveBeenCalledWith({ url: '/v1/bookmark/add_url', body: { retry_bookmark_uid: 'failed-bookmark' } })
+      expect(recovery.get('[role="status"]').text()).toBe('Capture requested. Refresh shortly to check the result.')
+      expect(wrapper.emitted('delete')).toBeUndefined()
+      expect(mockPwaOpen).not.toHaveBeenCalled()
+    })
+
+    it('does not acknowledge retry when the request handler rejected the session', async () => {
+      const wrapper = mountCell({ bookmark: makeBookmarkItem({ status: BookmarkParseStatus.FAILED, bookmark_user_uuid: 'failed-bookmark' }) })
+      const recovery = wrapper.get('.bookmark-capture-recovery')
+      mockPost.mockResolvedValueOnce('')
+
+      await recovery.get('button').trigger('click')
+      await flushPromises()
+
+      expect(recovery.get('[role="status"]').text()).toBe('Could not capture this article.')
+      expect(recovery.get('button').attributes('disabled')).toBeUndefined()
+    })
+
+    it('unlocks a local row if synchronization removes the retry control before the request returns', async () => {
+      const bookmark = makeBookmarkItem({ status: BookmarkParseStatus.FAILED, id: 'local-failed-bookmark' as unknown as number })
+      const wrapper = mountCell({ bookmark, dataSource: 'local' })
+      let completeRequest!: (response: { bmId: string }) => void
+      mockPost.mockReturnValueOnce(new Promise(resolve => { completeRequest = resolve }))
+
+      await wrapper.get('.bookmark-capture-recovery button').trigger('click')
+      expect(mockPost).toHaveBeenCalledWith({ url: '/v1/bookmark/add_url', body: { retry_bookmark_uid: 'local-failed-bookmark' } })
+      await wrapper.setProps({ bookmark: { ...bookmark, status: BookmarkParseStatus.SUCCESS, bookmark_user_uuid: 'local-failed-bookmark' } })
+      expect(wrapper.find('.bookmark-capture-recovery').exists()).toBe(false)
+      completeRequest({ bmId: '' })
+      await flushPromises()
+      await wrapper.get('.article-card-link').trigger('click')
+      expect(mockPwaOpen).toHaveBeenCalledOnce()
+    })
+
+    it.each([
+      { bookmark: makeBookmarkItem({ status: BookmarkParseStatus.PENDING }) },
+      { bookmark: baseBookmarkItem },
+      { bookmark: makeBookmarkItem({ status: BookmarkParseStatus.FAILED, trashed_at: '2026-01-02T00:00:00.000Z' }) },
+      { bookmark: makeBookmarkItem({ status: BookmarkParseStatus.FAILED, type: 'pdf' }) },
+      { bookmark: makeBookmarkItem({ status: BookmarkParseStatus.FAILED }), isSubscribe: true }
+    ])('keeps recovery off other bookmark rows', props => {
+      expect(mountCell(props).find('.bookmark-capture-recovery').exists()).toBe(false)
+    })
+
     it('渲染标题 / 站点名 / 日期 + 操作按钮（普通文章 / 非 trashed / 非 subscribe）', () => {
       const wrapper = mountWithApp(BookmarkCell, {
         props: { bookmark: baseBookmarkItem, isSubscribe: false, index: 0 }

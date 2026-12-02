@@ -279,7 +279,7 @@ for (const {platform, kind, initialRssError} of [
     await act(async () => {readerProps.onPositionChange(0, false)})
     assert.equal(headerAnimations.at(-1).toValue, 0)
     const button = await withRenderedElement(options.headerRight(), () => ({props: rendered.get('reader-header-more')}))
-    assert.equal(button.props.accessibilityLabel, 'detail_toolbar_share')
+    assert.equal(button.props.accessibilityLabel, 'detail_toolbar_more')
     await act(async () => {button.props.onPress()})
     assert.equal(toolbarVisible, true)
     assert.deepEqual(nativeEvents, [['detail_toolbar_open', 'detail'], ['bookmark', 'use_toolbar_menu']])

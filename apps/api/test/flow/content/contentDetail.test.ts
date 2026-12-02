@@ -60,6 +60,19 @@ function wire() {
 }
 
 describe('getContentMeta', () => {
+  test('returns failed capture metadata to its owner and keeps private sharing closed', async () => {
+    const { orch, bs } = wire()
+    bs.getUserBookmarkByUuidWithDetail.mockResolvedValue(ub({
+      bookmark: { ...BM, status: 'failed', content_key: '', content_md_key: '', private_user: 10 },
+      metadata: { share: share({ is_enable: false }) }
+    }))
+
+    await expect(orch.getContentMeta(createMockCtx({ userId: 10 }), 'ub-uuid')).resolves.toMatchObject({
+      status: 'failed', role: 'owner', content_key: '', target_url: BM.target_url
+    })
+    await expect(orch.getContentMeta(createMockCtx({ userId: 20 }), 'ub-uuid')).rejects.toMatchObject({ errCode: 404 })
+  })
+
   test('records fixed access/metadata stages without changing serialized metadata or access decisions', async () => {
     const { orch, bs } = wire()
     bs.getUserBookmarkByUuidWithDetail.mockResolvedValue(ub({ metadata: { share: share() } }))

@@ -51,6 +51,7 @@
         @chat-bot-quote="onChatBotQuote"
       >
         <template #before-body>
+          <BookmarkCaptureRecovery v-if="captureRetryUid" :key="captureRetryUid" :bookmark-uid="captureRetryUid" />
           <ClientOnly>
             <div>
               <PodcastBar
@@ -213,6 +214,7 @@
 <script lang="ts" setup>
 import BookmarkArticleLocalFirst from '@/components/Article/BookmarkArticleLocalFirst.vue'
 import SnapshotMobileNotesEntry from '@/components/Snapshot/SnapshotMobileNotesEntry.vue'
+import BookmarkCaptureRecovery from '~/components/BookmarkList/BookmarkCaptureRecovery.vue'
 import ThemeSwitcher from '~/components/global/ThemeSwitcher.vue'
 import SnapshotDetailLayout from '~/components/Layouts/SnapshotDetailLayout.vue'
 import SnapshotSidePanel from '~/components/Layouts/SnapshotSidePanel.vue'
@@ -238,6 +240,7 @@ import { extractFirstContentImage } from '@/utils/ogImage'
 import { sortBookmarkTags } from '@/utils/tags'
 import { youtubeArticleView as pickYoutubeArticleView, youtubeBodyHasArticle as bodyHasYoutubeArticle } from '@/utils/youtubeBody'
 import { tokenFingerprint } from '~/utils/accountContext'
+import { httpOriginalUrl } from '~/utils/bookmarkSource'
 import type { PdfTitlePreview } from '~/utils/pdfPreview'
 import { pdfTitlePreview } from '~/utils/pdfPreview'
 import { cancelReaderRestore, shouldScrollReaderToTop } from '~/utils/readerStartup'
@@ -253,6 +256,7 @@ import { extractHTMLTextContent } from '@commons/frontend-utils/text'
 import type { PowerSyncDatabase } from '@powersync/web'
 import { RESTMethodPath } from '@slax-reader/contracts/const'
 import type { PodcastTranslation as PodcastTranslationContent } from '@slax-reader/contracts/interface'
+import { BookmarkParseStatus } from '@slax-reader/contracts/interface'
 import { runArticleSsrProcessors } from '~/components/Article/processors/ssr-runner'
 import type { QuoteData } from '~/components/Chat/type'
 import CursorToast from '~/components/CursorToast'
@@ -432,6 +436,11 @@ const positionReady = ref(true)
 let stopWaitingForLocalRow: (() => void) | null = null
 onBeforeUnmount(() => stopWaitingForLocalRow?.())
 const isOwner = computed(() => (pageData.value?.metadata as { role?: string } | undefined)?.role === 'owner')
+const captureRetryUid = computed(() => {
+  const metadata = pageData.value?.metadata
+  if (!isOwner.value || metadata?.type !== 'article' || metadata.status !== BookmarkParseStatus.FAILED || metadata.trashed_at || metadata.has_fork || !httpOriginalUrl(metadata.target_url)) return ''
+  return metadata.bookmark_uuid
+})
 const shareInfo = useShareCollectInfo()
 const showFirstStarCue = useFirstStarCollectionCue()
 // A blocking-startup document has its database at setup. A deferred one receives it later and hands it to

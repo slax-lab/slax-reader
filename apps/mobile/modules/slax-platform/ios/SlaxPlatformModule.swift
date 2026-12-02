@@ -8,6 +8,13 @@ public final class SlaxPlatformModule: Module {
   private let passkeys = SlaxPasskeys()
   public func definition() -> ModuleDefinition {
     Name("SlaxPlatform")
+    AsyncFunction("readShareHandoffs") { (origin: String, token: String) in
+      try ShareHandoffStore.appGroup().pending().map { $0.bridgeValue(origin: origin, token: token) }
+    }
+    AsyncFunction("removeShareHandoff") { (value: String) in
+      guard let id = UUID(uuidString: value) else { throw CocoaError(.fileWriteInvalidFileName) }
+      try ShareHandoffStore.appGroup().remove(id)
+    }
     AsyncFunction("createPasskey") { (options: String, promise: Promise) in
       guard let window = self.appContext?.utilities?.currentViewController()?.viewIfLoaded?.window else { throw NSError(domain: "SlaxPlatform", code: 3, userInfo: [NSLocalizedDescriptionKey: "Active screen unavailable"]) }
       try self.passkeys.perform(options: options, register: true, window: window, promise: promise)

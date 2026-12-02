@@ -142,7 +142,7 @@ test('mounted Library confines admission loading/recovery to data area and prese
   const f = await libraryFixture(host); await f.render();
   assert.ok(host.window.document.querySelector('[data-testid="library-local-data-loading"]'));
   assert.equal(host.window.document.querySelector('[data-testid="empty-inbox"]'), null);
-  assert.equal(f.controls.get('Add Link').disabled, true);
+  assert.equal(f.controls.get('add_content_dialog_title').disabled, true);
   for (const upgrade of [{status: 'error', error: new Error('Synthetic storage unavailable')}, {status: 'error', error: new Error('Synthetic admission failure')}]) {
     f.context.upgrade = upgrade; await f.render();
     assert.ok(host.window.document.querySelector('[data-testid="library-local-data-recovery"]'));

@@ -1,5 +1,6 @@
 import { isNewsletterTarget } from '@/utils/newsletterTarget'
 import { readerBookmarkUuid } from '@slax-reader/contracts'
+import { SNAPSHOT_BOOKMARK_ID_PATTERN } from '@slax-reader/contracts/events'
 import type {
   AddBookmarkRequest,
   AddUrlBookmarkRequest,
@@ -185,7 +186,14 @@ export class BookmarkController {
    */
   @Post('/add_url')
   public async handleUserAddUrlBookmarkRequest(ctx: ContextManager, request: Request) {
-    const req = await RequestUtils.json<AddUrlBookmarkRequest>(request).catch(() => null)
+    const req = await RequestUtils.json<AddUrlBookmarkRequest & { retry_bookmark_uid?: unknown }>(request).catch(() => null)
+    if (req?.retry_bookmark_uid !== undefined) {
+      const uid = req.retry_bookmark_uid
+      if (typeof uid !== 'string' || !SNAPSHOT_BOOKMARK_ID_PATTERN.test(uid)) return Failed(ErrorParam())
+      const capture = await this.bookmarkService.retryFailedArticle(ctx, uid)
+      if (capture) ctx.execution.waitUntil(this.bookmarkAddOrchestrator.kickoffWorkflow(ctx, capture))
+      return Successed({ bmId: '' } satisfies AddBookmarkResponse)
+    }
     if (!req || typeof req.target_url !== 'string' || !req.target_url.trim()) {
       this.saveFailed(ctx, request)
       return Failed(ErrorParam())
