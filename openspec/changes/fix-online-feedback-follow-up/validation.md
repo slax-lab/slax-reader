@@ -18,7 +18,7 @@ The fixture uses a substituted account store and browser request handler. The li
 
 ### Human acceptance
 
-The requester approved the copy preview before implementation. Post-implementation hands-on acceptance is pending before opening a pull request.
+On December 2, 2026, the change requester confirmed hands-on acceptance of the implemented subscription page with the revised AI chat note. The earlier copy preview was approved separately.
 
 ## P0-2 Extension page collection
 
@@ -30,7 +30,7 @@ On December 2, 2026, an isolated Chromium profile loaded the built Extension aga
 - The 1280×720 before and after screenshots compare the original HTML tab after the same test sign-in, using a build from the branch base and the final build.
 - The test account, pages, and API responses were fixtures. External identity providers and production API calls were outside this exercise.
 - Extension package version remains `1.16.4`, as confirmed by the change requester on December 2, 2026.
-- Post-implementation hands-on acceptance is pending.
+- On December 2, 2026, the change requester confirmed hands-on acceptance of the Extension sign-in and resumed collection flow.
 
 ## P2-1 Web registration language
 
@@ -41,7 +41,7 @@ On December 2, 2026, an English-browser Chromium profile opened the Chinese publ
 - The full API suite passed 4,681 tests with 169 opt-in tests skipped. API generation completed without tracked generator drift.
 - The fixture used a synthetic article and mailbox. Live Google and Apple identity-provider sign-in were outside this exercise.
 - The matching 1280×900 settings captures compare the actual Chinese result with a simulated pre-fix result produced by setting the test signup locale to English on the same Chinese share flow.
-- Post-implementation hands-on acceptance is pending.
+- On December 2, 2026, the change requester confirmed hands-on acceptance of the Chinese share registration flow and the retained account language.
 
 ## Local review
 

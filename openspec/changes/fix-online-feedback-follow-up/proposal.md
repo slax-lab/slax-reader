@@ -16,7 +16,7 @@ On December 2, 2026, the change requester reviewed and approved the exact iOS no
 
 ## Non-goals
 
-P0-8 remains a separate investigation. Changes to PDF collection, the benefits list, search or support entitlements, Reader navigation, purchase display, or checkout flow are outside this change.
+The change requester deferred P0-8 on December 2, 2026, pending a reproducible device case. Changes to PDF collection, the benefits list, search or support entitlements, Reader navigation, purchase display, or checkout flow are outside this change.
 
 ## Capabilities
 

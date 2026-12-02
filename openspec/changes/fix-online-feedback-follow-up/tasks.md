@@ -4,7 +4,7 @@
 
 - [x] 1.1 Update the availability note in the Apple subscription status response and cover trial and standard subscription responses.
 - [x] 1.2 Verify the unchanged paywall renders the revised response and record verification evidence.
-- [ ] 1.3 Record post-implementation hands-on acceptance before opening the task pull request.
+- [x] 1.3 Record post-implementation hands-on acceptance before opening the task pull request.
 
 ## 2. Extension collection
 
@@ -15,4 +15,4 @@
 
 - [x] 3.1 Use the initiating locale when creating a new Web account and cover account creation and returning-account cases.
 - [x] 3.2 Exercise the changed sign-in path in a running Web environment.
-- [ ] 3.3 Record post-implementation hands-on acceptance for the Extension and Web before opening the task pull request.
+- [x] 3.3 Record post-implementation hands-on acceptance for the Extension and Web before opening the task pull request.

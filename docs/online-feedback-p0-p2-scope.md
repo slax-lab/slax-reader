@@ -15,12 +15,12 @@
 
 - **P1-5 — Web PowerSync recovery after a JWT expires.** On December 2, 2026, the requester opted to keep the existing recovery path. Web retries the sync connection with backoff and obtains fresh sync credentials when needed. If the main session has expired or the credential endpoint rejects it, Web uses its existing session recovery flow. Revisit this item if sync stays disconnected or reauthentication fails to restore it.
 
-## Implemented and awaiting hands-on acceptance
-
-- **P0-2 — Resume Extension saves after sign-in.** A valid session resumes one interrupted page collection for the original tab and address.
-- **P0-9 — Clarify Mobile AI chat availability on the iOS paywall.** The requester approved the copy-only preview on December 2, 2026. The paywall note now identifies interactive AI chat as the feature coming to Mobile. See the [approved scope](../openspec/changes/fix-online-feedback-follow-up/proposal.md) and the [verification record](../openspec/changes/fix-online-feedback-follow-up/validation.md).
-- **P2-1 — Preserve the new Web account's starting language.** A new account uses the supported initiating language with a browser fallback. Existing accounts retain their saved preferences.
-
 ## Implemented and accepted
 
+- **P0-2 — Resume Extension saves after sign-in.** On December 2, 2026, the requester confirmed hands-on acceptance of the resumed collection in the original tab.
+- **P0-9 — Clarify Mobile AI chat availability on the iOS paywall.** On December 2, 2026, the requester approved the copy-only preview and confirmed hands-on acceptance after implementation. The paywall note identifies interactive AI chat as the feature coming to Mobile.
+- **P2-1 — Preserve the new Web account's starting language.** On December 2, 2026, the requester confirmed hands-on acceptance of the Chinese registration flow. A new account uses the supported initiating language with a browser fallback. Existing accounts retain their saved preferences.
+
 - **P2-11 — Labs guidance in the Mobile Add Content dialog.** On December 1, 2026, the requester accepted an interactive synthetic preview and later exercised the implemented flow on an iPhone 12. They approved the refined link style after it was aligned with View Original in the Reader header.
+
+See the [approved follow-up scope](../openspec/changes/fix-online-feedback-follow-up/proposal.md) and the [verification record](../openspec/changes/fix-online-feedback-follow-up/validation.md).
