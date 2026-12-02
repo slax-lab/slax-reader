@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
+import { startArticleRequestTiming } from '../../../server/utils/articleRequestTiming'
 import { loadContent } from '../../../server/utils/loadContent'
-
 import { isServerTimingEnabled } from '../../../server/utils/serverTiming'
 import { projectWebArticleBody } from '../../../server/utils/webArticleBody'
 
@@ -68,6 +68,24 @@ describe('snapshot metadata access failures', () => {
       headers: { Authorization: 'Bearer rejected-fixture' }
     })
     expect(readBody).toHaveBeenCalledExactlyOnceWith('snapshots/current.html')
+  })
+
+  it('carries the document Ray and records metadata and body phases for SSR', async () => {
+    const ray = '0123456789abcdef-HKG'
+    const ssr = event({ 'x-slax-ray-id': 'spoofed' })
+    const request = new Request('https://reader.example.test/b/snapshot', { headers: { 'CF-Ray': ray } })
+    const timing = startArticleRequestTiming(request)
+    ssr.context.cloudflare.request = request
+    fetchMetadata.mockResolvedValue(Response.json({ role: 'visitor', content_key: 'snapshots/current.html' }))
+
+    await loadContent(ssr, 'snapshot')
+
+    expect(fetchMetadata).toHaveBeenCalledWith(expect.any(String), { headers: { 'x-slax-ray-id': ray } })
+    expect(timing?.phases).toEqual({
+      'backend-fetch': expect.any(Number),
+      'r2-get': expect.any(Number),
+      'r2-body': expect.any(Number)
+    })
   })
 
   it('projects only the authorized body using the configured image endpoint', async () => {
