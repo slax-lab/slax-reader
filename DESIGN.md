@@ -249,22 +249,20 @@ The common reference sizes are 12, 14, 15, 16, 17, 18, 20, 24, and 32 pixels. Fi
 
 ### 7.5 Public-reader save-state icons
 
-The public reader's personal-copy action uses a component-owned folded bookmark
-with a rounded notch. Its mark distinguishes ready, working, confirmed and
-failure states. The desktop saved indicator uses the Web registry's
-`snapshot.saved` icon. The localized action supplies the accessible name, and
-the artwork stays decorative.
+The public reader uses a folded page for the ready desktop action and an inbox
+checkmark for the saved button. Loading and failure use distinct marks. The
+localized action supplies the accessible name, and the artwork stays decorative.
+The mobile bottom card uses text throughout and removes its action on success.
+The compact success card automatically slides down and fades out after a brief
+confirmation period.
 
-The desktop header uses an accent-filled action with nearby progress and
-confirmation. At the Web 768px transition, a non-modal bottom card gives the
-copy explanation and action room to coexist with reading controls. Respect safe
-areas and accommodate the full translated labels. Keep the saved indicator and
-the unavailable control distinct from active progress. Confirm publication with
-the filled star and a brief transition. Use read-later language in the save
-action and report the outcome directly in the confirmation. Keep the
-destination link visually secondary to the confirmation. Use Web semantic
-tokens, a 44px minimum hit area and visible keyboard focus. Reduced motion and
-e-ink display the status without animation.
+The desktop header uses an accent-filled action and a compact saved button. That
+button opens saved articles and reveals a short tooltip on hover or focus. A brief
+email toast may occupy the same position below the header. At the 768px transition,
+a non-modal bottom card provides the action without obstructing reading controls.
+Respect safe areas and fit full translated labels. Use a 44px minimum hit area,
+visible keyboard focus, a brief confirmation transition, and a static e-ink and
+reduced-motion presentation.
 
 ## 8. Components and states
 

@@ -23,6 +23,7 @@ globalThis.fetch = ((input: RequestInfo | URL, init?: RequestInit) => {
       const valid = message.to.length === 1 && message.to[0] === 'fork-receipt@example.test'
         && message.subject === 'Fork Success — your article is saved'
         && message.text.includes('https://r.slax.com/')
+      if (valid) console.info('fixture-fork-receipt-accepted', id)
       return Promise.resolve(new Response(null, { status: valid ? 200 : 400 }))
     }
     const text = message.text

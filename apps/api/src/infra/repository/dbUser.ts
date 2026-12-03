@@ -316,6 +316,15 @@ export class UserRepo {
     return await this.prismaPg().sr_platform_bind.findMany({ where: { user_id: userId } })
   }
 
+  public async getActiveLoginBindings(userId: number) {
+    return await this.prismaPg().$queryRaw<{ platform: string; user_name: string }[]>`
+      SELECT binding.platform, binding.user_name FROM sr_platform_bind binding
+      JOIN sr_user account ON account.id = binding.user_id
+      WHERE binding.user_id = ${userId} AND account.deleted_at IS NULL
+        AND binding.platform IN ('mail', 'google', 'apple') AND CURRENT_TIMESTAMP IS NOT NULL
+    `
+  }
+
   public async unbindPlatform(userId: number, platform: platformBindType) {
     if (platform === platformBindType.NEWSLETTER) throw ErrorParam()
     return await this.prismaPg().sr_platform_bind.deleteMany({ where: { user_id: userId, platform: platform } })
@@ -443,7 +452,6 @@ export class UserRepo {
       if (!user) throw UserNotFoundError()
       if (!user.deleted_at) await tx.sr_user.update({ where: { id: userId }, data: { deleted_at: new Date() } })
       await tx.sr_user_api_key.deleteMany({ where: { user_id: userId } })
-      await tx.sr_bookmark_fork_receipt.deleteMany({ where: { user_id: userId } })
       await tx.$executeRaw`UPDATE sr_newsletter_feed SET state='cancelled' WHERE user_id=${userId} AND state='pending'`
     })
   }

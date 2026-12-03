@@ -5,7 +5,10 @@
       class="bookmark-detail"
       :data-reader-path="readerPath"
       :class="{ 'has-save-action': !isOwner && bookmarkUid, 'has-fork-card': forkCardHeight > 0, 'is-pdf': !!detail.pdf, 'yt-transcript-folded': youtubeArticleReady && !youtubeTranscriptShown, 'podcast-translated': podcastShowsTranslation }"
-      :style="{ '--snapshot-fork-card-offset': forkCardHeight ? (forkCardHeight + 12) + 'px' : '0px' }"
+      :style="{
+        '--snapshot-fork-card-offset': forkCardHeight ? `${forkCardHeight + 12}px` : '0px',
+        '--snapshot-fork-reading-offset': forkReadingHeight ? `calc(${forkReadingHeight + 12}px + var(--snapshot-fork-fade-reach))` : '0px'
+      }"
       @close-panel="onUserPanelChange(null)"
     >
       <template #topbar>
@@ -26,11 +29,10 @@
                 :key="`${accountGeneration}:${bookmarkUid}`"
                 :bookmark-uid="bookmarkUid"
                 :viewer-fork-status="detail.viewer_fork_status"
-                :viewer-fork-receipt="detail.viewer_fork_receipt"
                 :ready="detail.viewer_fork_status !== undefined"
                 :mobile="isH5"
                 :panel-open="activePanel !== null"
-                @card-height="forkCardHeight = $event"
+                @card-height="updateForkCardHeight"
               />
             </ClientOnly>
             <SnapshotSharePopover :bookmark-uid="bookmarkUid" :can-manage-share="isOwner" :twitter-text="twitterShareText" />
@@ -367,7 +369,7 @@ const {
     }
   }
 
-  if (import.meta.server && !authenticatedSsr && res.metadata) res.metadata = { ...res.metadata, fork: null, viewer_fork_receipt: undefined, viewer_fork_status: res.metadata.viewer_fork_status ?? null }
+  if (import.meta.server && !authenticatedSsr && res.metadata) res.metadata = { ...res.metadata, fork: null, viewer_fork_status: res.metadata.viewer_fork_status ?? null }
   return { ...res, generation }
 })
 // A response for an earlier session is never exposed, even before a watcher runs.
@@ -484,6 +486,12 @@ onBeforeUnmount(() => {
 })
 
 const forkCardHeight = ref(0)
+const forkReadingHeight = ref(0)
+
+function updateForkCardHeight(height: number, preserveReadingSpace = false) {
+  forkCardHeight.value = height
+  if (!preserveReadingSpace) forkReadingHeight.value = height
+}
 
 const readingPosition = useReadingPosition(uuid, {
   navigation: import.meta.client ? window.__slaxReaderStartup!.navigation : undefined,
@@ -1483,8 +1491,6 @@ renderServerData()
   }
 
   .bookmark-detail.has-fork-card {
-    --snapshot-fork-reading-clearance: var(--snapshot-fork-fade-reach);
-
     :deep(.notes-pill-area),
     :deep(.notes-welcome) {
       z-index: 23;
@@ -1496,7 +1502,7 @@ renderServerData()
   }
 
   .bookmark-detail :deep(.snapshot-content) {
-    padding-bottom: calc(var(--snapshot-fork-card-offset, 0px) + var(--snapshot-fork-reading-clearance, 0px) + env(safe-area-inset-bottom));
+    padding-bottom: calc(var(--snapshot-fork-reading-offset, 0px) + env(safe-area-inset-bottom));
   }
 }
 

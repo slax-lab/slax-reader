@@ -5,13 +5,13 @@ import SnapshotForkButton from '~/components/Snapshot/SnapshotForkButton.vue'
 import { bindSnapshotEmail, consumeSnapshotSaveFeedback, finishSnapshotEmail, finishSnapshotSave, startSnapshotSave } from '~/utils/bookmarkFork'
 
 import { mockNuxtImport } from '@nuxt/test-utils/runtime'
-import { flushPromises, mount } from '@vue/test-utils'
+import { DOMWrapper, flushPromises, mount } from '@vue/test-utils'
 import { useBookmarkFork } from '~/composables/bookmark/useBookmarkFork'
 import { beforeEach, expect, it, vi } from 'vitest'
 
 const mocks = vi.hoisted(() => ({ post: vi.fn(), login: vi.fn(), toast: vi.fn(), user: null as any }))
 vi.mock('~/stores/user', () => ({ useUserStore: () => mocks.user }))
-vi.mock('~/composables/useAccountContext', () => ({ useAccountContext: () => ({ sync: () => {}, context: computed(() => ({ generation: mocks.user.generation })), token: ref('test-session') }) }))
+vi.mock('~/composables/useAccountContext', () => ({ useAccountContext: () => ({ sync: () => {}, context: computed(() => ({ generation: mocks.user.generation, serverUserId: mocks.user.serverUserId })), token: ref('test-session') }) }))
 const cookies = vi.hoisted(() => new Map<string, string>())
 vi.mock('@vueuse/integrations/useCookies', () => ({
   useCookies: () => ({
@@ -23,13 +23,13 @@ vi.mock('@vueuse/integrations/useCookies', () => ({
 vi.mock('~/utils/request', () => ({ request: () => ({ post: mocks.post }) }))
 vi.mock('~/components/Modal', () => ({ showLoginModal: mocks.login }))
 vi.mock('~/components/Toast', () => ({ default: { showToast: mocks.toast }, ToastType: { Error: 'error' } }))
-mockNuxtImport('useI18n', () => () => ({ t: (key: string) => key }))
+mockNuxtImport('useI18n', () => () => ({ t: (key: string, values?: { email?: string }) => values?.email ? `${key} ${values.email}` : key }))
 
 beforeEach(() => {
   vi.clearAllMocks()
   cookies.clear()
   useRuntimeConfig().public.PUBLIC_BASE_URL = 'https://reader.test'
-  mocks.user = reactive({ isLogin: true, userInfo: { userId: 1 }, generation: 0 })
+  mocks.user = reactive({ isLogin: true, userInfo: { userId: 1, email: 'reader@example.test' }, serverUserId: 1, generation: 0 })
   Object.defineProperty(navigator, 'onLine', { value: true, configurable: true })
 })
 const sourceUuid = '00000000-0000-4000-8000-000000000001'
@@ -101,17 +101,82 @@ it('uses add_url admission without requiring a destination UUID; shares request 
   expect(a.get('button').attributes('aria-disabled')).toBe('true')
   expect(b.get('button').attributes('aria-disabled')).toBe('true')
   expect(a.get('button').attributes('aria-busy')).toBe('true')
-  await a.setProps({ viewerForkStatus: 'success', viewerForkReceipt: 'pending' })
+  await a.setProps({ viewerForkStatus: 'success' })
   expect(a.get('button').attributes('aria-busy')).toBe('false')
   expect(a.text()).not.toContain('bookmark_fork.email_sent')
-  await a.setProps({ viewerForkReceipt: 'sent' })
-  expect(a.text()).toContain('bookmark_fork.email_sent')
+  expect(a.get('[role=tooltip]').text()).toBe('bookmark_fork.view_saved_articles')
   a.unmount(); b.unmount()
+})
+
+it.each([
+  ['reader@example.test', 'bookmark_fork.email_sent_to reader@example.test'],
+  [undefined, 'bookmark_fork.email_sent'],
+  ['apple@appleid.apple.com', 'bookmark_fork.email_sent']
+])('uses the current profile or generic copy after Save succeeds (%s)', async (email, expected) => {
+  vi.useFakeTimers()
+  const button = mountButton()
+  mocks.user.userInfo = email ? { userId: 1, email } : null
+  // A signed-in callback can submit before the profile is loaded.
+  mocks.post.mockResolvedValueOnce({ bmId: '', fork_receipt: 'queued_generic' })
+  try {
+    await button.get('button').trigger('click')
+    await flushPromises()
+    expect(button.find('.fork-email-toast').exists()).toBe(false)
+    await button.setProps({ viewerForkStatus: 'success' })
+    expect(button.find('[role=tooltip]').exists()).toBe(true)
+    await vi.advanceTimersByTimeAsync(600)
+    expect(button.get('.fork-email-toast').text()).toBe(expected)
+    expect(button.find('[role=tooltip]').exists()).toBe(false)
+    await vi.advanceTimersByTimeAsync(6000)
+    expect(button.find('.fork-email-toast').exists()).toBe(false)
+    expect(button.find('[role=tooltip]').exists()).toBe(true)
+  } finally {
+    button.unmount()
+    vi.useRealTimers()
+  }
+})
+
+it('presents a text-only mobile confirmation, then dismisses it and restores focus', async () => {
+  vi.useFakeTimers()
+  const portal = document.createElement('div')
+  portal.id = 'snapshot-fork-card'
+  document.body.append(portal)
+  const dock = new DOMWrapper(portal)
+  const wrapper = mount(SnapshotForkButton, {
+    attachTo: document.body,
+    props: { bookmarkUid: sourceUuid, viewerForkStatus: null, mobile: true },
+    global: { mocks: { $t: (key: string) => key } }
+  })
+  try {
+    const button = dock.get('.fork-card .fork-button')
+    expect(dock.find('.fork-card svg').exists()).toBe(false)
+    button.element.focus()
+    expect(document.activeElement).toBe(button.element)
+    mocks.post.mockResolvedValueOnce({ bmId: '', fork_receipt: 'queued_generic' })
+    await button.trigger('click')
+    await flushPromises()
+    await wrapper.setProps({ viewerForkStatus: 'success' })
+    await flushPromises()
+    const card = dock.get('.fork-card')
+    expect(card.text()).toContain('bookmark_fork.saved_copy')
+    expect(card.text()).toContain('reader@example.test')
+    expect(card.find('svg, button, a').exists()).toBe(false)
+    expect(document.activeElement).toBe(card.element)
+    await vi.advanceTimersByTimeAsync(5999)
+    expect(dock.find('.fork-card').exists()).toBe(true)
+    await vi.advanceTimersByTimeAsync(1)
+    expect(dock.find('.fork-card').exists()).toBe(false)
+    expect(document.activeElement).toBe(wrapper.get('.fork-toolbar .fork-button').element)
+  } finally {
+    wrapper.unmount()
+    portal.remove()
+    vi.useRealTimers()
+  }
 })
 
 it.each(['pending', 'success'] as const)('uses persisted %s from page detail and supports deliberate URL refresh', async status => {
   const button = mountButton(status)
-  expect(button.get('button').attributes('aria-disabled')).toBe('true')
+  expect(button.get('button').attributes('aria-disabled')).toBe(String(status === 'pending'))
   mocks.post.mockResolvedValue({ bmId: '' })
   expect(await useBookmarkFork().fork('source')).toEqual({ bmId: '' })
   expect(mocks.post).toHaveBeenCalledOnce()
@@ -193,12 +258,12 @@ it('resumes only the explicit admission attempt and consumes it once', async () 
   const attribution = { source_screen: 'detail', presentation: 'modal', trigger_element_id: 'snapshot_save_button', source_bookmark_id: sourceUuid } as const
   const signal = new AbortController().signal
   const { redirect } = startSnapshotSave(sourceUuid)
-  mocks.post.mockResolvedValueOnce({ bmId: 'one' })
+  mocks.post.mockResolvedValueOnce({ bmId: '', fork_receipt: 'queued_generic' })
   await finishSnapshotSave(redirect, undefined, 'test-session', signal)
   expect(mocks.post).not.toHaveBeenCalled()
   expect(await finishSnapshotSave(redirect, attribution, 'test-session', signal)).toBe(location.href)
-  expect(consumeSnapshotSaveFeedback(sourceUuid, 'test-session')).toBe(true)
-  expect(consumeSnapshotSaveFeedback(sourceUuid, 'test-session')).toBe(false)
+  expect(consumeSnapshotSaveFeedback(sourceUuid, 'test-session')).toEqual({ receiptQueued: true })
+  expect(consumeSnapshotSaveFeedback(sourceUuid, 'test-session')).toBeNull()
   expect(mocks.post).toHaveBeenCalledWith(expect.objectContaining({ body: { target_url: 'https://reader.test/b/' + sourceUuid, tags: [], snapshot_save: true } }))
   await finishSnapshotSave(redirect, attribution, 'test-session', signal)
   expect(mocks.post).toHaveBeenCalledOnce()
@@ -228,7 +293,7 @@ it('links an email return only to the same live save and consumes it once', asyn
   bindSnapshotEmail('active', active.redirect, attribution)
   expect(await finishSnapshotEmail('unrelated', 'test-session', signal)).toBe('/bookmarks')
   expect(mocks.post).not.toHaveBeenCalled()
-  mocks.post.mockResolvedValueOnce({ bmId: 'one' })
+  mocks.post.mockResolvedValueOnce({ bmId: '', fork_receipt: 'queued_generic' })
   expect(await finishSnapshotEmail('active', 'test-session', signal)).toBe('https://reader.test/b/' + sourceUuid)
   expect(await finishSnapshotEmail('active', 'test-session', signal)).toBe('/bookmarks')
   expect(mocks.post).toHaveBeenCalledOnce()

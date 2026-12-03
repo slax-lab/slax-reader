@@ -187,7 +187,7 @@ export async function prepareForkSmoke(resources: LocalResources, container: str
           assert.equal(response.status, 200)
           return { response, result: { data: (await response.json()) as any } }
         }
-        const fork = async (sourceUuid: string, wait = true, snapshotSave = false) => {
+        const fork = async (sourceUuid: string, wait = true, snapshotSave = false, expectReceipt = snapshotSave) => {
           const response = await call('/v1/bookmark/add_url', {
             target_url: `${readerOrigin}/b/${sourceUuid}`,
             tags: [],
@@ -195,7 +195,7 @@ export async function prepareForkSmoke(resources: LocalResources, container: str
           })
           let destinationUuid = ''
           if (response.result.code === 200) {
-            assert.deepEqual(response.result.data, { bmId: '' })
+            assert.deepEqual(response.result.data, { bmId: '', ...(expectReceipt ? { fork_receipt: 'queued_generic' } : {}) })
             const target = sql(`SELECT b.target_url FROM sr_user_bookmark ub JOIN sr_bookmark b ON b.id=ub.bookmark_id WHERE ub.uuid=${sqlString(sourceUuid)}`).replace(
               /^slax-pdf:\/\/[0-9]+\//,
               'slax-pdf://1/'
@@ -267,18 +267,7 @@ export async function prepareForkSmoke(resources: LocalResources, container: str
             }
           }
           saved[name] = dest
-          if (receiptSources.has(name)) {
-            const sourceId = sql(`SELECT id FROM sr_user_bookmark WHERE uuid=${sqlString(src.uuid)}`)
-            let receipt = ''
-            for (let attempt = 0; attempt < 40 && receipt !== 'sent'; attempt++) {
-              receipt = sql(`SELECT status FROM sr_bookmark_fork_receipt WHERE user_id=1 AND source_id=${Number(sourceId)}`)
-              if (receipt !== 'sent') await new Promise(resolve => setTimeout(resolve, 250))
-            }
-            assert.equal(receipt, 'sent', `Resend fixture accepted the ${name} receipt`)
-            assert.equal((await detail(src.uuid)).result.data.viewer_fork_receipt, 'sent')
-            assert.equal((await detail(src.uuid, true)).result.data.viewer_fork_receipt, undefined)
-          }
-          const duplicate = await fork(src.uuid)
+          const duplicate = await fork(src.uuid, true, receiptSources.has(name), false)
           assert.equal(duplicate.destinationUuid, dest.uuid)
           assert.equal(sql(`SELECT content_key FROM sr_bookmark WHERE id=${dest.bookmark_id}`), dest.content_key)
           assert.deepEqual(await labs(), after)
@@ -715,7 +704,7 @@ export async function prepareForkSmoke(resources: LocalResources, container: str
           workflowFailureAndRetry: true,
           supplementalWriteRetryAndStaleRelease: true,
           viewerStatusIsolation: true,
-          sentReceipts: receiptSources.size,
+          scheduledReceipts: receiptSources.size,
           independent: true,
           repeatedRefresh: true,
           sourceDeletion: true,

@@ -29,7 +29,6 @@ export const adapter = (db: any): any => {
       update: ({ where, data }: any) => db.query('UPDATE sr_user SET deleted_at=$1 WHERE id=$2', [data.deleted_at, where.id])
     },
     sr_user_api_key: { deleteMany: async () => ({ count: 0 }) },
-    sr_bookmark_fork_receipt: { deleteMany: ({ where }: any) => db.query('DELETE FROM sr_bookmark_fork_receipt WHERE user_id=$1', [where.user_id]) },
     $queryRaw: query,
     $executeRaw: query,
     $transaction: (fn: any) => db.transaction((tx: any) => fn(adapter(tx)))

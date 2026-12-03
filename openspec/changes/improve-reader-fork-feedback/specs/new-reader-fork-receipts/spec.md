@@ -6,7 +6,7 @@ Help new readers find a successfully saved personal copy again from their email.
 
 ### Requirement: First-day receipts follow successful personal copies
 
-The system SHALL send one confirmation per distinct source article saved through the public reader action by an account aged less than 24 hours at authenticated admission. Eligibility SHALL use the stored registration time and server time. Delivery SHALL follow successful publication to the acting account and use a deliverable address belonging to that account.
+The system SHALL send one confirmation per qualifying successful save of a source article through the public reader action by an account aged less than 24 hours at authenticated admission. Eligibility SHALL use the stored registration time and server time. Delivery SHALL follow successful publication to the acting account and use the first deliverable identity from verified bound email, Google, and Apple in that order. A synthetic Apple address SHALL be ineligible.
 
 #### Scenario: Three articles saved during the first day
 
@@ -23,9 +23,11 @@ The system SHALL send one confirmation per distinct source article saved through
 #### Scenario: Retries and updates
 
 - **WHEN** a request is repeated, a workflow replays, or an already-saved article is viewed
-- **THEN** the account receives at most one receipt for that source
+- **THEN** the same save schedules at most one receipt
 - **WHEN** a previous attempt failed and a qualifying retry first succeeds, including reuse of an existing personal bookmark
 - **THEN** the successful save is eligible
+- **WHEN** the reader later makes another explicit save that newly publishes the copy within the eligibility window
+- **THEN** that save can schedule its own receipt
 
 #### Scenario: Other operations
 
@@ -35,11 +37,11 @@ The system SHALL send one confirmation per distinct source article saved through
 #### Scenario: Reader closes the account
 
 - **WHEN** a reader's account is marked deleted
-- **THEN** the reader's stored Fork receipts are removed as part of account revocation
+- **THEN** the background sender skips the receipt
 
-### Requirement: Localized receipt and truthful delivery feedback
+### Requirement: Localized receipt and scheduled-mail feedback
 
-The receipt SHALL confirm Fork success in the recipient's supported language, identify the saved article when a title is available, and provide a plainly labeled link to https://r.slax.com/. The public reader SHALL show the sent message only after the delivery service accepts the request. A mail failure SHALL preserve the successful copy.
+The receipt SHALL confirm Fork success in the recipient's supported language, identify the saved article when a title is available, and provide a plainly labeled link to https://r.slax.com/. The public reader SHALL show the email message after successful publication when admission scheduled a receipt, using the current account’s cached profile email or generic wording. A mail failure SHALL preserve the successful copy.
 
 #### Scenario: Titled or untitled receipt
 
@@ -48,9 +50,11 @@ The receipt SHALL confirm Fork success in the recipient's supported language, id
 - **WHEN** the article has no usable title
 - **THEN** the message refers naturally to the article without empty quotation marks
 
-#### Scenario: Delayed or failed delivery
+#### Scenario: Scheduled mail and incomplete profile cache
 
-- **WHEN** mail is delayed or fails after successful publication
-- **THEN** the UI confirms the saved copy immediately and does not claim that an email was sent
-- **WHEN** the provider later accepts the message while the success feedback is open
-- **THEN** the confirmation gains the email-sent line without a second save or page reload
+- **WHEN** the save succeeds and admission included the receipt marker
+- **THEN** the reader shows the localized email message with the existing cached account email if usable, or generic wording otherwise
+- **WHEN** admission omits the marker
+- **THEN** the reader shows only the saved feedback
+- **WHEN** a provider fails after a save succeeds
+- **THEN** the article remains saved and the UI does not poll for delivery status

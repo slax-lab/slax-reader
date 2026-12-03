@@ -9,7 +9,7 @@ Readers overlook the small star beside Share and cannot tell whether it creates 
 - Give eligible visitors to the public Web reader a primary save button in the desktop header and a non-blocking bottom card on mobile Web. The card explains the personal copy on the left and offers the action on the right.
 - Keep the reader on the source throughout submission, background copying, completion and retry. Confirm completion in place, with a deliberate transition, read-later wording, and a quiet optional link to saved articles.
 - Send a localized transactional receipt for each distinct article successfully saved by a public reader button click initiated during the account's first 24 hours. The change requester confirmed one receipt per article, including when multiple different articles succeed on the same day.
-- In the success confirmation on both layouts, add an email-sent line once the mail provider accepts the message for the current reader and article. Show article success immediately, including when mail is delayed or unavailable.
+- After publication, add the agreed email message when the admission response indicates that a receipt was scheduled. Use the cached account email or generic copy and check only the article publication status.
 - Carry the same intent across the existing sign-in continuation. Keep ordinary URL adds and batch imports outside this email trigger.
 
 ## Capabilities
@@ -47,3 +47,9 @@ The requester preferred “稍后再看” for the Simplified Chinese action. Us
 Keep the in-progress copy to the save status. The reader can continue using the article while the save runs.
 
 The requester asked for a compact desktop progress popover and clearer confirmation wording. Align the single progress line with its icon and close control, and confirm the outcome directly with “文章已保存”.
+
+The change requester approved implementation of the revised desktop demo and receipt flow on 2026-12-03. Use the approved inbox checkmark, hover or focus help under the saved button, and a brief email toast only for saves with a scheduled receipt. Reuse the existing profile email cache and use generic email copy if it is unavailable. The requester agreed to trigger this message from scheduling, keep delivery asynchronous and remove receipt persistence and polling.
+
+After reviewing the implemented preview, the requester asked on 2026-12-03 to use “稍后再读” for the Simplified Chinese action and make the mobile card narrower. Mobile feedback uses text throughout, retains the save action before publication and removes it on success.
+
+The requester also asked for a brief mobile confirmation that fits its contents, then slides down and fades away automatically.

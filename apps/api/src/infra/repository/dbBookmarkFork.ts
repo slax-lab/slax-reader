@@ -36,7 +36,6 @@ export type ForkPublication = {
   mediaInput?: PodcastSnapshotInput
   labFeature?: string
   personal?: ForkPersonalState
-  sendReceipt?: boolean
   destination?: { id: number; bookmark_id: number; updated_at: Date; requireLive?: boolean }
 }
 
@@ -267,7 +266,7 @@ export class BookmarkForkRepo {
   }
 
   /** Admission and the private write claim commit together, before any R2 operation. */
-  async admit(input: { userId: number; source: ForkSource; targetUrl: string; uuid: string }) {
+  async admit(input: { userId: number; source: ForkSource; targetUrl: string; uuid: string; reusePublished?: boolean }) {
     for (let attempt = 0; ; attempt++) {
       try {
         return await this.client().$transaction(
@@ -280,6 +279,9 @@ export class BookmarkForkRepo {
               await db.$queryRaw`SELECT id FROM sr_bookmark WHERE id = ${raw.id} FOR UPDATE`
               const relation = await db.sr_user_bookmark.findUnique({ where: { user_id_bookmark_id: { user_id: input.userId, bookmark_id: raw.id } }, include: { bookmark: true } })
               if (!relation) throw forkError(ErrorName.FORK_DESTINATION_DELETING)
+              if (input.reusePublished && relation.bookmark.status === 'success' && !relation.deleted_at && relation.forked_from_id === source.id) {
+                return { disposition: 'already_saved' as const, relation, rebindings }
+              }
               if (!['success', 'failed'].includes(relation.bookmark.status)) {
                 if (!relation.deleted_at && relation.forked_from_id === source.id) return { disposition: 'already_saved' as const, relation, rebindings }
                 throw forkError(ErrorName.FORK_DESTINATION_IN_PROGRESS)
@@ -347,34 +349,6 @@ export class BookmarkForkRepo {
     if (['pending', 'pending_retry', 'parseing', 'retrying', 'pending_import'].includes(status)) return 'pending'
     if (status === 'failed') return 'failed'
     return status === 'success' && copy.forked_from_id === sourceId ? 'success' : null
-  }
-
-  async hasPendingReceipt(userId: number, sourceId: number, bookmarkId: number, revision: Date) {
-    const [receipt] = await this.client().$queryRaw<{ status: string }[]>`
-      SELECT status FROM sr_bookmark_fork_receipt
-      WHERE user_id = ${userId} AND source_id = ${sourceId} AND bookmark_id = ${bookmarkId}
-        AND admission_revision = ${revision} AND status = 'pending' AND CURRENT_TIMESTAMP IS NOT NULL
-    `
-    return !!receipt
-  }
-
-  async completeReceipt(userId: number, sourceId: number, bookmarkId: number, revision: Date, status: 'sent' | 'failed') {
-    await this.client().sr_bookmark_fork_receipt.updateMany({
-      where: { user_id: userId, source_id: sourceId, bookmark_id: bookmarkId, admission_revision: revision, status: 'pending' },
-      data: { status }
-    })
-  }
-
-  async viewerReceiptStatus(userId: number, sourceId: number) {
-    const [receipt] = await this.client().$queryRaw<{ status: 'pending' | 'sent' | 'failed' }[]>`
-      SELECT receipt.status FROM sr_bookmark_fork_receipt receipt
-      JOIN sr_bookmark bookmark ON bookmark.id = receipt.bookmark_id AND bookmark.updated_at = receipt.published_revision
-      JOIN sr_user_bookmark copy ON copy.bookmark_id = bookmark.id AND copy.user_id = receipt.user_id
-      WHERE receipt.user_id = ${userId} AND receipt.source_id = ${sourceId}
-        AND copy.forked_from_id = receipt.source_id AND copy.deleted_at IS NULL AND bookmark.status = 'success'
-        AND CURRENT_TIMESTAMP IS NOT NULL
-    `
-    return receipt?.status
   }
 
   async publish(input: ForkPublication) {
@@ -458,18 +432,6 @@ export class BookmarkForkRepo {
             await db.sr_media_article_ref.deleteMany({
               where: { bookmark_id: relation.bookmark_id }
             })
-          if (input.sendReceipt) {
-            await db.sr_bookmark_fork_receipt.createMany({
-              data: {
-                user_id: input.userId,
-                source_id: current.id,
-                bookmark_id: input.destination.bookmark_id,
-                admission_revision: input.destination.updated_at,
-                published_revision: now
-              },
-              skipDuplicates: true
-            })
-          }
           return {
             disposition: 'updated' as const,
             relation: await this.restore(db, relation)

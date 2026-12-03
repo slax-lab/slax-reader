@@ -113,13 +113,13 @@ export class CrawlWorkflow extends WorkflowEntrypoint<Env, CrawlWorkflowParams> 
         await step.do('fail-fork', () => service.failExecution(event.payload.bookmarkId, job))
         throw error
       }
-      if (job.receiptTitle !== undefined) {
+      if (copied && job.receiptTitle !== undefined) {
         try {
           await step.do('send-fork-receipt', { retries: { limit: 2, delay: '1 second', backoff: 'constant' }, timeout: '15 seconds' }, () =>
-            service.deliverReceipt(ctxManager, event.payload.bookmarkId, job)
+            service.deliverReceipt(ctxManager, job)
           )
         } catch {
-          await step.do('fail-fork-receipt', () => service.failReceipt(ctxManager, event.payload.bookmarkId, job)).catch(() => console.error('Fork receipt status update failed'))
+          console.error('Fork receipt delivery failed')
         }
       }
       if (copied) {

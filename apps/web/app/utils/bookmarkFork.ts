@@ -30,9 +30,11 @@ export function consumeSnapshotSaveFeedback(source: string, token: string | null
   const cookies = useCookies()
   const name = feedbackCookieName(source)
   const value = cookies.get(name, { doNotParse: true })
-  if (!value) return false
+  if (!value) return null
   cookies.remove(name, cookieOptions())
-  return value === tokenFingerprint(token)
+  const fingerprint = tokenFingerprint(token)
+  if (value === `${fingerprint}:queued_generic`) return { receiptQueued: true }
+  return value === fingerprint ? { receiptQueued: false } : null
 }
 
 // The reader and the provider callback can run on different session-sharing hosts.
@@ -71,8 +73,11 @@ export async function finishSnapshotSave(target: string, attribution: WebAuthAtt
       signal: admission.signal,
       errorInterceptors: () => {}
     }, true)
-    if (accepted) cookies.set(feedbackCookieName(attribution.source_bookmark_id), tokenFingerprint(token), { ...cookieOptions(), maxAge: 5 * 60 })
-    else url.searchParams.set('save_failed', '1')
+    if (accepted) {
+      const fingerprint = tokenFingerprint(token)
+      const marker = accepted.fork_receipt === 'queued_generic' ? `${fingerprint}:queued_generic` : fingerprint
+      cookies.set(feedbackCookieName(attribution.source_bookmark_id), marker, { ...cookieOptions(), maxAge: 5 * 60 })
+    } else url.searchParams.set('save_failed', '1')
   } catch {
     signal.throwIfAborted()
     url.searchParams.set('save_failed', '1')

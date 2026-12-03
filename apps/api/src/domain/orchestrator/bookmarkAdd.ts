@@ -1,3 +1,4 @@
+import type { AddBookmarkResponse } from '@slax-reader/contracts'
 import { assertExternalNewsletterTarget } from '@/utils/newsletterTarget'
 import { inject, injectable } from '../../decorators/di'
 import { ContextManager } from '@/utils/context'
@@ -8,7 +9,7 @@ import type { addBookmarkReq, addUrlBookmarkReq } from '@/domain/bookmark'
 import { needsResolve } from '../../utils/platformDetector'
 import { LabService } from '../lab'
 
-export interface PreWorkflowResult {
+export interface PreWorkflowResult extends Pick<AddBookmarkResponse, 'fork_receipt'> {
   bookmarkId: number
   isShortcut: boolean
   workflowParams: {
@@ -40,7 +41,7 @@ export class BookmarkAddOrchestrator {
         return { bookmarkId: res, isShortcut: true, workflowParams: null }
       }
       if ('kind' in res) {
-        return { bookmarkId: res.bookmark_id, isShortcut: false, workflowParams: null }
+        return { bookmarkId: res.bookmark_id, isShortcut: false, workflowParams: null, fork_receipt: res.fork_receipt }
       }
 
       // 普通类型：需要触发 workflow

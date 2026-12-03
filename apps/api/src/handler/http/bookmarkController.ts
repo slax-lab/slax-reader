@@ -212,7 +212,7 @@ export class BookmarkController {
       }
 
       // 按现有客户端约定固定返回空字符串
-      return Successed({ bmId: '' } satisfies AddBookmarkResponse)
+      return Successed({ bmId: '', ...(result.fork_receipt ? { fork_receipt: result.fork_receipt } : {}) } satisfies AddBookmarkResponse)
     } catch (e) {
       this.saveFailed(ctx, request, req.target_url, sourceBookmarkId, this.failureClass(e))
       // Labs 拦截是预期行为：文案原样透出，前端据 LAB_FEATURE_DISABLED 引导去设置页

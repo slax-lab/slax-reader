@@ -12,39 +12,50 @@
           <circle class="ribbon-track" cx="20" cy="18.5" r="4.6" />
           <path class="ribbon-ink" d="M20 13.9a4.6 4.6 0 0 1 4.6 4.6" />
         </g>
-        <path
-          v-else
-          class="ribbon-star"
-          :class="{ 'is-filled': saved }"
-          d="m20 12.8 1.7 3.45 3.8.55-2.75 2.68.65 3.79-3.4-1.79-3.4 1.79.65-3.79-2.75-2.68 3.8-.55Z"
-        />
+        <path v-else class="ribbon-ink" d="M16.5 16.1h7m-7 4.2h5" />
+      </g>
+      <g :id="savedIconId" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M6 8.5 3.5 13.5v4.25a2 2 0 0 0 2 2h13a2 2 0 0 0 2-2V13.5L18 8.5" />
+        <path d="M3.5 13.5h5.25a3.25 3.25 0 0 0 6.5 0h5.25m-12-6.75 2.5 2.5 4.5-4.75" />
       </g>
     </defs>
   </svg>
-  <div v-if="!showCard" class="fork-action fork-toolbar" :class="{ 'is-confirmed': confirmed }" @keydown.esc="dismissFeedback">
+  <div
+    v-if="!showCard"
+    class="fork-action fork-toolbar"
+    @keydown.esc="dismissFeedback"
+    @pointerenter="tooltipDismissed = false"
+    @focusin="tooltipDismissed = false"
+  >
     <button
       ref="toolbarAction"
       v-bind="actionAttributes"
       class="fork-button"
       :class="{ 'is-saved': saved, 'is-unavailable': !ready }"
+      :aria-describedby="showSavedTooltip ? savedTooltipId : undefined"
       @click="activate"
     >
       <svg v-if="busy" class="fork-spinner" viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="7" /></svg>
-      <AppIcon v-else-if="saved" name="snapshot.saved" :size="16" />
-      <svg v-else class="fork-glyph" viewBox="0 0 40 40" aria-hidden="true"><use :href="`#${ribbonId}`" /></svg>
+      <svg v-else-if="saved" class="fork-toolbar-icon" viewBox="0 0 24 24" aria-hidden="true"><use :href="`#${savedIconId}`" /></svg>
+      <svg v-else class="fork-toolbar-icon" viewBox="0 0 24 24" aria-hidden="true">
+        <path d="M7 3.75h7l3.5 3.5v13l-5.5-3.5-5.5 3.5v-15a1.5 1.5 0 0 1 1.5-1.5M14 4v3.5h3.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" />
+      </svg>
       <span :key="buttonLabel" class="fork-label">{{ buttonLabel }}</span>
     </button>
 
+    <div v-if="showSavedTooltip" :id="savedTooltipId" class="fork-saved-tooltip" role="tooltip">
+      {{ $t('bookmark_fork.view_saved_articles') }}
+    </div>
+    <Transition name="fork-popover">
+      <div v-if="!mobile && desktopReceiptVisible" class="fork-email-toast">{{ receiptText }}</div>
+    </Transition>
     <Transition name="fork-popover" @before-leave="disableLeavingSurface">
-      <div v-if="feedbackVisible" class="fork-feedback" :class="{ 'is-error': !!failure, 'is-working': busy }">
+      <div v-if="desktopStatusVisible" class="fork-feedback" :class="{ 'is-error': !!failure, 'is-working': busy }">
         <div class="fork-summary">
           <svg class="fork-symbol" viewBox="0 0 40 40" aria-hidden="true"><use :href="`#${ribbonId}`" /></svg>
           <div class="fork-copy">
             <p :key="feedbackTitle" class="fork-title">{{ feedbackTitle }}</p>
             <p v-if="feedbackText" :key="feedbackText" class="fork-description">{{ feedbackText }}</p>
-            <NuxtLink v-if="confirmed" class="fork-link fork-destination" to="/bookmarks">
-              {{ $t('bookmark_fork.view_bookmarks') }}
-            </NuxtLink>
           </div>
           <button type="button" class="fork-close" :aria-label="$t('common.operate.close')" @click="dismissFeedback">
             <AppIcon name="rss.close" :size="15" />
@@ -58,20 +69,17 @@
   </div>
 
   <Teleport v-if="mobile" to="#snapshot-fork-card">
-    <Transition appear name="fork-dock" @before-leave="disableLeavingSurface">
+    <Transition appear name="fork-dock" @before-leave="disableLeavingSurface" @after-leave="releaseCardSpace">
       <div v-if="cardVisible" class="fork-dock">
-        <div ref="surface" class="fork-action fork-card" :class="{ 'is-confirmed': confirmed }">
-          <div class="fork-feedback" :class="{ 'is-error': !!failure }">
-            <svg class="fork-symbol" viewBox="0 0 40 40" aria-hidden="true"><use :href="`#${ribbonId}`" /></svg>
-            <div class="fork-copy">
-              <p :key="feedbackTitle" class="fork-title">{{ feedbackTitle }}</p>
-              <p v-if="feedbackText" :key="feedbackText" class="fork-description">{{ feedbackText }}</p>
-              <button v-if="needsStatus && pollWindowEnded" type="button" class="fork-link" @click="restartPolling">
-                {{ $t('bookmark_fork.check_status') }}
-              </button>
-            </div>
+        <div ref="surface" class="fork-action fork-card" :class="{ 'is-confirmed': confirmed }" tabindex="-1">
+          <div class="fork-copy">
+            <p :key="feedbackTitle" class="fork-title">{{ feedbackTitle }}</p>
+            <p v-if="feedbackText" :key="feedbackText" class="fork-description">{{ feedbackText }}</p>
+            <button v-if="needsStatus && pollWindowEnded" type="button" class="fork-link" @click="restartPolling">
+              {{ $t('bookmark_fork.check_status') }}
+            </button>
           </div>
-          <button ref="cardAction" v-bind="actionAttributes" class="fork-button" @click="activate">
+          <button v-if="!confirmed" ref="cardAction" v-bind="actionAttributes" class="fork-button" @click="activate">
             <span :key="buttonLabel" class="fork-label">{{ buttonLabel }}</span>
           </button>
         </div>
@@ -79,7 +87,7 @@
     </Transition>
   </Teleport>
   <span class="sr-only" role="status">{{ accessibleStatus }}</span>
-  <span class="sr-only" role="status">{{ mailSent ? $t('bookmark_fork.email_sent') : '' }}</span>
+  <span class="sr-only" role="status">{{ props.mobile || desktopReceiptVisible ? receiptText : '' }}</span>
 </template>
 
 <script setup lang="ts">
@@ -92,46 +100,54 @@ import { consumeSnapshotSaveFeedback } from '~/utils/bookmarkFork'
 import type { BookmarkForkMetadata } from '@slax-reader/contracts'
 import { useBookmarkFork } from '~/composables/bookmark/useBookmarkFork'
 import { useAccountContext } from '~/composables/useAccountContext'
+import { useUserStore } from '~/stores/user'
+
+const confirmationDuration = 6000
 
 const props = withDefaults(defineProps<{
   bookmarkUid: string
   viewerForkStatus?: BookmarkForkMetadata['viewer_fork_status']
-  viewerForkReceipt?: BookmarkForkMetadata['viewer_fork_receipt']
   ready?: boolean
   mobile?: boolean
   panelOpen?: boolean
 }>(), { ready: true })
-const emit = defineEmits<{ cardHeight: [height: number] }>()
+const emit = defineEmits<{ cardHeight: [height: number, preserveReadingSpace?: boolean] }>()
 const ribbonId = useId()
+const savedIconId = useId()
+const savedTooltipId = useId()
 const { t } = useI18n()
 const account = useAccountContext()
+const user = useUserStore()
 const source = toRef(props, 'bookmarkUid')
 const observation = shallowRef<BookmarkForkMetadata>()
 const status = computed(() => observation.value ? observation.value.viewer_fork_status : props.viewerForkStatus)
-const receipt = computed(() => observation.value ? observation.value.viewer_fork_receipt : props.viewerForkReceipt)
 const { fork, pending, processing, saved, error, loginOpen, reconcile } = useBookmarkFork(source, status)
 const intended = ref(false)
 const resumed = ref(false)
 const busy = computed(() => pending.value || processing.value || (resumed.value && status.value == null))
 const confirmed = computed(() => saved.value && intended.value)
-const mailSent = computed(() => confirmed.value && receipt.value === 'sent')
+const mobileConfirmationDismissed = ref(false)
+const receiptQueued = ref(false)
+const receiptText = ref('')
+const desktopReceiptVisible = ref(false)
+const tooltipDismissed = ref(false)
+const showSavedTooltip = computed(() => !props.mobile && saved.value && !desktopReceiptVisible.value && !tooltipDismissed.value)
 const failure = computed(() => busy.value || saved.value ? '' : error.value || (intended.value && status.value === 'failed' ? t('bookmark_fork.failed') : ''))
 const feedbackDismissed = ref(false)
-const feedbackVisible = computed(() => !feedbackDismissed.value && (busy.value || confirmed.value || !!failure.value))
-const showCard = computed(() => props.mobile && props.ready && (!saved.value || confirmed.value))
+const desktopStatusVisible = computed(() => !props.mobile && !feedbackDismissed.value && (!!failure.value || (busy.value && pollWindowEnded.value)))
+const showCard = computed(() => props.mobile && props.ready && (!saved.value || (confirmed.value && !mobileConfirmationDismissed.value)))
 const cardVisible = computed(() => showCard.value && !props.panelOpen && !loginOpen.value)
-const disabled = computed(() => !props.ready || busy.value || loginOpen.value || (saved.value && !showCard.value))
+const disabled = computed(() => !props.ready || busy.value || loginOpen.value || (props.mobile && saved.value && !showCard.value))
 const feedbackTitle = computed(() => t(
   confirmed.value ? 'bookmark_fork.saved_copy' : busy.value ? 'bookmark_fork.copying' : failure.value ? 'bookmark_fork.failed_title' : 'bookmark_fork.keep_copy'
 ))
 const feedbackText = computed(() => {
   if (failure.value) return failure.value === t('bookmark_fork.failed') ? '' : failure.value
-  if (confirmed.value) return t(mailSent.value ? 'bookmark_fork.email_sent' : 'bookmark_fork.copy_description')
+  if (confirmed.value) return receiptText.value || t('bookmark_fork.copy_description')
   return busy.value ? '' : t('bookmark_fork.copy_description')
 })
 const buttonLabel = computed(() => t(
-  !props.ready ? 'bookmark_fork.checking' : confirmed.value ? (showCard.value ? 'bookmark_fork.view_bookmarks' : 'bookmark_fork.saved')
-    : saved.value ? 'bookmark_fork.saved'
+  !props.ready ? 'bookmark_fork.checking' : saved.value ? 'bookmark_fork.saved'
     : busy.value ? 'bookmark_fork.submitting'
     : failure.value ? 'bookmark_fork.retry'
     : showCard.value ? 'bookmark_fork.save_copy' : 'bookmark_fork.action'
@@ -155,7 +171,14 @@ function disableLeavingSurface(element: Element) {
 }
 
 const { height } = useElementSize(surface, undefined, { box: 'border-box' })
-watchEffect(() => emit('cardHeight', cardVisible.value ? height.value : 0))
+watchEffect(() => {
+  if (!props.mobile) emit('cardHeight', 0)
+  else if (cardVisible.value && height.value) emit('cardHeight', height.value)
+})
+
+function releaseCardSpace() {
+  if (!cardVisible.value) emit('cardHeight', 0, mobileConfirmationDismissed.value)
+}
 
 const visibility = useDocumentVisibility()
 const pollWindowEnded = ref(false)
@@ -163,8 +186,44 @@ let timer: ReturnType<typeof setTimeout> | undefined
 let controller: AbortController | undefined
 let attempts = 0
 let mounted = false
-const awaitingReceipt = computed(() => confirmed.value && receipt.value === 'pending')
-const needsStatus = computed(() => processing.value || resumed.value || awaitingReceipt.value)
+const needsStatus = computed(() => processing.value || resumed.value)
+
+watch(() => confirmed.value && receiptQueued.value, (show, _previous, onCleanup) => {
+  receiptText.value = ''
+  desktopReceiptVisible.value = false
+  if (!show) return
+
+  const profile = user.userInfo
+  const email = profile && profile.userId === account.context.value.serverUserId ? profile.email.trim() : ''
+  const hasEmail = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) && !/@(?:appleid\.apple\.com|[^@]*\.invalid)$/i.test(email)
+  receiptText.value = hasEmail ? t('bookmark_fork.email_sent_to', { email }) : t('bookmark_fork.email_sent')
+  if (props.mobile) return
+
+  let hideToast: ReturnType<typeof setTimeout>
+  const showToast = setTimeout(() => {
+    desktopReceiptVisible.value = true
+    hideToast = setTimeout(() => { desktopReceiptVisible.value = false }, confirmationDuration)
+  }, 600)
+  onCleanup(() => {
+    clearTimeout(showToast)
+    clearTimeout(hideToast)
+  })
+})
+
+watch(() => confirmed.value && cardVisible.value && visibility.value === 'visible', (visible, _previous, onCleanup) => {
+  if (!visible) return
+
+  const dismiss = setTimeout(async () => {
+    const card = surface.value
+    const restoreFocus = document.activeElement === card
+    mobileConfirmationDismissed.value = true
+    if (!restoreFocus) return
+
+    await nextTick()
+    if (document.activeElement === card || document.activeElement === document.body) toolbarAction.value?.focus({ preventScroll: true })
+  }, confirmationDuration)
+  onCleanup(() => clearTimeout(dismiss))
+})
 
 function stopPolling() {
   clearTimeout(timer)
@@ -213,9 +272,6 @@ watch([needsStatus, () => props.ready], ([needed, ready]) => {
   if (needed && ready) restartPolling()
   else stopPolling()
 })
-watch(awaitingReceipt, waiting => {
-  if (waiting) restartPolling()
-})
 watch(visibility, visible => {
   if (visible === 'hidden') stopPolling()
   else restartPolling()
@@ -224,8 +280,10 @@ watch([source, () => account.context.value.generation], () => {
   stopPolling()
   observation.value = undefined
   intended.value = false
+  receiptQueued.value = false
   resumed.value = false
   feedbackDismissed.value = false
+  tooltipDismissed.value = false
   if (needsStatus.value) restartPolling()
 }, { flush: 'sync' })
 watch(() => props.viewerForkStatus, () => { observation.value = undefined })
@@ -236,8 +294,15 @@ watch(loginOpen, async open => {
   if (!props.panelOpen && document.activeElement === document.body) (cardAction.value ?? toolbarAction.value)?.focus()
 })
 
+watch(confirmed, done => {
+  if (!done) mobileConfirmationDismissed.value = false
+  else if (cardAction.value && document.activeElement === cardAction.value) surface.value?.focus({ preventScroll: true })
+}, { flush: 'sync' })
+
 function dismissFeedback() {
-  if (showCard.value || !feedbackVisible.value) return
+  tooltipDismissed.value = true
+  if (desktopReceiptVisible.value) desktopReceiptVisible.value = false
+  if (!desktopStatusVisible.value) return
   feedbackDismissed.value = true
   toolbarAction.value?.focus()
 }
@@ -245,8 +310,9 @@ function dismissFeedback() {
 onMounted(() => {
   mounted = true
   const resuming = consumeSnapshotSaveFeedback(props.bookmarkUid, account.token.value)
-  intended.value = resuming
-  resumed.value = resuming && status.value == null
+  intended.value = !!resuming
+  receiptQueued.value = resuming?.receiptQueued ?? false
+  resumed.value = !!resuming && status.value == null
   const url = new URL(location.href)
   if (url.searchParams.get('save_failed') === '1') {
     error.value = t('bookmark_fork.retry_after_login')
@@ -263,12 +329,14 @@ onBeforeUnmount(() => {
 
 async function activate() {
   if (disabled.value) return
-  if (confirmed.value) {
+  if (saved.value) {
     await navigateTo('/bookmarks')
     return
   }
   feedbackDismissed.value = false
-  if (await fork(props.bookmarkUid)) {
+  const result = await fork(props.bookmarkUid)
+  if (result) {
+    receiptQueued.value = result.fork_receipt === 'queued_generic'
     intended.value = true
     restartPolling()
   }
@@ -334,20 +402,16 @@ async function activate() {
 }
 .fork-toolbar .fork-button {
   column-gap: 8px;
-  padding-inline: 12px 16px;
+  padding-inline: 15px;
 }
 .fork-toolbar .fork-button::before {
-  inset-block: 4px;
+  inset-block: 2px;
   border: 1px solid transparent;
-  box-shadow: var(--slax-shadow-sm);
 }
-.fork-glyph {
-  width: 23px;
-  height: 23px;
+.fork-toolbar-icon {
+  width: 16px;
+  height: 16px;
   flex: none;
-  --ribbon-line: var(--slax-btn-text);
-  --ribbon-surface: color-mix(in srgb, var(--slax-btn-text) 12%, var(--fork-face));
-  --ribbon-corner: color-mix(in srgb, var(--slax-btn-text) 34%, var(--fork-face));
 }
 .fork-toolbar .fork-button:is(.is-saved, [aria-busy='true']) {
   --fork-face: var(--slax-accent-bg);
@@ -358,13 +422,9 @@ async function activate() {
   border-color: var(--slax-border-strong);
   box-shadow: none;
 }
-.fork-toolbar .fork-button.is-unavailable::before { box-shadow: none; }
-.fork-button.is-unavailable .fork-glyph {
-  --ribbon-line: currentColor;
-  --ribbon-surface: var(--slax-surface-solid);
-  --ribbon-corner: var(--slax-accent-bg);
-}
+.fork-toolbar .fork-button.is-saved:hover { --fork-face: var(--slax-selection); }
 .fork-button:focus-visible,
+.fork-card:focus-visible,
 .fork-link:focus-visible,
 .fork-close:focus-visible {
   outline: 2px solid var(--slax-accent);
@@ -380,6 +440,46 @@ async function activate() {
   box-shadow: var(--slax-shadow-warm);
 }
 
+.fork-saved-tooltip,
+.fork-email-toast {
+  position: absolute;
+  inset-inline-end: 0;
+  inset-block-start: calc(50% + var(--slax-header-h-snapshot) / 2 + 10px);
+  width: max-content;
+  max-width: min(320px, 80vw);
+  padding: 7px 10px;
+  border: 1px solid var(--slax-border);
+  border-radius: var(--slax-radius-sm);
+  background: var(--slax-surface-solid);
+  box-shadow: var(--slax-shadow-warm);
+  font-size: var(--slax-fs-aux);
+  pointer-events: none;
+}
+.fork-saved-tooltip {
+  opacity: 0;
+  transform: translateY(-3px);
+  transition: opacity var(--slax-dur-fast), transform var(--slax-dur-fast) ease-out;
+}
+.fork-toolbar:hover .fork-saved-tooltip,
+.fork-toolbar:focus-within .fork-saved-tooltip {
+  opacity: 1;
+  transform: none;
+  pointer-events: auto;
+}
+.fork-saved-tooltip::before {
+  position: absolute;
+  inset-inline: 0;
+  inset-block-end: 100%;
+  height: calc(var(--slax-header-h-snapshot) / 2 - 22px + 12px);
+  content: '';
+}
+.fork-email-toast {
+  inset-block-start: calc(50% + var(--slax-header-h-snapshot) / 2 + 13px);
+  padding: 10px 13px;
+  border-radius: var(--slax-radius);
+  color: var(--slax-text-muted);
+  overflow-wrap: anywhere;
+}
 .fork-toolbar .fork-feedback {
   position: absolute;
   /* Anchor below the header rule, independent of the button's 44px hit box. */
@@ -447,8 +547,7 @@ async function activate() {
 }
 .fork-label,
 .fork-title,
-.fork-description,
-.fork-destination {
+.fork-description {
   animation: fork-content-in var(--slax-dur-fast) ease-out;
 }
 .fork-link {
@@ -467,8 +566,6 @@ async function activate() {
   cursor: pointer;
 }
 button.fork-link { display: flex; }
-.fork-destination { font-weight: 500; }
-.fork-toolbar.is-confirmed .fork-summary { padding-block-end: 8px; }
 .fork-toolbar .fork-check {
   box-sizing: border-box;
   display: flex;
@@ -496,8 +593,7 @@ button.fork-link { display: flex; }
 .ribbon-face { fill: var(--ribbon-surface); }
 .ribbon-fold { fill: var(--ribbon-corner); }
 .ribbon-ink,
-.ribbon-track,
-.ribbon-star {
+.ribbon-track {
   fill: none;
   stroke: var(--ribbon-mark, var(--ribbon-line));
   stroke-width: 1.65;
@@ -507,17 +603,6 @@ button.fork-link { display: flex; }
   transform-box: fill-box;
   transform-origin: center;
   animation: fork-spin .85s linear infinite;
-}
-.ribbon-star.is-filled {
-  fill: var(--ribbon-mark, var(--ribbon-line));
-  transform-box: fill-box;
-  transform-origin: center;
-  animation: fork-confirm var(--slax-dur-normal) var(--slax-ease-spring);
-}
-.is-confirmed .fork-symbol {
-  --ribbon-surface: var(--fork-accent-ink);
-  --ribbon-corner: color-mix(in srgb, var(--slax-btn-text) 30%, var(--fork-accent-ink));
-  --ribbon-mark: var(--slax-btn-text);
 }
 .is-error .fork-symbol {
   --ribbon-line: var(--slax-danger);
@@ -540,7 +625,7 @@ button.fork-link { display: flex; }
 .fork-dock {
   position: relative;
   isolation: isolate;
-  padding: 0 max(12px, env(safe-area-inset-right)) calc(12px + env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left));
+  padding: 0 max(20px, env(safe-area-inset-right)) calc(12px + env(safe-area-inset-bottom)) max(20px, env(safe-area-inset-left));
   pointer-events: none;
 }
 .fork-dock::before {
@@ -562,34 +647,20 @@ button.fork-link { display: flex; }
   justify-content: space-between;
   gap: 14px;
   width: 100%;
-  max-width: 460px;
+  max-width: 400px;
   margin-inline: auto;
   padding: 14px;
   pointer-events: auto;
 }
+.fork-card.is-confirmed {
+  width: fit-content;
+  min-width: min(100%, 248px);
+  max-width: min(100%, 400px);
+}
 [inert] .fork-card { pointer-events: none; }
-.fork-card .fork-feedback {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  flex: 1;
-  min-width: 0;
-}
-.fork-card .fork-description { text-wrap: balance; }
+.fork-card .fork-copy { flex: 1; }
+.fork-card .fork-description { text-wrap: pretty; }
 .fork-card .fork-button { flex: none; max-width: 45%; font-size: var(--slax-fs-aux); }
-.fork-destination,
-.fork-card.is-confirmed .fork-button {
-  color: var(--slax-text-muted);
-  text-decoration: underline;
-  text-underline-offset: 3px;
-}
-.fork-card.is-confirmed .fork-button {
-  --fork-face: transparent;
-  padding-inline: 4px;
-  font-weight: 500;
-}
-.fork-destination:hover,
-.fork-card.is-confirmed .fork-button:hover { color: var(--slax-text); }
 .fork-card .fork-button[aria-busy='true'] { --fork-face: var(--slax-accent-bg); }
 
 .fork-popover-enter-active, .fork-popover-leave-active {
@@ -613,13 +684,11 @@ button.fork-link { display: flex; }
   .fork-toolbar .fork-button.is-unavailable { display: none; }
 }
 @media (max-width: 380px) {
-  .fork-card { gap: 8px; padding: 12px 10px; }
-  .fork-card .fork-feedback { gap: 7px; }
-  .fork-card .fork-symbol { width: 32px; height: 32px; }
+  .fork-card { gap: 10px; padding: 12px; }
   .fork-card .fork-button { padding-inline: 10px; }
-  .fork-card.is-confirmed .fork-button { padding-inline: 4px; }
 }
 [data-slax-theme='eink'] .fork-dock::before { background: none; }
+[data-slax-theme='eink'] .fork-saved-tooltip { transition: none; }
 [data-slax-theme='eink'] :is(.fork-dock-enter-from, .fork-dock-leave-to, .fork-popover-enter-from, .fork-popover-leave-to) {
   opacity: 1;
   transform: none;
@@ -640,10 +709,6 @@ button.fork-link { display: flex; }
   .fork-popover-enter-from, .fork-popover-leave-to { transform: none; }
 }
 @keyframes fork-spin { to { transform: rotate(360deg); } }
-@keyframes fork-confirm {
-  from { transform: scale(.82); }
-  to { transform: scale(1); }
-}
 @keyframes fork-content-in {
   from { opacity: .55; }
   to { opacity: 1; }

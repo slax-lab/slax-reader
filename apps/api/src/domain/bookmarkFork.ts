@@ -1,6 +1,6 @@
 import { inject, injectable } from '@/decorators/di'
 import type { LazyInstance } from '@/decorators/lazy'
-import { ErrorName, type BookmarkForkMetadata } from '@slax-reader/contracts'
+import { ErrorName, type AddBookmarkResponse, type BookmarkForkMetadata } from '@slax-reader/contracts'
 import { isPdfContentKey } from '@slax-reader/contracts/pdf'
 import { BookmarkNotFoundError, ErrorParam, UnauthorizedError } from '@/const/err'
 import { MultiLangError } from '@/utils/multiLangError'
@@ -32,7 +32,7 @@ export type ForkWorkflowJob = {
   receiptTitle?: string
 }
 
-export type CompletedFork = { bookmark_uid: string; disposition: 'created' | 'already_saved' | 'updated'; bookmark_id: number }
+export type CompletedFork = Pick<AddBookmarkResponse, 'fork_receipt'> & { bookmark_uid: string; disposition: 'created' | 'already_saved' | 'updated'; bookmark_id: number }
 const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
 @injectable()
@@ -65,14 +65,15 @@ export class BookmarkForkService {
     const admittedAt = Date.now()
     const account = snapshotSave ? await this.users.getUserInfo(userId) : undefined
     const age = account ? admittedAt - account.created_at.getTime() : Infinity
-    const sendReceipt = age < 24 * 60 * 60 * 1000
-    const admission = await this.repo.admit({ userId, source, targetUrl: this.destinationUrl(source, userId), uuid: crypto.randomUUID() })
+    const canQueueReceipt = account && !account.deleted_at && age < 24 * 60 * 60 * 1000 && ctx.env.RESEND_API_KEY?.trim() && (await this.receiptEmail(userId))
+    const admission = await this.repo.admit({ userId, source, targetUrl: this.destinationUrl(source, userId), uuid: crypto.randomUUID(), reusePublished: snapshotSave })
     this.maintainReboundArticles(ctx, admission)
     const { relation, disposition } = admission
     const revision = relation.bookmark.updated_at
     const workflowId = `fork-${relation.bookmark_id}-${revision.getTime()}`
+    const queueReceipt = !!canQueueReceipt && disposition !== 'already_saved'
     if (disposition === 'already_saved') {
-      await this.confirmDispatch(ctx, workflowId, relation.bookmark_id, revision)
+      if (relation.bookmark.status !== 'success') await this.confirmDispatch(ctx, workflowId, relation.bookmark_id, revision)
     } else {
       const fork: ForkWorkflowJob = {
         sourceUuid: source.uuid,
@@ -84,7 +85,7 @@ export class BookmarkForkService {
         destinationId: relation.id,
         revision: revision.toISOString(),
         created: disposition === 'created',
-        ...(sendReceipt ? { receiptTitle: source.bookmark.title } : {})
+        ...(queueReceipt ? { receiptTitle: source.bookmark.title } : {})
       }
       try {
         await ctx.env.CRAWL_WORKFLOW.create({
@@ -96,7 +97,8 @@ export class BookmarkForkService {
       }
     }
     await this.search.clearSearchCache(ctx, userId).catch(error => console.error('Fork cache clearing failed', error))
-    return this.result(relation, disposition)
+    const result = this.result(relation, disposition)
+    return queueReceipt ? { ...result, fork_receipt: 'queued_generic' } : result
   }
 
   private async confirmDispatch(ctx: ContextManager, workflowId: string, bookmarkId: number, revision: Date) {
@@ -156,7 +158,6 @@ export class BookmarkForkService {
         userId: ctx.getUserId(),
         source,
         targetUrl: this.destinationUrl(source, ctx.getUserId()),
-        sendReceipt: job.receiptTitle !== undefined,
         uuid: job.destinationUuid,
         content,
         destination: { id: job.destinationId, bookmark_id: bookmarkId, updated_at: revision, requireLive: true },
@@ -175,23 +176,20 @@ export class BookmarkForkService {
     }
   }
 
-  async deliverReceipt(ctx: ContextManager, bookmarkId: number, job: ForkWorkflowJob) {
-    const userId = ctx.getUserId()
-    const revision = new Date(job.revision)
-    if (job.receiptTitle === undefined || !(await this.repo.hasPendingReceipt(userId, job.sourceId, bookmarkId, revision))) return
+  private async receiptEmail(userId: number) {
+    const bindings = await this.users.getActiveLoginBindings(userId)
+    return [platformBindType.MAIL, platformBindType.GOOGLE, platformBindType.APPLE]
+      .map(platform => bindings.find(binding => binding.platform === platform)?.user_name.trim())
+      .find(address => address && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(address) && !/@(?:appleid\.apple\.com|[^@]*\.invalid)$/i.test(address))
+  }
 
+  async deliverReceipt(ctx: ContextManager, job: ForkWorkflowJob) {
     const apiKey = ctx.env.RESEND_API_KEY?.trim()
+    if (job.receiptTitle === undefined || !apiKey) return
+    const userId = ctx.getUserId()
+    const email = await this.receiptEmail(userId)
+    if (!email) return
     const account = await this.users.getUserInfo(userId)
-    const bindings = account.deleted_at ? [] : await this.users.getUserBindPlatform(userId)
-    const mail = bindings.find(binding => binding.platform === platformBindType.MAIL)?.user_name
-    const providers = bindings.filter(binding => binding.platform === platformBindType.GOOGLE || binding.platform === platformBindType.APPLE)
-    const email = [mail, account.email, ...providers.map(binding => binding.user_name)].find(
-      address => address && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(address.trim()) && !/@(?:appleid\.apple\.com|[^@]*\.invalid)$/i.test(address.trim())
-    )
-    if (!apiKey || account.deleted_at || !email) {
-      await this.failReceipt(ctx, bookmarkId, job)
-      return
-    }
 
     const title = job.receiptTitle
       .replace(/[\s\p{Cf}]+/gu, ' ')
@@ -203,18 +201,14 @@ export class BookmarkForkService {
     const message = chinese
       ? `已经把${article}存好了。想看的时候，打开 Slax Reader 就能找到。\n\n打开 Slax Reader → https://r.slax.com/`
       : `You now have your own copy of ${title ? `“${title}”` : 'this article'} in Slax Reader. When you’re ready to keep reading, you’ll find it in your bookmarks.\n\nOpen Slax Reader → https://r.slax.com/`
-    const outcome = await sendResendEmail(apiKey, `fork-receipt-${userId}-${job.sourceId}`, {
+    const outcome = await sendResendEmail(apiKey, `fork-receipt-${userId}-${job.sourceId}-${new Date(job.revision).getTime()}`, {
       from: ctx.env.EMAIL_AUTH_FROM?.trim() || EMAIL_CODE_CONFIG.defaultFrom,
-      to: [email.trim()],
+      to: [email],
       subject,
       text: message
     })
     if (!outcome || outcome.status >= 500 || [408, 409, 429].includes(outcome.status)) throw new Error('Fork receipt service unavailable')
-    await this.repo.completeReceipt(userId, job.sourceId, bookmarkId, revision, outcome.ok ? 'sent' : 'failed')
-  }
-
-  async failReceipt(ctx: ContextManager, bookmarkId: number, job: ForkWorkflowJob) {
-    await this.repo.completeReceipt(ctx.getUserId(), job.sourceId, bookmarkId, new Date(job.revision), 'failed')
+    if (!outcome.ok) console.error('Fork receipt rejected', { status: outcome.status })
   }
 
   private featureForFork(source: ForkSource, pdf: boolean, mediaKind: string | undefined) {
@@ -376,9 +370,6 @@ export class BookmarkForkService {
     if (ctx.getUserId() && destination.user_id !== ctx.getUserId()) {
       try {
         result.viewer_fork_status = await this.repo.viewerStatus(ctx.getUserId(), destination.id, this.destinationUrl(destination, ctx.getUserId()))
-        if (result.viewer_fork_status === 'success') {
-          result.viewer_fork_receipt = await this.repo.viewerReceiptStatus(ctx.getUserId(), destination.id)
-        }
       } catch (error) {
         if (!(error instanceof MultiLangError)) throw error
       }
