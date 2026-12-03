@@ -1,6 +1,7 @@
 import { ServerError } from '@/const/err'
 import { inject, injectable } from '@/decorators/di'
 import type { LazyInstance } from '@/decorators/lazy'
+import type { RegistrationLocale } from '@/utils/registrationLocale'
 import { RedisClient } from './redisClient'
 
 export interface EmailChallengeKey {
@@ -15,6 +16,7 @@ export interface EmailChallenge {
   digest: string
   linkDigest?: string
   userId?: number
+  registrationLocale?: RegistrationLocale
 }
 
 @injectable()

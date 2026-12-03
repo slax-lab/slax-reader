@@ -35,6 +35,7 @@ function setup(runType = 'prod') {
   const userRepo = { getUserInfo: vi.fn().mockResolvedValue(user), getUserByUuid: vi.fn().mockResolvedValue(user) }
   let periods: subscriptionPeriod[] = []
   const subscriptionRepo = {
+    hasReceivedAcitivityRecord: vi.fn().mockResolvedValue(false),
     getUserSubscriptionInfo: vi.fn().mockResolvedValue(null),
     getUserSubscriptionPeriod: vi.fn().mockImplementation(async () => [...periods]),
     createAppleTransactionProcessed: vi.fn().mockResolvedValue(true),
@@ -96,6 +97,25 @@ beforeEach(() => {
 afterEach(() => {
   vi.restoreAllMocks()
   vi.useRealTimers()
+})
+
+describe('Apple IAP paywall copy', () => {
+  test.each([
+    { alreadyTrialed: false, button: 'Start Free Trial', trialMonths: 1 },
+    { alreadyTrialed: true, button: 'Subscribe Now', trialMonths: 0 }
+  ])('describes Mobile AI chat availability with $button', async ({ alreadyTrialed, button, trialMonths }) => {
+    const { service, ctx, subscriptionRepo } = setup()
+    subscriptionRepo.hasReceivedAcitivityRecord.mockResolvedValue(alreadyTrialed)
+
+    const status = await service.getAppleIAPSubscriptionInfo(ctx)
+
+    expect(status.product).toMatchObject({
+      feature_supplement: '💡 Interactive AI chat is available on the web and coming to mobile soon.',
+      feature: expect.arrayContaining(['Interactive AI chat', 'Instant AI outline']),
+      button_text: button,
+      trial_months: trialMonths
+    })
+  })
 })
 
 describe('Apple receipt validation before entitlement writes', () => {

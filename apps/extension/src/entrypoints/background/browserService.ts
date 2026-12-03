@@ -1,9 +1,10 @@
-import { MessageTypeAction } from '@/config/message'
+import { type CollectionResume, MessageTypeAction } from '@/config/message'
 
 import { $t } from '@/utils/locale'
 import type { ScriptPublicPath } from 'wxt/utils/inject-script'
 
 type AuthSession = { checkLogin: () => Promise<boolean> }
+type CollectAuthSession = { checkLogin: (tab: Browser.tabs.Tab) => Promise<boolean> }
 const CONTENT_SCRIPT_READY_TABS = 'content-script-ready-tabs'
 
 export const logTabMessageError = (message: string, error: unknown) => {
@@ -202,8 +203,8 @@ export class BrowserService {
     return result
   }
 
-  static async openCollectPopup(tab: Browser.tabs.Tab, command = 'open_collect', authService: AuthSession): Promise<void> {
-    if (command !== 'open_collect') return
+  static async openCollectPopup(tab: Browser.tabs.Tab, command = 'open_collect', authService: CollectAuthSession, resume?: CollectionResume): Promise<void> {
+    if (command !== 'open_collect' || (resume && tab.url !== resume.url)) return
     tab = { ...tab }
     try {
       const { configurePdfAction, openPdfAction, openPdfSave } = await import('./pdfOperations')
@@ -219,12 +220,18 @@ export class BrowserService {
           ready = await this.waitForContentScript(tab)
         } catch { /* Restricted sources still use the anchored toolbar recovery UI. */ }
       }
-      if (!ready) { await openPdfAction(tab); return }
+      if (!ready) {
+        if (!resume) await openPdfAction(tab)
+        return
+      }
       const probe = await browser.tabs.sendMessage(tab.id!, { action: MessageTypeAction.ContentScriptReady })
+      if (resume && probe?.kind !== 'html') return
       await configurePdfAction(tab)
       if (probe?.kind === 'pdf' || tab.url?.startsWith('file:')) { await openPdfSave(tab); return }
-      if (!(await authService.checkLogin())) return
-      await browser.tabs.sendMessage(tab.id!, { action: MessageTypeAction.ShowCollectPopup })
+      if (!(await authService.checkLogin(tab))) return
+      const message = { action: MessageTypeAction.ShowCollectPopup }
+      if (resume) await browser.tabs.sendMessage(tab.id!, { ...message, resume }, { frameId: 0 })
+      else await browser.tabs.sendMessage(tab.id!, message)
       analytics.track('click_extension_collect')
     } catch (error) {
       logTabMessageError('[collect] failed to open popup:', error)
