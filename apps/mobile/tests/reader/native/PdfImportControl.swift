@@ -12,7 +12,7 @@ import XCTest
     XCTAssertEqual(environment["SIMULATOR_UDID"], expected)
     XCTAssertNotEqual(app.state, .notRunning)
     app.activate()
-    XCTAssertTrue(app.buttons["Add Link"].firstMatch.waitForExistence(timeout: 20), app.debugDescription)
+    XCTAssertTrue(app.buttons["Add content"].firstMatch.waitForExistence(timeout: 20), app.debugDescription)
     XCTAssertFalse(app.buttons["Synthetic native PDF import"].exists)
     fixtureVerified = true
   }
@@ -28,7 +28,7 @@ import XCTest
   override func tearDownWithError() throws { capture("pdf-import-final") }
 
   func testNativePickerCancelAndInspect() throws {
-    app.buttons["Add Link"].firstMatch.tap()
+    app.buttons["Add content"].firstMatch.tap()
     let importFile = app.buttons["add-pdf-file"].firstMatch
     XCTAssertTrue(importFile.waitForExistence(timeout: 10), app.debugDescription)
     importFile.tap()

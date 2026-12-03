@@ -6,6 +6,8 @@ import * as motion from '../../src/reader/outline-motion.ts'
 import * as coordinates from '../../src/reader/coordinates.ts'
 import {isCustomGalleryImage} from '../../src/reader/gallery-resource.ts'
 import {mobileColors, mobileTypography} from '../../src/theme/index.ts'
+import {messages} from '../../src/i18n/messages.ts'
+import {appMessages} from '../../src/i18n/appMessages.ts'
 import {React, act, nativeBoundary, loadComponent, withNativeHost, flattenStyle} from './parity-host.mjs'
 
 const source = [{type: 'text', path: '/p/text()', start: 2, end: 12}]
@@ -142,6 +144,41 @@ test('actual comments and replies expose Copy without delete permission, then de
   assert.equal(flattenStyle(host.props.get('reader-comment-panel').style).paddingBottom, 8)
   await act(async () => host.props.get('reader-comment-list').onScrollBeginDrag())
   assert.equal(host.dismisses(), 1)
+}))
+
+test('comment rows and reply targets distinguish unnamed authors without exposing hidden profiles', nativeBoundary, async () => withNativeHost(async host => {
+  const {CommentPanel} = await overlays(host)
+  const named = comment(1, {userId: 2, username: 'Public nickname'})
+  const own = comment(2, {username: '   '})
+  const other = comment(3, {userId: 2, username: ''})
+  let mark = {...fresh(), comments: [named, own, other]}
+  const body = () => host.window.document.body.textContent
+  let reply = null, hideProfiles = false, currentAuthorId = 1
+  const render = () => host.render(React.createElement(CommentPanel, {visible: true, mark, text: 'Quote', draft: '', reply, menu: null,
+    currentAuthorId, currentUserAvatar: '', hideProfiles, allowLine: true, allowComment: true, autoFocus: false, busy: false,
+    t: key => messages.en[key] ?? appMessages.en[key], onMenu() {}, onDraft() {}, onClose() {}, onCopy() {}, onCopyComment() {}, onHighlight() {},
+    onReply: value => {reply = value}, onDelete() {}, canDelete: () => true, onSubmit() {}}))
+  await render()
+  for (const [id, label, replyLabel] of [[1, 'Public nickname', 'Reply Public nickname'], [2, 'You', 'Reply to yourself'], [3, 'Slax Reader user', 'Reply Slax Reader user']]) {
+    const row = host.window.document.querySelector(`[data-testid="reader-comment-${id}"]`)
+    assert.ok(row.textContent.includes(label))
+    await act(async () => host.props.get(`reader-comment-${id}`).onPress())
+    await render()
+    assert.ok(body().includes(replyLabel))
+  }
+  mark = {...mark, comments: [named, own, {...other, username: 'Loaded nickname'}]}
+  await render()
+  assert.match(body(), /Reply Loaded nickname/)
+  assert.equal(reply, other, 'Loading a nickname leaves the reply target intact')
+  currentAuthorId = null
+  await render()
+  assert.ok(host.window.document.querySelector('[data-testid="reader-comment-2"]').textContent.includes('Slax Reader user'))
+  await act(async () => host.props.get('reader-comment-1').onPress())
+  hideProfiles = true
+  await render()
+  assert.equal(reply, named, 'Hiding profiles must preserve the thread target')
+  assert.match(body(), /Reply to comment/)
+  assert.doesNotMatch(body(), /Public nickname|Slax Reader user/)
 }))
 
 test('actual outline keeps source footer actions, native-safe transient states and expansion/minimize motion', nativeBoundary, async () => withNativeHost(async host => {

@@ -2,6 +2,7 @@ import { readerAssets } from './embedded.generated.ts'
 import {rewriteReaderImageTransports} from './image-transports.ts'
 import {READER_CSP} from './security.ts'
 import {mobileColors} from '../theme/index.ts'
+import {readerTextScales, type ReaderAppearance} from './appearance.ts'
 
 export interface ReaderDocumentOptions {
   pageId: string
@@ -12,6 +13,9 @@ export interface ReaderDocumentOptions {
   controlledFixture?: boolean
   /** Gated debug observer only: passive counts without DOM commands or user data. */
   observeInput?: boolean
+  /** The app locale, used only for in-document labels such as the failed-image retry hint. */
+  locale?: 'zh' | 'en'
+  appearance?: ReaderAppearance
 }
 
 /** JSON is embedded as script source, never interpolated as a template literal. */
@@ -38,6 +42,19 @@ const documentPrefix = `${templateHead!.slice(0, headAt)}<meta http-equiv="Conte
 const presentationCss = `<style data-slax-mobile-presentation>
 table{width:100%}
 table.slax-table-fit{display:table}
+[data-reader-size="small"]{--reader-text-scale:${readerTextScales.small}}
+[data-reader-size="large"]{--reader-text-scale:${readerTextScales.large}}
+[data-reader-size], [data-reader-size] :is(div,section,article,p,li,blockquote,figure,figcaption,td,th,dt,dd,summary,h6):not(pre *,code *){
+  font-size:calc(16px * var(--reader-text-scale));
+  line-height:1.75;
+}
+body > div:first-child[data-reader-size] span:not(.katex, .katex span, pre span, code span){font-size:inherit;line-height:inherit}
+[data-reader-size] :is(h1,h2,h3,h4,h5){line-height:1.5}
+[data-reader-size] h1{font-size:calc(24px * var(--reader-text-scale))}
+[data-reader-size] :is(h2,h3,h4,h5){font-size:calc(20px * var(--reader-text-scale))}
+[data-reader-size] table{font-size:calc(16px * var(--reader-text-scale))}
+[data-reader-size] table caption{font-size:calc(12px * var(--reader-text-scale))}
+[data-reader-size] blockquote{line-height:calc(24px * var(--reader-text-scale))}
 :root{--slax-mark-border-color:${mobileColors.markStroke};--slax-mark-border-color-alpha:${mobileColors.markStroke}}
 ::selection{background:${mobileColors.textSelection}}
 slax-mark{-webkit-tap-highlight-color:${mobileColors.textSelection}}

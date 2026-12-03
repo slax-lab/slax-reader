@@ -1,3 +1,4 @@
+import type { AddBookmarkResponse } from '@slax-reader/contracts'
 import { assertExternalNewsletterTarget } from '@/utils/newsletterTarget'
 import { inject, injectable } from '../../decorators/di'
 import { ContextManager } from '@/utils/context'
@@ -8,7 +9,7 @@ import type { addBookmarkReq, addUrlBookmarkReq } from '@/domain/bookmark'
 import { needsResolve } from '../../utils/platformDetector'
 import { LabService } from '../lab'
 
-export interface PreWorkflowResult {
+export interface PreWorkflowResult extends Pick<AddBookmarkResponse, 'fork_receipt'> {
   bookmarkId: number
   isShortcut: boolean
   workflowParams: {
@@ -17,6 +18,7 @@ export interface PreWorkflowResult {
     userId: number
     captureRevision?: string
     inlineContent?: string
+    publishedAt?: string
   } | null
 }
 
@@ -40,7 +42,7 @@ export class BookmarkAddOrchestrator {
         return { bookmarkId: res, isShortcut: true, workflowParams: null }
       }
       if ('kind' in res) {
-        return { bookmarkId: res.bookmark_id, isShortcut: false, workflowParams: null }
+        return { bookmarkId: res.bookmark_id, isShortcut: false, workflowParams: null, fork_receipt: res.fork_receipt }
       }
 
       // 普通类型：需要触发 workflow
@@ -51,7 +53,8 @@ export class BookmarkAddOrchestrator {
           url: res.info.targetUrl,
           bookmarkId: res.info.bookmarkId,
           captureRevision: res.info.captureRevision,
-          userId: res.info.userId
+          userId: res.info.userId,
+          publishedAt: res.info.publishedAt
         }
       }
     } catch (e) {
@@ -90,7 +93,8 @@ export class BookmarkAddOrchestrator {
           bookmarkId: res.info.bookmarkId,
           captureRevision: res.info.captureRevision,
           userId: res.info.userId,
-          inlineContent: res.info.resource && res.info.resource.length > 0 ? res.info.resource : undefined
+          inlineContent: res.info.resource && res.info.resource.length > 0 ? res.info.resource : undefined,
+          publishedAt: res.info.publishedAt
         },
         resource: res.info.resource
       }
@@ -117,6 +121,7 @@ export class BookmarkAddOrchestrator {
       userId: number
       captureRevision?: string
       inlineContent?: string
+      publishedAt?: string
     },
     opts: {
       callbackChatId?: number
@@ -137,7 +142,8 @@ export class BookmarkAddOrchestrator {
           callbackOriginMessageId: opts.callbackOriginMessageId ?? 0,
           ignoreGenerateTag: opts.ignoreGenerateTag ?? false,
           captureRevision: params.captureRevision,
-          inlineContent: params.inlineContent
+          inlineContent: params.inlineContent,
+          publishedAt: params.publishedAt
         },
         3,
         ctx

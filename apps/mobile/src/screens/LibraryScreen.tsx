@@ -48,10 +48,20 @@ export function LibraryScreen({navigation, route}: MobileScreenProps<'Library'>)
   const sourceStripHeight = 82 + T.rssSourceLabel.lineHeight * Math.max(1, window.fontScale);
   const [sort, setSort] = useState<LibrarySort>('inbox'), [rssSelected, setRssSelected] = useState(false);
   const [focused, setFocused] = useState(false), foreground = useAppForeground();
+  const [add, setAdd] = useState<{owner: string | null; mode: 'url' | 'feed'; draft?: string} | null>(null);
+  const visibleAdd = add?.owner === nativeResourceOwner ? add : null;
+  const labsVisit = useRef<{owner: string; draft: string; opened: boolean} | null>(null);
   useFocusEffect(useCallback(() => {
     setFocused(true);
-    return () => {setFocused(false); setAdd(false);};
-  }, []));
+    const visit = labsVisit.current;
+    labsVisit.current = null;
+    if (visit?.opened && visit.owner === runtime.getNativeResourceOwner()) setAdd({owner: visit.owner, mode: 'url', draft: visit.draft});
+    return () => {
+      setFocused(false);
+      setAdd(null);
+      if (!labsVisit.current?.opened) labsVisit.current = null;
+    };
+  }, [runtime]));
   // List watches, clocks and RSS polling suspend while the Library is covered or the app is backgrounded.
   const clockActive = focused && foreground;
   const listOwner = useMemo(() => ({}), [repositories, nativeResourceOwner, sort]);
@@ -64,7 +74,7 @@ export function LibraryScreen({navigation, route}: MobileScreenProps<'Library'>)
   const setCollectionRows = useCallback((value: LibraryBookmark[]) => {if (scrolling.current && populated.current) deferred.current.set(publishCollectionRows, value); else publishCollectionRows(value);}, [publishCollectionRows]);
   const [collections, setCollections] = useState<LibraryCollection[]>([]), [activeId, setActiveId] = useState<string | null>(null);
   const [user, setUser] = useState<Record<string, unknown>>({}), [subscription, setSubscription] = useState<Record<string, unknown> | null>(null);
-  const [drawer, setDrawer] = useState(false), [sortMenu, setSortMenu] = useState(false), [add, setAdd] = useState(false), [addMode, setAddMode] = useState<'url' | 'feed'>('url'), [edit, setEdit] = useState<LibraryBookmark | null>(null);
+  const [drawer, setDrawer] = useState(false), [sortMenu, setSortMenu] = useState(false), [edit, setEdit] = useState<LibraryBookmark | null>(null);
   const [processing, setProcessing] = useState<string | null>(null), [error, setError] = useState<string | null>(null), [continueReading, setContinueReading] = useState<{value: ContinueReadingContext; owner: string; repositories: typeof repositories; preferences: typeof preferences} | null>(null), [now, setNow] = useState(Date.now());
   const processingOriginalUrl = httpOriginalUrl(processing ?? '');
   const visibleContinueReading = dataReady && continueReading?.owner === nativeResourceOwner && continueReading.repositories === repositories && continueReading.preferences === preferences ? continueReading.value : null;
@@ -75,7 +85,8 @@ export function LibraryScreen({navigation, route}: MobileScreenProps<'Library'>)
   const scrollTo = useCallback((offset: number, animated = false) => list.current?.scrollToOffset({offset, animated}), []);
   const inboxScroll = useFeedScrollPosition(feedPositions.inbox, scrollTo, !rssSelected, activeId);
   useEffect(() => {
-    inboxScroll.reset(); feedPositions.rss.reset(); feedPositions.rss.source = undefined; setDrawer(false); setAdd(false);
+    inboxScroll.reset(); feedPositions.rss.reset(); feedPositions.rss.source = undefined; setDrawer(false); setAdd(null);
+    if (labsVisit.current?.owner !== nativeResourceOwner) labsVisit.current = null;
   }, [nativeResourceOwner, feedPositions, inboxScroll.reset]);
   const collectionSelection = useRef(new CollectionSelection()).current;
   const rss = useMemo(() => new RssController(api, Date.now, () => runtime.getNativeResourceOwner() === nativeResourceOwner, dataReady ? repositories?.rss : undefined), [api, runtime, nativeResourceOwner, dataReady, repositories]);
@@ -199,11 +210,29 @@ export function LibraryScreen({navigation, route}: MobileScreenProps<'Library'>)
   const listFooter = useMemo(() => hasRows ? <View><Divider inset={24} /><SourceLine text={t('list_no_more')} fontSize={14} lineHeight={20} centerAsGroup color={C.mutedText} style={{marginVertical: 34}} /></View> : undefined, [hasRows, t]);
   const feedContentStyle = useMemo(() => [{paddingBottom: insets.bottom + 16}, !hasRows && {flexGrow: 1}], [insets.bottom, hasRows]);
   const openRssSettings = useCallback(() => navigation.navigate('Settings'), [navigation]);
+  const requestAddLabsSettings = (draft: string) => {
+    if (!nativeResourceOwner || runtime.getNativeResourceOwner() !== nativeResourceOwner || labsVisit.current) return;
+    labsVisit.current = {owner: nativeResourceOwner, draft, opened: false};
+    setAdd(null);
+  };
+  const finishAddLabsDismissal = useCallback(() => {
+    const visit = labsVisit.current;
+    if (!visit || visit.opened) return;
+    if (!navigation.isFocused() || visit.owner !== runtime.getNativeResourceOwner()) {
+      labsVisit.current = null;
+      return;
+    }
+    visit.opened = true;
+    openRssSettings();
+  }, [navigation, openRssSettings, runtime]);
+  useEffect(() => {
+    if (!add && Platform.OS !== 'ios') finishAddLabsDismissal();
+  }, [add, finishAddLabsDismissal]);
   const requestRss = useCallback(() => {
     if (!rss.getSnapshot().enabled) {openRssSettings(); return;}
-    setAddMode('feed'); setAdd(true);
-  }, [rss, openRssSettings]);
-  const requestUrl = useCallback(() => {setAddMode('url'); setAdd(true);}, []);
+    setAdd({owner: nativeResourceOwner, mode: 'feed'});
+  }, [rss, openRssSettings, nativeResourceOwner]);
+  const requestUrl = useCallback(() => {setAdd({owner: nativeResourceOwner, mode: 'url'});}, [nativeResourceOwner]);
   const openRss = useCallback((entry: {id: string}) => {
     if (dataReady && nativeResourceOwner && runtime.getNativeResourceOwner() === nativeResourceOwner && runtime.getRepositories() === repositories) navigation.navigate('Reader', {bookmarkId: '', rssEntryId: entry.id, openedFrom: 'rss'});
   }, [dataReady, nativeResourceOwner, runtime, repositories, navigation]);
@@ -246,7 +275,7 @@ export function LibraryScreen({navigation, route}: MobileScreenProps<'Library'>)
       <View style={styles.navigation}>
         <Pressable accessibilityRole="button" accessibilityLabel="Menu" onPress={() => {telemetry.element('sidebar_open_button', 'bookmarks'); setDrawer(true);}} style={({pressed}) => [styles.navLeft, {opacity: pressed ? 0.5 : 1}]}><SourceIcon name="ic_inbox_tab" /><LibrarySyncAvatar uri={String(user.picture ?? '')} /></Pressable>
         <Pressable accessibilityRole="button" accessibilityLabel="Switch List" onPress={() => setSortMenu(true)} style={styles.navTitle}><SourceLine text={t(rssSelected ? 'rss_feeds' : sortKeys[sort])} fontSize={17} lineHeight={24} fontWeight={500} color={C.text} alignment="center" fitContent style={{alignSelf: 'center'}} /><SourceIcon name="inbox_more" size={10} /></Pressable>
-        <View style={{flexDirection: 'row', alignItems: 'center', paddingRight: 12}}><Pressable accessibilityRole="button" accessibilityLabel={t('search_action')} onPress={() => navigation.navigate('Search')} style={{minWidth: 44, minHeight: 44, alignItems: 'center', justifyContent: 'center'}}><SearchGlyph/></Pressable><Pressable accessibilityRole="button" accessibilityLabel="Add Link" disabled={!repositories} accessibilityState={{disabled: !repositories}} onPress={() => {telemetry.element('bookmark_add_button', 'bookmarks'); rssSelected ? requestRss() : requestUrl();}} style={({pressed}) => [{minWidth: 44, minHeight: 44, alignItems: 'center', justifyContent: 'center'}, {opacity: pressed ? 0.5 : 1}]}><SourceIcon name="ic_xs_inbox_add" /></Pressable></View>
+        <View style={{flexDirection: 'row', alignItems: 'center', paddingRight: 12}}><Pressable accessibilityRole="button" accessibilityLabel={t('search_action')} onPress={() => navigation.navigate('Search')} style={{minWidth: 44, minHeight: 44, alignItems: 'center', justifyContent: 'center'}}><SearchGlyph/></Pressable><Pressable accessibilityRole="button" accessibilityLabel={t('add_content_dialog_title')} disabled={!repositories} accessibilityState={{disabled: !repositories}} onPress={() => {telemetry.element('bookmark_add_button', 'bookmarks'); rssSelected ? requestRss() : requestUrl();}} style={({pressed}) => [{minWidth: 44, minHeight: 44, alignItems: 'center', justifyContent: 'center'}, {opacity: pressed ? 0.5 : 1}]}><SourceIcon name="ic_xs_inbox_add" /></Pressable></View>
       </View>
       {Platform.OS === 'android' ? <Pressable accessible={false} style={{position: 'absolute', top: 0, left: 0, right: 0, height: insets.top + 10}} onPress={() => inboxScroll.reset(true)} /> : null}
     </View>
@@ -265,7 +294,9 @@ export function LibraryScreen({navigation, route}: MobileScreenProps<'Library'>)
       </>}
     </SourceShape>
     <SourceMenu animatedFromTop visible={sortMenu} labelStyle={{fontWeight: '500'}} anchor={{x: insets.left + (window.width - insets.left - insets.right - 200) / 2, y: insets.top + 52}} onDismiss={() => setSortMenu(false)} items={[...(['inbox', 'starred', 'archived'] as const).map(value => ({label: t(sortKeys[value]), selected: !rssSelected && value === sort, onPress: () => {telemetry.element('inbox_sort_control', 'bookmarks'); setRssSelected(false); setSort(value);}})), ...(rssState.enabled ? [{label: t('rss_feeds'), selected: rssSelected, onPress: () => {telemetry.element('inbox_rss_control', 'bookmarks'); setRssSelected(true);}}] : [])]} />
-    <LinkInputDialog key={`add-content-${nativeResourceOwner}`} visible={add} initialMode={addMode} onDismiss={() => setAdd(false)} rssEnabled={rssState.confirmedEnabled} feedError={rssState.error} pdfEnabled={pdfLab.ready && pdfLab.enabled} onPdfSaved={bookmarkId => {inboxScroll.reset(true); navigation.navigate('Reader', {bookmarkId});}} onSubmit={url => {telemetry.firebase('bookmark', 'add_start', {channel: 'app', method: 'manual_paste'}); void repositories?.createBookmark(url).then(() => inboxScroll.reset(true)).catch(showError);}} onSubmitFeed={async (url, name) => {
+    <LinkInputDialog key={`add-content-${nativeResourceOwner}`} visible={visibleAdd !== null} initialMode={visibleAdd?.mode} initialUrl={visibleAdd?.draft} onDismiss={() => setAdd(null)}
+      rssDisabled={rssState.confirmedDisabled} pdfDisabled={pdfLab.confirmedDisabled} onOpenLabsSettings={requestAddLabsSettings} onDidDismiss={finishAddLabsDismissal}
+      rssEnabled={rssState.confirmedEnabled} feedError={rssState.error} pdfEnabled={pdfLab.ready && pdfLab.enabled} onPdfSaved={bookmarkId => {inboxScroll.reset(true); navigation.navigate('Reader', {bookmarkId});}} onSubmit={url => {telemetry.firebase('bookmark', 'add_start', {channel: 'app', method: 'manual_paste'}); void repositories?.createBookmark(url).then(() => inboxScroll.reset(true)).catch(showError);}} onSubmitFeed={async (url, name) => {
       if (!rss.getSnapshot().confirmedEnabled || runtime.getNativeResourceOwner() !== nativeResourceOwner) return false;
       telemetry.firebase('bookmark', 'add_start', {channel: 'app', method: 'manual_paste'});
       const ok = await rss.add(url, name);

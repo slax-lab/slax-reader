@@ -53,26 +53,33 @@ test('active native failures and real command deadlines remain errors', async ()
 for (const platform of ['ios', 'android']) test(`${platform} DOM scroll performs no layout reads or duplicate scroll bridge publication`, async () => {
   const source = await readFile(new URL('../../assets/embedded/js/react-native-host.js', import.meta.url), 'utf8')
   const listeners = new Map(), messages = [], frames = []
-  let resize, reads = 0, height = 1000
+  let resize, reads = 0, height = 1000, viewport = 0
+  const readsPerMeasure = platform === 'android' ? 2 : 3
   const body = {get scrollHeight() {reads++; return height}, get offsetHeight() {reads++; return height}}
   const window = {ReactNativeWebView: {postMessage: raw => messages.push(JSON.parse(raw).payload)}, ResizeObserver: true,
     requestAnimationFrame(callback) {frames.push(callback); return frames.length}, cancelAnimationFrame() {},
     addEventListener(type, callback) {listeners.set(type, callback)}, removeEventListener(type) {listeners.delete(type)}}
   window.top = window
-  const document = {body, documentElement: {get scrollHeight() {reads++; return height}}, readyState: 'complete',
+  const document = {body, documentElement: {get scrollHeight() {reads++; return Math.max(viewport, height)}}, readyState: 'complete',
     addEventListener() {}, removeEventListener() {}, querySelectorAll: () => []}
   class ResizeObserver {constructor(callback) {resize = callback} observe() {} disconnect() {}}
   vm.runInNewContext(source.replace('__SLAX_READER_CONFIGURATION__', JSON.stringify({pageId: 'page', platform})), {window, document, ResizeObserver, setTimeout, clearTimeout})
   frames.shift()()
-  assert.equal(reads, 3)
+  assert.equal(reads, readsPerMeasure)
   assert.deepEqual(messages, [{type: 'contentHeight', height: 1000}])
   assert.equal(listeners.has('scroll'), false)
   for (let y = 0; y < 120; y++) listeners.get('scroll')?.()
-  assert.equal(reads, 3)
+  assert.equal(reads, readsPerMeasure)
   height = 1400
   resize(); frames.shift()()
-  assert.equal(reads, 6)
+  assert.equal(reads, readsPerMeasure * 2)
   assert.deepEqual(messages.at(-1), {type: 'contentHeight', height: 1400})
+  if (platform === 'android') {
+    viewport = 1400
+    height = 900
+    resize(); frames.shift()()
+    assert.deepEqual(messages.at(-1), {type: 'contentHeight', height: 900}, 'The old full-height WebView cannot prevent the next document height from shrinking')
+  }
   window.__SlaxReaderHost.teardown()
 })
 

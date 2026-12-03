@@ -51,6 +51,9 @@ const isUrlBlocked = ref(false)
 const labBlocked = ref(false)
 const labsUrl = `${process.env.PUBLIC_BASE_URL}/user#labs`
 let keepPopupOpen = false
+let resumedCollection = false
+const lastResumeKey = Symbol.for('slax-reader.collection-resume')
+const collectorWorld = globalThis as typeof globalThis & { [lastResumeKey]?: string }
 const bookmarkId = ref(0)
 const isLoading = computed(() => {
   return loading.value
@@ -115,45 +118,49 @@ watch(
   }
 )
 
-props.browser.runtime.onMessage.addListener(
-  (message: unknown, sender: Browser.runtime.MessageSender, sendResponse: (response?: string | Record<string, string | number | boolean>) => void) => {
-    console.log('receive message', message, sender)
-
-    const command = message as MessageType
-    switch (command.action) {
-      case MessageTypeAction.ShowCollectPopup: {
-        showPopup.value = true
-        break
+const handleRuntimeMessage = (message: unknown, sender: Browser.runtime.MessageSender, sendResponse: (response?: string | Record<string, string | number | boolean>) => void) => {
+  const data = message as MessageType
+  switch (data.action) {
+    case MessageTypeAction.ShowCollectPopup: {
+      if (showPopup.value) break
+      if (data.resume) {
+        if (data.resume.url !== window.location.href || collectorWorld[lastResumeKey] === data.resume.id) break
+        // Multiple injected collectors in the same isolated world receive the same message.
+        collectorWorld[lastResumeKey] = data.resume.id
       }
-      case MessageTypeAction.SaveFromActionPopup: {
-        if (sender.id !== props.browser.runtime.id || sender.tab || command.url !== location.href) return false
-        void submitBookmark().then(
-          response => sendResponse({ accepted: Boolean(response?.bmId) }),
-          error => {
-            if (error instanceof RequestError && error.name === 'LAB_FEATURE_DISABLED') {
-              sendResponse({ accepted: false, labMessage: error.message })
-            } else sendResponse({ accepted: false })
-          }
-        )
-        return true
-      }
-      case MessageTypeAction.OpenWelcome:
-        props.browser.tabs.create({
-          url: `${process.env.PUBLIC_BASE_URL}/login?from=extension`
-        })
-        break
-
-      case MessageTypeAction.QueryHTMLContent:
-        sendResponse({
-          resp: document.body.innerHTML
-        })
-
-        return true
+      resumedCollection = Boolean(data.resume)
+      showPopup.value = true
+      break
     }
+    case MessageTypeAction.SaveFromActionPopup: {
+      if (sender.id !== props.browser.runtime.id || sender.tab || data.url !== location.href) return false
+      void submitBookmark().then(
+        response => sendResponse({ accepted: Boolean(response?.bmId) }),
+        error => {
+          if (error instanceof RequestError && error.name === 'LAB_FEATURE_DISABLED') {
+            sendResponse({ accepted: false, labMessage: error.message })
+          } else sendResponse({ accepted: false })
+        }
+      )
+      return true
+    }
+    case MessageTypeAction.OpenWelcome:
+      props.browser.tabs.create({
+        url: `${process.env.PUBLIC_BASE_URL}/login?from=extension`
+      })
+      break
 
-    return false
+    case MessageTypeAction.QueryHTMLContent:
+      sendResponse({
+        resp: document.body.innerHTML
+      })
+
+      return true
   }
-)
+
+  return false
+}
+props.browser.runtime.onMessage.addListener(handleRuntimeMessage)
 
 watch(
   () => showPopup.value,
@@ -172,6 +179,8 @@ onMounted(async () => {
 
 onUnmounted(() => {
   clearInterval(loadingInterval.value)
+  props.browser.runtime.onMessage.removeListener(handleRuntimeMessage)
+  document.removeEventListener('visibilitychange', closeResumedFeedbackWhenVisible)
 })
 
 const updateTitle = () => {
@@ -228,11 +237,8 @@ const addBookmark = async () => {
     showTips({ kind: 'message', key: 'collection_failed' })
   } finally {
     // 实验室拦截时留着弹窗，用户要点链接去打开
-    if (!keepPopupOpen) {
-      setTimeout(() => {
-        closePopup()
-      }, 2000)
-    }
+    if (!keepPopupOpen && resumedCollection && document.hidden) document.addEventListener('visibilitychange', closeResumedFeedbackWhenVisible)
+    else if (!keepPopupOpen) setTimeout(closePopup, 2000)
   }
 }
 
@@ -292,7 +298,14 @@ const closePopup = () => {
     return
   }
 
+  document.removeEventListener('visibilitychange', closeResumedFeedbackWhenVisible)
   showPopup.value = false
+}
+
+const closeResumedFeedbackWhenVisible = () => {
+  if (document.hidden) return
+  document.removeEventListener('visibilitychange', closeResumedFeedbackWhenVisible)
+  setTimeout(closePopup, 2000)
 }
 </script>
 

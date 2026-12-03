@@ -118,6 +118,7 @@ The Extension currently uses a compact, fixed-dark interface with its own typogr
 The Mobile application preserves the existing Android/iOS application's presentation during the approved `expo-mobile-migration` change. Its executable values live in `apps/mobile/src/theme/index.ts`; original artwork and conversion provenance live in `apps/mobile/assets`. The source baseline is recorded in `docs/mobile/migration-baseline.md` and `source-manifest.json` in that directory.
 
 - Preserve the source light application shell (`#F5F5F3`), reader background (`#FCFCFC`), white surfaces, green action color (`#16B998`), and distinct RSS treatment. Do not import Web or Extension profile values.
+- The human-reviewed `resume-ios-share-after-sign-in` change carries the existing Mobile primary-action treatment into the native Share handoff and the in-app Share confirmation. White labels on `#16B998` have 2.49:1 contrast, an exception for those enabled primary actions.
 - Treat the shell, scoped HTML reader document, and operating-system surfaces as separate renderers. The shell and source reader document remain light under a dark system appearance; the original iOS share panel and system controls retain their source native appearance behavior.
 - Keep source component measurements in logical dp/points. Asset pixel dimensions do not define their display sizes. Compute safe-area, keyboard, and native-header insets at runtime; do not replace them with a fixed guessed status-bar height.
 - The source ships no font files. Preserve its authored sizes, weights, line heights, and default-family intent, then establish actual wrapping and font metrics from matched Android and iOS source renders. A named reader serif fallback is not evidence that the font is available.
@@ -165,6 +166,8 @@ The Web profile uses:
 Playfair Display is self-hosted for supported Latin ranges. Inter is currently the preferred sans-serif name but is not self-hosted by the application, so the actual rendering may use the platform sans-serif fallback. Do not claim pixel-identical Inter rendering until the font is deliberately shipped and reviewed.
 
 Use the existing semantic Web type scale: display, h2, brand, card, body, meta, auxiliary, and tag. A component may use another size only when its renderer or compact profile requires it and the reason is local and clear.
+
+The Web and Mobile HTML readers offer a local text-size scale for article prose. Standard uses the existing renderer defaults. Mobile applies the same scale to the overview preview above the article. Preserve each renderer’s original typeface and keep the size controls within the reader.
 
 ### 5.4 Shape, elevation, and motion
 
@@ -250,20 +253,20 @@ The common reference sizes are 12, 14, 15, 16, 17, 18, 20, 24, and 32 pixels. Fi
 
 ### 7.5 Public-reader save-state icons
 
-The `/b/[id]` save action uses the Web registry's `snapshot.save` (outline star)
-and `snapshot.saved` (filled star). Both reuse the curated `bookmark-action-star`
-SVG pair, preserve its `0 0 24 24` view box and provenance, and render at 14px with
-`currentColor` paint. The surrounding localized button labels the action; both
-icons use `control-labelled` accessibility and remain hidden from the accessibility
-tree. The saved state contains no trailing checkmark.
+The public reader uses a folded page for the ready desktop action and an inbox
+checkmark for the saved button. Loading and failure use distinct marks. The
+localized action supplies the accessible name, and the artwork stays decorative.
+The mobile bottom card uses text throughout and removes its action on success.
+The compact success card automatically slides down and fades out after a brief
+confirmation period.
 
-This star pair represents saving a shared snapshot as a personal copy in this
-placement. It does not toggle the separate starred-bookmark flag. The saved
-button keeps its accent treatment at full opacity while preventing duplicate
-activation; unavailable metadata and an in-flight request have separate visual
-states. Use Web semantic tokens for all themes, preserve the 44px minimum hit-area
-height and visible keyboard focus, and keep the resting surface transparent and
-borderless. The runtime files own exact executable values.
+The desktop header uses an accent-filled action and a compact saved button. That
+button opens saved articles and reveals a short tooltip on hover or focus. A brief
+email toast may occupy the same position below the header. At the 768px transition,
+a non-modal bottom card provides the action without obstructing reading controls.
+Respect safe areas and fit full translated labels. Use a 44px minimum hit area,
+visible keyboard focus, a brief confirmation transition, and a static e-ink and
+reduced-motion presentation.
 
 ## 8. Components and states
 

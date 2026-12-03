@@ -10,6 +10,7 @@ test('native Share refuses a persisted sign-out before looking up an endpoint or
   const output = mkdtempSync(path.join(tmpdir(), 'slax-share-sign-out-'));
   try {
     const sources = ['ShareCollector.swift', 'ShareDiagnosticRecord.swift', 'ShareDiagnostics.swift', 'ShareNetworkMetrics.swift'].map(name => fileURLToPath(new URL(`../../native/share/ios/${name}`, import.meta.url)));
+    sources.push(fileURLToPath(new URL('../../modules/slax-platform/ios/ShareHandoffStore.swift', import.meta.url)));
     const main = path.join(output, 'Host.swift');
     writeFileSync(main, `import Foundation
 enum SharedPreferences {
@@ -21,8 +22,11 @@ enum SharedPreferences {
     for pending in [true, false] {
       SharedPreferences.values = ["auth_token": "synthetic-only", "_slax_sign_out_pending_v1": pending]
       do { try await ShareCollector.collect(content: "https://fixture.test/article", title: nil); preconditionFailure("No configured endpoint") }
+      catch ShareFailure.authRequired(let url, let title, let rejectedSession) {
+        precondition(pending && url == "https://fixture.test/article" && title == nil && rejectedSession == nil)
+      }
       catch ShareFailure.message(let message) {
-        precondition(message == (pending ? "Not have auth info, please login first." : "Collection failed, please try again."))
+        precondition(!pending && message == "Collection failed, please try again.")
       }
     }
     print("Share sign-out guard passed")

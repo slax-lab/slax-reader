@@ -151,6 +151,7 @@ async function main() {
       BACKEND_API_PREFIX: `http://localhost:${httpPort}`,
       IMAGE_PREFIX: `http://localhost:${httpPort}`,
       PROXY_IMAGE_PREFIX: `http://localhost:${httpPort}`,
+      ...(process.env.FORK_SMOKE === '1' ? { RESEND_API_KEY: 'fixture-only' } : {}),
       ...(emailRedis
         ? {
             RESEND_API_KEY: 'fixture-only',
@@ -335,21 +336,36 @@ async function main() {
       }
     }, 'authenticated Core database ready')
     if (emailRedis) {
-      const authCall = async (path: string, body?: object, bearer?: string, runType: 'dev' | 'beta' | 'prod' = 'dev', deviceId = 'email-http-smoke') => {
+      const authCall = async (
+        path: string,
+        body?: object,
+        bearer?: string,
+        runType: 'dev' | 'beta' | 'prod' = 'dev',
+        deviceId = 'email-http-smoke',
+        languageHeaders?: Record<string, string>
+      ) => {
         const response = await localFetch(`http://localhost:${httpPort}${path}`, {
           method: body ? 'POST' : 'GET',
           headers: {
             'Content-Type': 'application/json',
             'X-Fixture-Email-Run-Type': runType,
             'X-Device-ID': deviceId,
+            ...languageHeaders,
             ...(bearer ? { Authorization: `Bearer ${bearer}` } : {})
           },
           body: body ? JSON.stringify(body) : undefined
         })
         return response.json() as Promise<{ code: number; data: any }>
       }
-      const prove = async (purpose: 'login' | 'bind', email: string, bearer?: string, runType: 'dev' | 'beta' | 'prod' = 'dev', deviceId = 'email-http-smoke') => {
-        const sent = await authCall('/v1/user/email/send', { email, purpose }, bearer, runType)
+      const prove = async (
+        purpose: 'login' | 'bind',
+        email: string,
+        bearer?: string,
+        runType: 'dev' | 'beta' | 'prod' = 'dev',
+        deviceId = 'email-http-smoke',
+        languageHeaders?: Record<string, string>
+      ) => {
+        const sent = await authCall('/v1/user/email/send', { email, purpose }, bearer, runType, deviceId, languageHeaders)
         assert.equal(sent.code, 200, JSON.stringify(sent))
         const { request_id } = sent.data
         const fixture = await localFetch(`http://localhost:${httpPort}/__fixture/email-code?id=${request_id}`, { headers: { Authorization: `Bearer ${token}` } })
@@ -357,8 +373,8 @@ async function main() {
         assert.match(String(code), /^\d{6}$/)
         const proof = { type: 'email', email, request_id, code }
         return purpose === 'login'
-          ? authCall('/v1/user/login', proof, bearer, runType)
-          : authCall('/v1/user/setting', { key: 'bind_login_identity', value: proof }, bearer, runType)
+          ? authCall('/v1/user/login', proof, bearer, runType, deviceId, languageHeaders)
+          : authCall('/v1/user/setting', { key: 'bind_login_identity', value: proof }, bearer, runType, deviceId)
       }
       const userInfo = '/v1/user/userinfo'
       assert.equal((await authCall(userInfo)).code, 401)
@@ -396,19 +412,30 @@ async function main() {
         assert.equal(info.platform.find((item: { platform: string }) => item.platform === 'mail').user_name, 'rollout-owner@smoke.invalid')
       }
       assert.deepEqual((await prove('bind', 'saver@smoke.invalid', token)).data, { email: 'saver@smoke.invalid' })
-      const returning = await prove('login', 'Saver@SMOKE.INVALID')
+      const chinesePage = { 'X-CLIENT-TYPE': 'web', 'X-CLIENT-LOCALE': 'zh', 'Accept-Language': 'en-US,en;q=0.9' }
+      const returning = await prove('login', 'Saver@SMOKE.INVALID', undefined, 'dev', 'email-http-smoke', chinesePage)
       assert.equal(returning.code, 200)
       assert.equal(returning.data.user_id, String(new Hashid(vars as Env).encodeId(1)))
       assert.equal(returning.data.is_new_user, false)
-      const fresh = await prove('login', 'new-reader@smoke.invalid')
+      assert.equal((await authCall(userInfo, undefined, returning.data.token)).data.lang, 'en')
+      const fresh = await prove('login', 'new-reader@smoke.invalid', undefined, 'dev', 'email-http-smoke', chinesePage)
       assert.equal(fresh.code, 200)
       assert.equal(fresh.data.is_new_user, true)
       const freshInfo = (await authCall(userInfo, undefined, fresh.data.token)).data
+      assert.equal(freshInfo.lang, 'zh')
       assert.equal(freshInfo.platform.find((item: { platform: string }) => item.platform === 'mail').user_name, 'new-reader@smoke.invalid')
-      const linkCall = (path: string, body?: object, bearer?: string) => authCall(path, body, bearer, 'dev', 'email-link-http-smoke')
+      const browserFallback = await prove('login', 'browser-locale@smoke.invalid', undefined, 'dev', 'email-http-smoke', {
+        'X-CLIENT-TYPE': 'web',
+        'X-CLIENT-LOCALE': 'fr',
+        'Accept-Language': 'fr-FR, en-US;q=0.3, zh-CN;q=0.8'
+      })
+      assert.equal(browserFallback.code, 200)
+      assert.equal((await authCall(userInfo, undefined, browserFallback.data.token)).data.lang, 'zh')
+      const linkCall = (path: string, body?: object, bearer?: string, languageHeaders?: Record<string, string>) =>
+        authCall(path, body, bearer, 'dev', 'email-link-http-smoke', languageHeaders)
       for (const first of ['link', 'code']) {
         const email = `link-${first}@smoke.invalid`
-        const sent = await linkCall('/v1/user/email/send', { email })
+        const sent = await linkCall('/v1/user/email/send', { email }, undefined, chinesePage)
         assert.equal(sent.code, 200)
         assert.deepEqual(Object.keys(sent.data).sort(), ['expires_in', 'request_id', 'resend_after'])
         const messageResponse = await localFetch(`http://localhost:${httpPort}/__fixture/email-message?id=${sent.data.request_id}`, {
@@ -422,16 +449,18 @@ async function main() {
         const params = new URLSearchParams(url.hash.slice(1))
         const linkProof = { type: 'email_link', email, request_id: sent.data.request_id, token: params.get('token') }
         const codeProof = { type: 'email', email, request_id: sent.data.request_id, code: message.code }
-        const result = await linkCall('/v1/user/login', first === 'link' ? linkProof : codeProof)
+        const result = await linkCall('/v1/user/login', first === 'link' ? linkProof : codeProof, undefined, { ...chinesePage, 'X-CLIENT-LOCALE': 'en' })
         assert.equal(result.code, 200, JSON.stringify(result))
         assert.equal(result.data.login_type, 'email')
         const info = await linkCall('/v1/user/userinfo', undefined, result.data.token)
+        assert.equal(info.data.lang, 'zh')
         assert.equal(info.data.platform.find((item: { platform: string }) => item.platform === 'mail').user_name, email)
         const replay = await linkCall('/v1/user/login', first === 'link' ? codeProof : linkProof)
         assert.notEqual(replay.code, 200)
       }
       evidence.emailLinks =
         'real Core HTTP/DI/PostgreSQL/Redis: normalized fragment mail, /login email_link account creation and mail binding, OTP/link mutual consumption, unchanged send response; Resend is a local capture adapter'
+      evidence.registrationLocale = 'Chinese page locale persisted through email code and cross-page link; ordered browser fallback and existing preference verified via the authenticated profile'
       const internalEmail = 'Internal-Reader@INTERNAL.INVALID'
       const internalSent = await authCall('/v1/user/email/send', {
         email: internalEmail
@@ -896,13 +925,18 @@ async function main() {
       Authorization: `Bearer ${token}`,
       'Content-Type': 'application/json'
     }
-    if (forks)
-      evidence.fork = await forks.exercise(
+    if (forks) {
+      const result = await forks.exercise(
         (path, init) => localFetch(`http://localhost:${httpPort}${path}`, init),
         headers,
         vars.FRONT_END_URL,
         id => new Hashid(vars as Env, 1).encodeId(id)
       )
+      const acceptedReceipts = () => new Set(workerLog.match(/fixture-fork-receipt-accepted fork-receipt-1-\d+-\d+/g)).size
+      await poll(() => acceptedReceipts() >= result.scheduledReceipts, 'mail provider accepted the scheduled Fork receipts')
+      assert.equal(acceptedReceipts(), result.scheduledReceipts)
+      evidence.fork = { ...result, acceptedReceipts: acceptedReceipts() }
+    }
     const before = await request('list-before', listPath, { headers })
     assert.equal(before.status, 200)
     assert.equal(before.body.code, 200)

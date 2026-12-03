@@ -1,5 +1,6 @@
 import { parseHTML } from 'linkedom'
 import { assertExternalNewsletterTarget } from '@/utils/newsletterTarget'
+import { isPublisherUser, publisherPublishedTime, suppliedArticleTime } from '@/utils/publishedTime'
 import { bookmarkContentType, isPdfContentKey, PDF_MAX_BYTES, pdfByteRange, pdfResponseHeaders, type PdfDescriptor, type PdfUploadResult } from '@slax-reader/contracts/pdf'
 import { readPdfBody, pdfFilename, pdfHash, extractPdfText, extractPdfMetadata, hasPdfSignature, PdfSaveInProgressError } from '@/utils/pdf'
 import { publicFetch } from '@/utils/publicFetch'
@@ -32,12 +33,14 @@ import { authToken } from '@/middleware/auth'
 import { randomUUID } from 'crypto'
 import { selectDORegion } from '@/utils/location'
 import { readerBookmarkUuid } from '@slax-reader/contracts'
-import { BookmarkForkService } from './bookmarkFork'
+import { BookmarkForkService, type CompletedFork } from './bookmarkFork'
 import { MediaSnapshotService } from './mediaSnapshot'
 import { BookmarkReadService } from './bookmarkRead'
 import { snapshotBundleMembers } from '@/utils/snapshotBundle'
 import { forkError } from '@/utils/bookmarkForkError'
 import { dispatchVectorMaintenance } from './vectorMaintenanceHooks'
+
+type UrlBookmarkResult = number | ({ kind: 'completed'; bookmark_id: number } & Pick<CompletedFork, 'fork_receipt'>) | { id: string; info: queueParseMessage }
 
 type ImportedFork = {
   kind: 'completed'
@@ -282,6 +285,7 @@ export class BookmarkService extends BookmarkReadService {
     const privateUser = ctx.getUserId()
     const lastBm = await this.bookmarkRepo.getBookmark(target_url, privateUser)
     if (isPdfContentKey(lastBm?.content_key)) await this.labService.assertEnabled(ctx, 'pdf')
+    const publishedAt = isPublisherUser(ctx.env, privateUser) && content?.trim() ? suppliedArticleTime(content) : undefined
 
     const bmInfo = await this.createBookmarkBase({
       ctx,
@@ -303,7 +307,7 @@ export class BookmarkService extends BookmarkReadService {
         bmInfo.content_key?.endsWith('.html') &&
         (!bmInfo.title?.trim() || !bmInfo.site_name?.trim() || !bmInfo.byline?.trim()) &&
         content?.trim() &&
-        ctx.env.PUBLISHER_USER_IDS?.split(',').some(id => id.trim() === String(privateUser))
+        isPublisherUser(ctx.env, privateUser)
       ) {
         const { document } = parseHTML(content)
         const root = document.documentElement
@@ -315,6 +319,7 @@ export class BookmarkService extends BookmarkReadService {
           })
         }
       }
+      if (bmInfo.private_user === privateUser) await this.applyPublisherPublishedAt(ctx, bmInfo.id, privateUser, publishedAt)
       await this.processCachedBookmark(ctx, bmInfo)
       return { kind: 'completed' as const, bookmark_id: bmInfo.id }
     }
@@ -334,7 +339,8 @@ export class BookmarkService extends BookmarkReadService {
           ignoreGenerateTag: false,
           privateUser: bmInfo.private_user,
           targetTitle: target_title ?? '',
-          skipParse: false
+          skipParse: false,
+          ...(publishedAt ? { publishedAt: publishedAt.toISOString() } : {})
         }
       }
     }
@@ -367,12 +373,7 @@ export class BookmarkService extends BookmarkReadService {
     return batchMessage
   }
 
-  private async createUrlBookmark(
-    ctx: ContextManager,
-    req: addUrlBookmarkReq,
-    callback: callbackType,
-    callbackPayload: any = {}
-  ): Promise<number | { kind: 'completed'; bookmark_id: number } | { id: string; info: queueParseMessage }> {
+  private async createUrlBookmark(ctx: ContextManager, req: addUrlBookmarkReq, callback: callbackType, callbackPayload: any = {}): Promise<UrlBookmarkResult> {
     if (!req.target_url) throw ErrorParam()
 
     const target_url = new URL(req.target_url)
@@ -388,6 +389,7 @@ export class BookmarkService extends BookmarkReadService {
     const privateUser = ctx.getUserId()
     const lastBm = await this.bookmarkRepo.getBookmark(targetUrl, privateUser)
     if (isPdfContentKey(lastBm?.content_key)) await this.labService.assertEnabled(ctx, 'pdf')
+    const publishedAt = isPublisherUser(ctx.env, privateUser) ? publisherPublishedTime(req.published_at) : undefined
 
     // 创建书签
     const bmInfo = await this.createBookmarkBase({
@@ -406,6 +408,7 @@ export class BookmarkService extends BookmarkReadService {
     this.maintainReboundArticles(ctx, bmInfo)
     if (bmInfo.admitted === false) return bmInfo.id
     if (bmInfo.status === queueStatus.SUCCESS && !urlPolicie.isUrlShortcut()) {
+      if (bmInfo.private_user === privateUser) await this.applyPublisherPublishedAt(ctx, bmInfo.id, privateUser, publishedAt)
       await this.processCachedBookmark(ctx, bmInfo)
       return { kind: 'completed' as const, bookmark_id: bmInfo.id }
     }
@@ -425,7 +428,8 @@ export class BookmarkService extends BookmarkReadService {
           callbackPayload,
           ignoreGenerateTag: false,
           privateUser: bmInfo.private_user,
-          skipParse: false
+          skipParse: false,
+          ...(publishedAt ? { publishedAt: publishedAt.toISOString() } : {})
         }
       }
     }
@@ -849,8 +853,11 @@ export class BookmarkService extends BookmarkReadService {
   public async uploadPdf(ctx: ContextManager, request: Request): Promise<PdfUploadResult> {
     await this.labService.assertEnabled(ctx, 'pdf')
     let filename: string
+    let publishedAt: Date | undefined
     try {
-      filename = pdfFilename(new URL(request.url).searchParams.get('filename') || 'document.pdf')
+      const params = new URL(request.url).searchParams
+      filename = pdfFilename(params.get('filename') || 'document.pdf')
+      publishedAt = isPublisherUser(ctx.env, ctx.getUserId()) ? publisherPublishedTime(params.get('published_at')) : undefined
     } catch {
       throw ErrorParam()
     }
@@ -868,6 +875,7 @@ export class BookmarkService extends BookmarkReadService {
     const relation = await this.bookmarkRepo.getUserBookmarkWithDetail(bookmark.id, ctx.getUserId())
     if (!relation) throw BookmarkNotFoundError()
     if (bookmark.status === queueStatus.SUCCESS) {
+      await this.applyPublisherPublishedAt(ctx, bookmark.id, ctx.getUserId(), publishedAt)
       const title = await this.processCachedBookmark(ctx, bookmark, true, bytes)
       return { bookmark_id: ctx.hashIds.encodeId(bookmark.id), bookmark_uid: relation.uuid, title }
     }
@@ -915,14 +923,18 @@ export class BookmarkService extends BookmarkReadService {
           captureRevision: pending?.updated_at.toISOString(),
           userId: ctx.getUserId(),
           enUserId: ctx.hashIds.encodeId(ctx.getUserId()),
-          userLang: ctx.get('user_lang') || 'en'
+          userLang: ctx.get('user_lang') || 'en',
+          ...(publishedAt ? { publishedAt: publishedAt.toISOString() } : {})
         },
         3,
         ctx
       )
     } else if (descriptor) {
       const completed = await this.bookmarkRepo.getBookmarkById(bookmark.id)
-      if (completed?.status === queueStatus.SUCCESS) title = await this.processCachedBookmark(ctx, completed, true, bytes)
+      if (completed?.status === queueStatus.SUCCESS) {
+        await this.applyPublisherPublishedAt(ctx, bookmark.id, ctx.getUserId(), publishedAt)
+        title = await this.processCachedBookmark(ctx, completed, true, bytes)
+      }
     }
     return { bookmark_id: ctx.hashIds.encodeId(bookmark.id), bookmark_uid: relation.uuid, title }
   }
@@ -1431,7 +1443,12 @@ export class BookmarkService extends BookmarkReadService {
     assertExternalNewsletterTarget(req?.target_url)
     const source = readerBookmarkUuid(req?.target_url, [ctx.env.FRONT_END_URL])
     if (source)
-      return { kind: 'completed' as const, ...(await (callback === callbackType.NOT_CALLBACK ? this.forkService.admit(ctx, source) : this.forkService.fork(ctx, source))) }
+      return {
+        kind: 'completed' as const,
+        ...(await (callback === callbackType.NOT_CALLBACK
+          ? this.forkService.admit(ctx, source, req.snapshot_save === true && !req.import_only)
+          : this.forkService.fork(ctx, source)))
+      }
     // Covers /add_url, Telegram and the CLI; the extension and iOS share go through addBookmark
     await this.labService.assertUrlAllowed(ctx, req.target_url)
     try {
@@ -1440,6 +1457,35 @@ export class BookmarkService extends BookmarkReadService {
       console.error(`addUrlBookmark error: ${e}`)
       throw e
     }
+  }
+
+  public async retryFailedArticle(ctx: ContextManager, bookmarkUid: string) {
+    const userId = ctx.getUserId()
+    const relation = await this.bookmarkRepo.getUserBookmarkByUId(bookmarkUid, userId)
+    const bookmark = relation?.bookmark
+    if (
+      !relation ||
+      !bookmark ||
+      relation.deleted_at ||
+      relation.forked_from_id != null ||
+      relation.type !== 0 ||
+      bookmark.private_user !== userId ||
+      bookmark.moderation_result > 0
+    ) {
+      throw BookmarkNotFoundError()
+    }
+    if (bookmark.status !== queueStatus.FAILED) return null
+
+    const url = bookmark.target_url
+    const target = new URL(url)
+    if (target.protocol !== 'http:' && target.protocol !== 'https:') throw BookmarkNotFoundError()
+    const policy = new URLPolicie(ctx.env, target)
+    if (policy.isBlocked()) throw BlockTargetUrlError()
+    if (policy.isUrlShortcut() || readerBookmarkUuid(url, [ctx.env.FRONT_END_URL])) throw BookmarkNotFoundError()
+    await this.labService.assertUrlAllowed(ctx, url)
+
+    const revision = await this.bookmarkRepo.retryFailedCapture(bookmark.id, userId, bookmarkUid, bookmark.updated_at)
+    return revision ? { url, userId, bookmarkId: bookmark.id, captureRevision: revision.toISOString() } : null
   }
 
   /** 获取书签标题和文本内容 */
@@ -1462,6 +1508,14 @@ export class BookmarkService extends BookmarkReadService {
       byline: res.byline,
       privateUser: res.private_user
     }
+  }
+
+  /** Applies a publisher's original publication time to its own successful bookmark. */
+  public async applyPublisherPublishedAt(ctx: ContextManager, bookmarkId: number, ownerId: number, publishedAt?: Date) {
+    if (!publishedAt || !isPublisherUser(ctx.env, ownerId)) return false
+    const changed = await this.bookmarkData.setOwnerPublishedAt(bookmarkId, ownerId, publishedAt)
+    if (changed) await this.searchService.clearSearchCache(ctx, ownerId)
+    return changed > 0
   }
 
   public async updateBookmarkModerationResult(bmId: number, moderationResult: number, capture?: { revision: Date; userId: number }) {

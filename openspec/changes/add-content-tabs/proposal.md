@@ -12,6 +12,7 @@ Web mixes URL saving and PDF selection in one form, while Mobile opens separate 
 - Carry the address between URL and Feed, retain per-mode drafts during the open session, and preserve the existing URL-save, feed-subscription, and single-PDF-upload behavior.
 - Route RSS add entry points into the unified surface with Feed selected, while keeping existing rename/edit flows separate.
 - Prepare the review demo by changing these real components in the isolated worktree, not by introducing a duplicate mock UI.
+- Show compact Settings guidance in Mobile URL mode when RSS or PDF Labs is confirmed disabled. Restore the link draft when returning from Settings.
 
 ## Capabilities
 
@@ -31,6 +32,14 @@ Web mixes URL saving and PDF selection in one form, while Mobile opens separate 
 - No backend endpoint, database migration, new file format, automatic website-feed discovery, or acquisition authorization change.
 
 ## Demo and Approval Boundary
+
+### P2-11 Mobile Labs guidance
+
+On December 1, 2026, the requester exercised an interactive preview of the Settings entry and return flow, then approved implementing P2-11 on the online-feedback branch. The preview used synthetic state. It established the interaction requirements: name only confirmed-disabled Labs, open the existing Settings screen without changing switches, and return to Add Content with the typed link intact. Changes to a switch take effect through the existing Labs checks. Implementation acceptance is recorded separately.
+
+After exercising the implemented flow on the iPhone 12, the requester confirmed that the interaction worked and asked to match the Reader header's View Original link treatment for Open Settings.
+
+### Original acquisition tabs
 
 The change requester requested a real-component Web and App demo in the isolated `feat/add-content-tabs` worktree, based on `origin/dev` at `2203281e`, and rejected a standalone mock implementation.
 

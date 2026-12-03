@@ -5,6 +5,7 @@ import {fetch as expoFetch} from 'expo/fetch'
 import {PREFERENCE_KEYS} from '../../data'
 import {openInAppBrowser} from '../../native/platform'
 import {resolveGalleryImage} from '../gallery-resource'
+import {writeReaderAppearance, type ReaderAppearance} from '../appearance'
 import {rssImageUrl, youtubeCues} from '../model'
 import {toolbarVisible} from '../index'
 import {useReducedMotion} from '../../motion/useReducedMotion'
@@ -122,6 +123,7 @@ export function useReaderInteractions(scope: ReaderScope, ports: InteractionPort
     else if (id === 'archive') bookmark.toggle('archiveStatus')
     else if (id === 'outline') ai.open()
     else if (id === 'transcript') setTranscriptVisible(true)
+    else if (id === 'appearance') setOverlay('appearance')
     else if (id === 'pdf-notes') annotations.openNotes()
     else if (id === 'edit') {telemetry.element('bookmark_edit_title_button', 'detail'); bookmark.setDraftTitle(title.replace(/\s+/g, ' ').trim()); setOverlay('edit')}
     else if (id === 'delete') {telemetry.element('bookmark_delete_button', 'detail'); setOverlay('delete')}
@@ -164,6 +166,7 @@ export function useReaderInteractions(scope: ReaderScope, ports: InteractionPort
   const cancelPending = () => {pendingExternal.current = null; pendingToolbar.current = null}
   const scroll = (position: number, nearBottom: boolean) => {if (isAccountActive()) {document.scrollInfo.current = {position, nearBottom}; setToolbarIsVisible(toolbarVisible(position, nearBottom))}}
   return {overlay, overviewSource, toolbarId, toolbarIsVisible, headerMoreVisible, headerMoreOffset, externalUrl, externalDialogId, doNotAlert, gallery, transcriptVisible, youtubeTime, cues,
+    changeAppearance: (changes: ReaderAppearance) => run(writePreferences(values => writeReaderAppearance(values, changes))),
     showToolbar, dismissToolbar, toolbarDidDismiss, action, external, confirmExternal, externalDidDismiss, cancelExternal, showOverview, closeOverview, handleEvent, resolveGalleryUri, cancelPending, scroll, imageActions,
     openGalleryImageAction: (source: string) => imageActions.open(source, 'gallery'),
     closeOverlay: () => setOverlay(null), showSubscription: () => setOverlay('subscription'), revoke: () => {setOverlay(null); clearError()},

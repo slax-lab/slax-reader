@@ -125,6 +125,56 @@ async function runWorkflow(wf: any, eventOverrides: Record<string, unknown> = {}
   return wf.run(event, mockStep)
 }
 
+describe('CrawlWorkflow regular origins that are missing', () => {
+  const url = 'https://example.com/missing'
+  const html = '<html><head><title>Example Domain</title></head><body><article><p>A readable-looking body returned for a missing source.</p></article></body></html>'
+  const primary = (statusCode: number, content = html) => Response.json({ url, statusCode, httpResponseBody: Buffer.from(content).toString('base64url'), browserHtml: content })
+  const fallback = (httpCode: number) => Response.json({ status: 'SUCCESS', httpCode, result: html })
+
+  test.each([
+    ['primary', 404],
+    ['fallback', 410],
+    ['browser retry', 404]
+  ] as const)('fails the owned capture before publishing an origin error from %s (%d)', async (provider, status) => {
+    const { wf, cs, bs, uph } = wireWorkflow()
+    const snapshots = createMockMediaSnapshots()
+    const service: CrawlService = Object.assign(Object.create(CrawlService.prototype), { snapshots })
+    cs.fetchRegular.mockImplementation(service.fetchRegular.bind(service))
+    cs.parseAndSaveContent.mockImplementation(service.parseAndSaveContent.bind(service))
+    const fetch = vi.spyOn(globalThis, 'fetch')
+    if (provider === 'primary') fetch.mockResolvedValueOnce(primary(status)).mockResolvedValueOnce(fallback(200))
+    if (provider === 'fallback') fetch.mockResolvedValueOnce(new Response(null, { status: 404 })).mockResolvedValueOnce(fallback(status))
+    if (provider === 'browser retry') fetch.mockResolvedValueOnce(primary(200, '<html><body><p>Please enable JS.</p></body></html>')).mockResolvedValueOnce(primary(status))
+    try {
+      await expect(runWorkflow(wf, { url })).rejects.toMatchObject({ name: 'NonRetryableError' })
+      expect(fetch).toHaveBeenCalledTimes(provider === 'primary' ? 1 : 2)
+      expect(cs.setCaptureStatus).toHaveBeenCalledWith(expect.anything(), 42, 'failed')
+      expect(bs.updateBookmarkStatus).toHaveBeenCalledWith(42, 'failed')
+      expect(snapshots.capture).not.toHaveBeenCalled()
+      expect(uph.processContentPostProcessing).not.toHaveBeenCalled()
+      expect(cs.pushBookmarkFailureAlert).not.toHaveBeenCalled()
+    } finally {
+      fetch.mockRestore()
+    }
+  })
+
+  test.each([200, 403])('keeps readable fallback content (%d) after a provider API 404', async status => {
+    const { wf, cs } = wireWorkflow()
+    const snapshots = createMockMediaSnapshots()
+    const service: CrawlService = Object.assign(Object.create(CrawlService.prototype), { snapshots })
+    cs.fetchRegular.mockImplementation(service.fetchRegular.bind(service))
+    cs.parseAndSaveContent.mockImplementation(service.parseAndSaveContent.bind(service))
+    const fetch = vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(new Response(null, { status: 404 })).mockResolvedValueOnce(fallback(status))
+    try {
+      await runWorkflow(wf, { url })
+      expect(snapshots.capture).toHaveBeenCalledOnce()
+      expect(cs.setCaptureStatus).not.toHaveBeenCalled()
+    } finally {
+      fetch.mockRestore()
+    }
+  })
+})
+
 describe('CrawlWorkflow acquisition Labs gates', () => {
   const youtube = 'https://www.youtube.com/watch?v=dQw4w9WgXcQ'
 
@@ -1634,5 +1684,56 @@ describe('CrawlWorkflow Zhihu partial capture', () => {
       expect(fetchMock).toHaveBeenCalledTimes(5)
       expect(cs.setCaptureStatus).toHaveBeenCalledWith(expect.anything(), expect.anything(), 'failed')
     })
+  })
+})
+
+describe('CrawlWorkflow publisher publication time', () => {
+  const YT = 'https://www.youtube.com/watch?v=dQw4w9WgXcQ'
+  const original = '2013-08-15T00:00:00.000Z'
+
+  function wirePublished(publisherIds: string) {
+    const w = wireWorkflow()
+    mockResolveMap.set(YoutubeArticleService, { triggerAfterCrawl: vi.fn().mockResolvedValue(undefined) })
+    mockResolveMap.set(SlaxAlertBotClient, { crawl: { pushMessage: vi.fn().mockResolvedValue(undefined) } })
+    ;(w.env as any).PUBLISHER_USER_IDS = publisherIds
+    ;(w.bs as any).updateBookmarkModerationResult = vi.fn().mockResolvedValue(true)
+    ;(w.bs as any).applyPublisherPublishedAt = vi.fn().mockResolvedValue(true)
+    ;(w.cs as any).fetchYoutubeData = vi.fn().mockResolvedValue({ videoId: 'dQw4w9WgXcQ', title: 'Old talk', cues: [] })
+    ;(w.cs as any).parseAndSaveYoutube = vi.fn().mockResolvedValue({ ...STANDARD_CRAWL_RESULT, title: 'Old talk', publishedRevision: '2026-11-18T00:00:00.000Z' })
+    return w
+  }
+
+  test('applies the publisher time after the capture is published and before moderation', async () => {
+    const { wf, bs } = wirePublished('1')
+    const step = createMockStep()
+    await runWorkflow(wf, { url: YT, publishedAt: original }, step)
+    expect((bs as any).applyPublisherPublishedAt).toHaveBeenCalledExactlyOnceWith(expect.anything(), 42, 1, new Date(original))
+    const names = step.do.mock.calls.map((c: any[]) => c[0])
+    expect(names.indexOf('publisher-published-at')).toBeGreaterThan(-1)
+    expect(names.indexOf('publisher-published-at')).toBeLessThan(names.indexOf('content-moderation'))
+  })
+
+  test.each([
+    ['an ordinary user', '9', original],
+    ['a publisher without a time', '1', undefined],
+    ['a publisher with an unzoned time', '1', '2013-08-15']
+  ])('leaves the derived time alone for %s', async (_name, ids, publishedAt) => {
+    const { wf, bs } = wirePublished(ids)
+    const step = createMockStep()
+    await runWorkflow(wf, { url: YT, ...(publishedAt ? { publishedAt } : {}) }, step)
+    expect((bs as any).applyPublisherPublishedAt).not.toHaveBeenCalled()
+    expect(step.do.mock.calls.map((c: any[]) => c[0])).not.toContain('publisher-published-at')
+  })
+
+  test('a failed time step does not stop moderation or post-processing', async () => {
+    const { wf, bs, uph } = wirePublished('1')
+    ;(bs as any).applyPublisherPublishedAt.mockRejectedValue(new Error('db unavailable'))
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {})
+    try {
+      await runWorkflow(wf, { url: YT, publishedAt: original })
+      expect(uph.processContentPostProcessing).toHaveBeenCalled()
+    } finally {
+      log.mockRestore()
+    }
   })
 })

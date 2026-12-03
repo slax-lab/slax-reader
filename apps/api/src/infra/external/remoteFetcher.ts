@@ -78,6 +78,8 @@ export class FetchError extends Error {
   }
 }
 
+export class OriginFetchError extends FetchError {}
+
 export class SlaxFetch {
   private priEnv: Env
   private zyteApiKey: string
@@ -211,7 +213,7 @@ export class SlaxFetch {
     }
     const data = (await resp.json()) as ZyteResponse
     if (data.statusCode >= 400) {
-      throw new FetchError(data.statusCode, `ZYTE target fetch failed: ${data.statusCode} for ${url}`)
+      throw new OriginFetchError(data.statusCode, `ZYTE target fetch failed: ${data.statusCode} for ${url}`)
     }
     return {
       content: browserHtml ? data.browserHtml : decodeHtmlBody(base64UrlDecode(data.httpResponseBody)),

@@ -4,7 +4,7 @@ import { parseHTML } from 'linkedom'
 import { NonRetryableError } from 'cloudflare:workflows'
 import { initializeInfrastructure, initializeCore } from '@/di/generated/core/dependency'
 import { ContextManager } from '@/utils/context'
-import { CrawlService, JavaScriptNoticeError, CrawlResult, TwitterFetched, ZhihuFetched } from '@/domain/crawl'
+import { CrawlService, JavaScriptNoticeError, MissingArticleOriginError, CrawlResult, TwitterFetched, ZhihuFetched } from '@/domain/crawl'
 import type { XHSData, WeiboData } from '@/const/moreapi/base'
 import type { RedditData } from '@/const/moreapi/reddit'
 import { isWeixinImageShower, isWeixinLegacyImageShower } from '@/const/moreapi/weixin'
@@ -30,6 +30,7 @@ import { EVENT_CONTEXT_KEY, type EventRequestContext } from '@/domain/events'
 import { YoutubeArticleService } from '@/domain/youtubeArticle'
 import { PodcastService, PODCAST_LAB } from '@/domain/podcast'
 import { classifyPodcastUrl } from '@/utils/podcastSource'
+import { isPublisherUser, publisherPublishedTime } from '@/utils/publishedTime'
 import { ZhihuCaptureUnavailableError } from '@/infra/external/zhihu'
 
 export interface CrawlWorkflowParams {
@@ -45,6 +46,8 @@ export interface CrawlWorkflowParams {
   callbackOriginMessageId?: number
   ignoreGenerateTag?: boolean
   inlineContent?: string
+  // ISO original publication time from an allowlisted publisher; applied once the capture is published.
+  publishedAt?: string
   skipParse?: boolean
   repairPdfMetadata?: boolean
   importTaskId?: number
@@ -113,6 +116,15 @@ export class CrawlWorkflow extends WorkflowEntrypoint<Env, CrawlWorkflowParams> 
         await step.do('fail-fork', () => service.failExecution(event.payload.bookmarkId, job))
         throw error
       }
+      if (copied && job.receiptTitle !== undefined) {
+        try {
+          await step.do('send-fork-receipt', { retries: { limit: 2, delay: '1 second', backoff: 'constant' }, timeout: '15 seconds' }, () =>
+            service.deliverReceipt(ctxManager, job)
+          )
+        } catch {
+          console.error('Fork receipt delivery failed')
+        }
+      }
       if (copied) {
         await step.do('vector-maintenance', () =>
           currentContainer.resolve(UrlParserHandler).processVectorMaintenance(ctxManager, { userId: event.payload.userId, bookmarkId: event.payload.bookmarkId })
@@ -129,7 +141,7 @@ export class CrawlWorkflow extends WorkflowEntrypoint<Env, CrawlWorkflowParams> 
     const alertBot = currentContainer.resolve(SlaxAlertBotClient)
 
     const { url, bookmarkId, userId, callbackChatId, callbackOriginMessageId, ignoreGenerateTag, inlineContent } = event.payload
-    const isPublisher = this.env.PUBLISHER_USER_IDS?.split(',').some(id => id.trim() === String(userId))
+    const isPublisher = isPublisherUser(this.env, userId)
     const hostname = (() => {
       try {
         return new URL(url).hostname || 'unknown'
@@ -216,6 +228,16 @@ export class CrawlWorkflow extends WorkflowEntrypoint<Env, CrawlWorkflowParams> 
         throw err
       }
     }
+
+    const fetchRegular = (targetUrl: string, mode?: 'zyte-browser-only') =>
+      trackStep('zyte_fetching', async () => {
+        try {
+          return mode ? await crawlService.fetchRegular(ctxManager, targetUrl, mode) : await crawlService.fetchRegular(ctxManager, targetUrl)
+        } catch (error) {
+          if (error instanceof MissingArticleOriginError) throw new NonRetryableError(error.message)
+          throw error
+        }
+      })
 
     console.log(`Crawl workflow started for bookmark ${bookmarkId} with URL: ${url}`)
 
@@ -365,7 +387,7 @@ export class CrawlWorkflow extends WorkflowEntrypoint<Env, CrawlWorkflowParams> 
               return { kind: 'parsed', resolvedUrl: normalized, data: result, isSocialMedia: true }
             }
             default: {
-              const fetchRes = await trackStep('zyte_fetching', () => crawlService.fetchRegular(ctxManager, resolvedUrl))
+              const fetchRes = await fetchRegular(resolvedUrl)
               const canRetryNotice = !fetchRes.targetErrorStatus && !shouldUseZyteBrowserHtml(resolvedUrl)
               try {
                 const result = await trackStep('parsing', () => crawlService.parseAndSaveContent(ctxManager, fetchRes, bookmarkId, userBookmarkUuid, 'initial'), canRetryNotice)
@@ -395,7 +417,7 @@ export class CrawlWorkflow extends WorkflowEntrypoint<Env, CrawlWorkflowParams> 
           const fields = { event: 'capture_js_notice', hostname: new URL(initial.resolvedUrl).hostname, textLength: initial.textLength }
           console.info({ ...fields, outcome: 'retry_started' })
           try {
-            const page = await trackStep('zyte_fetching', () => crawlService.fetchRegular(ctxManager, initial.resolvedUrl, 'zyte-browser-only'))
+            const page = await fetchRegular(initial.resolvedUrl, 'zyte-browser-only')
             const data = await trackStep('parsing', () => crawlService.parseAndSaveContent(ctxManager, page, bookmarkId, userBookmarkUuid, 'retry'))
             console.info({ ...fields, outcome: 'recovered', renderedTextLength: data.textContent.trim().replace(/\s+/g, ' ').length })
             return { kind: 'parsed', resolvedUrl: initial.resolvedUrl, data, isSocialMedia: false }
@@ -415,7 +437,7 @@ export class CrawlWorkflow extends WorkflowEntrypoint<Env, CrawlWorkflowParams> 
       if (!(await crawlService.setCaptureStatus(ctxManager, bookmarkId, queueStatus.FAILED))) return
 
       const scope = err instanceof NonRetryableError && !errMsg.startsWith('zhihu_capture_unavailable:') ? 'workflow_fetch.business_terminal' : 'workflow_fetch.exhausted'
-      if (!errMsg.startsWith('pdf_lab_disabled:') && !errMsg.startsWith('url_lab_disabled:'))
+      if (!['pdf_lab_disabled:', 'url_lab_disabled:', 'article_origin_unavailable:'].some(prefix => errMsg.startsWith(prefix)))
         await alertFailure(scope, {
           bookmark_id: bookmarkId,
           url,
@@ -526,6 +548,18 @@ export class CrawlWorkflow extends WorkflowEntrypoint<Env, CrawlWorkflowParams> 
       console.log(`Soft 404 detected for bookmark ${bookmarkId}: textContent length = ${crawlResult.textContent.length}`)
       await crawlService.sendAddBookmarkStepEvent(userId, bookmarkId, hostname, 'parsing', 'failed', `soft_404:len=${crawlResult.textContent.length}`, ctxManager)
       await alertFailure('workflow_parse.soft_404', { bookmark_id: bookmarkId, url, domain: hostname, text_content_length: crawlResult.textContent.length })
+    }
+
+    // A publisher's original publication time replaces whatever the capture route derived.
+    const suppliedPublishedAt = isPublisher ? publisherPublishedTime(event.payload.publishedAt) : undefined
+    if (crawlResult?.publishedRevision && suppliedPublishedAt) {
+      try {
+        await step.do('publisher-published-at', { retries: { limit: 2, delay: '5 seconds' as const, backoff: 'constant' as const }, timeout: '1 minute' }, () =>
+          bookmarkService.applyPublisherPublishedAt(ctxManager, bookmarkId, userId, suppliedPublishedAt)
+        )
+      } catch (err) {
+        console.error(`Publisher publication time step failed for bookmark ${bookmarkId}: ${err instanceof Error ? err.message : String(err)}`)
+      }
     }
 
     // 内容审核（omni-moderation）：前置到主流程，post-processing 必须等待其完成。

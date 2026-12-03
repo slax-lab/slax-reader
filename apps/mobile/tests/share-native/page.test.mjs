@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {mkdtempSync, writeFileSync, rmSync} from 'node:fs';
+import {mkdtempSync, readFileSync, writeFileSync, rmSync} from 'node:fs';
 import {execFileSync} from 'node:child_process';
+import {runInNewContext} from 'node:vm';
 import {tmpdir} from 'node:os';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
@@ -23,10 +24,38 @@ for value: Any in ["javascript:alert(1)", "file:///tmp/page", "data:text/html,he
 }
 precondition(SharePage(results: ["title": "Title without URL"]).title == "Title without URL")
 precondition(SharePage(results: ["title": 42, "url": exact]).title == nil)
+precondition(SharePage.preferredTitle(safari: " Safari title ", host: "Host title") == "Safari title")
+precondition(SharePage.preferredTitle(safari: nil, host: "  Host title  ") == "Host title")
+precondition(SharePage.preferredTitle(safari: exact, host: "Host title") == "Host title")
+precondition(SharePage.preferredTitle(safari: nil, host: exact) == nil)
+precondition(SharePage.preferredTitle(safari: " ", host: "Bad\\u{0}title") == nil)
 print("Native Safari preprocessing assertions passed")
 `);
     const binary = path.join(output, 'page-test');
     execFileSync('xcrun', ['swiftc', source, main, '-o', binary], {timeout: 60000});
     assert.match(execFileSync(binary, {encoding: 'utf8', timeout: 5000}), /assertions passed/);
   } finally {rmSync(output, {recursive: true, force: true});}
+});
+
+test('Safari preprocessing preserves an optional page title and leaves untitled pages to the URL fallback', () => {
+  const source = readFileSync(new URL('../../native/share/ios/ExtensionClass.js', import.meta.url), 'utf8');
+  const url = 'https://example.test/article';
+  function parse(title, ogTitle) {
+    const input = {
+      document: {
+        title,
+        URL: url,
+        querySelector() { return ogTitle == null ? null : {getAttribute: () => ogTitle}; },
+      },
+      location: {href: url, pathname: '/article'},
+    };
+    runInNewContext(source, input);
+    let result;
+    input.ExtensionPreprocessingJS.run({completionFunction(page) { result = page; }});
+    assert.equal(result.url, url);
+    return result.title;
+  }
+  assert.equal(parse(' Document title ', 'Open Graph title'), 'Document title');
+  assert.equal(parse('   ', ' Open Graph title '), 'Open Graph title');
+  assert.equal(parse('', null), '');
 });

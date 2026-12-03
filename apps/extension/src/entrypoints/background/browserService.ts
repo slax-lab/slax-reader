@@ -1,9 +1,10 @@
-import { type ActionPopupSubmission, MessageTypeAction } from '@/config/message'
+import { type ActionPopupSubmission, type CollectionResume, MessageTypeAction } from '@/config/message'
 
 import { $t } from '@/utils/locale'
 import type { ScriptPublicPath } from 'wxt/utils/inject-script'
 
 type AuthSession = { checkLogin: () => Promise<boolean> }
+type CollectAuthSession = { checkLogin: (tab: Browser.tabs.Tab) => Promise<boolean> }
 const CONTENT_SCRIPT_READY_TABS = 'content-script-ready-tabs'
 
 async function notificationIcon(size: number, path: string): Promise<ImageData> {
@@ -245,8 +246,13 @@ export class BrowserService {
     return result
   }
 
-  static async openCollectPopup(tab: Browser.tabs.Tab, command = 'open_collect', authService: AuthSession, openFallback?: (source: Browser.tabs.Tab) => Promise<void>): Promise<ActionPopupSubmission | void> {
-    if (command !== 'open_collect') return
+  static async openCollectPopup(
+    tab: Browser.tabs.Tab,
+    command = 'open_collect',
+    authService: CollectAuthSession,
+    { openFallback, resume }: { openFallback?: (source: Browser.tabs.Tab) => Promise<void>; resume?: CollectionResume } = {}
+  ): Promise<ActionPopupSubmission | void> {
+    if (command !== 'open_collect' || (resume && tab.url !== resume.url)) return
     tab = { ...tab }
     try {
       const { openPdfAction, openPdfSave } = await import('./pdfOperations')
@@ -263,13 +269,20 @@ export class BrowserService {
           ready = await this.waitForContentScript(tab)
         } catch { /* Restricted sources still use the anchored toolbar recovery UI. */ }
       }
-      if (!ready) { await fallback(tab); return }
+      if (!ready) {
+        if (!resume) await fallback(tab)
+        return
+      }
       const probe = await browser.tabs.sendMessage(tab.id!, { action: MessageTypeAction.ContentScriptReady })
+      if (resume && probe?.kind !== 'html') return
       if (probe?.kind === 'pdf' || tab.url?.startsWith('file:')) { await openPdfSave(tab); return }
-      if (!(await authService.checkLogin())) return
+      if (!(await authService.checkLogin(tab))) return
+      const showPopup = { action: MessageTypeAction.ShowCollectPopup }
       const response = openFallback
         ? await browser.tabs.sendMessage(tab.id!, { action: MessageTypeAction.SaveFromActionPopup, url: tab.url }, { frameId: 0 })
-        : await browser.tabs.sendMessage(tab.id!, { action: MessageTypeAction.ShowCollectPopup })
+        : resume
+          ? await browser.tabs.sendMessage(tab.id!, { ...showPopup, resume }, { frameId: 0 })
+          : await browser.tabs.sendMessage(tab.id!, showPopup)
       analytics.track('click_extension_collect')
       if (openFallback) return response ?? { accepted: false }
     } catch (error) {

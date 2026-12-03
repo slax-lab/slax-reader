@@ -560,6 +560,16 @@ export class BookmarkRepo {
     `
   }
 
+  /** Sets the original publication time on a successful bookmark the owner captured privately. */
+  public async setOwnerPublishedAt(bmId: number, ownerId: number, publishedAt: Date) {
+    return (
+      await this.prismaPg().sr_bookmark.updateMany({
+        where: { id: bmId, private_user: ownerId, status: queueStatus.SUCCESS, NOT: { published_at: publishedAt } },
+        data: { published_at: publishedAt }
+      })
+    ).count
+  }
+
   public async updateBookmark(bmId: number, info: bookmarkParsePO) {
     return this.prismaPg().sr_bookmark.update({
       where: { id: bmId },
@@ -1657,5 +1667,21 @@ export class BookmarkRepo {
       WHERE id = ${bmId} AND status = ${expected}::text
     `
     return affected > 0
+  }
+
+  public async retryFailedCapture(bookmarkId: number, userId: number, bookmarkUid: string, revision: Date): Promise<Date | null> {
+    const updatedAt = new Date(Math.max(Date.now(), revision.getTime() + 1))
+    const result = await this.prismaPg().sr_bookmark.updateMany({
+      where: {
+        id: bookmarkId,
+        private_user: userId,
+        updated_at: revision,
+        status: queueStatus.FAILED,
+        moderation_result: 0,
+        userBookmarks: { some: { uuid: bookmarkUid, user_id: userId, deleted_at: null, forked_from_id: null, type: 0 } }
+      },
+      data: { status: queueStatus.PENDING_RETRY, updated_at: updatedAt }
+    })
+    return result.count === 1 ? updatedAt : null
   }
 }

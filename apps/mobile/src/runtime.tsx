@@ -17,7 +17,7 @@ import { mobileConfig } from './config';
 import {readerImageProxyOrigins, readerProtectedHosts} from './reader/security.ts';
 import {PaymentController} from './payments/controller';
 import {createExpoStore} from './payments/expo-store';
-import {setWebSessionCookie} from './native/platform';
+import {readShareHandoffs, removeShareHandoff, setWebSessionCookie} from './native/platform';
 import type {MobileTelemetry} from './telemetry/core';
 import type {LoginProvider} from './auth/providers';
 import type {LoginRequest} from './data/api';
@@ -112,7 +112,7 @@ export function MobileProvider({children, appIntents}: {children: React.ReactNod
   // Handlers chain to React Native's own; installing them here keeps the root entry free of telemetry.
   useEffect(() => { setActiveErrorLog(runtime.errorLog); installNativeErrorHandlers(); }, [runtime]);
   useEffect(() => runtime.diagnostics?.start(), [runtime]);
-  const [systemActions] = useState(() => createSaveURLController(runtime, appIntents?.removePendingInvocationAsync ?? (async () => {})));
+  const [systemActions] = useState(() => createSaveURLController(runtime, appIntents?.removePendingInvocationAsync ?? (async () => {}), removeShareHandoff));
   const unavailableIntentAction = async (): Promise<never> => {throw new Error('System App Intents are unavailable on this platform');};
   const [systemSurfaces] = useState(() => createSystemSurfacesController(runtime, {
     setEntityCatalogAsync: appIntents?.setEntityCatalogAsync ?? unavailableIntentAction,
@@ -233,7 +233,41 @@ export function MobileProvider({children, appIntents}: {children: React.ReactNod
   [runtime, preferences, nativeResourceOwner, systemSurfaces, systemEntry, repositories, cache, session, upgrade, locale, t, config, payments, retryStart]);
   const saveOwner = session.status === 'authenticated' && nativeResourceOwner ? {userId: session.session.userId, origin: apiUrl, generation: nativeResourceOwner} : null;
   const saveReady = Boolean(saveOwner && upgrade.status === 'ready' && credentialState.status === 'ready' && repositories);
-  return <MobileContexts services={value} reading={reading} settings={settingsStore} webSession={visibleWebSession}><AvatarResourcesContext.Provider value={dataReady ? runtime.getAvatarCache?.() ?? null : null}>{children}<EmailLinkLoginNotice {...emailLink} t={t}/><SaveURLHost controller={systemActions} router={systemEntry.router} owner={saveOwner} ready={saveReady} appIntents={appIntents} t={t}/></AvatarResourcesContext.Provider></MobileContexts>;
+  const [shareAccount, setShareAccount] = useState<{generation: string; label: string} | null>(null);
+  useEffect(() => {
+    if (Platform.OS !== 'ios' || !saveReady || !repositories || !nativeResourceOwner || !userId || !token) return;
+    let active = true;
+    const current = () => active && runtime.getNativeResourceOwner() === nativeResourceOwner && runtime.api.options.baseUrl === apiUrl;
+    const unsubscribe = repositories.watchUser(rows => {
+      if (!current()) return;
+      const user = rows.find(row => row.id === userId);
+      const label = [user?.email, user?.name].find(value => typeof value === 'string' && value.trim());
+      setShareAccount(typeof label === 'string' ? {generation: nativeResourceOwner, label} : null);
+    });
+    const importLinks = async (state: string) => {
+      if (state !== 'active') return;
+      try {
+        const scope = runtime.sessions.captureRequestScope();
+        const pending = await readShareHandoffs(apiUrl, token);
+        if (!pending.length || (await scope.getSession())?.token !== token || !current()) return;
+        scope.assertCurrent();
+        if (pending.some(link => link.requiresSignIn)) {
+          await runtime.sessions.rejectIfMatches(token, scope);
+          return;
+        }
+        await systemActions.receive(
+          pending.map(({id, url, title}) => ({id, name: 'saveURL', params: {url, title}, source: 'share'})),
+        );
+      } catch {
+        // The extension's files remain pending for the next foreground transition.
+      }
+    };
+    const subscription = AppState.addEventListener('change', state => {void importLinks(state);});
+    if (AppState.currentState) void importLinks(AppState.currentState);
+    return () => {active = false; subscription.remove(); unsubscribe();};
+  }, [runtime, systemActions, saveReady, repositories, nativeResourceOwner, userId, apiUrl, token]);
+  const shareAccountLabel = shareAccount?.generation === nativeResourceOwner ? shareAccount?.label : undefined;
+  return <MobileContexts services={value} reading={reading} settings={settingsStore} webSession={visibleWebSession}><AvatarResourcesContext.Provider value={dataReady ? runtime.getAvatarCache?.() ?? null : null}>{children}<EmailLinkLoginNotice {...emailLink} t={t}/><SaveURLHost controller={systemActions} router={systemEntry.router} owner={saveOwner} ready={saveReady} appIntents={appIntents} accountLabel={shareAccountLabel} t={t}/></AvatarResourcesContext.Provider></MobileContexts>;
 }
 export function useReadingMobile(): MobileServices {
   const context = useContext(ReadingContext);

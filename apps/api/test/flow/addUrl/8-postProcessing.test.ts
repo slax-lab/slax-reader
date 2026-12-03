@@ -290,6 +290,38 @@ describe('tagsAndOverviewCallback', () => {
     expect(aigc.generateOverviewTag).toHaveBeenCalledWith(ctx, 'Test', 'Test content', 'Author', expect.any(Array))
   })
 
+  test.each([
+    ['retries a rate-limited generation and writes the overview', [429], 2, true],
+    ['gives up after two rate-limit retries', [429, 429, 429], 3, false],
+    ['does not retry other provider failures', [500], 1, false]
+  ] as const)('%s', async (_name, failures, calls, written) => {
+    vi.useFakeTimers()
+    try {
+      const { handler, user, aigc, bs, logs } = wireHandler()
+      user.getUserSubscriptionInfo.mockResolvedValue({ subscription_end_at: new Date(Date.now() + 86400000) })
+      user.getUserInfo.mockResolvedValue({ ai_lang: 'en' })
+      for (const status of failures) aigc.generateOverviewTag.mockRejectedValueOnce(Object.assign(new Error(`provider ${status}`), { status }))
+      aigc.generateOverviewTag.mockResolvedValue({ overview: 'Summary', key_takeaways: ['p1'], tags: [] })
+      vi.spyOn(console, 'warn').mockImplementation(() => {})
+      vi.spyOn(console, 'error').mockImplementation(() => {})
+      const ctx = createMockCtx()
+
+      const done = callAndAwait(handler, ctx, makeTaskInfo())
+      await vi.runAllTimersAsync()
+      await done
+
+      expect(aigc.generateOverviewTag).toHaveBeenCalledTimes(calls)
+      if (written) expect(bs.createBookmarkOverview).toHaveBeenCalledWith(1, 42, '', expect.stringContaining('Summary'))
+      else {
+        expect(bs.createBookmarkOverview).not.toHaveBeenCalled()
+        expect(logs.track).toHaveBeenCalledWith(1, 'bookmark_add_step', expect.objectContaining({ step_name: 'generate_overview_and_tags', status: 'failed' }))
+      }
+    } finally {
+      vi.useRealTimers()
+      vi.restoreAllMocks()
+    }
+  })
+
   test('overview 非空 → createBookmarkOverview', async () => {
     const { handler, user, aigc, bs } = wireHandler()
     user.getUserSubscriptionInfo.mockResolvedValue({ subscription_end_at: new Date(Date.now() + 86400000) })

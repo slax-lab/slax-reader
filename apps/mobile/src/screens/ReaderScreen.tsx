@@ -24,6 +24,8 @@ import {ReaderHeaderSlot} from '../reader/components/ReaderHeaderSlot'
 import {PdfNotesSheet} from '../reader/components/PdfNotesSheet'
 import {ReaderDialogs} from '../reader/components/ReaderDialogs'
 import {ReaderContent} from '../reader/components/ReaderContent'
+import {ReaderAppearanceSheet} from '../reader/components/ReaderAppearanceSheet'
+import {readReaderTextSize} from '../reader/appearance'
 import {useReaderLifecycle} from '../reader/state/useReaderLifecycle'
 import {useReaderBookmark, readerPresentationIdentity} from '../reader/state/useReaderBookmark'
 import {useReaderDocument} from '../reader/state/useReaderDocument'
@@ -50,8 +52,10 @@ function useReaderSettings(): PreferenceValues {
 }
 
 export function ReaderScreen({navigation, route}: MobileScreenProps<'Reader'>) {
-  const {runtime, api, repositories, cache, preferences, session, sessions, t, config, fixtureOnly, nativeResourceOwner} = useReadingMobile()
+  const {runtime, api, repositories, cache, preferences, session, sessions, t, locale, config, fixtureOnly, nativeResourceOwner} = useReadingMobile()
   const settings = useReaderSettings()
+  const readerTextSize = useMobileSettings(readReaderTextSize)
+  const appearance = useMemo(() => ({size: readerTextSize}), [readerTextSize])
   const observer = useControlledUpgradeReaderObserver(), safeArea = useSafeAreaInsets(), telemetry = useTelemetry()
   const markInteractive = useObserveMarkInteractive()
   const isIos = Platform.OS === 'ios', controlledFixture = Boolean(__DEV__ && fixtureOnly)
@@ -103,7 +107,11 @@ export function ReaderScreen({navigation, route}: MobileScreenProps<'Reader'>) {
   const diagnostics = useReaderDiagnostics(scope, {fixtureOnly, observer, navigation, routeKey: route.key, local: repositories?.local, selection: annotations.selection,
     showOverview: interactions.showOverview, openOutline: ai.open, loadAi: ai.load, showTranscript: interactions.showTranscript, closeTranscript: interactions.closeTranscript,
     saveRss: document.saveRss, flushOutline: () => ai.flush('background')})
-  const event = (value: ReaderEvent, pageId: string) => {diagnostics.event(value, pageId); interactions.handleEvent(value)}
+  const event = (value: ReaderEvent, pageId: string) => {
+    diagnostics.event(value, pageId)
+    if (value.type === 'imageError') {runtime.reportReaderImageFailure?.(); return}
+    interactions.handleEvent(value)
+  }
   const dualPagePrototypeEnabled = Boolean(__DEV__ && fixtureOnly && isIos && settings.pdf_dual_page_prototype === true)
   const showPdfPrototypeControl = Boolean(__DEV__ && fixtureOnly && isIos && isPdf)
   const togglePdfPrototype = useCallback(() => {void writePreferences(values => {values.pdf_dual_page_prototype = values.pdf_dual_page_prototype !== true}).catch(fail)}, [writePreferences, fail])
@@ -128,12 +136,17 @@ export function ReaderScreen({navigation, route}: MobileScreenProps<'Reader'>) {
   const showOverview = useEvent((source?: OverviewBounds | null) => interactions.showOverview(source))
   const showTags = useEvent(() => interactions.showTags())
   const saveButton = useMemo(() => <RssSaveButton loading={document.loading} rss={document.rss} t={t} onSave={saveRss} />, [document.loading, document.rss, t, saveRss])
-  const overview = useMemo(() => <ReaderAiExcerpt state={ai.overview} prefix={t('overview_prefix')} onPress={showOverview} />, [ai.overview, t, showOverview])
+  const {pdf, html, contentError, documentReady, nativeFailure, rssError} = document
+  const appearanceAvailable = useMemo(() => {
+    const content = html?.trimStart()
+    return !isPdf && !isPreview && Boolean(content && !content.startsWith('<slax-photo-swipe-topic'))
+  }, [html, isPdf, isPreview])
+  const overviewTextSize = appearanceAvailable ? readerTextSize : 'standard'
+  const overview = useMemo(() => <ReaderAiExcerpt state={ai.overview} prefix={t('overview_prefix')} textSize={overviewTextSize} onPress={showOverview} />, [ai.overview, t, overviewTextSize, showOverview])
   const header = useMemo(() => isPreview ? <RssReaderHeader top={safeArea.top} rss={document.rss} error={document.rssError} originalUrl={originalUrl} saveButton={saveButton} t={t} onOriginal={openOriginal} /> :
     <ReaderHeader top={safeArea.top} title={title} record={bookmark.record} pdf={document.pdf} isPdf={isPdf} originalUrl={originalUrl} isCollection={isCollection}
       selectedTags={bookmark.selectedTags} overview={overview} t={t} onOriginal={openOriginal} onTags={showTags} onOverview={showOverview} />,
   [isPreview, safeArea.top, document.rss, document.rssError, originalUrl, saveButton, t, openOriginal, title, bookmark.record, document.pdf, isPdf, isCollection, bookmark.selectedTags, overview, showTags, showOverview])
-  const {pdf, html, contentError, documentReady, nativeFailure, rssError} = document
   useEffect(() => {if (readerIsInteractive(documentReady, contentError, rssError, nativeFailure)) markInteractive()}, [contentError, documentReady, markInteractive, nativeFailure, rssError])
   const {panel, selection, policy = bookmark.policy} = {...annotations, policy: bookmark.policy}
   const isRouteRemoved = useEvent(() => !navigation.getState().routes.some(value => value.key === route.key))
@@ -177,7 +190,7 @@ export function ReaderScreen({navigation, route}: MobileScreenProps<'Reader'>) {
         onPositionChange: position => {if (document.isPdfHostCurrent()) document.pdfPosition.current = position},
         onScrollMetrics: (position, nearBottom) => {if (document.isPdfHostCurrent()) interactions.scroll(position, nearBottom)}, onPositionFlush: document.persistPdf,
       } : null}
-      htmlProps={{...hostShared, ref: reader, cacheDirectory: fixtureOnly?.dataDirectory, html: html ?? '', baseUrl: config.webUrl, infoPack,
+      htmlProps={{...hostShared, ref: reader, cacheDirectory: fixtureOnly?.dataDirectory, appearance: appearanceAvailable ? appearance : undefined, html: html ?? '', baseUrl: config.webUrl, infoPack, locale,
         rewriteImageTransports: !isPreview || Boolean(__DEV__ && fixtureOnly), footerOnlyForLongDocument: true, nativeAdapter: readerNativeAdapter,
         onEvent: htmlEvent, onError: fail, onExternalUrl: htmlExternalUrl, onPositionChange: htmlPositionChange, footer,
         onFixtureLifecycle: diagnostics.onFixtureLifecycle ? fixtureLifecycle : undefined, onObservation: diagnostics.onObservation ? observation : undefined,
@@ -189,9 +202,13 @@ export function ReaderScreen({navigation, route}: MobileScreenProps<'Reader'>) {
       allowLine={policy.allowLine} allowComment={policy.allowComment} t={t} onCopy={() => run(annotations.copyText())} onHighlight={() => run(annotations.highlight())} onComment={() => run(annotations.startComment())} /> : null}
     <ReaderToolbar key={`reader-toolbar-${interactions.toolbarId}`} visible={!isPreview && interactions.overlay === 'toolbar'} collection={isCollection} youtube={Boolean(html?.includes('<youtube-player'))}
       starred={Boolean(bookmark.record?.isStarred)} archived={Boolean(bookmark.record?.archiveStatus)}
+      appearanceAvailable={appearanceAvailable}
       pdf={isPdf ? {notesEnabled: Boolean(pdf && documentReady && !contentError && policy.showMarks && annotations.pdfMarkInfos.length)} : undefined}
       t={t} onDismiss={interactions.dismissToolbar} onDidDismiss={interactions.toolbarDidDismiss} onAction={interactions.action} />
+    <ReaderAppearanceSheet visible={appearanceAvailable && interactions.overlay === 'appearance'} appearance={appearance}
+      t={t} onChange={interactions.changeAppearance} onDismiss={interactions.closeOverlay} />
     <ReaderCommentPanel visible={Boolean(panel)} mark={panel?.mark ?? null} text={panel?.text ?? ''} draftState={annotations.draftState} reply={annotations.reply} currentUserAvatar={String(bookmark.user.picture ?? '')}
+      currentAuthorId={currentUserId ? stableUserId : null}
       hideProfiles={!policy.showProfile} allowLine={policy.allowLine} allowComment={policy.allowComment} autoFocus={appActive && life.routeVisible && life.transitionReady && (panel?.autoFocus ?? false)} busy={annotations.markBusy}
       menu={appActive && life.routeVisible ? annotations.commentMenu : null} onMenu={annotations.setCommentMenu} t={t} onClose={annotations.dismissPanel}
       onCopy={() => run(annotations.copyText())} onCopyComment={comment => run(annotations.copyComment(comment))} onHighlight={() => run(annotations.highlight())} onReply={annotations.replyTo}

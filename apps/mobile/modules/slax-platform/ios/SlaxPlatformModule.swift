@@ -8,6 +8,13 @@ public final class SlaxPlatformModule: Module {
   private let passkeys = SlaxPasskeys()
   public func definition() -> ModuleDefinition {
     Name("SlaxPlatform")
+    AsyncFunction("readShareHandoffs") { (origin: String, token: String) in
+      try ShareHandoffStore.appGroup().pending().map { $0.bridgeValue(origin: origin, token: token) }
+    }
+    AsyncFunction("removeShareHandoff") { (value: String) in
+      guard let id = UUID(uuidString: value) else { throw CocoaError(.fileWriteInvalidFileName) }
+      try ShareHandoffStore.appGroup().remove(id)
+    }
     AsyncFunction("createPasskey") { (options: String, promise: Promise) in
       guard let window = self.appContext?.utilities?.currentViewController()?.viewIfLoaded?.window else { throw NSError(domain: "SlaxPlatform", code: 3, userInfo: [NSLocalizedDescriptionKey: "Active screen unavailable"]) }
       try self.passkeys.perform(options: options, register: true, window: window, promise: promise)
@@ -65,6 +72,11 @@ public final class SlaxPlatformModule: Module {
       ["Platform": "iOS", "OS Version": UIDevice.current.systemVersion, "Device": UIDevice.current.model]
     }
     AsyncFunction("resolveDns") { (host: String, server: String?) -> String in try SlaxDns.lookup(host: host, server: server) }
+    // The probe blocks for up to about ten seconds, so it runs on its own queue rather than the shared module queue.
+    AsyncFunction("probeNetwork") { (host: String, allowed: [String]) -> [String: Any] in
+      guard SlaxNetworkProbe.allowed(host: host, suffixes: allowed) else { throw NSError(domain: "SlaxPlatform", code: 4, userInfo: [NSLocalizedDescriptionKey: "Unsupported diagnostic host"]) }
+      return SlaxNetworkProbe.probe(host: host)
+    }.runOnQueue(SlaxNetworkProbe.queue)
     AsyncFunction("shareImage") { (uri: URL, title: String, url: String?, promise: Promise) in
       guard uri.isFileURL, let image = UIImage(contentsOfFile: uri.path), let presenter = self.appContext?.utilities?.currentViewController() else { throw NSError(domain: "SlaxPlatform", code: 3, userInfo: [NSLocalizedDescriptionKey: "Image or active screen unavailable"]) }
       let item = SlaxImageShareItem(image: image, title: title, url: url.flatMap(URL.init(string:)))

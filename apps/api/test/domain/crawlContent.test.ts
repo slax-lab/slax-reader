@@ -2,6 +2,7 @@ import { createMockMediaSnapshots } from '@test/helpers/mockFactory'
 import { afterEach, describe, expect, test, vi } from 'vitest'
 import { parseHTML } from 'linkedom'
 import { CrawlService } from '@/domain/crawl'
+import { SocialMediaApi } from '@/infra/external/socialMedia'
 import { createMockCtx } from '@test/helpers/mockFactory'
 
 const DXY_URL = 'https://wechat.dxy.cn/news/view?noshare=false&watermark=false&nocopy=false&email=false&simuri=%2Fjapi%2Fweixin%2Fnews%2F73450%2FMGDhoUR56iXCx%2Fdata&teamId=101'
@@ -261,6 +262,19 @@ describe('short JavaScript notices', () => {
     const result = await service.parseAndSaveContent(ctx, page, 42, 'bookmark-uuid', 'initial')
     expect(result.textContent).toContain('full report')
     expect(updateBookmark).toHaveBeenCalled()
+  })
+
+  test('preserves the Weixin legacy fallback after a Zyte target 404', async () => {
+    const { service } = createService()
+    const url = 'https://mp.weixin.qq.com/s/example'
+    const html = '<html><head><title>Weixin article</title></head><body><p>Readable legacy article.</p></body></html>'
+    vi.spyOn(SocialMediaApi, 'fetchWeixinArticle').mockRejectedValue(new Error('TikHub unavailable'))
+    const fetch = vi.spyOn(globalThis, 'fetch')
+      .mockResolvedValueOnce(Response.json({ url, statusCode: 404 }))
+      .mockResolvedValueOnce(Response.json({ status: 'SUCCESS', httpCode: 200, result: html }))
+
+    await expect(service.fetchWeixin(createMockCtx(), url)).resolves.toMatchObject({ source: 'legacy', fetchRes: { content: html } })
+    expect(fetch).toHaveBeenCalledTimes(2)
   })
 
   test.each(['src', 'data-src'])('preserves an image-only browser result using %s without alt text', async attribute => {

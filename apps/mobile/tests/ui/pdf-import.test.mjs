@@ -146,12 +146,12 @@ async function harness(root, platform = 'ios', development = false) {
       '../components': {...v.ui, BookmarkRow: nil, LinkInputDialog, RssFeed, RssFeedSwitcher, SourceAvatar: nil, SourceMenu: props => {h.sortMenu = props; return null;}}, '../components/useVisibleSnapshot': await load('../../src/components/useVisibleSnapshot.ts', {react: React}), '../data': {readContinueReading: async () => null}, '../rss/controller': {RssController}, './collection-selection': await load('../../src/screens/collection-selection.ts'), '../components/feed-scroll': {FeedScrollPosition, useFeedScrollPosition: () => ({events: {}, reset})}, '../components/SourceDrawer': {SourceDrawer: v.native('SourceDrawer')}, '../components/FeedList': {FeedList: props => React.createElement(v.primitives.FlatList, props)}, '../components/useAppForeground': await load('../../src/components/useAppForeground.ts', {react: React, 'react-native': native}), '../utils/source-time': await load('../../src/utils/source-time.ts'), '../pdf/usePdfLab': {usePdfLab},
       '../observe': observe.module, '../observe/readiness': readiness,
     });
-    const navigator = {navigate: (...args) => h.navigations.push(args)};
+    const navigator = {navigate: (...args) => h.navigations.push(args), isFocused: () => h.focused};
     h.render = () => root.render(React.createElement(LibraryScreen, {navigation: navigator, route: {params: {}}}));
     await act(async () => h.render());
   };
   h.openLibraryImport = async () => {
-    await act(async () => v.one('Pressable', props => props.accessibilityLabel === 'Add Link').onPress());
+    await act(async () => v.one('Pressable', props => props.accessibilityLabel === 'add_content_dialog_title').onPress());
     assert.equal(v.all('TextAction').some(props => props.label === 'pdf_add_file'), false);
     await act(async () => v.one('Pressable', props => props.accessibilityRole === 'tab' && props.accessibilityLabel === 'add_content_tab_file').onPress());
     assert.equal(h.dialog().visible, true);
@@ -317,6 +317,57 @@ test('Library marks interactive once per mount through the real hook, not again 
   assert.equal(h.observeCounter.marks, 1, 'A sort switch resetting rowsReady must not report a late second TTI');
 }));
 
+for (const platform of ['ios', 'android']) test(`${platform} Add Content opens Settings and restores an account-scoped draft once`, async () => mounted(async root => {
+  const h = await harness(root, platform);
+  h.labs = async () => ({features: [{key: 'pdf', enabled: false}]});
+  await h.loadLibrary();
+  const startAdd = () => act(async () => h.v.one('Pressable', props => props.accessibilityLabel === 'add_content_dialog_title').onPress());
+  const address = () => h.v.one('TextInput', props => props.accessibilityLabel === 'add_link_placeholder');
+  const dialogsVisible = () => h.v.all('SourceDialog').filter(props => props.testID === 'add-link' && props.visible);
+  const openSettings = () => act(async () => h.v.one('Pressable', props => props.testID === 'add-content-labs-settings').onPress());
+  const draft = 'https://example.test/read?ref=a%2Bb#keep';
+  await startAdd();
+  const onDidDismiss = dialogsVisible()[0].onDidDismiss;
+  assert.equal(h.hasText('add_content_labs_pdf_disabled'), true);
+  await act(async () => address().onChangeText(draft));
+  await openSettings();
+  assert.deepEqual(dialogsVisible(), []);
+  if (platform === 'ios') {
+    assert.deepEqual(h.navigations, []);
+    await act(async () => onDidDismiss());
+  }
+  assert.deepEqual(h.navigations, [['Settings']]);
+  assert.deepEqual(h.changes, []); assert.deepEqual(h.created, []);
+  h.focused = false; await act(async () => h.render());
+  h.labs = async () => ({features: [{key: 'pdf', enabled: true}]});
+  h.clipboard = 'https://clipboard.test/other'; h.focused = true;
+  await act(async () => h.render());
+  assert.equal(dialogsVisible().length, 1); assert.equal(address().value, draft);
+  assert.equal(h.tab('file').accessibilityState.selected, false);
+  assert.equal(h.hasText('add_content_labs_pdf_disabled'), false);
+  await act(async () => h.timers.advance(1000));
+  assert.equal(address().value, draft); assert.equal(h.clipboardCalls, 0);
+  await act(async () => h.close().onPress());
+  h.focused = false; await act(async () => h.render());
+  h.focused = true; await act(async () => h.render());
+  assert.deepEqual(dialogsVisible(), []);
+
+  h.labs = async () => ({features: [{key: 'pdf', enabled: false}]});
+  h.focused = false; await act(async () => h.render());
+  h.focused = true; await act(async () => h.render());
+  await startAdd();
+  await act(async () => address().onChangeText(draft));
+  const secondDidDismiss = dialogsVisible()[0].onDidDismiss;
+  await openSettings();
+  if (platform === 'ios') await act(async () => secondDidDismiss());
+  assert.deepEqual(h.navigations, [['Settings'], ['Settings']]);
+  h.focused = false; await act(async () => h.render());
+  h.owner = 'account-b'; h.focused = true; await act(async () => h.render());
+  assert.deepEqual(dialogsVisible(), []);
+  await startAdd();
+  assert.equal(address().value, '');
+}));
+
 for (const platform of ['ios', 'android']) test(`${platform} Library uploads a raw File at the inclusive limit and navigates only after the server row watcher`, async () => mounted(async root => {
   const h = await harness(root, platform), upload = deferred(); h.selected.size = PDF_MAX_BYTES; h.upload = () => upload.promise;
   await h.loadLibrary(); await h.openLibraryImport(); await h.choose(); await h.submit();
@@ -433,7 +484,7 @@ test('Settings PDF switch uses server state, disables while changing, and offers
 
 test('Library hides import until Labs grants PDF, then preserves manual URL validation and submission', async () => mounted(async root => {
   const h = await harness(root), pending = deferred(); h.labs = () => pending.promise;
-  await h.loadLibrary(); await act(async () => h.v.one('Pressable', props => props.accessibilityLabel === 'Add Link').onPress());
+  await h.loadLibrary(); await act(async () => h.v.one('Pressable', props => props.accessibilityLabel === 'add_content_dialog_title').onPress());
   const fileTabs = () => h.v.all('Pressable').filter(props => props.accessibilityRole === 'tab' && props.accessibilityLabel === 'add_content_tab_file');
   assert.equal(fileTabs().length, 0);
   await act(async () => pending.resolve({features: [{key: 'pdf', enabled: false}]}));
@@ -441,7 +492,7 @@ test('Library hides import until Labs grants PDF, then preserves manual URL vali
   h.focused = false; await act(async () => h.render());
   h.labs = async () => ({features: [{key: 'pdf', enabled: true}]}); h.focused = true; await act(async () => h.render());
   assert.equal(h.v.all('SourceDialog').filter(props => props.visible).length, 0, 'Focus exit ends the add session');
-  await act(async () => h.v.one('Pressable', props => props.accessibilityLabel === 'Add Link').onPress());
+  await act(async () => h.v.one('Pressable', props => props.accessibilityLabel === 'add_content_dialog_title').onPress());
   assert.equal(fileTabs().length, 1);
   assert.equal(h.v.all('TextAction').some(props => props.label === 'pdf_add_file'), false);
   await act(async () => h.v.one('TextInput').onChangeText('not a URL')); await act(async () => h.button('add_link_btn_submit').onPress());
@@ -459,7 +510,7 @@ for (const pdf of [false, true]) test(`Library cached RSS waits for confirmation
   h.rssLocal = {hasCachedData: async () => true, connect: () => () => {}, watchSubscriptions: callback => {callback([source]); return () => {};}, watchEntries: (_id, callback) => {callback([]); return () => {};}, watchSaved: () => () => {}};
   await h.loadLibrary(true);
   assert.equal(h.rss.getSnapshot().enabled, true); assert.equal(h.rss.getSnapshot().confirmedEnabled, false);
-  await act(async () => h.v.one('Pressable', props => props.accessibilityLabel === 'Add Link').onPress());
+  await act(async () => h.v.one('Pressable', props => props.accessibilityLabel === 'add_content_dialog_title').onPress());
   const tabs = () => h.v.all('Pressable').filter(props => props.accessibilityRole === 'tab' && props.accessibilityLabel.startsWith('add_content_tab_'));
   assert.deepEqual(tabs().map(props => props.accessibilityLabel), pdf ? ['add_content_tab_url', 'add_content_tab_file'] : []);
   await act(async () => h.v.one('TextInput').onChangeText('https://example.test/feed?format=atom&key=a%2Bb'));
@@ -494,13 +545,13 @@ test('Library RSS rail and empty add open Feed, then successful subscription sel
   assert.equal(h.rss.getSnapshot().selected, 'added-source');
   assert.equal(h.v.one('Pressable', props => props.testID === 'rss-source-added-source').accessibilityState.selected, true);
   await act(async () => h.sortMenu.items.find(item => item.label === 'inbox_title').onPress());
-  await act(async () => h.v.one('Pressable', props => props.accessibilityLabel === 'Add Link').onPress());
+  await act(async () => h.v.one('Pressable', props => props.accessibilityLabel === 'add_content_dialog_title').onPress());
   assert.equal(h.v.one('Pressable', props => props.accessibilityLabel === 'add_content_tab_url').accessibilityState.selected, true);
 }));
 
 test('Library Inbox Feed failures retain draft and mapped controller error without mounting RSS list', async () => mounted(async root => {
   const h = await harness(root), pending = deferred(); await h.loadLibrary(true); h.rssAdd = () => pending.promise;
-  await act(async () => h.v.one('Pressable', props => props.accessibilityLabel === 'Add Link').onPress());
+  await act(async () => h.v.one('Pressable', props => props.accessibilityLabel === 'add_content_dialog_title').onPress());
   await act(async () => h.v.one('Pressable', props => props.accessibilityLabel === 'add_content_tab_feed').onPress());
   const address = () => h.v.one('TextInput', props => props.accessibilityLabel === 'add_content_feed_placeholder');
   await act(async () => {address().onChangeText('https://example.test/feed'); h.v.one('TextInput', props => props.accessibilityLabel === 'add_content_feed_name').onChangeText('Draft');});
@@ -515,7 +566,7 @@ test('Library Inbox Feed failures retain draft and mapped controller error witho
 
 test('Library revoked RSS gate keeps the failed add visible and preserves the draft', async () => mounted(async root => {
   const h = await harness(root), pending = deferred(); await h.loadLibrary(true); h.rssAdd = () => pending.promise;
-  await act(async () => h.v.one('Pressable', props => props.accessibilityLabel === 'Add Link').onPress());
+  await act(async () => h.v.one('Pressable', props => props.accessibilityLabel === 'add_content_dialog_title').onPress());
   await act(async () => h.v.one('Pressable', props => props.accessibilityLabel === 'add_content_tab_feed').onPress());
   await act(async () => {
     h.v.one('TextInput', props => props.accessibilityLabel === 'add_content_feed_placeholder').onChangeText('https://example.test/feed');
@@ -559,7 +610,7 @@ test('Library disabled RSS add retains Settings destination instead of opening a
   const railAdd = h.v.one('Pressable', props => props.testID === 'rss-source-add').onPress;
   h.rssLabs = async () => ({features: [{key: 'rss', enabled: false}]});
   await act(async () => h.rss.load());
-  await act(async () => h.v.one('Pressable', props => props.accessibilityLabel === 'Add Link').onPress());
+  await act(async () => h.v.one('Pressable', props => props.accessibilityLabel === 'add_content_dialog_title').onPress());
   await act(async () => railAdd());
   assert.deepEqual(h.navigations, [['Settings'], ['Settings']]);
   assert.equal(h.v.one('SourceDialog', props => props.testID === 'add-link' && React.Children.toArray(props.children).some(child => child.props.accessibilityRole === 'tablist')).visible, false);
@@ -567,7 +618,7 @@ test('Library disabled RSS add retains Settings destination instead of opening a
 
 test('Library ignores old account add completion and never selects its returned subscription', async () => mounted(async root => {
   const h = await harness(root), pending = deferred(); await h.loadLibrary(true); h.rssAdd = () => pending.promise;
-  await act(async () => h.v.one('Pressable', props => props.accessibilityLabel === 'Add Link').onPress());
+  await act(async () => h.v.one('Pressable', props => props.accessibilityLabel === 'add_content_dialog_title').onPress());
   await act(async () => h.v.one('Pressable', props => props.accessibilityLabel === 'add_content_tab_feed').onPress());
   await act(async () => h.v.one('TextInput', props => props.accessibilityLabel === 'add_content_feed_placeholder').onChangeText('https://example.test/feed'));
   await act(async () => {void h.button('rss_add').onPress();});
