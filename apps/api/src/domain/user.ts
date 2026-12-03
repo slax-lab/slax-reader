@@ -193,7 +193,7 @@ export class UserService {
     if ((req.type !== 'apple' && req.type !== 'google') || !identity.sub) throw RegisterUserError()
     const { email, name, picture, given_name, family_name } = identity
     const platform = req.platform || resolvePlatform(request)
-    const locale = platform === 'web' ? getRegistrationLocale(request) ?? 'en' : undefined
+    const locale = platform === 'web' ? (getRegistrationLocale(request) ?? 'en') : undefined
     const profile = UserService.getUserReuqestInfo(request, { email, name, picture, given_name, family_name, last_login_at: new Date() } as userInfoPO, locale)
     const avatar = await this.bucketClient().putRemoteIfKeyExists(picture, 'image/avartar')
     if (avatar) profile.picture = `${ctx.env.IMAGE_PREFIX}${avatar.key}`
@@ -587,7 +587,7 @@ export class UserService {
     if (req.type === 'email' || req.type === 'email_link') {
       const verified = req.type === 'email_link' ? await this.emailCodes.verifyLink(ctx.env, req) : await this.emailCodes.verifyCode(ctx.env, { ...req, purpose: 'login' })
       // The link callback may run on an unrelated page or device.
-      const locale = verified.registrationLocale ?? (resolvePlatform(request) === 'web' ? getRegistrationLocale(request, req.type === 'email') ?? 'en' : undefined)
+      const locale = verified.registrationLocale ?? (resolvePlatform(request) === 'web' ? (getRegistrationLocale(request, req.type === 'email') ?? 'en') : undefined)
       const result = await this.loginByVerifiedEmail(ctx, request, verified.key, verified.delivery, locale)
       return this.trackLogin(ctx, request, result, parseWebAuthAttribution(req.auth_attribution))
     }
