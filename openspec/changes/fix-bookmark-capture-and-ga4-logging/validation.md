@@ -4,7 +4,7 @@ Date: 2026-12-03
 
 ## Requested outcomes
 
-- Bookmark capture fixes for X, Weixin, Zhihu, and YouTube are implemented and exercised beyond mocked orchestration.
+- Bookmark capture fixes for X, Weixin, and YouTube are implemented and exercised beyond mocked orchestration.
 - GA4 delivery failures use log-level output, retain sanitized error detail, detect non-2xx responses, and do not fail the originating request.
 - No production data, deployment, or production request replay is performed.
 
@@ -15,7 +15,7 @@ Date: 2026-12-03
 | `pnpm api -- test` | 292 files passed, 21 skipped; 4711 tests passed, 171 skipped |
 | `pnpm api -- typecheck` | Passed after `pnpm api -- gen:all` restored branch schema artifacts |
 | `pnpm api -- lint` | 0 errors; 317 pre-existing warnings |
-| `pnpm api -- test test/script/layerArchitecture.test.ts` | Included in the 369-test affected suite; passed |
+| `pnpm api -- test test/script/layerArchitecture.test.ts` | 45 passed |
 | `pnpm api -- build` | All Worker dry-run bundles completed |
 | Focused X suite | 48 passed |
 | Focused Weixin/crawl suites | 161 passed |
@@ -23,9 +23,9 @@ Date: 2026-12-03
 | Focused GA4 telemetry | 58 passed |
 | `pnpm api -- test:http` | Passed with real local Worker, PostgreSQL, D1, R2, and logs databases |
 | This change's `openspec validate --strict` | Passed |
-| Repository-wide `openspec validate --all --strict` | This change passed; 4 unrelated historical no-delta changes still fail: `add-email-otp-auth`, `login-startup-performance`, `polish-web-sign-in-methods`, `refine-email-login-flow` |
+| Repository-wide `openspec validate --all --strict` | 214 passed, 0 failed |
 
-The full API suite was run before the final log-only change that removed URL query/title from the add-start log. The focused diagnostics, YouTube, and `test:http` suites were run again after that change.
+All results in this record were rerun after the Zhihu removal and before this validation-only commit. No runtime code changed in the final commit.
 
 ## Running-environment evidence
 
@@ -67,7 +67,7 @@ The 400/429/500 and redirect branches are covered by the focused test suite. A l
 
 - **Bugs:** Found that the initial YouTube guard covered only `/add`; `/add_url` could still create invalid watch bookmarks. Added the shared guard to both save entries, unit coverage, and real HTTP smoke coverage. Rechecked after the fix.
 - **Security:** Reviewed all new log paths. Add failures expose only route/method/error category; add-start logs expose only host/path; GA4 redacts URLs and secret parameters; provider diagnostics expose names only. No dependency or credential change was introduced.
-- **Compliance:** Proposal, delta specs, design, tasks, and implementation match. No migration or production operation was introduced. The only unresolved evidence gap is live third-party X/Weixin/Zhihu provider transport; this is declared above.
+- **Compliance:** Proposal, delta specs, design, tasks, and implementation match. No migration or production operation was introduced. The only unresolved evidence gap is live third-party X/Weixin provider transport; this is declared above.
 
 No Important finding remains in the implemented change.
 
