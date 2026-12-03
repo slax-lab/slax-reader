@@ -1,7 +1,8 @@
 import React from 'react'
 import {Pressable, ScrollView, StyleSheet, View} from 'react-native'
 import {SourceText, TextAction} from '../../components'
-import {mobileColors as C, mobileTypography as T} from '../../theme'
+import {mobileTypography as T} from '../../theme'
+import {useMobileColors} from '../../theme/appearance'
 import {selectionForMark} from '../model'
 import type {ReaderMarkItem} from '../types'
 import type {Translate} from '../state/types'
@@ -9,6 +10,7 @@ import type {Translate} from '../state/types'
 export function PdfNotesSheet({visible, marks, bottom, t, onClose, onSelect}: {
   visible: boolean; marks: ReaderMarkItem[]; bottom: number; t: Translate; onClose(): void; onSelect(mark: ReaderMarkItem): void
 }) {
+  const C = useMobileColors()
   if (!visible) return null
   return <View style={[StyleSheet.absoluteFill, {justifyContent: 'flex-end', zIndex: 5}]}>
     <Pressable accessibilityLabel={t('btn_close')} onPress={onClose} style={[StyleSheet.absoluteFill, {backgroundColor: C.scrim}]} />

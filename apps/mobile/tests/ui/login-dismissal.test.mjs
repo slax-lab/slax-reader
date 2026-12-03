@@ -1,8 +1,9 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
+import {runInNewContext} from 'node:vm'
 import {React, act, nativeBoundary, loadComponent, withNativeHost, flattenStyle} from '../reader/parity-host.mjs'
-import {mobileColors, mobileLayout, mobileTypography} from '../../src/theme/index.ts'
+import {mobileColors, mobileLayout, mobileNightColors, mobilePalette, mobileTypography} from '../../src/theme/index.ts'
 import {SessionController} from '../../src/domain/session.ts'
 import {PreferenceStore} from '../../src/data/preferences.ts'
 import {FixtureMemoryPreferences} from '../../fixtures/isolation.ts'
@@ -11,11 +12,12 @@ const text = node => Array.isArray(node) ? node.map(text).join('') : React.isVal
 const deferred = () => {let resolve, reject; const promise = new Promise((yes, no) => {resolve = yes; reject = no}); return {promise, resolve, reject}}
 async function loginFixture(host, platform, run, props = {}, development = false) {
   let marks = 0;
+  let night = false;
   const markInteractive = () => {marks++;};
   const controls = new Map(), providers = [], requests = [], accepted = [], alerts = [], lifecycle = []
   const png = readFileSync(new URL('../../assets/drawable/bg_login.png', import.meta.url))
   const background = {uri: 'bundled:bg_login', width: png.readUInt32BE(16), height: png.readUInt32BE(20)}
-  let agreementSource, artwork, viewport = {width: 390, height: 844}
+  let agreementWeb, artwork, viewport = {width: 390, height: 844}
   const Image = props => {
     if (props.source === background) artwork = {...props, resolvedStyle: {...background, ...flattenStyle(props.style)}}
     return React.createElement(host.native.Image, props)
@@ -39,19 +41,28 @@ async function loginFixture(host, platform, run, props = {}, development = false
     sendLoginEmail: async request => {requests.push(request); return {request_id: 'challenge', expires_in: 300, resend_after: 60}},
     verifyLoginEmail: async (request, signal) => {requests.push(request); return verifyEmail(signal)},
   }, sessions: {getSnapshot: () => session, captureIdentity: () => {const before = identity; return () => {if (before !== identity) throw new Error('Identity changed')}}, accept: async (...values) => accepted.push(values)}, t: key => key, locale: 'en', config: {development, isBeta: false, webUrl: 'https://fixture.test', apiUrl: 'https://api.fixture.test'}}
+  const theme = {mobileColors, mobileLayout, mobilePalette, mobileTypography};
+  const appearance = await loadComponent('../../src/theme/appearance.tsx', {react: React, './index': theme});
+  const Switch = props => {controls.set(props.accessibilityLabel, props); return React.createElement(host.native.View, props);};
+  const scripts = [];
+  const WebView = React.forwardRef((props, ref) => {
+    React.useImperativeHandle(ref, () => ({injectJavaScript: script => scripts.push(script)}), []);
+    agreementWeb = props;
+    return null;
+  });
   const {LoginScreen} = await loadComponent('../../src/screens/LoginScreen.tsx', {
-    react: React, 'react-native': {...host.native, Platform: {OS: platform}, useWindowDimensions: () => viewport, Image, Text: primitive, Pressable: primitive, Modal, Alert: {alert: (...args) => alerts.push(args)}},
-    'react-native-safe-area-context': {useSafeAreaInsets: () => ({top: 62, bottom: 34})}, 'react-native-webview': {WebView: ({source}) => {agreementSource = source; return null}}, '../../assets': {mobileAssets: {bg_login: background}},
+    react: React, 'react-native': {...host.native, Platform: {OS: platform}, useWindowDimensions: () => viewport, Image, Text: primitive, Pressable: primitive, Modal, Switch, Alert: {alert: (...args) => alerts.push(args)}},
+    'react-native-safe-area-context': {useSafeAreaInsets: () => ({top: 62, bottom: 34})}, 'react-native-webview': {WebView}, '../../assets': {mobileAssets: {bg_login: background}},
     '../auth/providers': {authenticate: provider => {providers.push({provider, phase}); return authenticate(provider)}}, '../runtime': {useMobile: () => mobile},
-    '../theme': {mobileColors, mobileLayout, mobileTypography}, '../theme/testIds': {mobileTestIds: {}}, '../telemetry': {useTelemetry: () => ({element() {}, firebase() {}})}, '../native/fixture-document': {}, '../components/fixture-actions': {},
+    '../theme': theme, '../theme/appearance': appearance, '../theme/testIds': {mobileTestIds: {}}, '../telemetry': {useTelemetry: () => ({element() {}, firebase() {}})}, '../native/fixture-document': {}, '../components/fixture-actions': {},
     '../native/passkeys': {nativePasskeys: {isSupported: () => passkeySupported, authenticate: (options, signal) => nativePasskey(options, signal)}},
     '../observe': {useObserveMarkInteractive: () => markInteractive},
     '../components/SourceUI': host.components,
   }, {Error})
-  const render = () => host.render(React.createElement(LoginScreen, props))
+  const render = () => host.render(React.createElement(appearance.MobileAppearanceScope, {night}, React.createElement(LoginScreen, props)))
   const press = key => act(async () => controls.get(key).onPress())
   await render()
-  await run({agreementSource: () => agreementSource, setLocale: async locale => {mobile.locale = locale; await render()}, setEmailLink: async value => {mobile.emailLink = value; await render()}, render, press, modal: () => modal, controls, providers, requests, accepted, alerts, lifecycle, marks: () => marks, useSessions: value => {mobile.sessions = value}, response: value => {loginResponse = value},
+  await run({setNight: async value => {night = value; await render();}, agreementSource: () => agreementWeb.source, agreementWeb: () => agreementWeb, scripts, setLocale: async locale => {mobile.locale = locale; await render()}, setEmailLink: async value => {mobile.emailLink = value; await render()}, render, press, modal: () => modal, controls, providers, requests, accepted, alerts, lifecycle, marks: () => marks, useSessions: value => {mobile.sessions = value}, response: value => {loginResponse = value},
     passkey: value => {nativePasskey = value}, setPasskeySupported: async value => {passkeySupported = value; await render()}, artwork: () => artwork, resize: async width => {viewport = {...viewport, width}; await render()}, verifyEmail: value => {verifyEmail = value},
     setProfile: async profile => {mobile.config.development = profile === 'development'; mobile.config.isBeta = profile === 'beta'; mobile.config.webUrl = {development: 'https://fixture.test', preview: 'https://r.slax.dev', beta: 'https://r.slax.com', production: 'https://r.slax.com'}[profile]; controls.clear(); await render()},
     changeOrigin: async () => {mobile.config.apiUrl = 'https://replacement.fixture.test'; await render()},
@@ -63,9 +74,9 @@ async function loginFixture(host, platform, run, props = {}, development = false
 for (const language of ['en', 'zh']) test(`mounted iOS login opens both agreements in ${language}`, nativeBoundary, async () => withNativeHost(async host => loginFixture(host, 'ios', async fixture => {
   await fixture.setLocale(language)
   await fixture.press('login_google')
-  assert.equal(fixture.agreementSource().uri, 'https://fixture.test/' + language + '/terms')
+  assert.equal(fixture.agreementSource().uri, 'https://fixture.test/' + language + '/terms/app-light')
   await fixture.press('agreement_tab_privacy')
-  assert.equal(fixture.agreementSource().uri, 'https://fixture.test/' + language + '/privacy')
+  assert.equal(fixture.agreementSource().uri, 'https://fixture.test/' + language + '/privacy/app-light')
 })))
 
 for (const platform of ['ios', 'android']) test(`mounted ${platform} login artwork overrides intrinsic PNG dimensions and follows the source layout ratio`, nativeBoundary, async () => withNativeHost(async host => loginFixture(host, platform, async fixture => {
@@ -79,6 +90,57 @@ for (const platform of ['ios', 'android']) test(`mounted ${platform} login artwo
     assert.equal(artwork.resizeMode, 'contain')
   }
 })))
+
+for (const platform of ['ios', 'android']) test(`mounted ${platform} Login reflects the global palette without exposing a switch`, nativeBoundary, async () => withNativeHost(async host => loginFixture(host, platform, async fixture => {
+  const background = () => flattenStyle(host.props.get('login_screen').style).backgroundColor;
+  const artwork = fixture.artwork().source;
+  assert.equal(background(), mobileColors.surface);
+  assert.equal(fixture.controls.has('night_mode'), false);
+  await fixture.press('agreement_prefix');
+  await fixture.setNight(true);
+  assert.equal(background(), mobileNightColors.surface);
+  assert.equal(fixture.artwork().source, artwork);
+  assert.equal(fixture.controls.get('agreement_prefix').accessibilityState.checked, true);
+  await fixture.press('login_email');
+  const email = () => host.props.get('email_code_address');
+  assert.equal(flattenStyle(email().style).color, mobileNightColors.text);
+  await act(async () => email().onChangeText('reader@example.test'));
+  await fixture.setNight(false);
+  assert.equal(background(), mobileColors.surface);
+  assert.equal(flattenStyle(email().style).color, mobileColors.text);
+  assert.equal(email().value, 'reader@example.test');
+  assert.equal(fixture.marks(), 1);
+})));
+
+test('mounted agreement changes Web appearance in place and guards the document boundary', nativeBoundary, async () => withNativeHost(async host => loginFixture(host, 'ios', async fixture => {
+  await fixture.press('login_google');
+  const initialUri = fixture.agreementSource().uri;
+  assert.equal(initialUri, 'https://fixture.test/en/terms/app-light');
+  await fixture.setNight(true);
+  assert.equal(fixture.agreementWeb().style.backgroundColor, mobileNightColors.surface);
+  assert.equal(fixture.agreementSource().uri, initialUri);
+  const page = host.window.document.implementation.createHTMLDocument('Agreement');
+  const external = host.window.document.implementation.createHTMLDocument('External');
+  for (const document of [page, external]) {
+    document.documentElement.classList.add('light');
+    document.documentElement.dataset.colorModeForced = 'light';
+    document.documentElement.dataset.slaxTheme = 'light';
+  }
+  const web = {dispatchEvent() {}};
+  web.top = web;
+  const apply = (document, uri, window = web) => runInNewContext(fixture.scripts.at(-1), {window, document, location: new URL(uri), Event: host.window.Event});
+  apply(external, 'https://fixture.test/en/elsewhere');
+  apply(external, initialUri.replace('fixture.test', 'outside.test'));
+  apply(external, initialUri, {top: web});
+  assert.equal(external.documentElement.dataset.slaxTheme, 'light');
+  apply(page, initialUri);
+  assert.equal(page.documentElement.className, 'dark');
+  assert.equal(page.documentElement.dataset.slaxTheme, 'dark');
+  await fixture.setNight(false);
+  apply(page, initialUri);
+  assert.equal(page.documentElement.className, 'light');
+  assert.equal(page.documentElement.dataset.slaxTheme, 'light');
+})));
 
 test('mounted login marks interactive once after first render', nativeBoundary, async () => withNativeHost(async host => loginFixture(host, 'ios', async fixture => {
   assert.equal(fixture.marks(), 1);

@@ -3,6 +3,8 @@ import {Modal, Pressable, ScrollView, StyleSheet, View, useWindowDimensions, typ
 import Reanimated, {cancelAnimation, Easing, ReduceMotion, runOnJS, useAnimatedStyle, useSharedValue, withTiming} from 'react-native-reanimated'
 import {SourceIcon, SourceText} from '../components'
 import {useReducedMotion} from '../motion/useReducedMotion'
+import {mobileColors, mobileNightColors, type MobilePalette} from '../theme'
+import {useMobileColors} from '../theme/appearance'
 import {readerTextScales, type ReaderTextSize} from './appearance'
 
 /** Window-space frame of the overview excerpt, the origin of the source dialog's expansion. */
@@ -10,6 +12,8 @@ export interface OverviewBounds {x: number; y: number; width: number; height: nu
 
 /** Source OverviewView: omit empty results and append the source arrow to the excerpt. Presses report the excerpt's frame. */
 export function OverviewExcerpt({content, prefix, textSize = 'standard', onPress}: {content: string; prefix: string; textSize?: ReaderTextSize; onPress(bounds: OverviewBounds | null): void}) {
+  const C = useMobileColors()
+  const styles = C === mobileColors ? lightStyles : nightStyles
   const size = useRef({width: 0, height: 0})
   if (!content) return null
   const scale = readerTextScales[textSize]
@@ -23,7 +27,7 @@ export function OverviewExcerpt({content, prefix, textSize = 'standard', onPress
     onLayout={(event: LayoutChangeEvent) => {const {width, height} = event.nativeEvent.layout; size.current = {width, height}}}>
     {/* Touches resolve to the excerpt itself, so the press location is relative to its frame. */}
     <View pointerEvents="none">
-      <SourceText numberOfLines={3} style={textStyle}><SourceText style={[textStyle, styles.excerptPrefix]}>{prefix}</SourceText>{content}{' '}<SourceIcon name="ic_xs_blue_down_arrow" size={8} /></SourceText>
+      <SourceText numberOfLines={3} style={textStyle}><SourceText style={[textStyle, {color: C.mutedText}]}>{prefix}</SourceText>{content}{' '}<SourceIcon name="ic_xs_blue_down_arrow" size={8} /></SourceText>
     </View>
   </Pressable>
 }
@@ -34,6 +38,8 @@ const fastOutSlowIn = Easing.bezier(.4, 0, .2, 1)
  * card (250 ms FastOutSlowIn), with the close icon 34 points beneath it. Dismissal reverses both before unmounting.
  */
 export function OverviewDialog({visible, content, takeaways, title, closeLabel, sourceBounds, onClose}: {visible: boolean; content: string; takeaways: string[]; title: string; closeLabel: string; sourceBounds?: OverviewBounds | null; onClose(): void}) {
+  const C = useMobileColors()
+  const styles = C === mobileColors ? lightStyles : nightStyles
   const window = useWindowDimensions(), reducedMotion = useReducedMotion()
   const [mounted, setMounted] = useState(visible)
   const [contentHeight, setContentHeight] = useState(0)
@@ -92,19 +98,20 @@ export function OverviewDialog({visible, content, takeaways, title, closeLabel, 
   </Modal>
 }
 
-const styles = StyleSheet.create({
-  excerpt: {marginTop: 20, backgroundColor: '#F5F5F3', borderRadius: 8, padding: 12},
-  excerptText: {color: '#333333', fontWeight: '400', includeFontPadding: false},
-  excerptPrefix: {color: '#999999'},
-  modal: {flex: 1, backgroundColor: '#F5F5F3'},
-  card: {position: 'absolute', backgroundColor: '#FFFFFF', borderRadius: 16, overflow: 'hidden'},
+const createStyles = (C: MobilePalette) => StyleSheet.create({
+  excerpt: {marginTop: 20, backgroundColor: C === mobileColors ? C.background : C.surface, borderRadius: 8, padding: 12},
+  excerptText: {color: C.bodyText, fontWeight: '400', includeFontPadding: false},
+  modal: {flex: 1, backgroundColor: C.background},
+  card: {position: 'absolute', backgroundColor: C.surface, borderRadius: 16, overflow: 'hidden'},
   contents: {paddingVertical: 24, paddingHorizontal: 20},
-  title: {fontSize: 14, lineHeight: 20, color: '#999999', includeFontPadding: false},
-  summary: {marginTop: 20, fontSize: 16, lineHeight: 27, color: '#333333', includeFontPadding: false},
+  title: {fontSize: 14, lineHeight: 20, color: C.mutedText, includeFontPadding: false},
+  summary: {marginTop: 20, fontSize: 16, lineHeight: 27, color: C.bodyText, includeFontPadding: false},
   takeaway: {flexDirection: 'row', alignItems: 'stretch'},
   timeline: {width: 6, justifyContent: 'center', alignItems: 'center'},
-  timelineLine: {position: 'absolute', width: 1, backgroundColor: '#33333314'},
-  dot: {width: 6, height: 6, backgroundColor: '#F5F5F3CC', borderWidth: 1.26, borderColor: '#D3D3D3', borderRadius: 3},
-  takeawayText: {flex: 1, paddingLeft: 12, paddingVertical: 6, fontSize: 14, lineHeight: 20, color: '#333333CC', includeFontPadding: false},
+  timelineLine: {position: 'absolute', width: 1, backgroundColor: C.divider},
+  dot: {width: 6, height: 6, backgroundColor: C === mobileColors ? '#F5F5F3CC' : C.surface, borderWidth: 1.26, borderColor: C === mobileColors ? '#D3D3D3' : C.secondaryText, borderRadius: 3},
+  takeawayText: {flex: 1, paddingLeft: 12, paddingVertical: 6, fontSize: 14, lineHeight: 20, color: C.secondaryText, includeFontPadding: false},
   close: {position: 'absolute', alignSelf: 'center', width: 24, height: 24},
 })
+const lightStyles = createStyles(mobileColors)
+const nightStyles = createStyles(mobileNightColors)

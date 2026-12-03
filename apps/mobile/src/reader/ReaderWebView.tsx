@@ -80,6 +80,7 @@ export interface ReaderWebViewProps {
   cacheDirectory?: string
   html: string
   appearance?: ReaderAppearance
+  nightMode?: boolean
   currentUserId: number
   /** Retained for caller compatibility; Reader always uses its isolated unauthenticated origin. */
   baseUrl?: string
@@ -187,9 +188,10 @@ const ReaderPage = forwardRef<ReaderHandle, ReaderPageProps>(function ReaderPage
   const nativeContextRef = useRef(nativeContext)
   nativeContextRef.current = nativeContext
   const observesInput = __DEV__ && Boolean(props.onObservation)
-  const initialAppearance = useRef(props.appearance).current
-  const requestedAppearance = useRef(initialAppearance)
-  const document = useMemo(() => composeReaderDocument(props.html, { pageId: props.pageId, platform, imageProxyOrigins, rewriteImageTransports: props.rewriteImageTransports, controlledFixture: __DEV__ && Boolean(props.cacheDirectory), observeInput: observesInput, appearance: initialAppearance, ...(props.locale ? {locale: props.locale} : {}) }), [props.html, props.pageId, platform, props.rewriteImageTransports, props.cacheDirectory, observesInput, props.locale, initialAppearance])
+  const requestedAppearance = useRef(props.appearance)
+  const appliedNightMode = useRef<boolean | undefined>(Boolean(props.nightMode))
+  // A new source uses the current presentation. Live changes go through the bridge.
+  const document = useMemo(() => composeReaderDocument(props.html, { pageId: props.pageId, platform, imageProxyOrigins, rewriteImageTransports: props.rewriteImageTransports, controlledFixture: __DEV__ && Boolean(props.cacheDirectory), observeInput: observesInput, appearance: callbacks.current.appearance, nightMode: Boolean(callbacks.current.nightMode), ...(props.locale ? {locale: props.locale} : {}) }), [props.html, props.pageId, platform, props.rewriteImageTransports, props.cacheDirectory, observesInput, props.locale])
   const shortDocument = (height: number) => headerHeight + height <= viewportHeight
   const footer = props.footerOnlyForLongDocument && shortDocument(documentHeightPoints.current) ? null : props.footer
   useEffect(() => {if (!footer) setFooterHeight(0)}, [Boolean(footer)])
@@ -379,6 +381,17 @@ const ReaderPage = forwardRef<ReaderHandle, ReaderPageProps>(function ReaderPage
       await restoreAndroidAppearancePosition(target)
     }).catch(reportError)
   }, [props.appearance, platform, active, ready, request, reportError, restoreAndroidAppearancePosition])
+
+  useEffect(() => {
+    const night = Boolean(props.nightMode)
+    if (!active) {
+      appliedNightMode.current = undefined
+      return
+    }
+    if (!ready || night === appliedNightMode.current) return
+    appliedNightMode.current = night
+    void request({operation: 'setNightMode', argument: night}).catch(reportError)
+  }, [props.nightMode, ready, active, request, reportError])
 
   useEffect(() => {
     if (ready && active && props.marks) void request({ operation: 'drawMarks', argument: props.marks }).catch(reportError)

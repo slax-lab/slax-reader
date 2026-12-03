@@ -51,6 +51,14 @@ test('local native projects expose an explicit runtime version to the developmen
   assert.equal(appConfig({EXPO_PUBLIC_SLAX_UI_FIXTURE: 'library'}).runtimeVersion, '1.0.0');
 });
 
+test('packaging projects let the native appearance follow the operating system', () => {
+  assert.equal(appConfig(ota).userInterfaceStyle, 'automatic');
+  const ios = readFileSync(new URL('../../ios/SlaxReader/Info.plist', import.meta.url), 'utf8');
+  const android = readFileSync(new URL('../../android/app/src/main/res/values/strings.xml', import.meta.url), 'utf8');
+  assert.match(ios, /<key>UIUserInterfaceStyle<\/key>\s*<string>Automatic<\/string>/);
+  assert.match(android, /<string name="expo_system_ui_user_interface_style"[^>]*>automatic<\/string>/);
+});
+
 
 test('email App Links add only the exact login path while preserving credential association and fixture isolation', () => {
   const config = appConfig({});

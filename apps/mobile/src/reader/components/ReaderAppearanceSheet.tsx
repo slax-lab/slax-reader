@@ -1,7 +1,7 @@
 import React from 'react'
 import {Pressable, ScrollView, StyleSheet, View} from 'react-native'
 import {SourceText} from '../../components'
-import {mobileColors as C} from '../../theme'
+import {useMobileColors} from '../../theme/appearance'
 import {defaultReaderAppearance, readerTextSizes, type ReaderAppearance} from '../appearance'
 import type {Translate} from '../state/types'
 import {ReaderSheet} from './ReaderSheet'
@@ -15,6 +15,7 @@ interface ReaderAppearanceSheetProps {
 }
 
 export function ReaderAppearanceSheet({visible, appearance, t, onChange, onDismiss}: ReaderAppearanceSheetProps) {
+  const C = useMobileColors()
   return <ReaderSheet visible={visible} onDismiss={onDismiss} testID="reader-appearance">
     <ScrollView contentContainerStyle={styles.content}>
       <View style={styles.header}>
@@ -25,7 +26,7 @@ export function ReaderAppearanceSheet({visible, appearance, t, onChange, onDismi
       <View style={styles.choices}>{readerTextSizes.map(size => {
         const checked = size === appearance.size
         return <Pressable key={size} accessibilityRole="radio" accessibilityState={{checked}} onPress={() => onChange({size})}
-          style={({pressed}) => [styles.choice, checked && styles.selectedChoice, pressed && styles.pressed]}>
+          style={({pressed}) => [styles.choice, {borderColor: checked ? C.accent : C.border}, pressed && {backgroundColor: C.pressedOverlay}]}>
           <SourceText style={[styles.choiceLabel, checked && styles.selectedLabel]}>{t(`reader_appearance_${size}`)}</SourceText>
         </Pressable>
       })}</View>
@@ -42,9 +43,7 @@ const styles = StyleSheet.create({
   title: {fontSize: 16, fontWeight: '600', flexShrink: 1},
   label: {fontSize: 14, fontWeight: '500'},
   choices: {flexDirection: 'row', gap: 8},
-  choice: {flex: 1, minHeight: 44, padding: 6, alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: C.border, borderRadius: 8},
-  selectedChoice: {borderColor: C.accent},
-  pressed: {backgroundColor: C.pressedOverlay},
+  choice: {flex: 1, minHeight: 44, padding: 6, alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderRadius: 8},
   choiceLabel: {fontSize: 14, textAlign: 'center'},
   selectedLabel: {fontWeight: '700'},
   button: {minHeight: 44, minWidth: 44, alignSelf: 'flex-start', justifyContent: 'center'},

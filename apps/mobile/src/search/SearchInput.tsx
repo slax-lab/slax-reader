@@ -1,10 +1,11 @@
-import React, {useRef, useState} from 'react';
-import {ActivityIndicator, Keyboard, Pressable, StyleSheet, TextInput, View} from 'react-native';
+import React, {useMemo, useRef, useState} from 'react';
+import {ActivityIndicator, Keyboard, Platform, Pressable, StyleSheet, TextInput, View} from 'react-native';
 import {SourceText} from '../components/SourceUI';
 import {SearchGlyph} from '../components/SearchGlyph';
 import type {TagRecord} from '../data/repositories/types';
 import type {MobileContextValue} from '../runtime';
-import {mobileColors as C} from '../theme';
+import {mobileColors, type MobilePalette} from '../theme';
+import {useMobileColors} from '../theme/appearance';
 import {SearchChevron, SearchClose, SearchCheck} from './SearchSymbols';
 import {SearchTagPicker} from './SearchTagPicker';
 import {tagSuggestions} from './query';
@@ -14,6 +15,9 @@ export function SearchInput({text, selected, tags, sourceLabel, sourceKind, inva
   onText(text: string): void; onTags(ids: string[]): void; onClearSource?(): void; onSubmit(): void;
   busy: boolean; searching?: boolean; t: MobileContextValue['t'];
 }) {
+  const C = useMobileColors();
+  const styles = useMemo(() => createStyles(C), [C]);
+  const night = C !== mobileColors;
   const input = useRef<React.ComponentRef<typeof TextInput>>(null);
   const [pickingTags, setPickingTags] = useState(false);
   const suggested = /(?:^|\s)#[^#]*$/.test(text);
@@ -33,7 +37,7 @@ export function SearchInput({text, selected, tags, sourceLabel, sourceKind, inva
     <View style={styles.top}>
       <View style={styles.inputBox}>
         <SearchGlyph/>
-        <TextInput selectionColor={C.accent} cursorColor={C.accent} ref={input} testID="search-keyword" autoFocus accessibilityLabel={t('search_input')}
+        <TextInput selectionColor={C.accent} cursorColor={C.accent} keyboardAppearance={night ? 'dark' : undefined} ref={input} testID="search-keyword" autoFocus accessibilityLabel={t('search_input')}
           placeholder={sourceLabel ? t('search_scoped_hint') : t('search_hint')} placeholderTextColor={C.searchSecondaryText}
           value={text} onChangeText={onText} autoCorrect={false} autoCapitalize="none" returnKeyType="search" maxLength={1000}
           onSubmitEditing={event => {if (!(event.nativeEvent as typeof event.nativeEvent & {isComposing?: boolean}).isComposing) onSubmit();}}
@@ -90,11 +94,11 @@ export function SearchInput({text, selected, tags, sourceLabel, sourceKind, inva
   </View>;
 }
 
-const styles = StyleSheet.create({
+const createStyles = (C: MobilePalette) => StyleSheet.create({
   container: {backgroundColor: C.readerBackground, paddingTop: 4, paddingBottom: 0},
   top: {paddingHorizontal: 20},
-  inputBox: {flexDirection: 'row', alignItems: 'center', backgroundColor: C.background, borderRadius: 8, paddingLeft: 12, minHeight: 50},
-  input: {flex: 1, minWidth: 0, minHeight: 48, fontSize: 15, color: C.bodyText, paddingVertical: 12, paddingHorizontal: 8},
+  inputBox: {flexDirection: 'row', alignItems: 'center', backgroundColor: C === mobileColors ? C.background : C.surface, borderRadius: 8, paddingLeft: 12, minHeight: 50},
+  input: {flex: 1, minWidth: 0, minHeight: 48, fontSize: 15, color: C.bodyText, paddingVertical: Platform.OS === 'ios' ? 0 : 12, paddingHorizontal: 8},
   clear: {width: 44, minHeight: 48, alignItems: 'center', justifyContent: 'center', flexShrink: 0},
   submit: {minWidth: 56, minHeight: 48, paddingHorizontal: 10, paddingVertical: 10, alignItems: 'center', justifyContent: 'center'},
   submitText: {fontSize: 14, lineHeight: 21, fontWeight: '600', color: C.searchActionText},
@@ -111,8 +115,8 @@ const styles = StyleSheet.create({
   summaryAction: {flex: 1, paddingLeft: 20, minHeight: 44, justifyContent: 'center', paddingVertical: 8},
   selectedTags: {flexDirection: 'row', flexWrap: 'wrap', gap: 8},
   selectedTag: {maxWidth: '100%', borderWidth: 1, borderColor: C.tagBorder, borderRadius: 3, paddingHorizontal: 6, paddingVertical: 1},
-  selectedTagText: {fontSize: 14, lineHeight: 20, color: '#A68F5B'},
-  suggestions: {marginTop: 8, marginBottom: 8, backgroundColor: C.background, overflow: 'hidden'},
+  selectedTagText: {fontSize: 14, lineHeight: 20, color: C === mobileColors ? '#A68F5B' : C.warning},
+  suggestions: {marginTop: 8, marginBottom: 8, backgroundColor: C === mobileColors ? C.background : C.surface, overflow: 'hidden'},
   suggestion: {minHeight: 48, flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 34, paddingVertical: 10},
   suggestionHash: {fontSize: 17, lineHeight: 23, color: C.searchSecondaryText},
   suggestionName: {flex: 1, fontSize: 15, lineHeight: 22, color: C.bodyText},

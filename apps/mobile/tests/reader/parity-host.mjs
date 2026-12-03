@@ -13,6 +13,7 @@ import * as passkeyContracts from '@slax-reader/contracts/passkey'
 import {motionModules} from '../ui/motion-modules.mjs'
 import {observeBoundaries} from './observe-mock.mjs'
 import {safeAreaBoundary} from '../ui/safe-area-boundary.mjs'
+import * as mobileTheme from '../../src/theme/index.ts'
 
 const require = createRequire(import.meta.url)
 let domModule = process.env.SLAX_READER_DOM_MODULE
@@ -51,6 +52,7 @@ export async function loadComponent(path, boundaries, globals = {}) {
   }
   boundaries = {...observeBoundaries(boundaries), ...motionModules(boundaries), ...boundaries}
   boundaries['react-native-safe-area-context'] = safeAreaBoundary(boundaries)
+  if (boundaries['react-native']) boundaries['react-native'] = {useColorScheme: () => 'light', ...boundaries['react-native']}
   if (path.endsWith('/ReaderOverlays.tsx') && !boundaries['../components/SourceSheetModal']) {
     boundaries = {...boundaries, '../components/SourceSheetModal': await loadComponent('../../src/components/SourceSheetModal.tsx', {react: boundaries.react, 'react-native': boundaries['react-native'], 'react-native-safe-area-context': boundaries['react-native-safe-area-context'], '../theme': boundaries['../theme'], 'react-native-reanimated': boundaries['react-native-reanimated'], 'react-native-gesture-handler': boundaries['react-native-gesture-handler']}, globals)}
   }
@@ -62,6 +64,8 @@ export async function loadComponent(path, boundaries, globals = {}) {
   const entry = new URL(path, import.meta.url)
   const normalize = url => url.href.replace(/\.(tsx?|jsx?)$/, '').replace(/\/index$/, '')
   const mapped = new Map(Object.entries(boundaries).map(([name, value]) => [name.startsWith('.') ? normalize(new URL(name, entry)) : name, value]))
+  const themeKey = normalize(new URL('../../src/theme/index.ts', import.meta.url))
+  if (mapped.has(themeKey)) mapped.set(themeKey, {...mobileTheme, ...mapped.get(themeKey)})
   const fallbackLocalBoundary = url => {
     const name = url.pathname.split('/').at(-1)?.replace(/\.(tsx?|jsx?)$/, '')
     if (name === 'AvatarResources') return {AvatarResourcesContext: React.createContext(null), useAvatarResource: (_slot, url) => url}

@@ -1,11 +1,14 @@
-import React, {useLayoutEffect, useRef, useState} from 'react';
+import React, {useLayoutEffect, useMemo, useRef, useState} from 'react';
 import {Pressable, StyleSheet, View} from 'react-native';
 import {SafeAreaView} from 'react-native-safe-area-context';
 import {SourceText} from '../components';
 import type {MobileContextValue} from '../runtime';
-import {mobileColors as C} from '../theme';
+import {mobileColors, type MobilePalette} from '../theme';
+import {useMobileColors} from '../theme/appearance';
 
 export function AppRecoveryScreen({t, retryStart}: Pick<MobileContextValue, 't' | 'retryStart'>) {
+  const C = useMobileColors();
+  const styles = useMemo(() => stylesFor(C), [C]);
   const [busy, setBusy] = useState(false);
   const active = useRef(false);
   const mounted = useRef(true);
@@ -28,9 +31,9 @@ export function AppRecoveryScreen({t, retryStart}: Pick<MobileContextValue, 't' 
   </SafeAreaView>;
 }
 
-const styles = StyleSheet.create({
+const stylesFor = (C: MobilePalette) => StyleSheet.create({
   root: {flex: 1, alignItems: 'center', justifyContent: 'center', padding: 24, backgroundColor: C.background},
   title: {fontSize: 18, color: C.text, textAlign: 'center'},
-  message: {fontSize: 14, lineHeight: 21, color: C.secondaryText, textAlign: 'center', marginTop: 16},
+  message: {fontSize: 14, lineHeight: 21, color: C === mobileColors ? C.secondaryText : C.mutedText, textAlign: 'center', marginTop: 16},
   retry: {backgroundColor: C.accent, marginTop: 20, paddingHorizontal: 24, paddingVertical: 12, borderRadius: 24},
 });

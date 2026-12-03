@@ -5,6 +5,7 @@ import {installedMotionHost, loadWorkletComponent} from './installed-motion-host
 import {installedAnimatedHost} from '../reader/installed-animated-host.mjs';
 
 const theme = await loadComponent('../../src/theme/index.ts', {});
+const appearance = await loadComponent('../../src/theme/appearance.tsx', {react: React, './index': theme});
 
 /** Tracks which labelled Pressables are mounted right now, in tree order. */
 function liveRegistry(Primitive) {
@@ -26,7 +27,7 @@ test('production row mounts as plain views at rest, uses one directional UI-thre
     react: React, 'react-native': {...host.native, View, Animated: {...host.native.Animated, View: Live}, PixelRatio: {roundToNearestPixel: value => value}, Pressable: props => {presses.push(props); return React.createElement(Live, props);}},
     'react-native-gesture-handler': motion.gestures, 'react-native-reanimated': motion.reanimated, 'react-native-worklets': motion.worklets,
     'expo-haptics': {impactAsync: async () => {haptics.push('impact');}, selectionAsync: async () => {haptics.push('selection');}, ImpactFeedbackStyle: {Medium: 'medium'}},
-    '../data/repositories': {bookmarkDisplayTitle: item => item.title}, '../theme': theme, '../theme/testIds': {mobileTestIds: {}},
+    '../data/repositories': {bookmarkDisplayTitle: item => item.title}, '../theme': theme, '../theme/appearance': appearance, '../theme/testIds': {mobileTestIds: {}},
     './SourceUI': {SourceIcon: () => null}, './SourceLine': {SourceLine: () => {renders++; return null;}}, './SourceMenu': {SourceMenu: props => {menus = props; return null;}},
     './BookmarkStatusIcon': {BookmarkStatusIcon: () => null, bookmarkDownloadStatus: value => value === 1 ? 'DOWNLOADING' : value === 2 ? 'COMPLETED' : value === 3 ? 'FAILED' : 'NONE'},
   });
@@ -110,7 +111,7 @@ test('a list of resting rows performs no per-row shared-value writes on mount or
     react: React, 'react-native': {...host.native, Pressable: Live, PixelRatio: {roundToNearestPixel: value => value}},
     'react-native-gesture-handler': motion.gestures, 'react-native-reanimated': motion.reanimated, 'react-native-worklets': motion.worklets,
     'expo-haptics': {impactAsync: async () => {}, selectionAsync: async () => {}, ImpactFeedbackStyle: {Medium: 'medium'}},
-    '../data/repositories': {bookmarkDisplayTitle: item => item.title}, '../theme': theme, '../theme/testIds': {mobileTestIds: {}},
+    '../data/repositories': {bookmarkDisplayTitle: item => item.title}, '../theme': theme, '../theme/appearance': appearance, '../theme/testIds': {mobileTestIds: {}},
     './SourceUI': {SourceIcon: () => null}, './SourceLine': {SourceLine: () => null}, './SourceMenu': {SourceMenu: () => null},
     './BookmarkStatusIcon': {BookmarkStatusIcon: () => null, bookmarkDownloadStatus: () => 'NONE'},
   });

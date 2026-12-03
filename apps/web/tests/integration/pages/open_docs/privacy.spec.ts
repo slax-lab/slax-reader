@@ -20,7 +20,7 @@ const { mockQueryCollection, mockUseHead, mockUseAsyncData, mockUseI18n, locale,
     // v-if="page" 会因 wrapper 对象 truthy 而失效；:value="page" 也会传错
     mockUseAsyncData: vi.fn(),
     mockUseI18n: vi.fn(() => ({ locale: localeRef, t: (key: string, _values: object, options: { locale: string }) => key + '/' + options.locale, loadLocaleMessages: vi.fn() })),
-    route: { params: {} as { agreementLocale?: string } },
+    route: { path: '/privacy' },
     locale: localeRef
   }
 })
@@ -45,7 +45,7 @@ const SuspenseWrapper = defineComponent({
 
 beforeEach(() => {
   locale.value = 'en'
-  route.params = {}
+  route.path = '/privacy'
   mockUseHead.mockClear()
   mockUseAsyncData.mockClear()
   mockUseAsyncData.mockImplementation((_key: unknown, fn: () => Promise<unknown>) => {
@@ -60,8 +60,8 @@ afterEach(() => {
 })
 
 describe('pages/(open_docs)/privacy.vue', () => {
-  it.each([['en', 'zh'], ['zh', 'en']])('renders the %s link independently of the %s Web preference', async (hint, preference) => {
-    route.params = { agreementLocale: hint }
+  it.each([['en', 'zh', ''], ['zh', 'en', '/app-light']])('renders the %s link independently of the %s Web preference', async (hint, preference, suffix) => {
+    route.path = `/${hint}/privacy${suffix}`
     locale.value = preference
     mockQueryCollection.mockReturnValue({ path: () => ({ first: vi.fn().mockResolvedValue({ body: hint }) }) })
     mountWithApp(SuspenseWrapper, { global: { stubs: { ContentRenderer: true } } })

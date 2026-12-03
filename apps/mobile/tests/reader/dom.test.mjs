@@ -194,6 +194,14 @@ for (const platform of ['android', 'ios']) {
       assert.ok(marked.every(mark => mark.classList.contains('stroke') && mark.classList.contains('comment')))
       const event = messages.map(message => parseReaderMessage(JSON.stringify(message), 'fixture')).findLast(event => event?.type === 'markItemInfosChanged')
       assert.equal(event.marks[0].comments[0].children[0].comment, 'A threaded reply')
+      for (const night of [true, false]) {
+        execute('setNightMode', night)
+        assert.equal(window.document.documentElement.hasAttribute('data-reader-night'), night)
+        const recolored = [...window.document.querySelectorAll('slax-mark')]
+        assert.equal(recolored.length, marked.length)
+        recolored.forEach((node, index) => assert.equal(node, marked[index]))
+        assert.equal(recolored.map(mark => mark.textContent).join(''), 'bold end.Second')
+      }
       const originalId = marked[0].dataset.uuid
       execute('drawMarks', detail)
       assert.equal(window.document.querySelector('slax-mark').dataset.uuid, originalId)

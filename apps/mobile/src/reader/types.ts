@@ -5,3 +5,4 @@ export * from '@slax-reader/reader-embed/types'
 
 export type ReaderCommand = EmbeddedReaderCommand
   | {operation: 'setAppearance'; argument: {appearance: ReaderAppearance; documentTop?: number}}
+  | {operation: 'setNightMode'; argument: boolean}

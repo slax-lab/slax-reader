@@ -4,7 +4,7 @@ import {StyleSheet, View} from 'react-native';
 import {WebView, type WebViewProps} from 'react-native-webview';
 import {ScreenSurface, SourceButton, SourceDialog, SourceText, TextAction} from '../components';
 import type {createTranslator} from '../i18n';
-import {mobileColors as C} from '../theme';
+import {useMobileColors} from '../theme/appearance';
 import type {DeleteAccountState} from './useDeleteAccountState';
 
 export interface DeleteAccountViewProps {
@@ -15,9 +15,10 @@ export interface DeleteAccountViewProps {
 }
 
 export function DeleteAccountView({t, state, web, notice}: DeleteAccountViewProps) {
+  const C = useMobileColors();
   return (
     <ScreenSurface sourceAppBar>
-      <WebView<unknown> ref={web} {...notice} style={styles.notice} />
+      <WebView<unknown> ref={web} {...notice} style={[styles.notice, {backgroundColor: C.background}]} />
       <View style={styles.footer}>
         <SourceButton
           label={t('delete_account_button')}
@@ -53,6 +54,6 @@ export function DeleteAccountView({t, state, web, notice}: DeleteAccountViewProp
 }
 
 const styles = StyleSheet.create({
-  notice: {flex: 1, backgroundColor: C.background},
+  notice: {flex: 1},
   footer: {paddingVertical: 30, paddingHorizontal: 24},
 });

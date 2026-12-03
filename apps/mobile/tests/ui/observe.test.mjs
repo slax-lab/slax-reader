@@ -232,7 +232,7 @@ test('ApplicationRoutes uses the Observe navigation container and preserves the 
     })},
     'react-native-gesture-handler': {GestureHandlerRootView: host.native.View},
     'react-native-safe-area-context': {SafeAreaProvider: host.native.View, SafeAreaView: host.native.View},
-    './runtime': {useMobile: () => context, MobileProvider: ({children}) => children},
+    './runtime': {useMobile: () => context, useMobileSettings: select => select({}), MobileProvider: ({children}) => children},
     './theme': theme,
     './telemetry': {useTelemetry: () => ({identify() {}, screen() {}})},
     './components/SourceLine': {SourceLine: nil},

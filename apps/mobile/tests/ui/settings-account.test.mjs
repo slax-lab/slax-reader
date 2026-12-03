@@ -107,6 +107,13 @@ async function harness(root, platform = 'ios', development = false) {
   const t = value => value;
   h.preferences = store;
   h.settings = {};
+  h.appearancePreference = 'system';
+  h.appearanceWrites = [];
+  h.saveAppearance = async value => {h.appearanceWrites.push(value); h.appearancePreference = value;};
+  const useMobileAppearancePreference = () => {
+    const [preference, setPreference] = React.useState(h.appearancePreference);
+    return {preference, setPreference: async value => {await h.saveAppearance(value); setPreference(value);}};
+  };
   const useMobile = () => ({
     api, runtime, sessions, t, session: sessions.getSnapshot(), nativeResourceOwner: h.owner,
     settings: h.settings, preferences: h.preferences, locale: h.locale ?? 'en',
@@ -126,7 +133,7 @@ async function harness(root, platform = 'ios', development = false) {
     'react-native': {AppState: appState, Platform: {OS: platform}, StyleSheet: {create: value => value}, ...Object.fromEntries(['Pressable', 'ScrollView', 'TextInput', 'View'].map(name => [name, native(name)]))},
     'react-native-webview': {WebView: native('WebView')},
     '@react-navigation/native': {useFocusEffect: callback => React.useEffect(() => h.focused ? callback() : undefined, [callback, h.focused])},
-    '../runtime': {useMobile, useMobileSettings: () => h.settings},
+    '../runtime': {useMobile, useMobileSettings: () => h.settings, useMobileAppearancePreference},
     '../components': ui,
     '../components/SourceUI': ui,
     '../components/SourceParagraph': {SourceParagraph: native('SourceParagraph')},
@@ -145,7 +152,8 @@ async function harness(root, platform = 'ios', development = false) {
   h.renderRoute = async name => {
     const {[name]: Screen} = load(`../../src/screens/${name}.tsx`);
     const navigation = {navigate: (...args) => h.navigation.push(args), setOptions: value => h.headers.push(value)};
-    h.render = () => root.render(React.createElement(Screen, {navigation}));
+    const {MobileAppearanceScope} = load('../../src/theme/appearance.tsx');
+    h.render = () => root.render(React.createElement(MobileAppearanceScope, {night: h.appearancePreference === 'dark'}, React.createElement(Screen, {navigation})));
     await act(async () => h.render());
   };
   h.renderRss = async () => {
@@ -168,11 +176,12 @@ async function harness(root, platform = 'ios', development = false) {
   h.dialog = () => h.one('SourceDialog', props => props.title === 'delete_account_confirm_title');
   h.notice = () => h.one('WebView');
   h.readNotice = async (bottom = true) => {
+    const url = h.notice().source.uri;
     await act(async () => h.notice().onLoadStart());
-    await act(async () => h.notice().onLoad({nativeEvent: {url: 'https://reader.test/delete-account-notice'}}));
+    await act(async () => h.notice().onLoad({nativeEvent: {url}}));
     const generation = Number(scripts.at(-1).match(/generation:(\d+)/)[1]);
     await act(async () => h.notice().onMessage({nativeEvent: {url: 'https://reader.test', data: JSON.stringify({
-      kind: 'delete-notice-geometry', generation, documentUrl: 'https://reader.test/delete-account-notice',
+      kind: 'delete-notice-geometry', generation, documentUrl: url,
       ready: true, hasContent: true, height: 1200, visible: 600, y: bottom ? 600 : 0,
     })}}));
   };
@@ -185,7 +194,7 @@ test('Settings route renders original choices, language, image preference and de
   const h = await harness(root);
   await h.renderRoute('SettingsScreen');
   assert.equal(h.headers.at(-1).headerTitleAlign, 'center');
-  assert.deepEqual(h.all('Pressable').filter(props => props.accessibilityLabel).map(props => props.accessibilityLabel), ['30', '50', '100', '200', '∞']);
+  assert.deepEqual(h.all('Pressable').filter(props => props.accessibilityLabel && props.accessibilityState && 'selected' in props.accessibilityState).map(props => props.accessibilityLabel), ['30', '50', '100', '200', '∞']);
   await act(async () => h.one('Pressable', props => props.accessibilityLabel === '∞').onPress());
   await act(async () => h.one('Pressable', props => props.accessibilityRole === 'checkbox').onPress());
   await act(async () => h.one('Pressable', props => props.testID === 'setting_language').onPress());
@@ -197,6 +206,48 @@ test('Settings route renders original choices, language, image preference and de
   assert.equal(h.one('SourceDialog', props => props.title === 'setting_language').visible, false);
   await act(async () => h.one('SourceButton', props => props.label === 'setting_delete_account').onPress());
   assert.deepEqual(h.navigation, [['DeleteAccount']]);
+}));
+
+test('Settings offers one localized appearance picker with device-level choices before account data admission', async () => mounted(async root => {
+  const h = await harness(root);
+  h.owner = null;
+  await h.renderRoute('SettingsScreen');
+  const row = () => h.one('Pressable', props => props.accessibilityLabel === 'setting_appearance');
+  const dialog = () => h.one('SourceDialog', props => props.title === 'setting_appearance');
+  const choices = () => h.all('Pressable').filter(props => props.accessibilityRole === 'radio');
+  assert.equal(row().accessibilityValue.text, 'setting_appearance_system');
+  assert.equal(row().style[0].backgroundColor, '#FFFFFF');
+  assert.equal(dialog().visible, false);
+  await act(async () => row().onPress());
+  assert.deepEqual(choices().map(props => props.accessibilityLabel), ['setting_appearance_light', 'setting_appearance_dark', 'setting_appearance_system']);
+  assert.deepEqual(choices().map(props => props.accessibilityState.checked), [false, false, true]);
+  await act(async () => choices()[1].onPress());
+  assert.deepEqual(h.appearanceWrites, ['dark']);
+  assert.equal(row().accessibilityValue.text, 'setting_appearance_dark');
+  assert.equal(dialog().visible, false);
+  await h.rerender();
+  assert.equal(row().style[0].backgroundColor, '#202420');
+  await act(async () => row().onPress());
+  assert.deepEqual(choices().map(props => props.accessibilityState.checked), [false, true, false]);
+  await act(async () => choices()[0].onPress());
+  await act(async () => row().onPress());
+  await act(async () => choices()[2].onPress());
+  assert.deepEqual(h.appearanceWrites, ['dark', 'light', 'system']);
+}));
+
+test('failed appearance save preserves the selected preference and shows the localized Settings error', async () => mounted(async root => {
+  const h = await harness(root);
+  h.appearancePreference = 'dark';
+  h.saveAppearance = async () => {throw new Error('Private storage details');};
+  await h.renderRoute('SettingsScreen');
+  const row = () => h.one('Pressable', props => props.accessibilityLabel === 'setting_appearance');
+  await act(async () => row().onPress());
+  await act(async () => h.one('Pressable', props => props.accessibilityLabel === 'setting_appearance_light').onPress());
+  assert.equal(row().accessibilityValue.text, 'setting_appearance_dark');
+  assert.equal(h.one('SourceDialog', props => props.title === 'setting_appearance').visible, false);
+  assert.equal(h.one('SourceDialog', props => props.title === 'feedback_error_title').visible, true);
+  assert.ok(h.all('SourceText').some(props => props.children === 'setting_appearance_error'));
+  assert.ok(!h.all('SourceText').some(props => props.children === 'Private storage details'));
 }));
 
 test('Settings preference errors are shown only for the active owner and disposed writes cannot mutate', async () => mounted(async root => {
@@ -303,6 +354,12 @@ test('DeleteAccount real route keeps blank/native-only notices disabled, require
   await h.readNotice(false);
   assert.equal(h.button().disabled, true);
   await act(async () => h.notice().onScroll({nativeEvent: {contentSize: {height: 1200}, layoutMeasurement: {height: 600}, contentOffset: {y: 600}}}));
+  assert.equal(h.button().disabled, false);
+  const noticeUri = h.notice().source.uri;
+  assert.equal(noticeUri, 'https://reader.test/delete-account-notice/app?slax-embed-appearance=light');
+  h.appearancePreference = 'dark';
+  await h.rerender();
+  assert.equal(h.notice().source.uri, noticeUri);
   assert.equal(h.button().disabled, false);
   assert.equal(h.deletionRequests.length, 0);
   await h.ask();

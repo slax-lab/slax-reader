@@ -2,7 +2,8 @@ import React, {useEffect, useState, useSyncExternalStore} from 'react';
 import type {AppIntentInvocation} from 'expo-app-intents';
 import {Platform, ScrollView, StyleSheet, useWindowDimensions, View} from 'react-native';
 import {SourceButton, SourceDialog, SourceText} from '../components/SourceUI';
-import {mobileColors as C, mobileTypography as T} from '../theme';
+import {mobileTypography as T} from '../theme';
+import {useMobileColors} from '../theme/appearance';
 import {SaveURLController, type SaveReceipt, type SystemActionOwner} from './controller';
 import type {SystemEntryRouter} from './entry-router';
 
@@ -14,6 +15,7 @@ function SaveIntentBinding({controller, router, appIntents}: {controller: SaveUR
 }
 
 export function SaveURLHost({controller, router, owner, ready, appIntents, accountLabel, t}: {controller: SaveURLController; router: SystemEntryRouter; owner: SystemActionOwner | null; ready: boolean; appIntents?: AppIntentBindingPort; accountLabel?: string; t: Translate}) {
+  const C = useMobileColors();
   const receipts = useSyncExternalStore(controller.subscribe, controller.getSnapshot, controller.getSnapshot);
   const entryIssue = useSyncExternalStore(router.subscribe, router.getSnapshot, router.getSnapshot);
   useEffect(() => {controller.activate(); void controller.receive([]); return () => controller.dispose();}, [controller]);
@@ -37,6 +39,7 @@ export function SaveURLHost({controller, router, owner, ready, appIntents, accou
 }
 
 function SingleSaveDialog({item, owner, controller, t}: {item: SaveReceipt; owner: SystemActionOwner; controller: SaveURLController; t: Translate}) {
+  const C = useMobileColors();
   const unclaimed = !item.owner && item.status !== 'invalid';
   const statusKey = unclaimed ? 'system_save_claim_message'
     : item.status === 'invalid' ? 'system_save_invalid' : item.status === 'failed' ? 'system_save_failed' : 'system_save_pending';
@@ -59,6 +62,8 @@ function ShareSaveDialog({items, receipts, owner, accountLabel, controller, fall
   controller: SaveURLController; fallback: React.ReactNode; t: Translate;
 }) {
   const {height} = useWindowDimensions();
+  const C = useMobileColors();
+  const context = [styles.context, {color: C.text}];
   const [running, setRunning] = useState<{rows: SaveReceipt[]; retrying: boolean} | null>(null);
   const [discarding, setDiscarding] = useState(false);
   const [notice, setNotice] = useState('');
@@ -75,7 +80,7 @@ function ShareSaveDialog({items, receipts, owner, accountLabel, controller, fall
   const retrying = !saving && failed.length > 0;
   const rows = running?.rows ?? (saving ? processing : retrying ? failed : items.filter(item => !item.owner));
   if (!rows.length) return <>{fallback}{notice ? <View pointerEvents="none" style={styles.notice}>
-    <SourceText accessibilityRole="alert" style={styles.noticeText}>{notice}</SourceText>
+    <SourceText accessibilityRole="alert" style={[styles.noticeText, {backgroundColor: C.text, color: C.surface}]}>{notice}</SourceText>
   </View> : null}</>;
 
   const selected = {ids: rows.map(item => item.id), owner};
@@ -124,18 +129,18 @@ function ShareSaveDialog({items, receipts, owner, accountLabel, controller, fall
     <SourceButton label={t(saveLabel)} onPress={() => void run(false)} disabled={saving || discarding}
       testID={retrying ? 'system-save-retry' : 'system-save-claim'}/>
   </>}>
-    {accountLabel ? <SourceText style={styles.context}>{t('system_save_account', {account: accountLabel})}</SourceText> : null}
-    {retrying ? <SourceText style={styles.context}>{t('system_save_share_failed_message')}</SourceText> : null}
-    {actionFailed ? <SourceText accessibilityRole="alert" style={styles.context}>{t('system_save_share_action_failed')}</SourceText> : null}
-    <SourceText accessibilityLiveRegion="polite" style={styles.context}>{caption}</SourceText>
-    <ScrollView testID="share-save-list" style={[styles.list, {maxHeight: Math.min(210, height * 0.32)}]} showsVerticalScrollIndicator>
+    {accountLabel ? <SourceText style={context}>{t('system_save_account', {account: accountLabel})}</SourceText> : null}
+    {retrying ? <SourceText style={context}>{t('system_save_share_failed_message')}</SourceText> : null}
+    {actionFailed ? <SourceText accessibilityRole="alert" style={context}>{t('system_save_share_action_failed')}</SourceText> : null}
+    <SourceText accessibilityLiveRegion="polite" style={context}>{caption}</SourceText>
+    <ScrollView testID="share-save-list" style={[styles.list, {backgroundColor: C.background, borderColor: C.border, maxHeight: Math.min(210, height * 0.32)}]} showsVerticalScrollIndicator>
       {rows.map((item, index) => {
         const status = running ? receiptsById.get(item.id)?.status : undefined;
         const rowFailed = status === 'invalid' || (status === 'failed' && !running?.retrying);
         const rowResult = status === 'complete' ? 'system_save_share_row_saved' : rowFailed ? 'system_save_share_row_failed' : null;
-        return <View key={item.id} style={[styles.row, index > 0 && styles.divider]}>
-          <SourceText numberOfLines={2} style={item.title ? styles.title : styles.url}>{item.title || item.url}</SourceText>
-          {rowResult ? <SourceText style={styles.rowResult}>{t(rowResult)}</SourceText> : null}
+        return <View key={item.id} style={[styles.row, index > 0 && [styles.divider, {borderColor: C.border}]]}>
+          <SourceText numberOfLines={2} style={item.title ? styles.title : [styles.url, {color: C.secondaryText}]}>{item.title || item.url}</SourceText>
+          {rowResult ? <SourceText style={[T.metadata, {color: C.secondaryText}]}>{t(rowResult)}</SourceText> : null}
         </View>;
       })}
     </ScrollView>
@@ -143,13 +148,12 @@ function ShareSaveDialog({items, receipts, owner, accountLabel, controller, fall
 }
 
 const styles = StyleSheet.create({
-  context: {...T.metadata, color: C.text, marginBottom: 8},
-  list: {flexShrink: 1, backgroundColor: C.background, borderWidth: 1, borderColor: C.border, borderRadius: 12},
+  context: {...T.metadata, marginBottom: 8},
+  list: {flexShrink: 1, borderWidth: 1, borderRadius: 12},
   row: {flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 44, paddingHorizontal: 12, paddingVertical: 10},
-  divider: {borderTopWidth: StyleSheet.hairlineWidth, borderColor: C.border},
+  divider: {borderTopWidth: StyleSheet.hairlineWidth},
   title: {...T.rowTitle, flex: 1},
-  url: {...T.metadata, color: C.secondaryText, flex: 1},
-  rowResult: {...T.metadata, color: C.secondaryText},
+  url: {...T.metadata, flex: 1},
   notice: {position: 'absolute', left: 24, right: 24, bottom: 72, alignItems: 'center'},
-  noticeText: {...T.metadata, borderRadius: 12, overflow: 'hidden', backgroundColor: C.text, color: C.surface, paddingHorizontal: 16, paddingVertical: 10},
+  noticeText: {...T.metadata, borderRadius: 12, overflow: 'hidden', paddingHorizontal: 16, paddingVertical: 10},
 });
