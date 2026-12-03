@@ -1,8 +1,8 @@
-import { describe, expect, it } from 'vitest'
 import { hasReaderProse, readReaderAppearance, writeReaderAppearance } from '~/composables/useReaderAppearance'
+import { describe, expect, it } from 'vitest'
 
 describe('reader appearance preferences', () => {
-  it('keeps independent overrides and clears only those values', () => {
+  it('preserves a saved size and ignores legacy typeface overrides', () => {
     const storage = new Map([['other', 'kept']])
     const port = {
       getItem: (key: string) => storage.get(key) ?? null,
@@ -10,12 +10,15 @@ describe('reader appearance preferences', () => {
       removeItem: (key: string) => { storage.delete(key) }
     }
 
-    expect(readReaderAppearance(port)).toEqual({ size: 'standard', typeface: 'original' })
-    writeReaderAppearance(port, { size: 'large', typeface: 'serif' })
-    writeReaderAppearance(port, { ...readReaderAppearance(port), size: 'small' })
-    expect(readReaderAppearance(port)).toEqual({ size: 'small', typeface: 'serif' })
-    writeReaderAppearance(port, { size: 'standard', typeface: 'original' })
-    expect([...storage]).toEqual([['other', 'kept']])
+    expect(readReaderAppearance(port)).toEqual({ size: 'standard' })
+    storage.set('slax:reader-typeface', 'serif')
+    storage.set('slax:reader-text-size', 'large')
+    expect(readReaderAppearance(port)).toEqual({ size: 'large' })
+    writeReaderAppearance(port, { size: 'small' })
+    expect(readReaderAppearance(port)).toEqual({ size: 'small' })
+    writeReaderAppearance(port, { size: 'standard' })
+    expect(readReaderAppearance(port)).toEqual({ size: 'standard' })
+    expect(storage.get('other')).toBe('kept')
   })
 
   it('includes readable HTML and excludes PDFs without metadata and photo presentations', () => {

@@ -166,7 +166,7 @@ export function useReaderInteractions(scope: ReaderScope, ports: InteractionPort
   const cancelPending = () => {pendingExternal.current = null; pendingToolbar.current = null}
   const scroll = (position: number, nearBottom: boolean) => {if (isAccountActive()) {document.scrollInfo.current = {position, nearBottom}; setToolbarIsVisible(toolbarVisible(position, nearBottom))}}
   return {overlay, overviewSource, toolbarId, toolbarIsVisible, headerMoreVisible, headerMoreOffset, externalUrl, externalDialogId, doNotAlert, gallery, transcriptVisible, youtubeTime, cues,
-    changeAppearance: (changes: Partial<ReaderAppearance>) => run(writePreferences(values => writeReaderAppearance(values, changes))),
+    changeAppearance: (changes: ReaderAppearance) => run(writePreferences(values => writeReaderAppearance(values, changes))),
     showToolbar, dismissToolbar, toolbarDidDismiss, action, external, confirmExternal, externalDidDismiss, cancelExternal, showOverview, closeOverview, handleEvent, resolveGalleryUri, cancelPending, scroll, imageActions,
     openGalleryImageAction: (source: string) => imageActions.open(source, 'gallery'),
     closeOverlay: () => setOverlay(null), showSubscription: () => setOverlay('subscription'), revoke: () => {setOverlay(null); clearError()},

@@ -1,8 +1,8 @@
+import { defaultReaderTypography, type ReaderTypography, resolveReaderTypography } from '~/utils/readerTypography'
+
 import { saveOfflineReaderTypography } from '~/offline/public-reader'
-import { defaultReaderTypography, resolveReaderTypography, type ReaderTypography } from '~/utils/readerTypography'
 
 const sizeKey = 'slax:reader-text-size'
-const typefaceKey = 'slax:reader-typeface'
 
 export function hasReaderProse(detail?: { content?: string | null; pdf?: unknown; type?: unknown } | null) {
   const content = detail?.content?.trimStart()
@@ -10,14 +10,12 @@ export function hasReaderProse(detail?: { content?: string | null; pdf?: unknown
 }
 
 export function readReaderAppearance(storage: Pick<Storage, 'getItem'>): ReaderTypography {
-  return resolveReaderTypography(storage.getItem(sizeKey), storage.getItem(typefaceKey))
+  return resolveReaderTypography(storage.getItem(sizeKey))
 }
 
 export function writeReaderAppearance(storage: Pick<Storage, 'setItem' | 'removeItem'>, appearance: ReaderTypography) {
   if (appearance.size === 'standard') storage.removeItem(sizeKey)
   else storage.setItem(sizeKey, appearance.size)
-  if (appearance.typeface === 'original') storage.removeItem(typefaceKey)
-  else storage.setItem(typefaceKey, appearance.typeface)
 }
 
 export function useReaderAppearance() {

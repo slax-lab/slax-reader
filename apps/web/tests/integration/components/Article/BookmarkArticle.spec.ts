@@ -310,12 +310,12 @@ describe('Article/BookmarkArticle', () => {
       const mark = prose.get('slax-mark').element
       const runs = pipelineRunCalls.length
 
-      await wrapper.setProps({ appearance: { size: 'large', typeface: 'serif' } })
+      await wrapper.setProps({ appearance: { size: 'large' } })
       expect(prose.attributes('data-reader-size')).toBe('large')
-      expect(prose.attributes('data-reader-typeface')).toBe('serif')
+      expect(prose.attributes('data-reader-typeface')).toBeUndefined()
       expect(prose.get('slax-mark').element).toBe(mark)
 
-      await wrapper.setProps({ appearance: { size: 'standard', typeface: 'original' } })
+      await wrapper.setProps({ appearance: { size: 'standard' } })
       expect(prose.attributes('data-reader-size')).toBeUndefined()
       expect(prose.attributes('data-reader-typeface')).toBeUndefined()
       expect(pipelineRunCalls).toHaveLength(runs)

@@ -103,8 +103,6 @@
   --slax-font-serif: 'Playfair Display', 'Noto Serif SC', 'Source Han Serif SC', 'Songti SC', 'SimSun', 'STSong', serif;
   /* 系统等宽栈（GitHub 同款） */
   --slax-font-mono: ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Monaco, Consolas, 'Liberation Mono', monospace;
-  --slax-reader-font-serif: Georgia, 'Songti SC', 'Noto Serif CJK SC', serif;
-  --slax-reader-font-sans: system-ui, 'PingFang SC', 'Noto Sans CJK SC', sans-serif;
 
   /* 字号语义 8 档（规范：根目录 DESIGN.md §5.3）：
    *   --slax-fs-display: 文章大标题 / 快照页标题 32px
