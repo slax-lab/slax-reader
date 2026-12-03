@@ -37,17 +37,3 @@ When Weixin capture exhausts its existing providers, the system SHALL preserve s
 
 - **WHEN** TikHub and the configured legacy providers all fail for a Weixin article
 - **THEN** the final diagnostic distinguishes the attempted provider failures without exposing tokens, signed URLs, article bodies, or full response payloads
-
-### Requirement: Direct Zhihu answers can use the parent question as fallback
-
-When a direct answer-detail request fails, the system SHALL attempt the existing parent-question answer-list endpoint and select the requested answer by ID when available. If neither path yields the requested answer, the existing bounded failure behavior SHALL apply.
-
-#### Scenario: Answer list contains the requested answer
-
-- **WHEN** answer-detail retrieval fails but the parent question's answer list contains the requested answer with usable content
-- **THEN** the system saves that answer body with its question title and original answer URL
-
-#### Scenario: Answer is unavailable through both paths
-
-- **WHEN** answer-detail retrieval fails and the parent-question answer list fails or does not contain the requested answer
-- **THEN** the system applies the existing bounded capture-failure behavior without inventing partial content

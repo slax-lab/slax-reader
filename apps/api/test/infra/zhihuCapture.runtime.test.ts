@@ -98,7 +98,7 @@ test('persists and reads partial Zhihu captures in Workerd without replaying suc
               return env.PROVIDER.fetch(new Request(target, outgoing));
             };
             try {
-              const originalUrl = scenario === 'answer-fallback' ? 'https://www.zhihu.com/question/123/answer/2103951272701342345' : 'https://www.zhihu.com/question/123';
+              const originalUrl = 'https://www.zhihu.com/question/123';
               const data = await fetchZhihuByUrl(context.env, originalUrl);
               if (!data) throw new Error('Expected a supported Zhihu URL');
               const result = await crawl.parseAndSaveZhihu(context, data, originalUrl, scenario, 'runtime-' + scenario);
@@ -147,7 +147,7 @@ test('persists and reads partial Zhihu captures in Workerd without replaying suc
               handler: async (request: Request) => {
                 const url = new URL(request.url)
                 const scenario = url.searchParams.get('scenario')!
-                const kind = /fetch_question_answers/i.test(url.pathname) ? 'answers' : 'detail'
+                const kind = /answer/i.test(url.pathname) ? 'answers' : 'detail'
                 const count = calls.get(scenario) ?? { detail: 0, answers: 0 }
                 count[kind] += 1
                 calls.set(scenario, count)
@@ -155,7 +155,6 @@ test('persists and reads partial Zhihu captures in Workerd without replaying suc
                   scenario === 'unavailable' ||
                   (scenario === 'answers-only' && kind === 'detail') ||
                   (scenario === 'description-only' && kind === 'answers') ||
-                  (scenario === 'answer-fallback' && /fetch_answer_detail/.test(url.pathname)) ||
                   (scenario === 'recovery' && kind === 'detail' && count.detail < 3)
                 if (failed) return Response.json({ detail: { code: 400, request_id: 'runtime-' + scenario, message: 'Request failed. Please retry.' } }, { status: 400 })
                 return Response.json({
@@ -178,7 +177,7 @@ test('persists and reads partial Zhihu captures in Workerd without replaying suc
   })
   try {
     await runtime.ready
-    for (const scenario of ['answers-only', 'description-only', 'answer-fallback', 'recovery', 'unavailable']) {
+    for (const scenario of ['answers-only', 'description-only', 'recovery', 'unavailable']) {
       const captured = await runtime.dispatchFetch('http://local/capture/' + scenario, { method: 'POST' })
       expect(captured.status, await captured.clone().text()).toBe(scenario === 'unavailable' ? 422 : 200)
       const countsBeforeRead = { ...calls.get(scenario) }
@@ -200,20 +199,20 @@ test('persists and reads partial Zhihu captures in Workerd without replaying suc
         } else {
           expect(body.html).not.toContain('Answer body retained')
         }
-        if (!['answers-only', 'answer-fallback'].includes(scenario)) {
+        if (scenario !== 'answers-only') {
           expect(body.html).toContain('Question description retained')
           expect(body.text).toContain('Question description retained')
         } else {
           expect(body.html).not.toContain('Question description retained')
         }
         expect(countsBeforeRead).toEqual(
-          ['answers-only', 'answer-fallback'].includes(scenario) ? { detail: 4, answers: 1 } : scenario === 'description-only' ? { detail: 1, answers: 4 } : { detail: 3, answers: 1 }
+          scenario === 'answers-only' ? { detail: 4, answers: 1 } : scenario === 'description-only' ? { detail: 1, answers: 4 } : { detail: 3, answers: 1 }
         )
       }
     }
     const bucket = await runtime.getR2Bucket('OSS')
     const objects = await bucket.list()
-    expect(objects.objects).toHaveLength(8)
+    expect(objects.objects).toHaveLength(6)
     expect(objects.objects.some((object: { key: string }) => object.key.includes('unavailable'))).toBe(false)
   } finally {
     await runtime.dispose()

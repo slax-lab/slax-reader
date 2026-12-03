@@ -12,13 +12,12 @@ Date: 2026-12-03
 
 | Check | Result |
 | --- | --- |
-| `pnpm api -- test` | 292 files passed, 21 skipped; 4712 tests passed, 171 skipped |
+| `pnpm api -- test` | 292 files passed, 21 skipped; 4711 tests passed, 171 skipped |
 | `pnpm api -- typecheck` | Passed after `pnpm api -- gen:all` restored branch schema artifacts |
 | `pnpm api -- lint` | 0 errors; 317 pre-existing warnings |
 | `pnpm api -- test test/script/layerArchitecture.test.ts` | Included in the 369-test affected suite; passed |
 | `pnpm api -- build` | All Worker dry-run bundles completed |
 | Focused X suite | 48 passed |
-| Focused Zhihu suites | 51 passed, including Workerd |
 | Focused Weixin/crawl suites | 161 passed |
 | Focused YouTube validation/diagnostics | 8 passed after adding `/add_url` coverage |
 | Focused GA4 telemetry | 58 passed |
@@ -57,18 +56,9 @@ An isolated `tsx` invocation executed `GA4AnalyticsClient` against a real local 
 
 The 400/429/500 and redirect branches are covered by the focused test suite. A local HTTP listener needed to produce a live 500/redirect response could not start in this environment (`listen` callback did not complete), so a live status-code check was not obtained. This is a declared agent-verification gap; the HTTP-status behavior is still exercised by the focused tests.
 
-### Workerd
-
-The Zhihu runtime test builds and executes the real Worker code in Miniflare/Workerd with an isolated provider fixture. The new direct-answer scenario verified:
-
-- answer-detail failure is followed by the parent-question answer-list request;
-- the requested answer is selected by ID;
-- reader body and source URL are persisted;
-- successful requests are not replayed on read.
-
 ## Substituted dependencies and limits
 
-- External X, Weixin, and Zhihu provider transports were substituted by local fixtures in Workerd/tests. Their real production APIs were not replayed, to avoid production-side effects and third-party charges. The implemented code paths, retries, response parsing, persistence, and failure boundaries were executed.
+- External X and Weixin provider transports were substituted by local fixtures in tests. Their real production APIs were not replayed, to avoid production-side effects and third-party charges. The implemented code paths, retries, response parsing, persistence, and failure boundaries were executed.
 - GA4 HTTP status responses were substituted in tests; the actual network failure path was executed against a real local socket.
 - The local HTTP smoke uses isolated local services, not production.
 - No visible UI or Extension change was introduced, so no UI hands-on acceptance or Extension version increment was applicable.

@@ -2,7 +2,7 @@
 
 ## Context
 
-The current X flow throws immediately when the initial status provider returns no tweets, although the existing embed and article API paths can still return usable content. Direct Zhihu answers use only the answer-detail endpoint, while the parent-question endpoint already provides a bounded answer-list path. Weixin already has ordered provider fallbacks, but the final `ZYTE_TIMEOUT` hides the distinct provider failures.
+The current X flow throws immediately when the initial status provider returns no tweets, although the existing embed and article API paths can still return usable content. Weixin already has ordered provider fallbacks, but the final `ZYTE_TIMEOUT` hides the distinct provider failures.
 
 API clients can submit a YouTube `/watch` URL without `v`, which bypasses YouTube routing and reaches the generic save flow. The API has no early invariant rejecting that malformed watch URL, and the `/add` catch does not consistently expose a safe error category in Workers logs.
 
@@ -32,12 +32,6 @@ Catch only the explicit empty-tweet outcome in the X status flow, then call the 
 
 Alternative considered: manufacture a minimal tweet from embed HTML. Rejected because it would mix article and ordinary-tweet contracts and could corrupt downstream rendering.
 
-### Zhihu direct answers
-
-Reuse the existing parent-question answer-list request in the direct-answer branch and select the requested answer by ID. Preserve the existing answer-detail-first order, bounded retries, and terminal behavior when the answer is absent. The fallback is limited to URLs that contain both question and answer IDs.
-
-Alternative considered: add a new HTML/provider fallback. Rejected because the existing provider already exposes the required content path and no new provider evidence or dependency is needed.
-
 ### Weixin diagnostics
 
 Keep the current provider order and business-terminal semantics. Preserve compact, sanitized provider failure categories through the existing failure path instead of replacing the final result with a global framework or exposing raw provider payloads.
@@ -61,7 +55,6 @@ Alternative considered: log the raw error object. Rejected because Workers netwo
 ## Risks / Trade-offs
 
 - X fallback can still return no content → Keep the explicit failure and test both recovery and exhaustion rather than claiming universal capture.
-- Parent-question fallback may not contain the requested answer in its bounded list → Return the existing failure and do not paginate or expand scope.
 - Provider diagnostics may contain URLs or credentials → Allow only compact known categories and apply URL/secret redaction before logging.
 - Early YouTube rejection changes malformed-input behavior → Limit it to `/watch` without a valid ID and test non-watch pages and both save entry points.
 - Additional provider attempts add latency → Use only existing bounded paths and preserve their current retry limits.

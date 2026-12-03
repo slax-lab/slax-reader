@@ -1,10 +1,9 @@
 # Tasks
 
-## 1. X and social capture reliability
+## 1. X and Weixin capture reliability
 
 - [x] 1.1 Add the empty-initial-tweet embed/API fallback and regression tests proving recovery, exhaustion, status-ID preservation, and unchanged transport-error behavior; run the focused X capture tests.
-- [x] 1.2 Add parent-question answer-list fallback for direct Zhihu answers and unit/Workerd tests proving answer selection, source preservation, and bounded failure; run the focused Zhihu tests.
-- [x] 1.3 Preserve sanitized Weixin provider failure categories and test exhausted fallbacks and business-terminal behavior without exposing provider payloads; run the focused Weixin/crawl tests.
+- [x] 1.2 Preserve sanitized Weixin provider failure categories and test exhausted fallbacks and business-terminal behavior without exposing provider payloads; run the focused Weixin/crawl tests.
 
 ## 2. YouTube input and save diagnostics
 
