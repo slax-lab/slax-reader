@@ -13,7 +13,7 @@ export const PREFERENCE_KEYS = {
   syncRefresh: 'powersync_refresh_time', syncToken: 'powersync_token', syncEndpoint: 'powersync_connect_url',
   syncApiOrigin: 'powersync_api_origin', syncUserId: 'powersync_user_id',
   continueReading: 'continue_reading_bookmark', detailDoNotAlert: 'user_setting_detail_do_not_alert',
-  readerTextSize: 'reader_text_size', readerTypeface: 'reader_typeface',
+  readerTextSize: 'reader_text_size',
   language: 'user_language', cacheCount: 'cache_count', downloadImages: 'download_images',
   environment: 'selected_env', deviceId: 'analytics_device_id',
 } as const;

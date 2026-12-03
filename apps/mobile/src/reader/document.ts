@@ -2,7 +2,7 @@ import { readerAssets } from './embedded.generated.ts'
 import {rewriteReaderImageTransports} from './image-transports.ts'
 import {READER_CSP} from './security.ts'
 import {mobileColors} from '../theme/index.ts'
-import type {ReaderAppearance} from './appearance.ts'
+import {readerTextScales, type ReaderAppearance} from './appearance.ts'
 
 export interface ReaderDocumentOptions {
   pageId: string
@@ -42,8 +42,8 @@ const documentPrefix = `${templateHead!.slice(0, headAt)}<meta http-equiv="Conte
 const presentationCss = `<style data-slax-mobile-presentation>
 table{width:100%}
 table.slax-table-fit{display:table}
-[data-reader-size="small"]{--reader-text-scale:0.875}
-[data-reader-size="large"]{--reader-text-scale:1.125}
+[data-reader-size="small"]{--reader-text-scale:${readerTextScales.small}}
+[data-reader-size="large"]{--reader-text-scale:${readerTextScales.large}}
 [data-reader-size], [data-reader-size] :is(div,section,article,p,li,blockquote,figure,figcaption,td,th,dt,dd,summary,h6):not(pre *,code *){
   font-size:calc(16px * var(--reader-text-scale));
   line-height:1.75;
@@ -55,12 +55,6 @@ body > div:first-child[data-reader-size] span:not(.katex, .katex span, pre span,
 [data-reader-size] table{font-size:calc(16px * var(--reader-text-scale))}
 [data-reader-size] table caption{font-size:calc(12px * var(--reader-text-scale))}
 [data-reader-size] blockquote{line-height:calc(24px * var(--reader-text-scale))}
-[data-reader-typeface="serif"]{--reader-typeface:Georgia,"Songti SC","Noto Serif CJK SC",serif}
-[data-reader-typeface="sans-serif"]{--reader-typeface:system-ui,"PingFang SC","Noto Sans CJK SC",sans-serif}
-[data-reader-typeface], [data-reader-typeface] :is(div,section,article,p,a,span,strong,em,b,i,u,s,li,blockquote,figure,figcaption,h1,h2,h3,h4,h5,h6,td,th,caption,dt,dd,summary,slax-mark):not(.katex, .katex *, pre *, code *, kbd *, samp *){
-  font-family:var(--reader-typeface);
-}
-[data-reader-typeface] :is(code,kbd,samp){font-family:"Courier New",Courier,monospace}
 :root{--slax-mark-border-color:${mobileColors.markStroke};--slax-mark-border-color-alpha:${mobileColors.markStroke}}
 ::selection{background:${mobileColors.textSelection}}
 slax-mark{-webkit-tap-highlight-color:${mobileColors.textSelection}}

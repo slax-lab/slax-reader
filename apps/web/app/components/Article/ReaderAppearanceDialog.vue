@@ -10,17 +10,8 @@
       <legend>{{ t('reader_appearance.size') }}</legend>
       <div class="choices">
         <label v-for="size in readerTextSizes" :key="size">
-          <input type="radio" :name="`${titleId}-size`" :checked="appearance.size === size" @change="emit('change', { ...appearance, size })" />
+          <input type="radio" :name="`${titleId}-size`" :checked="appearance.size === size" @change="emit('change', { size })" />
           <span>{{ t(`reader_appearance.${size}`) }}</span>
-        </label>
-      </div>
-    </fieldset>
-    <fieldset>
-      <legend>{{ t('reader_appearance.typeface') }}</legend>
-      <div class="choices">
-        <label v-for="typeface in readerTypefaces" :key="typeface">
-          <input type="radio" :name="`${titleId}-typeface`" :checked="appearance.typeface === typeface" @change="emit('change', { ...appearance, typeface })" />
-          <span>{{ t(`reader_appearance.${typeface}`) }}</span>
         </label>
       </div>
     </fieldset>
@@ -29,7 +20,7 @@
 </template>
 
 <script setup lang="ts">
-import { defaultReaderTypography, readerTextSizes, readerTypefaces, type ReaderTypography } from '~/utils/readerTypography'
+import { defaultReaderTypography, readerTextSizes, type ReaderTypography } from '~/utils/readerTypography'
 
 defineProps<{ appearance: ReaderTypography }>()
 const emit = defineEmits<{ change: [appearance: ReaderTypography] }>()

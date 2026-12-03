@@ -3,14 +3,17 @@ import {Modal, Pressable, ScrollView, StyleSheet, View, useWindowDimensions, typ
 import Reanimated, {cancelAnimation, Easing, ReduceMotion, runOnJS, useAnimatedStyle, useSharedValue, withTiming} from 'react-native-reanimated'
 import {SourceIcon, SourceText} from '../components'
 import {useReducedMotion} from '../motion/useReducedMotion'
+import {readerTextScales, type ReaderTextSize} from './appearance'
 
 /** Window-space frame of the overview excerpt, the origin of the source dialog's expansion. */
 export interface OverviewBounds {x: number; y: number; width: number; height: number}
 
 /** Source OverviewView: omit empty results and append the source arrow to the excerpt. Presses report the excerpt's frame. */
-export function OverviewExcerpt({content, prefix, onPress}: {content: string; prefix: string; onPress(bounds: OverviewBounds | null): void}) {
+export function OverviewExcerpt({content, prefix, textSize = 'standard', onPress}: {content: string; prefix: string; textSize?: ReaderTextSize; onPress(bounds: OverviewBounds | null): void}) {
   const size = useRef({width: 0, height: 0})
   if (!content) return null
+  const scale = readerTextScales[textSize]
+  const textStyle = [styles.excerptText, {fontSize: 14 * scale, lineHeight: 20 * scale}]
   const press = (event: GestureResponderEvent) => {
     const {pageX, pageY, locationX, locationY} = event.nativeEvent ?? {}
     const x = pageX - locationX, y = pageY - locationY
@@ -20,7 +23,7 @@ export function OverviewExcerpt({content, prefix, onPress}: {content: string; pr
     onLayout={(event: LayoutChangeEvent) => {const {width, height} = event.nativeEvent.layout; size.current = {width, height}}}>
     {/* Touches resolve to the excerpt itself, so the press location is relative to its frame. */}
     <View pointerEvents="none">
-      <SourceText numberOfLines={3} style={styles.excerptText}><SourceText style={[styles.excerptText, {color: '#999999'}]}>{prefix}</SourceText>{content}{' '}<SourceIcon name="ic_xs_blue_down_arrow" size={8} /></SourceText>
+      <SourceText numberOfLines={3} style={textStyle}><SourceText style={[textStyle, styles.excerptPrefix]}>{prefix}</SourceText>{content}{' '}<SourceIcon name="ic_xs_blue_down_arrow" size={8} /></SourceText>
     </View>
   </Pressable>
 }
@@ -91,7 +94,8 @@ export function OverviewDialog({visible, content, takeaways, title, closeLabel, 
 
 const styles = StyleSheet.create({
   excerpt: {marginTop: 20, backgroundColor: '#F5F5F3', borderRadius: 8, padding: 12},
-  excerptText: {fontSize: 14, lineHeight: 20, color: '#333333', fontWeight: '400', includeFontPadding: false},
+  excerptText: {color: '#333333', fontWeight: '400', includeFontPadding: false},
+  excerptPrefix: {color: '#999999'},
   modal: {flex: 1, backgroundColor: '#F5F5F3'},
   card: {position: 'absolute', backgroundColor: '#FFFFFF', borderRadius: 16, overflow: 'hidden'},
   contents: {paddingVertical: 24, paddingHorizontal: 20},

@@ -79,3 +79,13 @@ test('overview excerpt reports its window frame from the press, and omits empty 
   await act(async () => excerpt.onPress({nativeEvent: {}}))
   assert.equal(JSON.stringify(pressed), JSON.stringify([{x: 20, y: 300, width: 350, height: 64}, null]), 'An accessibility activation without coordinates falls back to the centred growth')
 }))
+
+test('overview excerpt scales the text and line height with the article body size', nativeBoundary, async () => withNativeHost(async host => {
+  const {OverviewExcerpt} = await overviewViews(host)
+  for (const [textSize, fontSize, lineHeight] of [['small', 12.25, 17.5], ['large', 15.75, 22.5], ['standard', 14, 20]]) {
+    await host.render(React.createElement(OverviewExcerpt, {content: 'Summary', prefix: 'Overview: ', textSize, onPress() {}}))
+    const text = host.props.get('reader-overview-excerpt').children.props.children
+    const style = flattenStyle(text.props.style)
+    assert.deepEqual([style.fontSize, style.lineHeight], [fontSize, lineHeight], textSize)
+  }
+}))

@@ -2,7 +2,7 @@ import React from 'react'
 import {Pressable, ScrollView, StyleSheet, View} from 'react-native'
 import {SourceText} from '../../components'
 import {mobileColors as C} from '../../theme'
-import {defaultReaderAppearance, readerTextSizes, readerTypefaces, type ReaderAppearance} from '../appearance'
+import {defaultReaderAppearance, readerTextSizes, type ReaderAppearance} from '../appearance'
 import type {Translate} from '../state/types'
 import {ReaderSheet} from './ReaderSheet'
 
@@ -10,20 +10,11 @@ interface ReaderAppearanceSheetProps {
   visible: boolean
   appearance: ReaderAppearance
   t: Translate
-  onChange(changes: Partial<ReaderAppearance>): void
+  onChange(changes: ReaderAppearance): void
   onDismiss(): void
 }
 
 export function ReaderAppearanceSheet({visible, appearance, t, onChange, onDismiss}: ReaderAppearanceSheetProps) {
-  function choices<Value extends string>(values: readonly Value[], selected: Value, change: (value: Value) => void) {
-    return <View style={styles.choices}>{values.map(value => {
-      const checked = value === selected
-      return <Pressable key={value} accessibilityRole="radio" accessibilityState={{checked}} onPress={() => change(value)}
-        style={({pressed}) => [styles.choice, checked && styles.selectedChoice, pressed && styles.pressed]}>
-        <SourceText style={[styles.choiceLabel, checked && styles.selectedLabel]}>{t(`reader_appearance_${value.replace('-', '_')}`)}</SourceText>
-      </Pressable>
-    })}</View>
-  }
   return <ReaderSheet visible={visible} onDismiss={onDismiss} testID="reader-appearance">
     <ScrollView contentContainerStyle={styles.content}>
       <View style={styles.header}>
@@ -31,9 +22,13 @@ export function ReaderAppearanceSheet({visible, appearance, t, onChange, onDismi
         <Pressable accessibilityRole="button" onPress={onDismiss} style={styles.button}><SourceText>{t('btn_close')}</SourceText></Pressable>
       </View>
       <SourceText style={styles.label}>{t('reader_appearance_size')}</SourceText>
-      {choices(readerTextSizes, appearance.size, size => onChange({size}))}
-      <SourceText style={styles.label}>{t('reader_appearance_typeface')}</SourceText>
-      {choices(readerTypefaces, appearance.typeface, typeface => onChange({typeface}))}
+      <View style={styles.choices}>{readerTextSizes.map(size => {
+        const checked = size === appearance.size
+        return <Pressable key={size} accessibilityRole="radio" accessibilityState={{checked}} onPress={() => onChange({size})}
+          style={({pressed}) => [styles.choice, checked && styles.selectedChoice, pressed && styles.pressed]}>
+          <SourceText style={[styles.choiceLabel, checked && styles.selectedLabel]}>{t(`reader_appearance_${size}`)}</SourceText>
+        </Pressable>
+      })}</View>
       <Pressable accessibilityRole="button" onPress={() => onChange(defaultReaderAppearance)} style={styles.button}>
         <SourceText>{t('reader_appearance_reset')}</SourceText>
       </Pressable>

@@ -22,10 +22,25 @@ const makeUserInfo = (overrides = {}) => ({
 })
 
 describe('UserRelatedInfoSection', () => {
+  it.each([
+    ['account', true, false],
+    ['connections', false, true]
+  ] as const)('renders only the controls for %s', async (section, hasSubscription, hasConnections) => {
+    const { default: UserRelatedInfoSection } = await import('~~/app/components/global/UserRelatedInfoSection.vue')
+    const wrapper = mountWithApp(UserRelatedInfoSection, {
+      props: { section, userInfo: makeUserInfo() }
+    })
+
+    expect(wrapper.text().includes('Subscription preferences')).toBe(hasSubscription)
+    expect(wrapper.text().includes('Skills + CLI')).toBe(hasConnections)
+    expect(wrapper.text().includes('API Key')).toBe(hasConnections)
+    expect(wrapper.text().includes('Third-party binding')).toBe(hasConnections)
+  })
+
   it('shows NavigateStyleButton for unbound telegram', async () => {
     const { default: UserRelatedInfoSection } = await import('~~/app/components/global/UserRelatedInfoSection.vue')
     const wrapper = mountWithApp(UserRelatedInfoSection, {
-      props: { userInfo: makeUserInfo({ platform: [] }) }
+      props: { section: 'connections', userInfo: makeUserInfo({ platform: [] }) }
     })
     // no telegram binding → no <p> with "Telegram:"
     const paragraphs = wrapper.findAll('p')
@@ -37,6 +52,7 @@ describe('UserRelatedInfoSection', () => {
     const { default: UserRelatedInfoSection } = await import('~~/app/components/global/UserRelatedInfoSection.vue')
     const wrapper = mountWithApp(UserRelatedInfoSection, {
       props: {
+        section: 'connections',
         userInfo: makeUserInfo({
           platform: [{ platform: 'telegram', user_name: '@testuser' }]
         })
@@ -48,7 +64,7 @@ describe('UserRelatedInfoSection', () => {
   it('shows NavigateStyleButton for unbound twitter', async () => {
     const { default: UserRelatedInfoSection } = await import('~~/app/components/global/UserRelatedInfoSection.vue')
     const wrapper = mountWithApp(UserRelatedInfoSection, {
-      props: { userInfo: makeUserInfo({ platform: [] }) }
+      props: { section: 'connections', userInfo: makeUserInfo({ platform: [] }) }
     })
     const paragraphs = wrapper.findAll('p')
     const twitterBound = paragraphs.some(p => p.text().includes('Twitter:'))
@@ -59,6 +75,7 @@ describe('UserRelatedInfoSection', () => {
     const { default: UserRelatedInfoSection } = await import('~~/app/components/global/UserRelatedInfoSection.vue')
     const wrapper = mountWithApp(UserRelatedInfoSection, {
       props: {
+        section: 'connections',
         userInfo: makeUserInfo({
           platform: [{ platform: 'twitter', user_name: '@twitteruser' }]
         })
@@ -76,7 +93,7 @@ describe('UserRelatedInfoSection', () => {
 
     const { default: UserRelatedInfoSection } = await import('~~/app/components/global/UserRelatedInfoSection.vue')
     const wrapper = mountWithApp(UserRelatedInfoSection, {
-      props: { userInfo: makeUserInfo({ platform: [] }) }
+      props: { section: 'connections', userInfo: makeUserInfo({ platform: [] }) }
     })
 
     // Find NavigateStyleButton for telegram and trigger its action

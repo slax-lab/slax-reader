@@ -156,6 +156,7 @@ const ReaderPage = forwardRef<ReaderHandle, ReaderPageProps>(function ReaderPage
   const [documentHeight, setDocumentHeight] = useState(1)
   const documentHeightPoints = useRef(1)
   const [headerHeight, setHeaderHeight] = useState(0)
+  const measuredHeaderHeight = useRef(0)
   const [footerHeight, setFooterHeight] = useState(0)
   const [viewportHeight, setViewportHeight] = useState(0)
   const [screenTop, setScreenTop] = useState(0)
@@ -250,6 +251,16 @@ const ReaderPage = forwardRef<ReaderHandle, ReaderPageProps>(function ReaderPage
       await request({ operation: 'scrollTo', argument: { y, animated } })
     }
   }, [platform, request])
+
+  const restoreAndroidAppearancePosition = useCallback(async (target: number) => {
+    if (Math.abs(target - scrollPoints.current) < 1) {
+      appearancePosition.current = null
+      return
+    }
+    const awaitingLayout = target > androidContent.current - androidScrollLayout.current.viewportHeightPoints + 1
+    appearancePosition.current = {target, awaitingLayout}
+    if (!awaitingLayout) await scrollTo(target, false)
+  }, [scrollTo])
 
   const cleanupNative = useCallback(async () => {
     const attachment = nativeAttachment.current
@@ -352,9 +363,9 @@ const ReaderPage = forwardRef<ReaderHandle, ReaderPageProps>(function ReaderPage
     // Reflow commands share one scroll position on Android, even before native layout acknowledges it.
     appearanceWork.current = appearanceWork.current.then(async () => {
       if (exited.current || processGone.current || callbacks.current.appearance !== appearance ||
-        (requestedAppearance.current?.size === appearance.size && requestedAppearance.current.typeface === appearance.typeface)) return
+        requestedAppearance.current?.size === appearance.size) return
       const start = appearancePosition.current?.target ?? scrollPoints.current
-      const headerHeight = geometryRef.current.headerHeightPoints
+      const headerHeight = measuredHeaderHeight.current
       const documentTop = platform === 'android' ? start - headerHeight : undefined
       const result = await request({operation: 'setAppearance', argument: {appearance, documentTop}})
       requestedAppearance.current = appearance
@@ -362,16 +373,12 @@ const ReaderPage = forwardRef<ReaderHandle, ReaderPageProps>(function ReaderPage
       const {delta, height} = result as {delta: number; height: number}
       if (!Number.isFinite(delta) || !Number.isFinite(height)) throw new Error('Invalid reader appearance position')
       const viewport = androidScrollLayout.current.viewportHeightPoints
-      const target = Math.max(0, Math.min(start + delta, headerHeight + height - viewport))
-      if (Math.abs(target - scrollPoints.current) < 1) {
-        appearancePosition.current = null
-        return
-      }
-      const awaitingLayout = target > androidContent.current - viewport + 1
-      appearancePosition.current = {target, awaitingLayout}
-      if (!awaitingLayout) await scrollTo(target, false)
+      const currentHeaderHeight = measuredHeaderHeight.current
+      // The DOM only measures prose reflow. Translate its anchor through the current native header.
+      const target = Math.max(0, Math.min(start + delta + currentHeaderHeight - headerHeight, currentHeaderHeight + height - viewport))
+      await restoreAndroidAppearancePosition(target)
     }).catch(reportError)
-  }, [props.appearance, platform, active, ready, request, reportError, scrollTo])
+  }, [props.appearance, platform, active, ready, request, reportError, restoreAndroidAppearancePosition])
 
   useEffect(() => {
     if (ready && active && props.marks) void request({ operation: 'drawMarks', argument: props.marks }).catch(reportError)
@@ -581,7 +588,17 @@ const ReaderPage = forwardRef<ReaderHandle, ReaderPageProps>(function ReaderPage
     renderError={props.renderError}
     testID="reader-document"
   />
-  const measuredHeader = props.header ? <View onLayout={event => setHeaderHeight(event.nativeEvent.layout.height)}>{props.header}</View> : null
+  const onHeaderLayout = (event: LayoutChangeEvent) => {
+    const height = event.nativeEvent.layout.height
+    const previousHeight = measuredHeaderHeight.current
+    measuredHeaderHeight.current = height
+    setHeaderHeight(height)
+    if (platform !== 'android' || !props.appearance || !initialPositionConsumed.current || height === previousHeight) return
+    const position = appearancePosition.current?.target ?? scrollPoints.current
+    // Keep the native header visible at the top. Once in the prose, preserve its offset from the document.
+    if (position >= previousHeight) void restoreAndroidAppearancePosition(position + height - previousHeight).catch(reportError)
+  }
+  const measuredHeader = props.header ? <View onLayout={onHeaderLayout}>{props.header}</View> : null
   const headerVisible = headerHeight === 0 || scrollPoints.current + geometry.topInsetPoints < geometry.headerHeightPoints
   const overlayOffset = Math.max(scrollPoints.current + geometry.topInsetPoints, 0)
   const NativeOverlay = props.nativeAdapter?.OverlayComponent

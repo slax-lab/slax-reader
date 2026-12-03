@@ -45,8 +45,7 @@
     <!-- 保留 .article-detail ref + articleStyle class，processors 管道 / mark 绘制依赖 -->
     <div v-else class="article-detail article-body" ref="articleDetail" :class="{ [articleStyle]: true, 'newsletter-body': isNewsletterBookmarkTarget(detail.target_url) }">
       <div ref="articleProse" class="html-text" lang="en" v-article-html="articleHTML"
-        :data-reader-size="appearance?.size !== 'standard' ? appearance?.size : undefined"
-        :data-reader-typeface="appearance?.typeface !== 'original' ? appearance?.typeface : undefined"></div>
+        :data-reader-size="appearance?.size !== 'standard' ? appearance?.size : undefined"></div>
     </div>
     <!-- Content derived from the article (YouTube AI article). Outside .article-detail on purpose:
          the original DOM, marks and processors stay untouched -->
@@ -131,7 +130,7 @@ const bookmarkArticle = ref<HTMLDivElement>()
 const articleDetail = ref<HTMLDivElement>()
 const articleProse = ref<HTMLDivElement>()
 
-watch([() => props.appearance?.size, () => props.appearance?.typeface], async () => {
+watch(() => props.appearance?.size, async () => {
   const prose = articleProse.value
   if (!prose || window.scrollY <= 0) return
   const viewportPoint = window.innerHeight / 4
@@ -422,16 +421,6 @@ defineExpose({ findQuote, articleSelection: activeSelection })
       :is(h1, h2) { font-size: calc(var(--slax-fs-h2) * var(--reader-text-scale)); }
       :is(h3, h4, h5) { font-size: calc(var(--slax-fs-brand) * var(--reader-text-scale)); }
       :is(table, td, th) { font-size: calc(var(--slax-fs-meta) * var(--reader-text-scale)); }
-    }
-
-    &[data-reader-typeface='serif'] { --reader-typeface: var(--slax-reader-font-serif); }
-    &[data-reader-typeface='sans-serif'] { --reader-typeface: var(--slax-reader-font-sans); }
-    &[data-reader-typeface] {
-      font-family: var(--reader-typeface);
-
-      :is(div, section, article, p, a, span, strong, em, b, i, u, s, li, blockquote, figure, figcaption, h1, h2, h3, h4, h5, h6, td, th, caption, dt, dd, summary, slax-mark):not(.katex, .katex *, pre *, code *) {
-        font-family: var(--reader-typeface);
-      }
     }
   }
 

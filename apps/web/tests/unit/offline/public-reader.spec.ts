@@ -1,5 +1,5 @@
-import { savePublicReader } from '../../../app/offline/save-public-reader'
 import { offlineTypographyPath, saveOfflineReaderTypography } from '../../../app/offline/public-reader'
+import { savePublicReader } from '../../../app/offline/save-public-reader'
 import { readerNavigation } from '../../../app/service-worker/offline-reader'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
@@ -45,10 +45,13 @@ describe('offline public reader', () => {
   it('uses the saved local typography on an offline copy and clears it after reset', async () => {
     network.mockResolvedValueOnce(payload('<p>Readable article</p>'))
     await savePublicReader(path, appearance)
-    await saveOfflineReaderTypography({ size: 'large', typeface: 'serif' })
-    expect(await (await openOffline(path)).text()).toContain('<article data-reader-size="large" data-reader-typeface="serif">')
+    records.set(offlineTypographyPath, Response.json({ size: 'large', typeface: 'serif' }))
+    expect(await (await openOffline(path)).text()).toContain('<article data-reader-size="large">')
+    await saveOfflineReaderTypography({ size: 'small' })
+    expect(await records.get(offlineTypographyPath)!.clone().json()).toEqual({ size: 'small' })
+    expect(await (await openOffline(path)).text()).toContain('<article data-reader-size="small">')
     expect(await (await openOffline('/b/unvisited')).text()).not.toContain('<article')
-    await saveOfflineReaderTypography({ size: 'standard', typeface: 'original' })
+    await saveOfflineReaderTypography({ size: 'standard' })
     expect(records.has(offlineTypographyPath)).toBe(false)
     expect(await (await openOffline(path)).text()).toContain('<article>Readable article</article>')
   })
