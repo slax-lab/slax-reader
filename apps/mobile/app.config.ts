@@ -97,6 +97,7 @@ const config: ExpoConfig = {
     ['expo-dev-client', { launchMode: 'most-recent' }],
     'expo-secure-store',
     'expo-localization',
+    'expo-system-ui',
     'expo-apple-authentication',
     ['expo-iap', {module: 'expo-iap'}],
     // Reader images are only ever saved (never read back): add-only iOS access, no Android media-read permissions.

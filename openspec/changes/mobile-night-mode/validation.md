@@ -1,5 +1,12 @@
 # Validation
 
+## Release metadata and native appearance follow-up
+
+- The current PR targets Mobile 1.0.37 (812), with 811 as the previous build on `dev`. The signed previews described below used 1.0.36 (811). The EAS version preflight accepted the increment.
+- Expo prebuild emitted `UIUserInterfaceStyle = Automatic` for the iOS main app and `expo_system_ui_user_interface_style = automatic` for Android. The Android build now invokes the installed System UI plugin explicitly, so the app resource overrides the library's fixed-Light default. A native configuration test reproduced the stale plist and now checks both packaging inputs.
+- The iOS simulator ran the mixed-article fixture with the generated appearance setting applied to the existing development shell. Changing the simulator system appearance repainted the same open Reader route from Night to Day. The run used synthetic article data and the development shell. Android native metadata and mounted appearance tests were verified. This pass did not sign or install an 812 store build.
+- All 41 focused Mobile release and appearance tests passed.
+
 ## Integration with dev at cdd772d7
 
 - The merge preserves the size-only Reader preference and the size-aware HTML overview excerpt from the merged settings change. The Reader and overview retain the Mobile palette, and the generated Mobile embed includes both the size command and the night-mode command. The portable bridge is unchanged.
@@ -36,7 +43,7 @@
 - An isolated preview instance on the physical RMX3841 rendered the revised Settings screen, initially showing Follow System. The device reported that system night mode was on and the app used its night status-bar style. Native taps selected Day, then Night, then Follow System, with the matching selection and app status-bar style after each change.
 - On the physical iPhone 12, the first revised Settings smoke used the previous native shell and showed Follow System with the light palette. Invoking the mounted Settings actions selected Night and the same running app switched to the night status-bar style. This development fixture stores device appearance inside its own sandbox. The same selection carried into sign-in agreements and the Reader. The outline and tag sheet rendered with the night palette.
 - Xcode built and signed the revised iPhone package. Its package ID, version metadata and Automatic interface style were verified before the in-place install on the physical iPhone 12. The first cold launch was blocked by the lock screen. A later cold launch succeeded and loaded the current development bundle. The mounted Settings picker selected Day, Follow System and Night with the matching status-bar style.
-- Both previews used synthetic data and local development app identifiers. The Mobile production package version and build were retained at 1.0.36 (811).
+- Those previews used synthetic data, local development app identifiers, and version 1.0.36 (811).
 - Gradle built the revised Android APK. Its package ID and version metadata were verified before an in-place install of the isolated preview on the physical RMX3841. It launched. Native taps selected Day, a cold relaunch preserved Day, and selecting Follow System restored the device's night palette.
 - With the aligned development bundle, the physical Android preview rendered the Search input and sidebar in night mode. The Settings and About glyphs matched the brightness of the surrounding menu glyphs. On both phones, the same fixture Reader document stayed at its restored position after selecting Large and Serif and continued to open its existing annotation thread. The device smoke used the installed night preview shells and current JavaScript. The upstream native iOS Share handoff change was not rebuilt or exercised through the system share sheet in this pass.
 

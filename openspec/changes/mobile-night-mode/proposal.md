@@ -15,9 +15,11 @@ Readers need consistent Mobile appearance across sign-in, browsing, reading and 
 
 ## Preview Approval
 
-On December 2, 2026, the requester approved the warm charcoal palette shown on sign-in, HTML article detail and Library. The first preview supported manual night mode on those screens, and the requester asked to install it on both connected devices. The requester then confirmed the revised app-wide scope, the Settings-only selector with Day, Night and Follow System, and Follow System as the default. Mobile version 1.0.36 and build 811 were retained by request.
+On December 2, 2026, the requester approved the warm charcoal palette shown on sign-in, HTML article detail and Library. The first preview supported manual night mode on those screens, and the requester asked to install it on both connected devices. The requester then confirmed the revised app-wide scope, the Settings-only selector with Day, Night and Follow System, and Follow System as the default. The previews used Mobile 1.0.36 (811) by request.
 
 The requester then approved implementing the Web appearance handoff and the previewed About logo treatment.
+
+On December 3, 2026, the requester asked to increment the Mobile version for PR #773. The PR targets 1.0.37 (812).
 
 ## Non-goals
 
