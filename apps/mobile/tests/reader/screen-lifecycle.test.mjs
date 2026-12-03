@@ -64,7 +64,7 @@ for (const {platform, kind, initialRssError} of [
   const {createRoot} = await import('react-dom/client')
   const preferences = new PreferenceStore(new MemoryPreferences({user_id: 'fixture-user', continue_reading_bookmark: 'previous'}))
   let preferenceWrites = 0, optionWrites = 0, renders = 0, toolbarVisible = false, commentVisible = false, options, readerProps, selectionMenuProps, skeletonProps, galleryProps, refreshRows, articleReads = 0, backBlocked = false, toolbarProps, committedExits = 0
-  let appearanceProps
+  let appearanceProps, overviewProps
   const readerObserve = await countingObserve(loadComponent)
   const bookmarkWrites = [], collectionReads = [], localWrites = [], rssSaves = [], savedEntries = [], imageReads = []
   let failRssSave = true
@@ -140,7 +140,7 @@ for (const {platform, kind, initialRssError} of [
     '../reader': {ReaderWebView: React.forwardRef((props, ref) => {readerProps = props; React.useEffect(() => {props.onEvent?.({type: 'domReady'}, 'fixture-page')}, []); React.useImperativeHandle(ref, () => ({commitExit: async () => {committedExits++}, clearSelection: async () => {}, flushPosition: async () => {}}), []); return null}), toolbarVisible: coordinates.toolbarVisible},
     '../reader/input': input,
     '../reader/ReaderOverlays': {CommentPanel: props => {commentVisible = props.visible; return null}, FloatingActions: nil, OutlineSheet: nil, ReaderToolbar: props => {toolbarVisible = props.visible; toolbarProps = props; return null}, SelectionMenu: props => {selectionMenuProps = props; return null}, TranscriptSheet: nil},
-    '../reader/ImageGallery': {ImageGallery: props => {galleryProps = props; return null}}, '../reader/OverviewViews': {OverviewDialog: nil, OverviewExcerpt: nil},
+    '../reader/ImageGallery': {ImageGallery: props => {galleryProps = props; return null}}, '../reader/OverviewViews': {OverviewDialog: nil, OverviewExcerpt: props => {overviewProps = props; return null}},
     '../reader/components/ReaderAppearanceSheet': {ReaderAppearanceSheet: props => {appearanceProps = props; return null}},
     '../reader/components/CommentPanel': {CommentPanel: props => {commentVisible = props.visible; return null}}, '../reader/components/OutlineSheet': {OutlineSheet: nil},
     '../reader/gallery-resource': {resolveGalleryImage},
@@ -208,9 +208,10 @@ for (const {platform, kind, initialRssError} of [
       assert.equal(appearanceProps.visible, false)
       await act(async () => {appearanceProps.onChange({size: 'large'})})
       assert.equal(readerProps.appearance.size, 'large')
-      assert.equal(readerProps.appearance.typeface, 'original')
-      await act(async () => {appearanceProps.onChange({size: 'standard', typeface: 'original'})})
+      assert.equal(await withRenderedElement(readerProps.header, () => overviewProps.textSize), 'large', 'The overview preview receives the same live text size as the prose')
+      await act(async () => {appearanceProps.onChange({size: 'standard'})})
       assert.equal(readerProps.appearance.size, 'standard')
+      assert.equal(await withRenderedElement(readerProps.header, () => overviewProps.textSize), 'standard')
       assert.ok(articleReads >= 2, 'The actual cached article branch and explicit refresh both ran')
       await act(async () => {await readerProps.onPositionFlush(321, 'background', 'fixture-page')})
       const sourceCacheKey = bookmarkCacheKey('fixture-bookmark', kind === 'collection' ? 'fixture-owner' : undefined)
@@ -484,7 +485,7 @@ for (const {controlledDirectory, debug, observes, name} of [
     await act(async () => root.render(React.createElement(exported.ReaderWebView, {...readerProps, nightMode: true})))
     assert.deepEqual(nativeCalls.slice(commandsBeforePalette), [['night-mode', pageId, true]])
     assert.equal(documentProps.source, originalSource, 'The mode changes in the mounted article document')
-    const appearance = {size: 'large', typeface: 'serif'}
+    const appearance = {size: 'large'}
     await act(async () => root.render(React.createElement(exported.ReaderWebView, {...readerProps, nightMode: true, appearance})))
     assert.equal(documentProps.source, originalSource, 'Typography updates use the same source as a live palette change')
     await act(async () => root.render(React.createElement(exported.ReaderWebView, {...readerProps, nightMode: true, appearance, locale: 'en'})))
@@ -581,7 +582,7 @@ test('actual Android Reader waits for the native scroll content and viewport bef
       currentUserId: 7, initialPosition: 240, header: React.createElement('div', null, 'Article header'),
       onPositionFlush: value => persisted.push(value), onPositionChange: value => published.push(value),
     }
-    const standard = {size: 'standard', typeface: 'original'}
+    const standard = {size: 'standard'}
     const render = (appearance = standard, nightMode = false) => root.render(React.createElement(exported.ReaderWebView, {...readerProps, appearance, nightMode}))
     await act(async () => render())
     const pageId = /"pageId":"([^"]+)"/.exec(documentProps.source.html)[1]
@@ -629,20 +630,22 @@ test('actual Android Reader waits for the native scroll content and viewport bef
     await act(async () => {
       appStateChanged('active')
       scrollProps.onScroll({nativeEvent: {contentOffset: {y: 850}, contentSize: {height: nativeContentHeight}, layoutMeasurement: {height: nativeViewportHeight}}})
-      render({size: 'large', typeface: 'original'}, true)
+      render({size: 'large'}, true)
     })
     assert.deepEqual(modeCommands, [[pageId, true], [pageId, true]], 'Resume restores the palette if the bridge cancelled an in-flight command')
     assert.equal(appearanceCommands.length, 1)
-    await act(async () => render({size: 'large', typeface: 'serif'}))
+    await act(async () => measuredHeaderProps.onLayout({nativeEvent: {layout: {height: 411}}}))
+    await act(async () => render({size: 'small'}))
     assert.deepEqual(modeCommands.at(-1), [pageId, false], 'A palette change can update the active page while reflow is queued')
     assert.equal(documentProps.source, originalSource)
     assert.equal(appearanceCommands.length, 1, 'The second change waits for first anchor compensation')
     await act(async () => finishFirstChoice())
     assert.deepEqual(appearanceCommands.map(command => command.documentTop), [457, 657])
-    assert.equal(nativeCalls.length, 1, 'Neither target fits the old native scroll range')
-    nativeContentHeight = 393 + 2050
+    assert.equal(nativeCalls.at(-1).y, 868, 'Only the header shift fits the old native scroll range')
+    await act(async () => measuredHeaderProps.onLayout({nativeEvent: {layout: {height: 399}}}))
+    nativeContentHeight = 399 + 2050
     await act(async () => scrollProps.onContentSizeChange(402, nativeContentHeight))
-    assert.equal(nativeCalls.at(-1).y, 1125, 'The committed layout restores both accumulated typography offsets')
+    assert.equal(nativeCalls.at(-1).y, 1131, 'The committed layout restores the accumulated prose offsets and the net header shift')
     assert.equal(/"pageId":"([^"]+)"/.exec(documentProps.source.html)[1], pageId, 'Typography keeps the document identity')
 
   } finally {

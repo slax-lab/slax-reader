@@ -2,6 +2,7 @@ import { configuredCookieName, persistSessionCookie, readStringCookie } from '~/
 import { clearPendingEmailLogins } from '~/utils/pendingEmailLogin'
 import { beginSignInLanguage, completeSignInLanguage } from '~/utils/signInLanguage'
 
+import type { AppLocale } from '@commons/frontend-types/locale'
 import type { FetchOptions } from '@commons/frontend-utils/request'
 import { RESTMethodPath } from '@slax-reader/contracts/const'
 import type { EmailCodeInput, EmailLinkInput } from '@slax-reader/contracts/email-auth'
@@ -29,6 +30,7 @@ const useAuth = {
   async requestAuth(options: { redirect: string; affCode: string; authAttribution?: WebAuthAttribution }) {
     const { redirect, affCode, authAttribution } = options
     const $config = useRuntimeConfig().public
+    const pageLocale = useNuxtApp().$i18n.locale.value
     const url = `https://accounts.google.com/o/oauth2/v2/auth`
     const params = {
       client_id: $config.GOOGLE_OAUTH_CLIENT_ID as string,
@@ -41,16 +43,18 @@ const useAuth = {
         target: redirect,
         affCode: affCode,
         platform: 'google',
+        pageLocale,
         auth_attribution: authAttribution
       })
     }
 
-    beginSignInLanguage('google', useNuxtApp().$i18n.locale.value, $config.COOKIE_DOMAIN)
+    beginSignInLanguage('google', pageLocale, $config.COOKIE_DOMAIN)
     location.href = url + '?' + new URLSearchParams(params)
   },
   async requestAppleAuth(options: { redirect: string; affCode: string; authAttribution?: WebAuthAttribution }) {
     const { redirect, affCode, authAttribution } = options
     const $config = useRuntimeConfig().public
+    const pageLocale = useNuxtApp().$i18n.locale.value
     const url = `https://appleid.apple.com/auth/authorize`
     const params = {
       client_id: $config.APPLE_OAUTH_CLIENT_ID as string,
@@ -63,11 +67,12 @@ const useAuth = {
         target: redirect,
         affCode: affCode,
         platform: 'apple',
+        pageLocale,
         auth_attribution: authAttribution
       })
     }
 
-    beginSignInLanguage('apple', useNuxtApp().$i18n.locale.value, $config.COOKIE_DOMAIN)
+    beginSignInLanguage('apple', pageLocale, $config.COOKIE_DOMAIN)
     location.href = url + '?' + new URLSearchParams(params)
   },
   async grantAuth(
@@ -76,7 +81,7 @@ const useAuth = {
     affCode: string,
     platformType: 'google' | 'apple' = 'google',
     authAttribution?: WebAuthAttribution,
-    options: Pick<FetchOptions, 'signal' | 'errorInterceptors'> = {}
+    { pageLocale, ...options }: Pick<FetchOptions, 'signal' | 'errorInterceptors'> & { pageLocale?: AppLocale } = {}
   ): Promise<string> {
     const $config = useRuntimeConfig().public
     const clientIdRef = {
@@ -87,6 +92,8 @@ const useAuth = {
     const resp = await request().post<{ token: string }>({
       ...options,
       url: RESTMethodPath.LOGIN,
+      // With no starting page locale, the API uses the browser's Accept-Language.
+      headers: { 'X-CLIENT-LOCALE': pageLocale ?? '' },
       body: {
         code,
         aff_code: affCode,

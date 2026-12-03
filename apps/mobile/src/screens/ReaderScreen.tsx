@@ -26,7 +26,7 @@ import {PdfNotesSheet} from '../reader/components/PdfNotesSheet'
 import {ReaderDialogs} from '../reader/components/ReaderDialogs'
 import {ReaderContent} from '../reader/components/ReaderContent'
 import {ReaderAppearanceSheet} from '../reader/components/ReaderAppearanceSheet'
-import {readReaderTextSize, readReaderTypeface} from '../reader/appearance'
+import {readReaderTextSize} from '../reader/appearance'
 import {useReaderLifecycle} from '../reader/state/useReaderLifecycle'
 import {useReaderBookmark, readerPresentationIdentity} from '../reader/state/useReaderBookmark'
 import {useReaderDocument} from '../reader/state/useReaderDocument'
@@ -55,8 +55,8 @@ function useReaderSettings(): PreferenceValues {
 export function ReaderScreen({navigation, route}: MobileScreenProps<'Reader'>) {
   const {runtime, api, repositories, cache, preferences, session, sessions, t, locale, config, fixtureOnly, nativeResourceOwner} = useReadingMobile()
   const settings = useReaderSettings()
-  const readerTextSize = useMobileSettings(readReaderTextSize), readerTypeface = useMobileSettings(readReaderTypeface)
-  const appearance = useMemo(() => ({size: readerTextSize, typeface: readerTypeface}), [readerTextSize, readerTypeface])
+  const readerTextSize = useMobileSettings(readReaderTextSize)
+  const appearance = useMemo(() => ({size: readerTextSize}), [readerTextSize])
   const C = useMobileColors()
   const night = C !== mobileColors
   const observer = useControlledUpgradeReaderObserver(), safeArea = useSafeAreaInsets(), telemetry = useTelemetry()
@@ -143,16 +143,17 @@ export function ReaderScreen({navigation, route}: MobileScreenProps<'Reader'>) {
   const showOverview = useEvent((source?: OverviewBounds | null) => interactions.showOverview(source))
   const showTags = useEvent(() => interactions.showTags())
   const saveButton = useMemo(() => <RssSaveButton loading={document.loading} rss={document.rss} t={t} onSave={saveRss} />, [document.loading, document.rss, t, saveRss])
-  const overview = useMemo(() => <ReaderAiExcerpt state={ai.overview} prefix={t('overview_prefix')} onPress={showOverview} />, [ai.overview, t, showOverview])
-  const header = useMemo(() => isPreview ? <RssReaderHeader top={safeArea.top} rss={document.rss} error={document.rssError} originalUrl={originalUrl} saveButton={saveButton} t={t} onOriginal={openOriginal} /> :
-    <ReaderHeader top={safeArea.top} title={title} record={bookmark.record} pdf={document.pdf} isPdf={isPdf} originalUrl={originalUrl} isCollection={isCollection}
-      selectedTags={bookmark.selectedTags} overview={overview} t={t} onOriginal={openOriginal} onTags={showTags} onOverview={showOverview} />,
-  [isPreview, safeArea.top, document.rss, document.rssError, originalUrl, saveButton, t, openOriginal, title, bookmark.record, document.pdf, isPdf, isCollection, bookmark.selectedTags, overview, showTags, showOverview])
   const {pdf, html, contentError, documentReady, nativeFailure, rssError} = document
   const appearanceAvailable = useMemo(() => {
     const content = html?.trimStart()
     return !isPdf && !isPreview && Boolean(content && !content.startsWith('<slax-photo-swipe-topic'))
   }, [html, isPdf, isPreview])
+  const overviewTextSize = appearanceAvailable ? readerTextSize : 'standard'
+  const overview = useMemo(() => <ReaderAiExcerpt state={ai.overview} prefix={t('overview_prefix')} textSize={overviewTextSize} onPress={showOverview} />, [ai.overview, t, overviewTextSize, showOverview])
+  const header = useMemo(() => isPreview ? <RssReaderHeader top={safeArea.top} rss={document.rss} error={document.rssError} originalUrl={originalUrl} saveButton={saveButton} t={t} onOriginal={openOriginal} /> :
+    <ReaderHeader top={safeArea.top} title={title} record={bookmark.record} pdf={document.pdf} isPdf={isPdf} originalUrl={originalUrl} isCollection={isCollection}
+      selectedTags={bookmark.selectedTags} overview={overview} t={t} onOriginal={openOriginal} onTags={showTags} onOverview={showOverview} />,
+  [isPreview, safeArea.top, document.rss, document.rssError, originalUrl, saveButton, t, openOriginal, title, bookmark.record, document.pdf, isPdf, isCollection, bookmark.selectedTags, overview, showTags, showOverview])
   useEffect(() => {if (readerIsInteractive(documentReady, contentError, rssError, nativeFailure)) markInteractive()}, [contentError, documentReady, markInteractive, nativeFailure, rssError])
   const {panel, selection, policy = bookmark.policy} = {...annotations, policy: bookmark.policy}
   const isRouteRemoved = useEvent(() => !navigation.getState().routes.some(value => value.key === route.key))

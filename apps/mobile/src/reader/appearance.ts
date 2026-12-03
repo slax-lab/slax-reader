@@ -1,28 +1,21 @@
 import {PREFERENCE_KEYS, type PreferenceValues} from '../data/preferences.ts'
 
 export const readerTextSizes = ['small', 'standard', 'large'] as const
-export const readerTypefaces = ['original', 'serif', 'sans-serif'] as const
+export type ReaderTextSize = typeof readerTextSizes[number]
+export const readerTextScales: Record<ReaderTextSize, number> = {small: 0.875, standard: 1, large: 1.125}
 
 export interface ReaderAppearance {
-  size: typeof readerTextSizes[number]
-  typeface: typeof readerTypefaces[number]
+  size: ReaderTextSize
 }
 
-export const defaultReaderAppearance: ReaderAppearance = {size: 'standard', typeface: 'original'}
+export const defaultReaderAppearance: ReaderAppearance = {size: 'standard'}
 
-export function readReaderTextSize(values: PreferenceValues): ReaderAppearance['size'] {
+export function readReaderTextSize(values: PreferenceValues): ReaderTextSize {
   const size = values[PREFERENCE_KEYS.readerTextSize]
   return size === 'small' || size === 'large' ? size : 'standard'
 }
 
-export function readReaderTypeface(values: PreferenceValues): ReaderAppearance['typeface'] {
-  const typeface = values[PREFERENCE_KEYS.readerTypeface]
-  return typeface === 'serif' || typeface === 'sans-serif' ? typeface : 'original'
-}
-
-export function writeReaderAppearance(values: PreferenceValues, changes: Partial<ReaderAppearance>) {
-  if (changes.size === 'standard') delete values[PREFERENCE_KEYS.readerTextSize]
-  else if (changes.size) values[PREFERENCE_KEYS.readerTextSize] = changes.size
-  if (changes.typeface === 'original') delete values[PREFERENCE_KEYS.readerTypeface]
-  else if (changes.typeface) values[PREFERENCE_KEYS.readerTypeface] = changes.typeface
+export function writeReaderAppearance(values: PreferenceValues, {size}: ReaderAppearance) {
+  if (size === 'standard') delete values[PREFERENCE_KEYS.readerTextSize]
+  else values[PREFERENCE_KEYS.readerTextSize] = size
 }

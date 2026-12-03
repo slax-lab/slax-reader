@@ -267,7 +267,7 @@ export class SubscriptionAppleService {
         pay_price: 'US$5.99',
         pay_interval: 'Month',
         origin_price: 'US$9.99',
-        feature_supplement: '💡 All these Pro features are now available on the web app — and we’re bringing them to mobile soon!',
+        feature_supplement: '💡 Interactive AI chat is available on the web and coming to mobile soon.',
         feature: ['Everything in Free, plus:', 'Interactive AI chat', 'Auto-tagging', 'Advanced semantic search', 'Priority support', 'Instant AI outline'],
         highlight: [0]
       },

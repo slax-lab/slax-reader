@@ -89,11 +89,12 @@ export enum BookmarkActionType {
   DELETE = 1
 }
 
+export type CollectionResume = { id: string; url: string }
+
 export type MessageType =
   | {
       action:
         | MessageTypeAction.QueryHTMLContent
-        | MessageTypeAction.ShowCollectPopup
         | MessageTypeAction.HideCollectPopup
         | MessageTypeAction.OpenWelcome
         | MessageTypeAction.CheckLogined
@@ -101,6 +102,7 @@ export type MessageType =
         | MessageTypeAction.QueryPinnedStatus
         | MessageTypeAction.ContentScriptReady
     }
+  | { action: MessageTypeAction.ShowCollectPopup; resume?: CollectionResume }
   | {
       action: MessageTypeAction.PinnedStatusUpdate
       isOnToolbar: boolean

@@ -1,5 +1,12 @@
 # Validation
 
+## Integration with dev at cdd772d7
+
+- The merge preserves the size-only Reader preference and the size-aware HTML overview excerpt from the merged settings change. The Reader and overview retain the Mobile palette, and the generated Mobile embed includes both the size command and the night-mode command. The portable bridge is unchanged.
+- All 64 focused Reader tests passed. They include changing palette while Android size reflow is in flight, retaining the viewport and the open WebView document, and keeping the PDF overview at its original size. All 24 targeted Web theme and embedded agreement tests passed. Strict OpenSpec validation passed all 213 items.
+- `pnpm mobile -- check` passed with 1,419 tests passing, zero failing, and three skipped because the local Android HTTP dependencies were unavailable. `pnpm mobile -- bundle --max-workers 1` exported both Android and iOS Hermes bundles.
+- The merged JavaScript rendered the mixed article and its overview in the installed iOS simulator fixture. The fixture binary pins the system interface to Light, so this run confirms the Day rendering and does not establish a new native Follow System or Night acceptance result. The mounted Reader tests cover the merged palette changes.
+
 ## Sources and coverage
 
 - The first preview covered sign-in, saved articles and HTML Reader. The approved revision adds one Settings selector and extends the palette to the Mobile-owned shell and content. This record separates the revised previews from the original native packages.

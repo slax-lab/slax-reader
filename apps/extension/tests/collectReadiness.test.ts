@@ -7,6 +7,7 @@ let stored: Record<string, unknown>
 const sendMessage = vi.fn()
 const auth = { checkLogin: vi.fn().mockResolvedValue(true) }
 const tab = { id: 12, url: 'https://www.youtube.com/watch?v=aircAruvnKk' }
+const resume = { id: 'pending-id', url: tab.url }
 
 beforeEach(async () => {
   stored = {}
@@ -70,6 +71,22 @@ describe('collector readiness after SPA navigation / service worker restart', ()
     await BrowserService.openCollectPopup(tab as any, 'open_collect', auth)
     expect(sendMessage).toHaveBeenCalledWith(tab.id, { action: MessageTypeAction.ContentScriptReady })
     expect(sendMessage).not.toHaveBeenCalledWith(tab.id, { action: MessageTypeAction.ShowCollectPopup })
+  })
+
+  test('a resumed collection sends the expected URL only to the original top frame', async () => {
+    sendMessage.mockResolvedValue({ ready: true, kind: 'html' })
+    await BrowserService.markContentScriptReady(tab.id)
+    await BrowserService.openCollectPopup(tab as any, 'open_collect', auth, resume)
+    expect(sendMessage).toHaveBeenLastCalledWith(tab.id, { action: MessageTypeAction.ShowCollectPopup, resume }, { frameId: 0 })
+  })
+
+  test('a resumed collection skips a replacement page or a URL now serving a PDF', async () => {
+    sendMessage.mockResolvedValue({ ready: true, kind: 'pdf' })
+    await BrowserService.markContentScriptReady(tab.id)
+    await BrowserService.openCollectPopup({ ...tab, url: 'https://example.test/other' } as any, 'open_collect', auth, resume)
+    expect(sendMessage).not.toHaveBeenCalled()
+    await BrowserService.openCollectPopup(tab as any, 'open_collect', auth, resume)
+    expect(sendMessage).toHaveBeenCalledExactlyOnceWith(tab.id, { action: MessageTypeAction.ContentScriptReady })
   })
 })
 

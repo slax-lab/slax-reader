@@ -33,12 +33,14 @@ import { authToken } from '@/middleware/auth'
 import { randomUUID } from 'crypto'
 import { selectDORegion } from '@/utils/location'
 import { readerBookmarkUuid } from '@slax-reader/contracts'
-import { BookmarkForkService } from './bookmarkFork'
+import { BookmarkForkService, type CompletedFork } from './bookmarkFork'
 import { MediaSnapshotService } from './mediaSnapshot'
 import { BookmarkReadService } from './bookmarkRead'
 import { snapshotBundleMembers } from '@/utils/snapshotBundle'
 import { forkError } from '@/utils/bookmarkForkError'
 import { dispatchVectorMaintenance } from './vectorMaintenanceHooks'
+
+type UrlBookmarkResult = number | ({ kind: 'completed'; bookmark_id: number } & Pick<CompletedFork, 'fork_receipt'>) | { id: string; info: queueParseMessage }
 
 type ImportedFork = {
   kind: 'completed'
@@ -371,12 +373,7 @@ export class BookmarkService extends BookmarkReadService {
     return batchMessage
   }
 
-  private async createUrlBookmark(
-    ctx: ContextManager,
-    req: addUrlBookmarkReq,
-    callback: callbackType,
-    callbackPayload: any = {}
-  ): Promise<number | { kind: 'completed'; bookmark_id: number } | { id: string; info: queueParseMessage }> {
+  private async createUrlBookmark(ctx: ContextManager, req: addUrlBookmarkReq, callback: callbackType, callbackPayload: any = {}): Promise<UrlBookmarkResult> {
     if (!req.target_url) throw ErrorParam()
 
     const target_url = new URL(req.target_url)
@@ -1446,7 +1443,12 @@ export class BookmarkService extends BookmarkReadService {
     assertExternalNewsletterTarget(req?.target_url)
     const source = readerBookmarkUuid(req?.target_url, [ctx.env.FRONT_END_URL])
     if (source)
-      return { kind: 'completed' as const, ...(await (callback === callbackType.NOT_CALLBACK ? this.forkService.admit(ctx, source) : this.forkService.fork(ctx, source))) }
+      return {
+        kind: 'completed' as const,
+        ...(await (callback === callbackType.NOT_CALLBACK
+          ? this.forkService.admit(ctx, source, req.snapshot_save === true && !req.import_only)
+          : this.forkService.fork(ctx, source)))
+      }
     // Covers /add_url, Telegram and the CLI; the extension and iOS share go through addBookmark
     await this.labService.assertUrlAllowed(ctx, req.target_url)
     try {

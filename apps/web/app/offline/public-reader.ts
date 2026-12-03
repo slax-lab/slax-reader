@@ -19,7 +19,7 @@ export const offlineTypographyPath = '/__offline-reader/typography'
 
 export async function saveOfflineReaderTypography(typography: ReaderTypography) {
   const cache = await caches.open(publicReaderCache)
-  if (typography.size === 'standard' && typography.typeface === 'original') {
+  if (typography.size === 'standard') {
     await cache.delete(offlineTypographyPath)
     return
   }

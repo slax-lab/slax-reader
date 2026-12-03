@@ -316,6 +316,15 @@ export class UserRepo {
     return await this.prismaPg().sr_platform_bind.findMany({ where: { user_id: userId } })
   }
 
+  public async getActiveLoginBindings(userId: number) {
+    return await this.prismaPg().$queryRaw<{ platform: string; user_name: string }[]>`
+      SELECT binding.platform, binding.user_name FROM sr_platform_bind binding
+      JOIN sr_user account ON account.id = binding.user_id
+      WHERE binding.user_id = ${userId} AND account.deleted_at IS NULL
+        AND binding.platform IN ('mail', 'google', 'apple') AND CURRENT_TIMESTAMP IS NOT NULL
+    `
+  }
+
   public async unbindPlatform(userId: number, platform: platformBindType) {
     if (platform === platformBindType.NEWSLETTER) throw ErrorParam()
     return await this.prismaPg().sr_platform_bind.deleteMany({ where: { user_id: userId, platform: platform } })

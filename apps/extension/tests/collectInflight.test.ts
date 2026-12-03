@@ -17,7 +17,7 @@ it('guards Collect programmatic/reopen submissions until the request settles', a
     RESTMethodPath: { ADD_BOOKMARK: '/add' }, getRequestParams: () => ({}),
     props: { browser: { runtime: { sendMessage: vi.fn() } } },
     MessageTypeAction: {}, BookmarkActionType: {}, RequestError: class extends Error {},
-    window: { location: { href: 'https://example.com' } }, setTimeout: vi.fn()
+    window: { location: { href: 'https://example.com' } }, setTimeout: vi.fn(), closePopup: vi.fn(), resumedCollection: false
   }
   const create = new Function(...Object.keys(context), `let keepPopupOpen = false; ${compiled.code}; return addBookmark`)
   const add = create(...Object.values(context))

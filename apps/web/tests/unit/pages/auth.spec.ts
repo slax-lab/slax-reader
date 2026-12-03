@@ -48,6 +48,13 @@ afterEach(() => {
 })
 
 describe('OAuth callback recovery', () => {
+  it.each([['zh', 'zh'], ['fr', undefined], [undefined, undefined]] as const)('forwards only a supported page locale from OAuth state (%s)', async (pageLocale, expected) => {
+    env.route.query.state = JSON.stringify({ redirectUrl: 'https://auth.test/auth', platform: 'google', pageLocale })
+    mountWithApp(AuthPage)
+    await flushPromises()
+    expect(env.grantAuth.mock.calls[0]![5].pageLocale).toBe(expected)
+  })
+
   it('replaces a pending login with persistent recovery at 20 seconds and cancels the request', async () => {
     const wrapper = mountWithApp(AuthPage)
     await vi.advanceTimersByTimeAsync(19_999)

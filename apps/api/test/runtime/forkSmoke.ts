@@ -187,11 +187,15 @@ export async function prepareForkSmoke(resources: LocalResources, container: str
           assert.equal(response.status, 200)
           return { response, result: { data: (await response.json()) as any } }
         }
-        const fork = async (sourceUuid: string, wait = true) => {
-          const response = await call('/v1/bookmark/add_url', { target_url: `${readerOrigin}/b/${sourceUuid}`, tags: [] })
+        const fork = async (sourceUuid: string, wait = true, snapshotSave = false, expectReceipt = snapshotSave) => {
+          const response = await call('/v1/bookmark/add_url', {
+            target_url: `${readerOrigin}/b/${sourceUuid}`,
+            tags: [],
+            ...(snapshotSave ? { snapshot_save: true } : {})
+          })
           let destinationUuid = ''
           if (response.result.code === 200) {
-            assert.deepEqual(response.result.data, { bmId: '' })
+            assert.deepEqual(response.result.data, { bmId: '', ...(expectReceipt ? { fork_receipt: 'queued_generic' } : {}) })
             const target = sql(`SELECT b.target_url FROM sr_user_bookmark ub JOIN sr_bookmark b ON b.id=ub.bookmark_id WHERE ub.uuid=${sqlString(sourceUuid)}`).replace(
               /^slax-pdf:\/\/[0-9]+\//,
               'slax-pdf://1/'
@@ -202,6 +206,9 @@ export async function prepareForkSmoke(resources: LocalResources, container: str
           }
           return { ...response, destinationUuid }
         }
+        // Use a verified delivery fixture without changing the profile used by the other smoke operations.
+        sql("INSERT INTO sr_platform_bind(user_id, platform, platform_id, user_name, created_at) VALUES (1,'mail','fork-receipt@example.test','fork-receipt@example.test',now())")
+        const receiptSources = new Set(['html', 'shortcut', 'podcast'])
         const saved: Record<string, any> = {}
         const matchingLabs: Record<string, string> = { uploadedPdf: 'pdf', urlPdf: 'pdf', youtube: 'youtube', podcast: 'podcast', legacyYouTube: 'youtube' }
         const initialLabs = await labs()
@@ -223,7 +230,7 @@ export async function prepareForkSmoke(resources: LocalResources, container: str
           console.log(`Fork HTTP exercise: ${name}`)
           if (name === 'legacyYouTube') await setLab('youtube', false)
           const before = await labs()
-          const { response, result, destinationUuid } = await fork(src.uuid)
+          const { response, result, destinationUuid } = await fork(src.uuid, true, receiptSources.has(name))
           assert.equal(response.status, 200, `${name}: ${JSON.stringify(result)}`)
           const after = await labs()
           const changed = after.filter((feature, index) => feature.enabled !== before[index].enabled)
@@ -260,7 +267,7 @@ export async function prepareForkSmoke(resources: LocalResources, container: str
             }
           }
           saved[name] = dest
-          const duplicate = await fork(src.uuid)
+          const duplicate = await fork(src.uuid, true, receiptSources.has(name), false)
           assert.equal(duplicate.destinationUuid, dest.uuid)
           assert.equal(sql(`SELECT content_key FROM sr_bookmark WHERE id=${dest.bookmark_id}`), dest.content_key)
           assert.deepEqual(await labs(), after)
@@ -697,6 +704,7 @@ export async function prepareForkSmoke(resources: LocalResources, container: str
           workflowFailureAndRetry: true,
           supplementalWriteRetryAndStaleRelease: true,
           viewerStatusIsolation: true,
+          scheduledReceipts: receiptSources.size,
           independent: true,
           repeatedRefresh: true,
           sourceDeletion: true,

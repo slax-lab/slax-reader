@@ -220,8 +220,6 @@
     function applyAppearance(prose, appearance) {
         if (appearance.size === 'standard') prose.removeAttribute('data-reader-size');
         else prose.setAttribute('data-reader-size', appearance.size);
-        if (appearance.typeface === 'original') prose.removeAttribute('data-reader-typeface');
-        else prose.setAttribute('data-reader-typeface', appearance.typeface);
     }
     function changeAppearance(argument) {
         var prose = document.body.firstElementChild;

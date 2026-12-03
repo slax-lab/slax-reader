@@ -7,10 +7,11 @@ import { EmailChallengeRepo, type EmailChallenge, type EmailChallengeKey } from 
 import { hashSHA256 } from '@/utils/strings'
 import { EMAIL_CODE_CONFIG } from '@/const/emailCode'
 import { createEmailCodeMessage, createEmailLoginLink, generateEmailLoginToken, generateEmailVerificationCode } from '@/utils/emailCode'
+import type { RegistrationLocale } from '@/utils/registrationLocale'
 
 type Scope = { purpose: 'login' | 'bind'; userId?: number }
 export type EmailCodeSendContext = Scope & { clientIp: string; deviceId: string; locale?: string }
-type SendInput = EmailCodeSendContext & { emailKey: string; deliveryEmail: string }
+type SendInput = EmailCodeSendContext & { emailKey: string; deliveryEmail: string; registrationLocale?: RegistrationLocale }
 type VerifyInput = Scope & EmailCodeInput
 
 @injectable()
@@ -46,7 +47,7 @@ export class EmailCodeService {
 
     const token = input.purpose === 'login' ? generateEmailLoginToken() : undefined
     const link = token ? createEmailLoginLink(env.FRONT_END_URL, { email: input.emailKey, request_id: requestId, token }) : undefined
-    const challenge: EmailChallenge = { requestId, recipient: input.deliveryEmail, digest: codeDigest, userId: input.userId }
+    const challenge: EmailChallenge = { requestId, recipient: input.deliveryEmail, digest: codeDigest, userId: input.userId, registrationLocale: input.registrationLocale }
     if (token) challenge.linkDigest = await hashSHA256(`${requestId}:${token}`)
     await this.challenges.saveEmail(scope, challenge, EMAIL_CODE_CONFIG.ttlSeconds)
 
@@ -69,11 +70,11 @@ export class EmailCodeService {
     return { request_id: requestId, expires_in: EMAIL_CODE_CONFIG.ttlSeconds, resend_after: EMAIL_CODE_CONFIG.resendCooldownSeconds }
   }
 
-  async verifyCode(env: Env, input: VerifyInput): Promise<{ key: string; delivery: string }> {
+  async verifyCode(env: Env, input: VerifyInput) {
     return this.verify(env, input, input.code, 'digest')
   }
 
-  async verifyLink(env: Env, input: EmailLinkInput): Promise<{ key: string; delivery: string }> {
+  async verifyLink(env: Env, input: EmailLinkInput) {
     if (typeof input.token !== 'string' || !/^[a-zA-Z0-9_-]{43}$/.test(input.token)) throw ErrorParam()
     return this.verify(env, { ...input, purpose: 'login' }, input.token, 'linkDigest')
   }
@@ -97,6 +98,6 @@ export class EmailCodeService {
       throw EmailVerifyCodeError()
     }
     if (!(await this.challenges.removeEmail(scope, challenge))) throw EmailVerifyCodeError()
-    return { key, delivery: challenge.recipient }
+    return { key, delivery: challenge.recipient, registrationLocale: challenge.registrationLocale }
   }
 }
