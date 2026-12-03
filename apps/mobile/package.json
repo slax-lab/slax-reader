@@ -1,8 +1,8 @@
 {
   "name": "@apps/slax-reader-mobile",
-  "version": "1.0.36",
-  "buildNumber": 811,
-  "previousBuildNumber": 810,
+  "version": "1.0.37",
+  "buildNumber": 812,
+  "previousBuildNumber": 811,
   "private": true,
   "main": "index.ts",
   "scripts": {
