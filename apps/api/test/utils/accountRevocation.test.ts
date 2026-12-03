@@ -87,7 +87,7 @@ describe('atomic account deletion and login race', () => {
       () => ({ $transaction: (fn: any) => fn(tx) }) as any
     )
   }
-  test('locks the identity, tombstones and deletes keys and Fork receipts in one transaction', async () => {
+  test('locks the identity, tombstones the account and deletes its keys in one transaction', async () => {
     const tx = {
       $executeRaw: vi.fn(),
       sr_user: { findUnique: vi.fn().mockResolvedValue({ id: 42, deleted_at: null }), update: vi.fn() },

@@ -1,5 +1,7 @@
 # Verification
 
+The sections before the December 3 desktop demo and scheduled receipt revision record earlier iterations. Tests of the temporary receipt table, its migration and its revocation cleanup are superseded by the asynchronous workflow without receipt storage.
+
 ## Automated checks
 
 - OpenSpec strict validation passed for all 195 items.
