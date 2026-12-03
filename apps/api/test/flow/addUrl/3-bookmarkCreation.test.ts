@@ -77,7 +77,7 @@ describe('addUrlBookmark 异常处理', () => {
     await waitUntilFn
     expect(cs.pushBookmarkFailureAlert).toHaveBeenCalledWith(
       7, 'pre_workflow.invalid_input',
-      expect.objectContaining({ source: 'add_url', url: 'https://test.com', user_id: 7 })
+      expect.objectContaining({ source: 'add_url', url: 'https://test.com/', user_id: 7 })
     )
   })
 })

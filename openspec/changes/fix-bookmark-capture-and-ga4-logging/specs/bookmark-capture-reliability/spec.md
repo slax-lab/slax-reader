@@ -29,6 +29,20 @@ The API SHALL record the available exception name or safe error category for rej
 - **WHEN** an `/add` request is rejected by validation or an existing save-policy error
 - **THEN** a log contains the route and sanitized exception name or category without the target URL query, article content, or credentials
 
+### Requirement: Pre-workflow failure alerts exclude URL queries and user-input rejections
+
+Pre-workflow save failure alerts SHALL carry only the origin and path of the target URL and SHALL NOT be emitted for parameter-validation rejections, which are client input errors rather than system faults.
+
+#### Scenario: System failure alert strips the URL query
+
+- **WHEN** a save request fails with a system error and a pre-workflow failure alert is pushed
+- **THEN** the alert target URL contains only its origin and pathname, without the query string, credentials, or fragments
+
+#### Scenario: Parameter rejection does not raise an alert
+
+- **WHEN** an `/add` or `/add_url` request is rejected with the existing parameter error
+- **THEN** the error is returned to the caller and no pre-workflow failure alert is pushed
+
 ### Requirement: Weixin fallback failures retain provider-specific diagnostics
 
 When Weixin capture exhausts its existing providers, the system SHALL preserve sanitized failure categories for the attempted providers and SHALL NOT describe every exhausted result solely as a Zyte timeout. Existing provider ordering and business-terminal handling SHALL remain intact.

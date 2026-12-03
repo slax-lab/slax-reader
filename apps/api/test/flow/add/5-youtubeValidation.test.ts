@@ -33,7 +33,7 @@ describe('YouTube watch input validation', () => {
 
   test('rejects an invalid watch URL on /add_url before repository access', async () => {
     const getBookmark = vi.fn()
-    const service = Object.assign(Object.create(BookmarkService.prototype), { bookmarkData: { getBookmark } }) as BookmarkService
+    const service = Object.assign(Object.create(BookmarkService.prototype), { bookmarkRepo: { getBookmark } }) as BookmarkService
 
     await expect((service as any).createUrlBookmark(createMockCtx(), { target_url: 'https://www.youtube.com/watch' }, 0)).rejects.toMatchObject({
       name: ErrorName.ERROR_PARAM

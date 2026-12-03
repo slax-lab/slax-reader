@@ -9,6 +9,7 @@
 
 - [x] 2.1 Add pre-write API validation for YouTube watch URLs without valid video IDs on `/add` and `/add_url`, and tests proving existing parameter errors with no bookmark or relation writes; run the focused API save tests.
 - [x] 2.2 Add sanitized `/add` and `/add_url` rejection diagnostics and tests proving useful exception categories without URLs, queries, article content, or credentials; run the focused controller tests.
+- [x] 2.3 Strip URL queries from pre-workflow failure alerts, stop alerting on parameter-validation rejections, and fix the `/add_url` validation test to stub the repository actually used; add alert regression tests and rerun the save flow suites.
 
 ## 3. GA4 delivery logging
 
