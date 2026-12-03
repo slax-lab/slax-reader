@@ -27,6 +27,7 @@ export interface AddUrlBookmarkRequest {
   saved_at?: string
   is_starred?: boolean
   import_only?: boolean
+  snapshot_save?: true
   target_url: string
   target_title?: string
   thumbnail?: string
@@ -73,6 +74,7 @@ export interface RemoveBookmarkTagRequest extends BookmarkRef {
 /** Existing create responses return an empty string when no bookmark was created. */
 export interface AddBookmarkResponse {
   bmId: number | ''
+  fork_receipt?: 'queued_generic'
 }
 
 export type BookmarkForkAttribution =

@@ -151,6 +151,7 @@ async function main() {
       BACKEND_API_PREFIX: `http://localhost:${httpPort}`,
       IMAGE_PREFIX: `http://localhost:${httpPort}`,
       PROXY_IMAGE_PREFIX: `http://localhost:${httpPort}`,
+      ...(process.env.FORK_SMOKE === '1' ? { RESEND_API_KEY: 'fixture-only' } : {}),
       ...(emailRedis
         ? {
             RESEND_API_KEY: 'fixture-only',
@@ -896,13 +897,18 @@ async function main() {
       Authorization: `Bearer ${token}`,
       'Content-Type': 'application/json'
     }
-    if (forks)
-      evidence.fork = await forks.exercise(
+    if (forks) {
+      const result = await forks.exercise(
         (path, init) => localFetch(`http://localhost:${httpPort}${path}`, init),
         headers,
         vars.FRONT_END_URL,
         id => new Hashid(vars as Env, 1).encodeId(id)
       )
+      const acceptedReceipts = () => new Set(workerLog.match(/fixture-fork-receipt-accepted fork-receipt-1-\d+-\d+/g)).size
+      await poll(() => acceptedReceipts() >= result.scheduledReceipts, 'mail provider accepted the scheduled Fork receipts')
+      assert.equal(acceptedReceipts(), result.scheduledReceipts)
+      evidence.fork = { ...result, acceptedReceipts: acceptedReceipts() }
+    }
     const before = await request('list-before', listPath, { headers })
     assert.equal(before.status, 200)
     assert.equal(before.body.code, 200)
