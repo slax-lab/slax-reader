@@ -191,8 +191,19 @@ export async function fetchZhihuByUrl(env: Env, rawUrl: string): Promise<Capture
   if (answerId) {
     const outcome = await request(env, 'fetch_answer_detail', { answer_id: answerId })
     const content = text(outcome.data?.content)
+    if (hasUsableBody(content)) return build(text(object(outcome.data?.question)?.title), content, `ZhiHu: ${text(object(outcome.data?.author)?.name)}`)
+
+    const questionId = url.pathname.match(/^\/question\/(\d+)\/answer\/\d+/)?.[1]
+    if (questionId) {
+      const answers = await request(env, 'fetch_question_answers', { question_id: questionId, limit: '20', offset: '0' })
+      const items = Array.isArray(answers.data?.data) ? answers.data.data : []
+      const answer = items.map(item => object(object(item)?.target)).find(item => String(item?.id ?? '') === answerId)
+      if (answer && hasUsableBody(text(answer.content))) {
+        return build(nonblank(object(answer.question)?.title) || '知乎问题', text(answer.content), `ZhiHu: ${text(object(answer.author)?.name)}`, 'zhihu-qa')
+      }
+      throw new ZhihuCaptureUnavailableError([unavailable(outcome), unavailable(answers)])
+    }
     requireBody(outcome, content)
-    return build(text(object(outcome.data?.question)?.title), content, `ZhiHu: ${text(object(outcome.data?.author)?.name)}`)
   }
 
   const questionId = url.pathname.match(/^\/question\/(\d+)\/?$/)?.[1]

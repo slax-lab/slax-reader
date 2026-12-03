@@ -102,15 +102,37 @@ describe('Zhihu partial capture', () => {
     expect(times.map(time => time - times[0])).toEqual([0, 1000, 3000, 7000])
   })
 
-  test('preserves the exact selected answer ID and never substitutes a question list', async () => {
+  test('uses the parent question answer list when answer detail fails', async () => {
+    fetchMock.mockImplementation((input: unknown) =>
+      endpoint(input) === 'fetch_answer_detail'
+        ? upstreamFailure()
+        : success({ data: [{ target: { ...answer, id: 'other-answer' } }, { target: answer }] })
+    )
+    const { value, error } = await settle(fetchZhihuByUrl(env, answerUrl))
+    expect(error).toBeUndefined()
+    expect(value?.title).toBe('Question from answer')
+    expect(value?.content).toContain('Answer body')
+    expect(fetchMock.mock.calls.filter(([url]) => endpoint(url) === 'fetch_answer_detail')).toHaveLength(4)
+    expect(fetchMock.mock.calls.filter(([url]) => endpoint(url) === 'fetch_question_answers')).toHaveLength(1)
+    const fallbackUrl = new URL(String(fetchMock.mock.calls.at(-1)![0]))
+    expect(fallbackUrl.searchParams.get('question_id')).toBe('2092104476844999911')
+    expect(fallbackUrl.searchParams.get('answer_id')).toBeNull()
+  })
+
+  test('preserves the exact selected answer ID and fails when the parent question list is unavailable', async () => {
     fetchMock.mockImplementation(() => upstreamFailure())
     const { error } = await settle(fetchZhihuByUrl(env, answerUrl))
     expect(error).toBeInstanceOf(ZhihuCaptureUnavailableError)
-    expect(fetchMock).toHaveBeenCalledTimes(4)
-    for (const [input] of fetchMock.mock.calls) {
+    expect(fetchMock).toHaveBeenCalledTimes(8)
+    for (const [input] of fetchMock.mock.calls.slice(0, 4)) {
       const url = new URL(String(input))
       expect(url.pathname).toBe('/api/v1/zhihu/web/fetch_answer_detail')
       expect(url.searchParams.get('answer_id')).toBe(answerId)
+    }
+    for (const [input] of fetchMock.mock.calls.slice(4)) {
+      const url = new URL(String(input))
+      expect(url.pathname).toBe('/api/v1/zhihu/web/fetch_question_answers')
+      expect(url.searchParams.get('question_id')).toBe('2092104476844999911')
     }
   })
 
@@ -118,21 +140,21 @@ describe('Zhihu partial capture', () => {
     fetchMock.mockImplementation(() => new Response(JSON.stringify({ detail: { code: status, message: 'Request failed. Please retry.' } }), { status }))
     const { error } = await settle(fetchZhihuByUrl(env, answerUrl))
     expect(error).toBeInstanceOf(ZhihuCaptureUnavailableError)
-    expect(fetchMock).toHaveBeenCalledTimes(1)
+    expect(fetchMock).toHaveBeenCalledTimes(2)
   })
 
   test.each([401, 402, 403, 404, 422, 429])('does not retry nested provider code %i in HTTP 200', async code => {
     fetchMock.mockImplementation(() => new Response(JSON.stringify({ code: 200, detail: { code, message: 'Request failed. Please retry.' } })))
     const { error } = await settle(fetchZhihuByUrl(env, answerUrl))
     expect(error).toBeInstanceOf(ZhihuCaptureUnavailableError)
-    expect(fetchMock).toHaveBeenCalledTimes(1)
+    expect(fetchMock).toHaveBeenCalledTimes(2)
   })
 
   test.each(['Invalid parameter: answer_id', '参数错误', 'The answer does not exist', '回答已删除'])('does not retry explicit invalid or missing content: %s', async message => {
     fetchMock.mockImplementation(() => new Response(JSON.stringify({ detail: { code: 400, message } }), { status: 400 }))
     const { error } = await settle(fetchZhihuByUrl(env, answerUrl))
     expect(error).toBeInstanceOf(ZhihuCaptureUnavailableError)
-    expect(fetchMock).toHaveBeenCalledTimes(1)
+    expect(fetchMock).toHaveBeenCalledTimes(2)
   })
 
   test.each([408, 500, 502, 503])('retries transient HTTP %i', async status => {
@@ -202,10 +224,12 @@ describe('Zhihu partial capture', () => {
   test.each(['', '<p> &nbsp; </p>', '<script>only script</script><style>body{}</style>', '<img src="javascript:void(0)">'])(
     'rejects title-only or unusable body without retries: %s',
     async content => {
-      fetchMock.mockImplementation(() => success({ ...answer, content }))
+      fetchMock.mockImplementation((input: unknown) =>
+        endpoint(input) === 'fetch_answer_detail' ? success({ ...answer, content }) : success({ data: [{ target: { ...answer, content } }] })
+      )
       const { error } = await settle(fetchZhihuByUrl(env, answerUrl))
       expect(error).toBeInstanceOf(ZhihuCaptureUnavailableError)
-      expect(fetchMock).toHaveBeenCalledTimes(1)
+      expect(fetchMock).toHaveBeenCalledTimes(2)
     }
   )
 
@@ -270,7 +294,7 @@ describe('Zhihu partial capture', () => {
     expect(diagnostics).not.toContain('private-test-token')
     expect(diagnostics).not.toContain('private body')
     expect(diagnostics).not.toContain('Authorization')
-    expect(console.warn).toHaveBeenCalledTimes(1)
+    expect(console.warn).toHaveBeenCalledTimes(2)
   })
 
   test('returns null for unsupported paths without a provider request', async () => {

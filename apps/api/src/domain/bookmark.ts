@@ -18,6 +18,7 @@ import { callbackType, QueueClient, queueParseMessage } from '@/infra/queue/queu
 import { ContextManager } from '@/utils/context'
 import { NotificationMessage } from '@/infra/message/notification'
 import { parserType, processTargetUrl, URLPolicie } from '@/utils/urlPolicie'
+import { extractYoutubeVideoId } from '@/utils/platformDetector'
 import { ServerError, ErrorParam, BookmarkContentNotFoundError, BookmarkNotFoundError, CreateBookmarkFailError, UserNotFoundError, BlockTargetUrlError } from '@/const/err'
 import { CrawlService } from '@/domain/crawl'
 import { Hashid } from '@/utils/hashids'
@@ -41,6 +42,11 @@ import { forkError } from '@/utils/bookmarkForkError'
 import { dispatchVectorMaintenance } from './vectorMaintenanceHooks'
 
 type UrlBookmarkResult = number | ({ kind: 'completed'; bookmark_id: number } & Pick<CompletedFork, 'fork_receipt'>) | { id: string; info: queueParseMessage }
+
+const isInvalidYoutubeWatch = (targetUrl: string) => {
+  const url = new URL(targetUrl)
+  return url.pathname === '/watch' && ['youtube.com', 'www.youtube.com', 'm.youtube.com', 'music.youtube.com'].includes(url.hostname) && !extractYoutubeVideoId(targetUrl)
+}
 
 type ImportedFork = {
   kind: 'completed'
@@ -276,6 +282,7 @@ export class BookmarkService extends BookmarkReadService {
 
     let { target_url, target_title, target_icon, taget_cover, content, description } = req
     const urlEntity = new URL(target_url)
+    if (isInvalidYoutubeWatch(target_url)) throw ErrorParam()
 
     // 处理URL
     const urlPolicie = new URLPolicie(ctx.env, urlEntity)
@@ -375,6 +382,7 @@ export class BookmarkService extends BookmarkReadService {
 
   private async createUrlBookmark(ctx: ContextManager, req: addUrlBookmarkReq, callback: callbackType, callbackPayload: any = {}): Promise<UrlBookmarkResult> {
     if (!req.target_url) throw ErrorParam()
+    if (isInvalidYoutubeWatch(req.target_url)) throw ErrorParam()
 
     const target_url = new URL(req.target_url)
     const urlPolicie = new URLPolicie(ctx.env, target_url)

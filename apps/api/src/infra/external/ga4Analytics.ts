@@ -2,6 +2,16 @@ import { singleton } from '../../decorators/di'
 
 const GA4_ENDPOINT = 'https://www.google-analytics.com/mp/collect'
 
+const safeError = (error: unknown) => {
+  const name = error instanceof Error ? error.name : 'UnknownError'
+  const raw = error instanceof Error ? error.message : String(error)
+  const message = raw
+    .replace(/https?:\/\/\S+/gi, '[url]')
+    .replace(/\b(api_secret|key|token)=[^\s&]+/gi, '$1=[redacted]')
+    .slice(0, 240)
+  return { name, message }
+}
+
 export interface GA4EventParams {
   [key: string]: string | number | boolean | undefined
 }
@@ -44,8 +54,9 @@ export class GA4AnalyticsClient {
         body: JSON.stringify(payload)
       })
       await res.text()
-    } catch {
-      console.error('[GA4] Failed to send events')
+      if (!res.ok) console.log(`[GA4] Failed to send events status=${res.status}`)
+    } catch (error) {
+      console.log('[GA4] Failed to send events', safeError(error))
     }
   }
 
