@@ -560,6 +560,41 @@ describe('components/BookmarkList/BookmarksPage.vue', () => {
     expect(mockNavigateTo).not.toHaveBeenCalledWith({ path: '/onboarding', query: {} }, expect.anything())
   })
 
+  it.each([true, false])('consumes an Inbox subscription link after the list loads when the target exists: %s', async hasTarget => {
+    mockHaveRequestToken.mockReturnValue(true)
+    const route = reactive({ ...mockUseRoute(), query: { ...mockUseRoute().query, sub_code: 'target' }, hash: '#list' })
+    mockUseRoute.mockReturnValue(route)
+    let resolveCollections!: (rows: Array<{ id: number; code: string; display_name: string; status: number }>) => void
+    const collections = new Promise<Parameters<typeof resolveCollections>[0]>(resolve => { resolveCollections = resolve })
+    mockGet.mockImplementation(({ url }) => url === RESTMethodPath.COLLECT_SUBSCRIBED_LIST ? collections : Promise.resolve([]))
+
+    const wrapper = mountIndexPage()
+    await flushPromises()
+    expect(mockUseRouterReplace).not.toHaveBeenCalled()
+    expect(wrapper.find('.feed-featured-name').exists()).toBe(false)
+
+    resolveCollections([{ id: 2, code: hasTarget ? 'target' : 'other', display_name: 'Design notes', status: 1 }])
+    await flushPromises()
+    expect(mockUseRouterReplace).toHaveBeenCalledExactlyOnceWith({ path: '/bookmarks', query: { ...route.query, sub_code: undefined }, hash: '#list' })
+    if (hasTarget) expect(wrapper.get('.feed-featured-name').text()).toBe('Design notes')
+    else expect(wrapper.find('.feed-featured-name').exists()).toBe(false)
+  })
+
+  it('returns to the main Inbox when subscriptions cannot load', async () => {
+    mockHaveRequestToken.mockReturnValue(true)
+    const route = reactive({ ...mockUseRoute(), query: { ...mockUseRoute().query, sub_code: 'target' } })
+    mockUseRoute.mockReturnValue(route)
+    mockGet.mockImplementation(async ({ url }) => {
+      if (url === RESTMethodPath.COLLECT_SUBSCRIBED_LIST) throw new Error('Subscriptions unavailable')
+      return []
+    })
+
+    const wrapper = mountIndexPage()
+    await flushPromises()
+    expect(mockUseRouterReplace).toHaveBeenCalledExactlyOnceWith({ path: '/bookmarks', query: { ...route.query, sub_code: undefined }, hash: undefined })
+    expect(wrapper.find('.feed-featured-name').exists()).toBe(false)
+  })
+
   it('does not onboard a cached Inbox before a new campaign query is reconciled', async () => {
     mockHaveRequestToken.mockReturnValue(true)
     mockPost.mockResolvedValue({ status: false })

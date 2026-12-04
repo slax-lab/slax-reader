@@ -1,4 +1,4 @@
-import { type CollectionResume, MessageTypeAction } from '@/config/message'
+import { type ActionPopupSubmission, type CollectionResume, MessageTypeAction } from '@/config/message'
 
 import { $t } from '@/utils/locale'
 import type { ScriptPublicPath } from 'wxt/utils/inject-script'
@@ -6,19 +6,133 @@ import type { ScriptPublicPath } from 'wxt/utils/inject-script'
 type AuthSession = { checkLogin: () => Promise<boolean> }
 type CollectAuthSession = { checkLogin: (tab: Browser.tabs.Tab) => Promise<boolean> }
 const CONTENT_SCRIPT_READY_TABS = 'content-script-ready-tabs'
+const TOOLBAR_TAB_BOOKMARKS = 'slax:toolbar-tab-bookmarks'
+
+async function renderToolbarIcon(size: number, path: string, saved: boolean, unread: boolean): Promise<ImageData> {
+  const canvas = new OffscreenCanvas(size, size)
+  const context = canvas.getContext('2d')
+  if (!context) throw new Error('Toolbar icon canvas is unavailable')
+
+  const response = await fetch(new URL(path, browser.runtime.getURL('/')))
+  const icon = await createImageBitmap(await response.blob())
+  context.drawImage(icon, 0, 0, size, size)
+  icon.close()
+
+  if (saved) {
+    context.beginPath()
+    context.moveTo(size * 0.67, size * 0.78)
+    context.lineTo(size * 0.76, size * 0.88)
+    context.lineTo(size * 0.91, size * 0.69)
+    context.lineCap = 'round'
+    context.lineJoin = 'round'
+    context.strokeStyle = '#FAF8F2'
+    context.lineWidth = size * 0.16
+    context.stroke()
+    context.strokeStyle = '#9A5233'
+    context.lineWidth = size * 0.078
+    context.stroke()
+  }
+  if (unread) {
+    context.beginPath()
+    context.arc(size * 0.82, size * 0.18, size * 0.145, 0, 2 * Math.PI)
+    context.fillStyle = '#F57F59'
+    context.fill()
+    context.strokeStyle = '#71351f'
+    context.lineWidth = size * 0.028
+    context.stroke()
+  }
+  return context.getImageData(0, 0, size, size)
+}
 
 export const logTabMessageError = (message: string, error: unknown) => {
   console.error(message, error)
 }
 
 export class BrowserService {
+  private static toolbarDot: boolean | undefined
+  private static toolbarIconWrite = Promise.resolve()
+  private static toolbarImages = new Map<string, Record<string, ImageData>>()
+
   static openTab(url: string): void {
     browser.tabs.create({ url })
   }
 
-  static setupBadge(): void {
-    browser.action.setBadgeBackgroundColor({ color: '#10b981' })
-    browser.action.setBadgeTextColor({ color: '#fff' })
+  private static queueToolbarIconWrite(update: () => Promise<void>): Promise<void> {
+    const next = this.toolbarIconWrite.then(update)
+    this.toolbarIconWrite = next.catch(() => undefined)
+    return next
+  }
+
+  private static async getToolbarTabBookmarks(): Promise<Record<number, boolean>> {
+    const stored = (await browser.storage.session.get(TOOLBAR_TAB_BOOKMARKS))[TOOLBAR_TAB_BOOKMARKS] as Record<number, boolean> | undefined
+    return stored ?? {}
+  }
+
+  private static async getToolbarIcon(saved: boolean, unread: boolean) {
+    const path = browser.runtime.getManifest().action!.default_icon as Record<string, string>
+    if (!saved && !unread) return { path }
+    const key = `${saved}:${unread}`
+    let imageData = this.toolbarImages.get(key)
+    if (!imageData) {
+      imageData = Object.fromEntries(await Promise.all(
+        Object.entries(path).map(async ([size, icon]) => [size, await renderToolbarIcon(Number(size), icon, saved, unread)] as const)
+      ))
+      this.toolbarImages.set(key, imageData)
+    }
+    return { imageData }
+  }
+
+  static setToolbarNotificationDot(visible: boolean): void {
+    if (this.toolbarDot === visible) return
+    this.toolbarDot = visible
+    void this.queueToolbarIconWrite(async () => {
+      if (this.toolbarDot !== visible) return
+      const tabs = await this.getToolbarTabBookmarks()
+      const defaultIcon = await this.getToolbarIcon(false, visible)
+      const savedIcon = Object.values(tabs).includes(true) ? await this.getToolbarIcon(true, visible) : defaultIcon
+      if (this.toolbarDot !== visible) return
+      await browser.action.setIcon(defaultIcon)
+      await Promise.allSettled(Object.entries(tabs).map(([tabId, saved]) =>
+        browser.action.setIcon({ ...(saved ? savedIcon : defaultIcon), tabId: Number(tabId) })
+      ))
+    }).catch(error => {
+      if (this.toolbarDot === visible) this.toolbarDot = undefined
+      console.warn('[popup] Toolbar notification dot could not be updated:', error)
+    })
+  }
+
+  static setToolbarBookmarkSaved(tabId: number, saved: boolean): Promise<void> {
+    return this.queueToolbarIconWrite(async () => {
+      const tabs = await this.getToolbarTabBookmarks()
+      if (!saved && tabs[tabId] === undefined) return
+      const icon = await this.getToolbarIcon(saved, this.toolbarDot === true)
+      await browser.action.setIcon({ ...icon, tabId })
+      if (tabs[tabId] === saved) return
+      // Tab icons override the global icon, including after the saved mark has been cleared.
+      tabs[tabId] = saved
+      await browser.storage.session.set({ [TOOLBAR_TAB_BOOKMARKS]: tabs })
+    })
+  }
+
+  static clearToolbarBookmarkChecks(): Promise<void> {
+    return this.queueToolbarIconWrite(async () => {
+      const tabs = await this.getToolbarTabBookmarks()
+      const savedTabs = Object.keys(tabs).map(Number).filter(tabId => tabs[tabId])
+      if (!savedTabs.length) return
+      const icon = await this.getToolbarIcon(false, this.toolbarDot === true)
+      await Promise.allSettled(savedTabs.map(tabId => browser.action.setIcon({ ...icon, tabId })))
+      savedTabs.forEach(tabId => { tabs[tabId] = false })
+      await browser.storage.session.set({ [TOOLBAR_TAB_BOOKMARKS]: tabs })
+    })
+  }
+
+  static forgetToolbarTab(tabId: number): Promise<void> {
+    return this.queueToolbarIconWrite(async () => {
+      const tabs = await this.getToolbarTabBookmarks()
+      if (tabs[tabId] === undefined) return
+      delete tabs[tabId]
+      await browser.storage.session.set({ [TOOLBAR_TAB_BOOKMARKS]: tabs })
+    })
   }
 
   private static menuQueue: Promise<void> = Promise.resolve()
@@ -203,16 +317,22 @@ export class BrowserService {
     return result
   }
 
-  static async openCollectPopup(tab: Browser.tabs.Tab, command = 'open_collect', authService: CollectAuthSession, resume?: CollectionResume): Promise<void> {
+  static async openCollectPopup(
+    tab: Browser.tabs.Tab,
+    command = 'open_collect',
+    authService: CollectAuthSession,
+    { openFallback, resume }: { openFallback?: (source: Browser.tabs.Tab) => Promise<void>; resume?: CollectionResume } = {}
+  ): Promise<ActionPopupSubmission | void> {
     if (command !== 'open_collect' || (resume && tab.url !== resume.url)) return
     tab = { ...tab }
     try {
-      const { configurePdfAction, openPdfAction, openPdfSave } = await import('./pdfOperations')
+      const { openPdfAction, openPdfSave } = await import('./pdfOperations')
+      const fallback = openFallback ?? openPdfAction
       if (tab.url?.startsWith('file:') && !(await browser.extension.isAllowedFileSchemeAccess())) {
-        await openPdfAction(tab)
+        await fallback(tab)
         return
       }
-      if (!/^(https?:\/\/|file:)/.test(tab.url || '')) { await openPdfAction(tab); return }
+      if (!/^(https?:\/\/|file:)/.test(tab.url || '')) { await fallback(tab); return }
       let ready = await this.waitForContentScript(tab)
       if (!ready && tab.id != null) {
         try {
@@ -221,20 +341,24 @@ export class BrowserService {
         } catch { /* Restricted sources still use the anchored toolbar recovery UI. */ }
       }
       if (!ready) {
-        if (!resume) await openPdfAction(tab)
+        if (!resume) await fallback(tab)
         return
       }
       const probe = await browser.tabs.sendMessage(tab.id!, { action: MessageTypeAction.ContentScriptReady })
       if (resume && probe?.kind !== 'html') return
-      await configurePdfAction(tab)
       if (probe?.kind === 'pdf' || tab.url?.startsWith('file:')) { await openPdfSave(tab); return }
       if (!(await authService.checkLogin(tab))) return
-      const message = { action: MessageTypeAction.ShowCollectPopup }
-      if (resume) await browser.tabs.sendMessage(tab.id!, { ...message, resume }, { frameId: 0 })
-      else await browser.tabs.sendMessage(tab.id!, message)
+      const showPopup = { action: MessageTypeAction.ShowCollectPopup }
+      const response = openFallback
+        ? await browser.tabs.sendMessage(tab.id!, { action: MessageTypeAction.SaveFromActionPopup, url: tab.url }, { frameId: 0 })
+        : resume
+          ? await browser.tabs.sendMessage(tab.id!, { ...showPopup, resume }, { frameId: 0 })
+          : await browser.tabs.sendMessage(tab.id!, showPopup)
       analytics.track('click_extension_collect')
+      if (openFallback) return response ?? { accepted: false }
     } catch (error) {
       logTabMessageError('[collect] failed to open popup:', error)
+      if (openFallback) throw error
     }
   }
 
