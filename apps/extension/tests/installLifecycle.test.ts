@@ -128,6 +128,16 @@ test('signed-out toolbar clicks and stale popup actions use the same login tab',
   expect(updateTab).toHaveBeenCalledWith(2, { active: true })
 })
 
+test('opens Inbox at the web home URL for a signed-in user', async () => {
+  mocks.hasSession.mockResolvedValue(true)
+  const response = await new Promise(resolve => messages.addListener.mock.calls[0][0](
+    { target: 'action-popup', method: 'open-inbox' }, { id: 'test', url: 'chrome-extension://test/popup.html' }, resolve
+  ))
+
+  expect(response).toEqual({ ok: true })
+  expect(createTab).toHaveBeenCalledExactlyOnceWith({ url: 'https://reader.test/' })
+})
+
 test('opens the bookmark reader only when it differs from the active reader page', async () => {
   const id = 'a0c8ef29-bdbf-40bc-acc9-869dc38a2d1a'
   const ownReader = `https://reader.test/b/${id}`

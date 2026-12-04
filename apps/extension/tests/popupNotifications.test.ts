@@ -181,7 +181,7 @@ test('a still-visible save reminder opens Inbox after another item displaces it 
   await expect(click()).rejects.toThrow('Tab unavailable')
   storage.createTab.mockClear()
   await expect(click()).resolves.toBe(true)
-  expect(storage.createTab).toHaveBeenCalledExactlyOnceWith({ url: 'https://reader.test/bookmarks' })
+  expect(storage.createTab).toHaveBeenCalledExactlyOnceWith({ url: 'https://reader.test/' })
 })
 
 test('a subscription cursor write prunes the displayed row while an older refresh is still in flight', async () => {
@@ -205,7 +205,7 @@ test('a subscription cursor write prunes the displayed row while an older refres
   await vi.waitFor(() => expect(finishRead).toBeDefined())
   storage.setSnapshot.mockClear()
   await expect(notifications.openNotification({ accountKey, ...subscription }, async () => true)).resolves.toBe(true)
-  expect(storage.createTab).toHaveBeenCalledExactlyOnceWith({ url: 'https://reader.test/bookmarks?filter=inbox&sub_code=feed' })
+  expect(storage.createTab).toHaveBeenCalledExactlyOnceWith({ url: 'https://reader.test/?filter=inbox&sub_code=feed' })
   expect(storage.snapshot()?.result).toEqual({ state: 'ready', items: [] })
   finishRead(data)
   await vi.waitFor(() => expect(storage.setSnapshot).toHaveBeenCalledTimes(2))

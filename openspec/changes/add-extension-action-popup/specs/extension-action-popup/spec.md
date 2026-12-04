@@ -23,7 +23,7 @@ The Extension SHALL open a native action popup from the toolbar and its action s
 #### Scenario: Choose an action
 
 - **WHEN** the user chooses Save current page or Open Inbox
-- **THEN** Save uses the existing page or PDF collector, and Open Inbox opens the Web Inbox in a new tab
+- **THEN** Save uses the existing page or PDF collector, and Open Inbox opens the Web home route (`/`) in a new tab
 
 #### Scenario: Click the webpage outside the popup
 
@@ -120,6 +120,7 @@ The popup SHALL derive at most two current-account notifications from the existi
 
 - **WHEN** a user selects a reminder
 - **THEN** the popup hides it and opens the main Inbox for a completed save or selects the matching subscribed collection in Inbox after the corresponding local dismissal or cursor write
+- **AND** the popup opens `/` for a completed save or `/?filter=inbox&sub_code=<collection-code>` for a subscription
 - **AND** Inbox consumes the subscription code once its subscription list is ready, removes the code from the URL, and keeps later collection switches on the same page
 - **AND** entering the collection preserves save reminders and any subscription updates newer than the clicked reminder
 - **AND** Inbox consumes the code and displays its main list if the subscription list fails to load or contains no match

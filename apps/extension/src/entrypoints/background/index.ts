@@ -519,7 +519,7 @@ export default defineBackground(() => {
         } else if (!(await checkPopupLogin())) return { ok: true, redirected: true }
         if (message.method === 'open') return { ok: true, accountKey: await popupNotifications.openPopup(!passiveOpen) }
         if (message.method === 'open-inbox') {
-          await browser.tabs.create({ url: new URL('/bookmarks', process.env.PUBLIC_BASE_URL).href })
+          await browser.tabs.create({ url: new URL('/', process.env.PUBLIC_BASE_URL).href })
           return { ok: true }
         }
         if (typeof message.tabId !== 'number' || typeof message.url !== 'string') return { ok: false }
