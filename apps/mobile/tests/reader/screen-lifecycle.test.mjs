@@ -29,6 +29,7 @@ import {throwIfAborted} from '../../src/utils/abort.ts'
 import {resolveGalleryImage} from '../../src/reader/gallery-resource.ts'
 import {bookmarkCacheKey} from '../../src/data/repositories.ts'
 import * as readiness from '../../src/observe/readiness.ts'
+import {mobileColors, mobileNightColors} from '../../src/theme/index.ts'
 
 const require = createRequire(import.meta.url)
 let domModule = process.env.SLAX_READER_DOM_MODULE
@@ -49,6 +50,7 @@ const {rssErrorCode} = rssExports
 
 for (const {platform, kind, initialRssError} of [
   {platform: 'ios', kind: 'article'}, {platform: 'android', kind: 'article'},
+  {platform: 'android', kind: 'photo-topic'},
   {platform: 'ios', kind: 'rss'}, {platform: 'android', kind: 'rss'},
   {platform: 'android', kind: 'collection'},
   {platform: 'ios', kind: 'rss', initialRssError: 'not_found'},
@@ -62,6 +64,7 @@ for (const {platform, kind, initialRssError} of [
   const {createRoot} = await import('react-dom/client')
   const preferences = new PreferenceStore(new MemoryPreferences({user_id: 'fixture-user', continue_reading_bookmark: 'previous'}))
   let preferenceWrites = 0, optionWrites = 0, renders = 0, toolbarVisible = false, commentVisible = false, options, readerProps, selectionMenuProps, skeletonProps, galleryProps, refreshRows, articleReads = 0, backBlocked = false, toolbarProps, committedExits = 0
+  let appearanceProps, overviewProps
   const readerObserve = await countingObserve(loadComponent)
   const bookmarkWrites = [], collectionReads = [], localWrites = [], rssSaves = [], savedEntries = [], imageReads = []
   let failRssSave = true
@@ -78,7 +81,8 @@ for (const {platform, kind, initialRssError} of [
     if (++preferenceWrites > 20) throw new Error('Reader preference effects did not settle')
     return originalUpdate(edit)
   }
-  const Context = React.createContext(null)
+  const Context = React.createContext(null), Appearance = React.createContext(mobileColors)
+  let changePalette
   const rendered = new Map()
   const primitive = props => {
     if (props.testID) rendered.set(props.testID, props)
@@ -101,7 +105,10 @@ for (const {platform, kind, initialRssError} of [
     updateBookmark: async (...write) => {bookmarkWrites.push(write)},
     markCollectionRead: async (...read) => {collectionReads.push(read)},
   }
-  const cache = {readArticle: async () => {articleReads++; return '<p>Fixture article</p>'}, writeArticle() {},
+  const cachedArticle = kind === 'photo-topic'
+    ? '<slax-photo-swipe-topic><div class="topic-container"><div class="photo-section"><img src="https://fixture.test/photo.png"></div><div class="text-section"><div class="title">Fixture topic</div><div class="desc">Photo description</div></div></div></slax-photo-swipe-topic>'
+    : '<p>Fixture article</p>'
+  const cache = {readArticle: async () => {articleReads++; return cachedArticle}, writeArticle() {},
     getResourceUri: async (...request) => {imageReads.push(request); return 'file:///fixture/cached-image.png'},
     ensureImage: async () => {throw new Error('An isolated document fixture must not fetch images')}}
   const api = {
@@ -126,13 +133,15 @@ for (const {platform, kind, initialRssError} of [
     '../components/SourceRing': {SourceCircularProgress},
     '../data': {bookmarkCacheKey, bookmarkDisplayTitle: record => record.title, collectionMarkPolicy: () => ({showMarks: true, showProfile: false}), PERSONAL_MARK_POLICY: {showMarks: true, showProfile: false}, PENDING_COLLECTION_MARK_POLICY: {}, PREFERENCE_KEYS},
     '../runtime': {useReadingMobile: () => React.useContext(Context), useMobile: () => React.useContext(Context), useMobileSettings: select => {const settings = React.useContext(Context).settings ?? {}; return select ? select(settings) : settings}, useControlledUpgradeReaderObserver: () => undefined},
-    '../rss/controller': {reportRssSaved: (...saved) => savedEntries.push(saved), rssErrorCode}, '../theme': {mobileColors: {}, mobileTypography: {}},
+    '../rss/controller': {reportRssSaved: (...saved) => savedEntries.push(saved), rssErrorCode}, '../theme': {mobileColors},
+    '../theme/appearance': {useMobileColors: () => React.useContext(Appearance)},
     '../native/reader': {readerNativeAdapter: {}}, '../native/image-actions': {imageActionPort: {save: async () => {}, share: async () => {}}}, '../native/platform': {},
     '../telemetry': {useTelemetry: () => telemetry}, '../reader/share': {},
     '../reader': {ReaderWebView: React.forwardRef((props, ref) => {readerProps = props; React.useEffect(() => {props.onEvent?.({type: 'domReady'}, 'fixture-page')}, []); React.useImperativeHandle(ref, () => ({commitExit: async () => {committedExits++}, clearSelection: async () => {}, flushPosition: async () => {}}), []); return null}), toolbarVisible: coordinates.toolbarVisible},
     '../reader/input': input,
     '../reader/ReaderOverlays': {CommentPanel: props => {commentVisible = props.visible; return null}, FloatingActions: nil, OutlineSheet: nil, ReaderToolbar: props => {toolbarVisible = props.visible; toolbarProps = props; return null}, SelectionMenu: props => {selectionMenuProps = props; return null}, TranscriptSheet: nil},
-    '../reader/ImageGallery': {ImageGallery: props => {galleryProps = props; return null}}, '../reader/OverviewViews': {OverviewDialog: nil, OverviewExcerpt: nil},
+    '../reader/ImageGallery': {ImageGallery: props => {galleryProps = props; return null}}, '../reader/OverviewViews': {OverviewDialog: nil, OverviewExcerpt: props => {overviewProps = props; return null}},
+    '../reader/components/ReaderAppearanceSheet': {ReaderAppearanceSheet: props => {appearanceProps = props; return null}},
     '../reader/components/CommentPanel': {CommentPanel: props => {commentVisible = props.visible; return null}}, '../reader/components/OutlineSheet': {OutlineSheet: nil},
     '../reader/gallery-resource': {resolveGalleryImage},
     '../reader/ReaderSkeleton': {ReaderSkeleton: props => {skeletonProps = props; return null}},
@@ -146,13 +155,15 @@ for (const {platform, kind, initialRssError} of [
   const navigation = {isFocused: () => true, setOptions: value => {options = value; optionWrites++; optionKeys.push(...Object.keys(value))}, navigate() {}, goBack() {}, addListener: (name, callback) => {listeners.set(name, callback); return () => listeners.delete(name)}}
   function Harness() {
     const [settings, setSettings] = React.useState({user_id: 'fixture-user'})
+    const [palette, setPalette] = React.useState(mobileColors)
+    changePalette = setPalette
     React.useEffect(() => preferences.subscribe(setSettings), [])
     if (++renders > 60) throw new Error('Reader context did not settle')
     // Match the controlled fixture adapter: a preference notification creates new
     // translation and fixtureOnly objects around unchanged account/storage handles.
     const value = {runtime, preferences, sessions, repositories, cache, settings, session, api, t: key => key, config: {platform}, fixtureOnly: {network, dataDirectory: 'fixture-only'}, nativeResourceOwner: null}
     const params = {bookmarkId: 'fixture-bookmark', ...(kind === 'rss' ? {rssEntryId: 'fixture-rss'} : {}), ...(kind === 'collection' ? {collectionOwnerId: 'fixture-owner', collectionId: 'fixture-collection'} : {})}
-    return React.createElement(Context.Provider, {value}, React.createElement(exported.ReaderScreen, {navigation, route: {key: 'fixture-reader-route', params}}))
+    return React.createElement(Appearance.Provider, {value: palette}, React.createElement(Context.Provider, {value}, React.createElement(exported.ReaderScreen, {navigation, route: {key: 'fixture-reader-route', params}})))
   }
   const root = createRoot(window.document.body)
   try {
@@ -173,6 +184,15 @@ for (const {platform, kind, initialRssError} of [
       assert.ok(readerProps, 'A successful retry mounts the actual returned RSS document')
     }
     assert.equal(readerObserve.counter.marks, 1, 'Reader marks interactive once after its document or error surface is ready, including after retry')
+    const {html, initialPosition, marks} = readerProps
+    await act(async () => changePalette(mobileNightColors))
+    assert.equal(readerProps.nightMode, true, 'Article, RSS and photo-topic documents receive the global palette')
+    assert.equal(readerProps.html, html)
+    assert.equal(readerProps.initialPosition, initialPosition)
+    assert.equal(readerProps.marks, marks)
+    assert.equal(readerObserve.counter.marks, 1)
+    await act(async () => changePalette(mobileColors))
+    assert.equal(readerProps.nightMode, false)
     assert.ok(preferenceWrites <= 2, `Expected bounded entry/title effects, got ${preferenceWrites}`)
     assert.equal((await preferences.read()).continue_reading_bookmark, undefined)
     const before = preferenceWrites
@@ -184,6 +204,14 @@ for (const {platform, kind, initialRssError} of [
     await act(async () => {readerProps.onEvent({type: 'refreshContent'}, 'fixture-page')})
     assert.deepEqual(bookmarkWrites, [], 'Preference/watch/content refresh must not mark the bookmark read')
     if (kind !== 'rss') {
+      assert.equal(toolbarProps.appearanceAvailable, true)
+      assert.equal(appearanceProps.visible, false)
+      await act(async () => {appearanceProps.onChange({size: 'large'})})
+      assert.equal(readerProps.appearance.size, 'large')
+      assert.equal(await withRenderedElement(readerProps.header, () => overviewProps.textSize), 'large', 'The overview preview receives the same live text size as the prose')
+      await act(async () => {appearanceProps.onChange({size: 'standard'})})
+      assert.equal(readerProps.appearance.size, 'standard')
+      assert.equal(await withRenderedElement(readerProps.header, () => overviewProps.textSize), 'standard')
       assert.ok(articleReads >= 2, 'The actual cached article branch and explicit refresh both ran')
       await act(async () => {await readerProps.onPositionFlush(321, 'background', 'fixture-page')})
       const sourceCacheKey = bookmarkCacheKey('fixture-bookmark', kind === 'collection' ? 'fixture-owner' : undefined)
@@ -196,7 +224,10 @@ for (const {platform, kind, initialRssError} of [
       await act(async () => {galleryProps.onDismiss()})
     }
     if (kind === 'rss') assert.equal(optionWrites, 0, 'An RSS preview keeps its static route header untouched')
-    else assert.deepEqual([...new Set(optionKeys)].sort(), ['headerRight', 'unstable_headerRightItems'], 'Mount only fills the static right slot; the transparent chrome is never reconfigured')
+    else {
+      assert.deepEqual([...new Set(optionKeys)].sort(), ['headerBackground', 'headerRight', 'unstable_headerRightItems'])
+      assert.equal(options.headerBackground, undefined, 'HTML Reader retains transparent chrome')
+    }
     if (kind === 'rss') assert.equal(skeletonProps, undefined, 'The original RSS route starts with its own centered loading indicator')
     else assert.equal(skeletonProps.topSpacer, 106, 'Both source platform article skeletons reserve status padding plus 44 before their first 12-point gap')
     await withRenderedElement(readerProps.header, () => {
@@ -279,7 +310,7 @@ for (const {platform, kind, initialRssError} of [
     await act(async () => {readerProps.onPositionChange(0, false)})
     assert.equal(headerAnimations.at(-1).toValue, 0)
     const button = await withRenderedElement(options.headerRight(), () => ({props: rendered.get('reader-header-more')}))
-    assert.equal(button.props.accessibilityLabel, 'detail_toolbar_share')
+    assert.equal(button.props.accessibilityLabel, 'detail_toolbar_more')
     await act(async () => {button.props.onPress()})
     assert.equal(toolbarVisible, true)
     assert.deepEqual(nativeEvents, [['detail_toolbar_open', 'detail'], ['bookmark', 'use_toolbar_menu']])
@@ -323,6 +354,7 @@ for (const {controlledDirectory, debug, observes, name} of [
     documentProps = props
     React.useImperativeHandle(ref, () => ({async evaluateJavaScript(script) {
       return vm.runInNewContext(script, {window: {__SlaxReaderHost: {execute(command) {
+        if (command.operation === 'setNightMode') nativeCalls.push(['night-mode', command.pageId, command.argument])
         if (command.operation === 'scrollTo') {
           nativeCalls.push(['document-scroll', command.argument.y, command.argument.animated])
           documentProps.onScroll({nativeEvent: {contentOffset: {y: command.argument.y}, contentSize: {height: 1200}, layoutMeasurement: {height: 600}}})
@@ -360,7 +392,7 @@ for (const {controlledDirectory, debug, observes, name} of [
     scrollTo: async () => {assert.fail('The original iOS reader restores through its document bridge')},
   }
   try {
-    await act(async () => root.render(React.createElement(exported.ReaderWebView, {
+    const readerProps = {
       ref: reader, cacheKey: 'fixture-bookmark', ...(controlledDirectory ? {cacheDirectory: '/cache/slax-ui-fixtures/isolated/'} : {}), html: '<p>Original fixture body</p>',
       currentUserId: 7, initialPosition: 240, header: React.createElement('div', null, 'Original article header'), headerSafeAreaPoints: 62,
       nativeAdapter,
@@ -368,7 +400,8 @@ for (const {controlledDirectory, debug, observes, name} of [
       onEvent: (event, pageId) => delivered.push({event, pageId}),
       onFixtureLifecycle: event => lifecycle.push(event),
       onObservation: observes ? event => {observations.push(structuredClone(event)); throw new Error('The controlled writer is unavailable')} : undefined,
-    })))
+    }
+    await act(async () => root.render(React.createElement(exported.ReaderWebView, readerProps)))
     assert.ok(documentProps.source.html.includes(`"observeInput":${debug && observes}`))
     if (!debug || !observes) {
       assert.ok(documentProps.source.html.includes('"controlledFixture":false'))
@@ -447,6 +480,20 @@ for (const {controlledDirectory, debug, observes, name} of [
     })
     assert.deepEqual(nativeCalls.filter(call => call[0] === 'document-scroll').at(-1), ['document-scroll', 0, true], 'Original iOS top after an anchor scroll uses document zero, not negative header inset')
     assert.equal(positionSnapshot().observed.positionPixels, 600, 'Document top and persisted logical position are distinct with an iOS inset')
+    const originalSource = documentProps.source
+    const commandsBeforePalette = nativeCalls.length
+    await act(async () => root.render(React.createElement(exported.ReaderWebView, {...readerProps, nightMode: true})))
+    assert.deepEqual(nativeCalls.slice(commandsBeforePalette), [['night-mode', pageId, true]])
+    assert.equal(documentProps.source, originalSource, 'The mode changes in the mounted article document')
+    const appearance = {size: 'large'}
+    await act(async () => root.render(React.createElement(exported.ReaderWebView, {...readerProps, nightMode: true, appearance})))
+    assert.equal(documentProps.source, originalSource, 'Typography updates use the same source as a live palette change')
+    await act(async () => root.render(React.createElement(exported.ReaderWebView, {...readerProps, nightMode: true, appearance, locale: 'en'})))
+    assert.match(documentProps.source.html, /<html data-reader-night>/, 'A new source created for the locale uses the current mode at first paint')
+    assert.ok(documentProps.source.html.includes(`"appearance":${JSON.stringify(appearance)}`), 'A new source uses the current typography at first paint')
+
+    assert.equal(positionSnapshot().observed.positionPixels, 600)
+
     assert.deepEqual(actualLifecycle().map(event => event.kind), ['mount'], 'Layout, attachment and scroll updates do not dispose an active document')
     assert.deepEqual(nativeCalls.filter(call => call[0] === 'detach'), [], 'Native resources remain attached while the route stays mounted')
     await act(async () => {await reader.current.commitExit(); await reader.current.commitExit()})
@@ -481,7 +528,8 @@ test('actual Android Reader waits for the native scroll content and viewport bef
   const {createRoot} = await import('react-dom/client')
   let containerProps, measuredHeaderProps, scrollProps, documentProps, appStateChanged
   let nativeContentHeight = 393 + 1, nativeViewportHeight = 914
-  const nativeCalls = [], persisted = [], published = []
+  const nativeCalls = [], persisted = [], published = [], appearanceCommands = [], modeCommands = []
+  let finishFirstChoice
   const NativeView = React.forwardRef(function NativeView(props, ref) {
     React.useImperativeHandle(ref, () => ({measureInWindow: callback => callback(0, 0)}), [])
     if (props.testID === 'reader-container') containerProps = props
@@ -502,7 +550,12 @@ test('actual Android Reader waits for the native scroll content and viewport bef
     documentProps = props
     React.useImperativeHandle(ref, () => ({async evaluateJavaScript(script) {
       return vm.runInNewContext(script, {window: {__SlaxReaderHost: {execute(command) {
-        return JSON.stringify({pageId: command.pageId, requestId: command.requestId, status: 'fulfilled', value: null})
+        const response = value => JSON.stringify({pageId: command.pageId, requestId: command.requestId, status: 'fulfilled', value})
+        if (command.operation === 'setNightMode') modeCommands.push([command.pageId, command.argument])
+        if (command.operation !== 'setAppearance') return response(null)
+        appearanceCommands.push(command.argument)
+        if (appearanceCommands.length === 1) return new Promise(resolve => {finishFirstChoice = () => resolve(response({delta: 200, height: 2000}))})
+        return response({delta: 75, height: 2050})
       }}}})
     }, stopLoading() {}}), [])
     return null
@@ -524,11 +577,14 @@ test('actual Android Reader waits for the native scroll content and viewport bef
   }})
   const reader = React.createRef(), root = createRoot(window.document.body)
   try {
-    await act(async () => root.render(React.createElement(exported.ReaderWebView, {
+    const readerProps = {
       ref: reader, cacheKey: 'fixture-bookmark', cacheDirectory: '/cache/slax-ui-fixtures/android-layout/', html: '<p>Actual article body</p>',
       currentUserId: 7, initialPosition: 240, header: React.createElement('div', null, 'Article header'),
       onPositionFlush: value => persisted.push(value), onPositionChange: value => published.push(value),
-    })))
+    }
+    const standard = {size: 'standard'}
+    const render = (appearance = standard, nightMode = false) => root.render(React.createElement(exported.ReaderWebView, {...readerProps, appearance, nightMode}))
+    await act(async () => render())
     const pageId = /"pageId":"([^"]+)"/.exec(documentProps.source.html)[1]
     await act(async () => {
       containerProps.onLayout({nativeEvent: {layout: {height: 914}}})
@@ -556,12 +612,42 @@ test('actual Android Reader waits for the native scroll content and viewport bef
       scrollProps.onLayout({nativeEvent: {layout: {height: nativeViewportHeight}}})
     })
     assert.equal(nativeCalls.length, 1, 'Repeated native layout does not reapply a consumed restore')
+    const originalSource = documentProps.source
+    await act(async () => render(standard, true))
+    assert.deepEqual(modeCommands, [[pageId, true]])
+    assert.equal(documentProps.source, originalSource)
+    assert.equal(nativeCalls.length, 1)
+    assert.equal(reader.current.inspectFixturePosition().observed.positionPixels, 240)
+
     await act(async () => {
       scrollProps.onScroll({nativeEvent: {contentOffset: {y: 200}, contentSize: {height: nativeContentHeight}, layoutMeasurement: {height: nativeViewportHeight}}})
       appStateChanged('background')
     })
     assert.deepEqual(published, [525])
     assert.deepEqual(persisted, [525], 'Background flush writes the latest real native position, not the saved request')
+    assert.equal(appearanceCommands.length, 0, 'Initial document already carries the preference')
+
+    await act(async () => {
+      appStateChanged('active')
+      scrollProps.onScroll({nativeEvent: {contentOffset: {y: 850}, contentSize: {height: nativeContentHeight}, layoutMeasurement: {height: nativeViewportHeight}}})
+      render({size: 'large'}, true)
+    })
+    assert.deepEqual(modeCommands, [[pageId, true], [pageId, true]], 'Resume restores the palette if the bridge cancelled an in-flight command')
+    assert.equal(appearanceCommands.length, 1)
+    await act(async () => measuredHeaderProps.onLayout({nativeEvent: {layout: {height: 411}}}))
+    await act(async () => render({size: 'small'}))
+    assert.deepEqual(modeCommands.at(-1), [pageId, false], 'A palette change can update the active page while reflow is queued')
+    assert.equal(documentProps.source, originalSource)
+    assert.equal(appearanceCommands.length, 1, 'The second change waits for first anchor compensation')
+    await act(async () => finishFirstChoice())
+    assert.deepEqual(appearanceCommands.map(command => command.documentTop), [457, 657])
+    assert.equal(nativeCalls.at(-1).y, 868, 'Only the header shift fits the old native scroll range')
+    await act(async () => measuredHeaderProps.onLayout({nativeEvent: {layout: {height: 399}}}))
+    nativeContentHeight = 399 + 2050
+    await act(async () => scrollProps.onContentSizeChange(402, nativeContentHeight))
+    assert.equal(nativeCalls.at(-1).y, 1131, 'The committed layout restores the accumulated prose offsets and the net header shift')
+    assert.equal(/"pageId":"([^"]+)"/.exec(documentProps.source.html)[1], pageId, 'Typography keeps the document identity')
+
   } finally {
     await act(async () => root.unmount())
     await window.happyDOM.close()

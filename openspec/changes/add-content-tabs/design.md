@@ -42,6 +42,8 @@ Switching to File dismisses the keyboard but does not open the picker. The exist
 
 Use the current account's existing loaded Labs state for tab visibility and candidate evaluation. Do not alter the existing RSS list's offline/local-presence fallback, which serves a different purpose. Pending state leaves URL usable. A confirmed disabled response removes the affected mode and returns to URL without submitting. Server-side authorization remains unchanged.
 
+For Mobile Labs guidance, distinguish an explicit disabled capability from an omitted capability, an unresolved request, a failed request, or a persisted cache. The account-scoped Labs request cache holds recent successful API results and invalidates after Settings mutations. The existing tabs retain their admission rules. When the user follows the link, the Library keeps one account-scoped URL draft for the Settings visit and waits for native dialog dismissal on iOS before navigating. A return to the Library restores the draft once. Returning from an unrelated route or switching accounts does not restore it. Clipboard prefill and autofocus run on a new dialog session. Returning from Settings keeps the restored draft and lets the user choose whether to focus the input.
+
 ### Use deterministic local candidate hints
 
 Keep a small pure policy shared through an existing package consumed by both clients, with no new dependency. Parse a valid HTTP(S) URL, inspect path segments, conventional feed basenames and rss/atom suffixes, and bounded query keys such as feed/format/type with explicit feed values. Do not search arbitrary query text or fragments. Use a comparison copy only; preserve the actual submitted address and query values.

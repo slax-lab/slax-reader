@@ -116,11 +116,25 @@ describe('GA4AnalyticsClient', () => {
     expect(JSON.parse(init.body).events[0]).toEqual({ name: 'purchase', params: { engagement_time_msec: 100, platform: 'backend', value: 5 } })
   })
 
-  test('失败日志不输出携带 secret 的网络错误', async () => {
-    const logger = vi.spyOn(console, 'error').mockImplementation(() => {})
-    fetchMock.mockRejectedValue(new Error('https://example/?api_secret=private'))
+  test('失败日志以 log 级别输出携带 secret 的网络错误且完成脱敏', async () => {
+    const log = vi.mocked(console.log)
+    log.mockClear()
+    fetchMock.mockRejectedValue(new Error('network failed at https://example/?api_secret=private&token=private'))
     const client = new GA4AnalyticsClient({ GA4_MEASUREMENT_ID: 'G-TEST', GA4_API_SECRET: 'test-secret' } as Env)
     await client.trackEvent(42, 'purchase')
-    expect(logger).toHaveBeenCalledWith('[GA4] Failed to send events')
+    expect(log).toHaveBeenCalledWith('[GA4] Failed to send events', { name: 'Error', message: 'network failed at [url]' })
+    expect(JSON.stringify(log.mock.calls)).not.toContain('private')
+    expect(JSON.stringify(log.mock.calls)).not.toContain('api_secret')
+  })
+
+  test.each([400, 429, 500])('non-2xx GA4 response %i is logged at log level without failing the caller', async status => {
+    const log = vi.mocked(console.log)
+    log.mockClear()
+    fetchMock.mockResolvedValueOnce(new Response('provider detail', { status }))
+    const client = new GA4AnalyticsClient({ GA4_MEASUREMENT_ID: 'G-TEST', GA4_API_SECRET: 'test-secret' } as Env)
+
+    await expect(client.trackEvent(42, 'purchase')).resolves.toBeUndefined()
+    expect(log).toHaveBeenCalledWith(`[GA4] Failed to send events status=${status}`)
+    expect(JSON.stringify(log.mock.calls)).not.toContain('provider detail')
   })
 })

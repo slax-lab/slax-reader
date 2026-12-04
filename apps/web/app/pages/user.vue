@@ -395,9 +395,6 @@ const localeSelect = async (index: number) => {
   position: sticky;
   top: calc(var(--slax-header-height) + 32px);
   padding: 16px 12px;
-  background: var(--slax-surface);
-  border: 1px solid var(--slax-border);
-  border-radius: var(--slax-radius);
 
   h1 {
     margin: 0 12px 20px;
@@ -433,6 +430,11 @@ const localeSelect = async (index: number) => {
   }
 }
 
+.settings-nav-links {
+  display: grid;
+  gap: 4px;
+}
+
 .settings-group {
   display: flex;
   flex-direction: column;
@@ -463,6 +465,8 @@ const localeSelect = async (index: number) => {
     margin-bottom: 24px;
     padding: 8px;
     background: var(--slax-topbar-bg);
+    border: 1px solid var(--slax-border);
+    border-radius: var(--slax-radius);
     backdrop-filter: var(--slax-blur);
 
     h1 {
@@ -477,7 +481,6 @@ const localeSelect = async (index: number) => {
   .settings-nav-links {
     display: flex;
     overflow-x: auto;
-    gap: 4px;
     scrollbar-width: none;
     &::-webkit-scrollbar {
       display: none;

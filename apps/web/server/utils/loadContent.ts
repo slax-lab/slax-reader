@@ -1,3 +1,4 @@
+import { ARTICLE_RAY_ID_HEADER, getArticleRequestTiming, measureArticlePhase } from './articleRequestTiming'
 import { isServerTimingEnabled } from './serverTiming'
 import { projectWebArticleBody } from './webArticleBody'
 import { isPdfContentKey } from '@slax-reader/contracts/pdf'
@@ -21,11 +22,12 @@ function appendServerTiming(event: H3Event, step: string, durationMs: number): v
   setResponseHeader(event, 'Server-Timing', current ? `${String(current)}, ${metric}` : metric)
 }
 
-export async function loadContent(event: H3Event, uuid: string): Promise<ContentResult> {
+export async function loadContent(event: H3Event, uuid: string, metadataOnly = false): Promise<ContentResult> {
   setResponseHeader(event, 'Cache-Control', 'private, no-store')
   const totalStartedAt = performance.now()
   const timingEnabled = isServerTimingEnabled(event)
   const timings: Record<string, number> = {}
+  const diagnostic = getArticleRequestTiming(event)
   // 窄化取 OSS/BACKEND，绕开 cloudflare.env 递归类型
   const { OSS, BACKEND } = event.context.cloudflare.env as unknown as {
     OSS: { get: (key: string) => Promise<{ text: () => Promise<string> } | null> }
@@ -38,13 +40,12 @@ export async function loadContent(event: H3Event, uuid: string): Promise<Content
   const authorization = getHeader(event, 'authorization')
   if (authorization) backendHeaders.Authorization = authorization
   else if (token) backendHeaders.Authorization = `Bearer ${token}`
+  if (diagnostic) backendHeaders[ARTICLE_RAY_ID_HEADER] = diagnostic.rayId
 
   const backendPromise = (async (): Promise<ContentMeta | null> => {
-    const fetchStartedAt = performance.now()
-    const response = await BACKEND.fetch(`https://content.internal/content/meta?uuid=${encodeURIComponent(uuid)}`, {
-      headers: backendHeaders
-    })
-    timings['backend-fetch'] = elapsedMs(fetchStartedAt)
+    const response = await measureArticlePhase(timings, diagnostic, 'backend-fetch', () =>
+      BACKEND.fetch(`https://content.internal/content/meta?uuid=${encodeURIComponent(uuid)}`, { headers: backendHeaders })
+    )
 
     const serverTiming = response.headers.get('Server-Timing')
     if (timingEnabled && serverTiming) setResponseHeader(event, 'Server-Timing', serverTiming)
@@ -74,19 +75,13 @@ export async function loadContent(event: H3Event, uuid: string): Promise<Content
       throw createError({ statusCode: 404, message: 'not found' })
     }
 
-    if (isPdfContentKey(metadata.content_key)) return { metadata, body: null }
+    if (metadataOnly || isPdfContentKey(metadata.content_key)) return { metadata, body: null }
 
     let body: string | null = null
     const contentKey = metadata.content_key || `html/body/${uuid}.html`
     try {
-      const startedAt = performance.now()
-      const contentBody = await OSS.get(contentKey)
-      timings['r2-get'] = elapsedMs(startedAt)
-      if (contentBody) {
-        const bodyStartedAt = performance.now()
-        body = await contentBody.text()
-        timings['r2-body'] = elapsedMs(bodyStartedAt)
-      }
+      const contentBody = await measureArticlePhase(timings, diagnostic, 'r2-get', () => OSS.get(contentKey))
+      if (contentBody) body = await measureArticlePhase(timings, diagnostic, 'r2-body', () => contentBody.text())
     } catch (error) {
       console.error(`[content] get ${uuid} failed to load its authorized body:`, error)
     }

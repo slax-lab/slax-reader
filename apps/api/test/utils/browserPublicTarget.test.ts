@@ -9,7 +9,6 @@ vi.mock('cloudflare:workers', () => ({
 }))
 vi.mock('@cloudflare/puppeteer', () => ({ default: {}, connect: vi.fn() }))
 import { enforcePublicRequests, SlaxBrowser } from '@/utils/browser'
-import { ScreenshotBrowser } from '@/entry/objects/screenshotBrowser'
 
 afterEach(() => vi.restoreAllMocks())
 
@@ -139,27 +138,22 @@ describe('browser public network boundary', () => {
     expect(h.page.goto).not.toHaveBeenCalled()
     expect(h.context.close).toHaveBeenCalled()
   })
-  test.each([false, true])('actual ScreenshotBrowser isolates, disables scripts and closes on initialization failure=%s', async fail => {
+  test.each([false, true])('actual screenshot rendering isolates, disables scripts and closes on initialization failure=%s', async fail => {
     const h = harness()
-    const put = vi.fn()
-    const service = new ScreenshotBrowser(
-      { storage: {} } as never,
-      { OSS: { get: vi.fn().mockResolvedValue({ text: async () => '<img src="http://127.0.0.1/">' }), put } } as never
-    )
+    const service = new SlaxBrowser({ storage: {} } as never, {} as Env)
     vi.spyOn(service as any, 'getBrowser').mockResolvedValue(h.browser)
     if (fail) h.page.setJavaScriptEnabled.mockRejectedValueOnce(new Error('cannot disable scripts'))
-    const response = await service.fetch(new Request('https://internal/', { method: 'POST', body: JSON.stringify({ contentKey: 'content/key.html' }) }))
+    const response = await service.screenshotFunction(new Request('https://internal/screenshot', { method: 'POST', body: '<img src="http://127.0.0.1/">' }))
     expect(response.status).toBe(fail ? 500 : 200)
     expect(h.browser.newPage).not.toHaveBeenCalled()
     expect(h.context.close).toHaveBeenCalledOnce()
     expect(h.page.setJavaScriptEnabled).toHaveBeenCalledWith(false)
     expect(h.page.setRequestInterception).toHaveBeenCalledWith(true)
-    if (fail) {
-      expect(h.page.setContent).not.toHaveBeenCalled()
-      expect(put).not.toHaveBeenCalled()
-    } else {
+    if (fail) expect(h.page.setContent).not.toHaveBeenCalled()
+    else {
       expect(h.page.setRequestInterception.mock.invocationCallOrder[0]).toBeLessThan(h.page.setContent.mock.invocationCallOrder[0])
-      expect(put).toHaveBeenCalledOnce()
+      expect(response.headers.get('Content-Type')).toBe('image/jpeg')
+      expect(h.page.screenshot).toHaveBeenCalledWith({ fullPage: true, type: 'jpeg', quality: 80 })
     }
   })
 })

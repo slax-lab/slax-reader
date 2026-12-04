@@ -29,7 +29,8 @@ for (const loggedIn of [false, true]) test(`route registration initializes only 
     }})},
     'react-native-gesture-handler': {GestureHandlerRootView: primitive},
     'react-native-safe-area-context': {SafeAreaProvider: primitive, SafeAreaView: primitive},
-    './runtime': {useMobile: () => context, MobileProvider: Screen}, './theme': theme,
+    './runtime': {useMobile: () => context, useMobileSettings: select => select({}), MobileProvider: Screen}, './theme': theme,
+    './theme/appearance': {useMobileColors: () => theme.mobileColors},
     './telemetry': {useTelemetry: () => ({identify() {}})}, './components/SourceLine': {SourceLine: Screen},
     './screens/AppRecoveryScreen': {AppRecoveryScreen: Screen}, './navigation/reader-route': {readerScreenOptions: () => ({}), useReaderPrewarm() {}},
   };

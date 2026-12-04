@@ -8,6 +8,7 @@ import {
   ROOT,
   TARGETS,
   readConfig,
+  validateConfig,
   workerConfig,
   writeGenerated,
   checkDeployment,
@@ -62,6 +63,16 @@ describe('single API configuration', () => {
       }
     }
   })
+  test.each([{ success_retention: '1day' }, { success_retention: 0 }, { kept: '1 day' }, {}, '1 day'])('rejects malformed Workflow retention %j', retention => {
+    const config = readConfig(template)
+    ;(config.workflows as TomlTable[])[0].default_retention = retention as never
+    expect(() => validateConfig(config, 'api.toml')).toThrow('default_retention needs')
+  })
+  test('accepts Workflow retention as a duration or milliseconds', () => {
+    const config = readConfig(template)
+    ;(config.workflows as TomlTable[])[0].default_retention = { success_retention: 86_400_000, error_retention: '3 days' }
+    expect(() => validateConfig(config, 'api.toml')).not.toThrow()
+  })
   test('fails when the configured file is missing instead of deploying an example', () => {
     expect(() => readConfig(path.join(directory(), 'api.toml'))).toThrow('configuration is missing')
   })
@@ -110,6 +121,8 @@ describe('single API configuration', () => {
     expect(edge.durable_objects).toBeUndefined()
     for (const workflow of core.workflows as TomlTable[]) expect(workflow.script_name).toBeUndefined()
     for (const workflow of ai.workflows as TomlTable[]) expect(workflow.script_name).toBe('custom-core')
+    for (const workflow of core.workflows as TomlTable[]) expect(workflow.default_retention).toEqual({ success_retention: '1 day', error_retention: '3 days' })
+    for (const workflow of ai.workflows as TomlTable[]) expect(workflow.default_retention).toBeUndefined()
     for (const output of [edge, objects, browser]) expect(output.workflows).toBeUndefined()
     expect(core.migrations).toEqual(original)
     expect(objects.migrations).toEqual([{ tag: 'objects-v1', new_sqlite_classes: ['SlaxJieba', 'SlaxWebSocketServer', 'ScreenshotBrowser'] }])

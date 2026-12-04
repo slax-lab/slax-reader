@@ -3,9 +3,10 @@ import {Keyboard, KeyboardAvoidingView, Platform, Pressable, StyleSheet, View, u
 import Reanimated, {cancelAnimation, Easing as UiEasing, ReduceMotion, runOnJS, useSharedValue, withTiming, useAnimatedStyle} from 'react-native-reanimated'
 import {useSafeAreaInsets} from 'react-native-safe-area-context'
 import {SourceSheetModal} from '../../components/SourceSheetModal'
-import {mobileColors as C} from '../../theme'
+import {useMobileColors} from '../../theme/appearance'
 
 export function ReaderSheet({visible, onDismiss, children, testID, inline = false, comment = false}: {visible: boolean; onDismiss(): void; children: React.ReactNode; testID?: string; inline?: boolean; comment?: boolean}) {
+  const C = useMobileColors()
   const inset = useSafeAreaInsets()
   const [keyboardVisible, setKeyboardVisible] = useState(false)
   const [mounted, setMounted] = useState(visible)
@@ -41,9 +42,9 @@ export function ReaderSheet({visible, onDismiss, children, testID, inline = fals
   const sheetStyle = useAnimatedStyle(() => ({transform: [{translateY: (1 - motion.value) * sheetHeight.value}]}))
   const content = <KeyboardAvoidingView style={{flex: 1, justifyContent: 'flex-end'}} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
     <Reanimated.View style={[StyleSheet.absoluteFill, {backgroundColor: C.scrim}, backdropStyle]}><Pressable accessible={false} onPress={onDismiss} style={StyleSheet.absoluteFill} /></Reanimated.View>
-    <Reanimated.View testID={testID} accessibilityViewIsModal onLayout={comment ? event => {sheetHeight.value = event.nativeEvent.layout.height} : undefined} style={[styles.readerSheet, {marginTop: inset.top + 36, paddingBottom: inset.bottom}, comment && {maxHeight: '80%', flexShrink: 1, marginTop: 0, backgroundColor: C.background, paddingBottom: keyboardVisible ? 8 : inset.bottom}, comment && sheetStyle]}>{comment && !visible ? retained.current : children}</Reanimated.View>
+    <Reanimated.View testID={testID} accessibilityViewIsModal onLayout={comment ? event => {sheetHeight.value = event.nativeEvent.layout.height} : undefined} style={[styles.readerSheet, {backgroundColor: C.readerBackground, marginTop: inset.top + 36, paddingBottom: inset.bottom}, comment && {maxHeight: '80%', flexShrink: 1, marginTop: 0, backgroundColor: C.background, paddingBottom: keyboardVisible ? 8 : inset.bottom}, comment && sheetStyle]}>{comment && !visible ? retained.current : children}</Reanimated.View>
   </KeyboardAvoidingView>
   if (inline) return (comment ? mounted || visible : visible) ? <View pointerEvents={visible ? 'auto' : 'none'} accessibilityElementsHidden={!visible} importantForAccessibility={visible ? 'auto' : 'no-hide-descendants'} style={[StyleSheet.absoluteFill, {zIndex: 5}]}>{content}</View> : null
-  return <SourceSheetModal visible={visible} onDismiss={onDismiss}><View testID={testID} accessibilityViewIsModal style={[styles.readerSheet, {marginTop: inset.top + 36, paddingBottom: inset.bottom}]}>{children}</View></SourceSheetModal>
+  return <SourceSheetModal visible={visible} onDismiss={onDismiss}><View testID={testID} accessibilityViewIsModal style={[styles.readerSheet, {backgroundColor: C.readerBackground, marginTop: inset.top + 36, paddingBottom: inset.bottom}]}>{children}</View></SourceSheetModal>
 }
-const styles = StyleSheet.create({readerSheet: {borderTopLeftRadius: 20, borderTopRightRadius: 20, backgroundColor: C.readerBackground, overflow: 'hidden', maxHeight: '96%'}})
+const styles = StyleSheet.create({readerSheet: {borderTopLeftRadius: 20, borderTopRightRadius: 20, overflow: 'hidden', maxHeight: '96%'}})

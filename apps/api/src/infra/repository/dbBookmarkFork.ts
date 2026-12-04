@@ -266,7 +266,7 @@ export class BookmarkForkRepo {
   }
 
   /** Admission and the private write claim commit together, before any R2 operation. */
-  async admit(input: { userId: number; source: ForkSource; targetUrl: string; uuid: string }) {
+  async admit(input: { userId: number; source: ForkSource; targetUrl: string; uuid: string; reusePublished?: boolean }) {
     for (let attempt = 0; ; attempt++) {
       try {
         return await this.client().$transaction(
@@ -279,6 +279,9 @@ export class BookmarkForkRepo {
               await db.$queryRaw`SELECT id FROM sr_bookmark WHERE id = ${raw.id} FOR UPDATE`
               const relation = await db.sr_user_bookmark.findUnique({ where: { user_id_bookmark_id: { user_id: input.userId, bookmark_id: raw.id } }, include: { bookmark: true } })
               if (!relation) throw forkError(ErrorName.FORK_DESTINATION_DELETING)
+              if (input.reusePublished && relation.bookmark.status === 'success' && !relation.deleted_at && relation.forked_from_id === source.id) {
+                return { disposition: 'already_saved' as const, relation, rebindings }
+              }
               if (!['success', 'failed'].includes(relation.bookmark.status)) {
                 if (!relation.deleted_at && relation.forked_from_id === source.id) return { disposition: 'already_saved' as const, relation, rebindings }
                 throw forkError(ErrorName.FORK_DESTINATION_IN_PROGRESS)
@@ -332,15 +335,20 @@ export class BookmarkForkRepo {
   }
 
   async viewerStatus(userId: number, sourceId: number, targetUrl: string): Promise<'pending' | 'success' | 'failed' | null> {
-    const relation = await this.client().sr_user_bookmark.findFirst({
-      where: { user_id: userId, deleted_at: null, bookmark: { target_url: targetUrl, private_user: userId } },
-      include: { bookmark: true }
-    })
-    if (!relation) return null
-    const status = relation.bookmark.status
+    // Polling must observe current writes even when Hyperdrive caches ordinary reads.
+    const [copy] = await this.client().$queryRaw<{ status: string; forked_from_id: number | null }[]>`
+      SELECT bookmark.status, copy.forked_from_id FROM sr_user_bookmark copy
+      JOIN sr_bookmark bookmark ON bookmark.id = copy.bookmark_id
+      WHERE copy.user_id = ${userId} AND copy.deleted_at IS NULL
+        AND bookmark.target_url = ${targetUrl} AND bookmark.private_user = ${userId}
+        AND CURRENT_TIMESTAMP IS NOT NULL
+      LIMIT 1
+    `
+    if (!copy) return null
+    const { status } = copy
     if (['pending', 'pending_retry', 'parseing', 'retrying', 'pending_import'].includes(status)) return 'pending'
     if (status === 'failed') return 'failed'
-    return status === 'success' && relation.forked_from_id === sourceId ? 'success' : null
+    return status === 'success' && copy.forked_from_id === sourceId ? 'success' : null
   }
 
   async publish(input: ForkPublication) {

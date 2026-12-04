@@ -1,15 +1,18 @@
-import React, {useEffect, useLayoutEffect, useRef, useState} from 'react';
+import React, {useEffect, useLayoutEffect, useMemo, useRef, useState} from 'react';
 import {ActivityIndicator, Alert, Image, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View} from 'react-native';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import {WebView} from 'react-native-webview';
 import {mobileAssets} from '../../assets';
 import {authenticate, type LoginProvider} from '../auth/providers';
 import {useMobile} from '../runtime';
-import {mobileColors as C, mobileLayout as L, mobileTypography as T} from '../theme';
+import {mobileColors, mobileLayout as L, mobileTypography as T, type MobilePalette} from '../theme';
+import {useMobileColors} from '../theme/appearance';
 import {mobileTestIds} from '../theme/testIds';
 import {useTelemetry} from '../telemetry';
+import {useAppDocumentAppearance} from '../native/app-document-appearance';
 import {fixtureDocument} from '../native/fixture-document';
 import {fixtureActions} from '../components/fixture-actions';
+import {SourceIcon} from '../components/SourceUI';
 import {useObserveMarkInteractive} from '../observe';
 import {loginWithProvider} from '../auth/login';
 import {EmailCodeDialog} from '../auth/EmailCodeDialog';
@@ -18,8 +21,12 @@ import {nativePasskeys} from '../native/passkeys';
 import {useEmailLogin} from '../auth/useEmailLogin';
 
 type LoginMethod = LoginProvider | 'email' | 'email_link';
+type LoginScreenProps = {onAuthenticated?(): void};
 
-export function LoginScreen({onAuthenticated}: {onAuthenticated?(): void} = {}) {
+export function LoginScreen({onAuthenticated}: LoginScreenProps = {}) {
+  const colors = useMobileColors();
+  const night = colors !== mobileColors;
+  const styles = useMemo(() => createStyles(colors), [colors]);
   const {api, sessions, runtime, t, locale, config, fixtureOnly, emailLink} = useMobile();
   const telemetry = useTelemetry();
   const {width, height} = useWindowDimensions();
@@ -133,19 +140,19 @@ export function LoginScreen({onAuthenticated}: {onAuthenticated?(): void} = {}) 
   const button = (method: LoginProvider | 'email') => <Pressable
     accessibilityRole="button" accessibilityLabel={t(`login_${method}`)}
     testID={`${mobileTestIds.LoginButton}_${method}`} disabled={Boolean(loading || email.flow)}
-    onPress={() => begin(method)} style={({pressed}) => [styles.provider, {width: Math.min(width - 80, L.loginButtonMaximumWidth)}, method !== 'google' && {marginTop: 10}, method === 'email' && styles.emailEntry, pressed && {backgroundColor: C.pressedOverlay}]}>
-    {loading === method ? <ActivityIndicator size="small" color={C.text} testID={mobileTestIds.LoginLoadingIndicator}/> : <>
-      {method !== 'email' && <Image source={method === 'google' ? mobileAssets.ic_sm_google : mobileAssets.ic_sm_apple} style={styles.providerIcon}/>}
-      <Text style={[styles.providerText, method !== 'email' && {marginLeft: 10}, method === 'email' && styles.emailLabel]}>{t(`login_${method}`)}</Text>
+    onPress={() => begin(method)} style={({pressed}) => [styles.provider, {width: Math.min(width - 80, L.loginButtonMaximumWidth), borderColor: colors.buttonBorder}, method !== 'google' && {marginTop: 10}, method === 'email' && styles.emailEntry, pressed && {backgroundColor: colors.pressedOverlay}]}>
+    {loading === method ? <ActivityIndicator size="small" color={colors.text} testID={mobileTestIds.LoginLoadingIndicator}/> : <>
+      {method !== 'email' && <SourceIcon name={method === 'google' ? 'ic_sm_google' : 'ic_sm_apple'} style={night && method === 'apple' ? {tintColor: colors.bodyText} : undefined}/>}
+      <Text style={[styles.providerText, method !== 'email' && {marginLeft: 10}, {color: method === 'email' ? colors.secondaryText : colors.bodyText}, method === 'email' && styles.emailLabel]}>{t(`login_${method}`)}</Text>
     </>}
   </Pressable>;
   const content = <>
     <View style={emailEnabled ? styles.scrollTop : styles.top}>
-      <View style={{height: Math.min(width * 128 / 375, 128)}}/>
-      <Text style={styles.title}>{t('login_welcome_title')}</Text>
+      <View style={{height: Math.min(width * L.loginTopSpacingMaximum / L.loginReferenceWidth, L.loginTopSpacingMaximum)}}/>
+      <Text style={[styles.title, {color: colors.text}]}>{t('login_welcome_title')}</Text>
       <View>
         <Image source={mobileAssets.bg_login} style={{width, height: width / L.loginArtworkAspectRatio}} resizeMode="contain"/>
-        <Text style={styles.subtitle}>{t('login_welcome_subtitle')}</Text>
+        <Text style={[styles.subtitle, {color: colors.secondaryText}]}>{t('login_welcome_subtitle')}</Text>
       </View>
     </View>
     <View style={styles.bottom}>
@@ -156,29 +163,36 @@ export function LoginScreen({onAuthenticated}: {onAuthenticated?(): void} = {}) 
         <Pressable accessibilityRole="checkbox" accessibilityState={{checked: agreed}} accessibilityLabel={t('agreement_prefix')} onPress={() => setAgreed(value => !value)} hitSlop={12}>
           <Image source={agreed ? mobileAssets.ic_agree_enable : mobileAssets.ic_agree_disable} style={{width: 12, height: 12}}/>
         </Pressable>
-        <Text style={styles.agreementText}>{t('agreement_prefix')}
-          <Text accessibilityRole="link" style={styles.link} onPress={() => openAgreement('terms')}>{t('agreement_user_agreement')}</Text>
+        <Text style={[styles.agreementText, {color: colors.secondaryText}]}>{t('agreement_prefix')}
+          <Text accessibilityRole="link" style={{color: colors.link}} onPress={() => openAgreement('terms')}>{t('agreement_user_agreement')}</Text>
           {t('agreement_and')}
-          <Text accessibilityRole="link" style={styles.link} onPress={() => openAgreement('privacy')}>{t('agreement_privacy_policy')}</Text>
+          <Text accessibilityRole="link" style={{color: colors.link}} onPress={() => openAgreement('privacy')}>{t('agreement_privacy_policy')}</Text>
         </Text>
       </View>
     </View>
   </>;
-  return <View style={[styles.root, {paddingBottom: insets.bottom}]}>
+  const agreementView = useRef<WebView<unknown>>(null);
+  const agreementUrl = agreement && `${config.webUrl.replace(/\/$/, '')}/${locale}/${agreement}`;
+  const fixtureAgreementUrl = 'https://reader-fixture.test';
+  const agreementDocument = useAppDocumentAppearance(agreementView, agreementUrl, night, {
+    agreement: true, fixtureUrl: fixtureOnly && agreement ? fixtureAgreementUrl : undefined,
+  });
+  return <View testID="login_screen" style={[styles.root, {backgroundColor: colors.surface, paddingBottom: insets.bottom}]}>
     {emailEnabled ? <ScrollView contentContainerStyle={styles.scrollContent}>{content}</ScrollView> : content}
-    {emailEnabled && email.flow && <EmailCodeDialog t={t} locale={locale} mode="login" isCurrent={email.flow.isCurrent}
-      dismissible={email.dismissible} passkey={passkeysEnabled ? email.passkey : undefined} send={email.send} verify={email.verify} onVerified={email.accept} onClose={email.close} />}
+    {emailEnabled && email.flow && <EmailCodeDialog t={t} locale={locale} mode="login" isCurrent={email.flow.isCurrent} dismissible={email.dismissible}
+      passkey={passkeysEnabled ? email.passkey : undefined} send={email.send} verify={email.verify} onVerified={email.accept} onClose={email.close}/>}
     <Modal key={`agreement-${agreementId}`} visible={agreement !== null} transparent animationType="slide" onRequestClose={dismissAgreement} onDismiss={agreementDidDismiss}>
       <View style={styles.modalBackdrop}>
         <Pressable style={StyleSheet.absoluteFill} accessibilityLabel={t('btn_close')} onPress={dismissAgreement}/>
         <View accessibilityViewIsModal style={[styles.sheet, {height: height * 0.8}]}>
           <View style={styles.tabs}>{(['terms','privacy'] as const).map(tab => <Pressable key={tab} onPress={() => setAgreement(tab)} style={styles.tab} accessibilityRole="tab" accessibilityState={{selected: agreement === tab}}>
-            <Text style={[styles.tabText, agreement === tab && {color: C.text, fontWeight: '600'}]}>{t(`agreement_tab_${tab}`)}</Text>
+            <Text style={[styles.tabText, agreement === tab && {color: colors.text, fontWeight: '600'}]}>{t(`agreement_tab_${tab}`)}</Text>
           </Pressable>)}</View>
           <View style={[styles.divider, {marginTop: 8}]}/>
-          {agreement && <WebView containerStyle={{flex: 0, height: Math.max(0, height * 0.8 - 24 - 40 - 9) * 0.7}} incognito={Boolean(fixtureOnly)}
-            source={fixtureOnly ? {html: fixtureDocument(fixtureOnly.agreementHtml?.[agreement] ?? '<html><head></head><body><p>Controlled agreement fixture. External content and provider accounts are disabled.</p></body></html>'), baseUrl: 'https://reader-fixture.test'} : {uri: `${config.webUrl}/${locale}/${agreement}`}}
-            onShouldStartLoadWithRequest={(request: {url: string}) => !fixtureOnly || request.url === 'about:blank' || request.url === 'https://reader-fixture.test/'}/>}
+          {agreement && agreementDocument.uri && <WebView<unknown> ref={agreementView} style={{backgroundColor: colors.surface}} containerStyle={{flex: 0, height: Math.max(0, height * 0.8 - 24 - 40 - 9) * 0.7}} incognito={Boolean(fixtureOnly)}
+            source={fixtureOnly ? {html: fixtureDocument(fixtureOnly.agreementHtml?.[agreement] ?? '<html><head></head><body><p>Controlled agreement fixture. External content and provider accounts are disabled.</p></body></html>'), baseUrl: fixtureAgreementUrl} : {uri: agreementDocument.uri}}
+            onLoad={agreementDocument.apply}
+            onShouldStartLoadWithRequest={(request: {url: string}) => !fixtureOnly || request.url === 'about:blank' || request.url === `${fixtureAgreementUrl}/`}/>}
           <View style={styles.divider}/>
           <Pressable accessibilityRole="button" onPress={acceptAgreement} style={styles.agreeButton}><Text style={styles.agreeText}>{t('agreement_btn_agree')}</Text></Pressable>
           <Pressable accessibilityRole="button" onPress={() => {setAgreed(false); dismissAgreement();}} style={styles.disagreeButton}><Text style={styles.disagreeText}>{t('agreement_btn_disagree')}</Text></Pressable>
@@ -188,21 +202,21 @@ export function LoginScreen({onAuthenticated}: {onAuthenticated?(): void} = {}) 
     </Modal>
   </View>;
 }
-const styles = StyleSheet.create({
-  root: {flex: 1, backgroundColor: C.surface}, top: {flex: 1},
+const createStyles = (C: MobilePalette) => StyleSheet.create({
+  root: {flex: 1}, top: {flex: 1},
   scrollContent: {flexGrow: 1}, scrollTop: {flexGrow: 1},
-  title: {...T.loginTitle, color: C.text, marginLeft: 40},
-  subtitle: {...T.loginSubtitle, color: C.secondaryText, position: 'absolute', left: 40, top: 24},
+  title: {...T.loginTitle, marginLeft: 40},
+  subtitle: {...T.loginSubtitle, position: 'absolute', left: 40, top: 24},
   bottom: {alignItems: 'center', marginTop: 16, marginBottom: 30},
-  provider: {height: 50, borderRadius: 25, borderColor: C.buttonBorder, borderWidth: 0.5, alignItems: 'center', justifyContent: 'center', flexDirection: 'row'},
-  providerIcon: {width: 24, height: 24}, providerText: {fontSize: 15, lineHeight: 21, fontWeight: '500', color: C.bodyText},
-  emailEntry: {borderWidth: 0}, emailLabel: {fontWeight: '400', color: C.secondaryText},
+  provider: {height: 50, borderRadius: 25, borderWidth: 0.5, alignItems: 'center', justifyContent: 'center', flexDirection: 'row'},
+  providerText: {fontSize: 15, lineHeight: 21, fontWeight: '500'},
+  emailEntry: {borderWidth: 0}, emailLabel: {fontWeight: '400'},
   agreementRow: {marginTop: 30, flexDirection: 'row', alignItems: 'center', paddingHorizontal: 24},
-  agreementText: {fontSize: 12, lineHeight: 16.5, color: C.secondaryText, marginLeft: 6}, link: {color: C.link},
+  agreementText: {fontSize: 12, lineHeight: 16.5, marginLeft: 6},
   modalBackdrop: {flex: 1, backgroundColor: C.scrim, justifyContent: 'flex-end'},
   sheet: {backgroundColor: C.surface, borderTopLeftRadius: 16, borderTopRightRadius: 16, paddingHorizontal: 24, paddingTop: 24},
   tabs: {height: 40, flexDirection: 'row'}, tab: {flex: 1, justifyContent: 'center', alignItems: 'center', paddingVertical: 8},
-  tabText: {fontSize: 16, lineHeight: 20, color: C.mutedText, textAlign: 'center'}, divider: {height: 1, backgroundColor: '#33333314'},
+  tabText: {fontSize: 16, lineHeight: 20, color: C.mutedText, textAlign: 'center'}, divider: {height: 1, backgroundColor: C.divider},
   agreeButton: {marginHorizontal: 16, marginTop: 20, height: 50, borderRadius: 25, alignItems: 'center', justifyContent: 'center', backgroundColor: C.accent},
   agreeText: {...T.button, color: C.surface}, disagreeButton: {marginHorizontal: 16, marginTop: 8, height: 50, alignItems: 'center', justifyContent: 'center'},
   disagreeText: {fontSize: 15, lineHeight: 21, color: C.mutedText},

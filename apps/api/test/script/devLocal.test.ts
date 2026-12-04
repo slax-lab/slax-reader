@@ -147,6 +147,8 @@ describe('explicit isolated local Worker launcher', () => {
     const workflow = { binding: 'CRAWL_WORKFLOW', name: 'local-crawl', class_name: 'CrawlWorkflow' }
     writeFileSync(f.core, JSON.stringify({ ...f.coreData, workflows: [workflow] }))
     expect(localDevOptions(f.args).args).toContain('--local')
+    writeFileSync(f.core, JSON.stringify({ ...f.coreData, workflows: [{ ...workflow, default_retention: { success_retention: '1 day', error_retention: '3 days' } }] }))
+    expect(localDevOptions(f.args).args).toContain('--local')
     writeFileSync(f.core, JSON.stringify({ ...f.coreData, workflows: [{ ...workflow, script_name: 'remote-edge' }] }))
     expect(() => localDevOptions(f.args)).toThrow('local Crawl Workflow')
     writeFileSync(f.core, JSON.stringify({ ...f.coreData, workflows: [{ ...workflow, class_name: 'OtherWorkflow' }] }))

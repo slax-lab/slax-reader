@@ -1,6 +1,6 @@
 import React, {useLayoutEffect, useSyncExternalStore} from 'react';
 import type {MobileScreenProps} from '../navigation/types';
-import {useMobile, useMobileSettings} from '../runtime';
+import {useMobile, useMobileAppearancePreference, useMobileSettings} from '../runtime';
 import {usePdfLab} from '../pdf/usePdfLab';
 import {useAccountScope} from '../settings/account-scope';
 import {useRssLab} from '../settings/useRssLab';
@@ -14,13 +14,14 @@ import {authenticate} from '../auth/providers';
 
 export function SettingsScreen({navigation}: MobileScreenProps<'Settings'>) {
   const mobile = useMobile(), settings = useMobileSettings();
+  const appearance = useMobileAppearancePreference();
   const {t, locale, preferences, api, config, systemIntentsAvailable, systemDiscoveryAvailable} = mobile;
   const scope = useAccountScope({
     ...mobile,
     apiOrigin: mobile.config.apiUrl,
     fixture: Boolean(mobile.fixtureOnly),
   });
-  const state = useSettingsState(settings, preferences, scope);
+  const state = useSettingsState(settings, preferences, scope, appearance, t('setting_appearance_error'));
   const linkedPlatforms = useLinkedPlatforms({
     api, scope, platform: config.platform, fixture: Boolean(mobile.fixtureOnly), authenticate,
   });

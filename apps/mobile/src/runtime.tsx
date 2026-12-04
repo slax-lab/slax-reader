@@ -4,7 +4,7 @@ import {nativeEmailLinks} from './native/email-links';
 import {EmailLinkLoginNotice} from './auth/EmailLinkLoginNotice';
 import {AvatarResourcesContext} from './components/AvatarResources';
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
-import {AppState, Platform} from 'react-native';
+import {AppState, Platform, useColorScheme} from 'react-native';
 import { getLocales } from 'expo-localization';
 import {File} from 'expo-file-system';
 import {createMobileDiagnostics} from './diagnostics/native';
@@ -17,7 +17,7 @@ import { mobileConfig } from './config';
 import {readerImageProxyOrigins, readerProtectedHosts} from './reader/security.ts';
 import {PaymentController} from './payments/controller';
 import {createExpoStore} from './payments/expo-store';
-import {setWebSessionCookie} from './native/platform';
+import {readShareHandoffs, removeShareHandoff, setWebSessionCookie} from './native/platform';
 import type {MobileTelemetry} from './telemetry/core';
 import type {LoginProvider} from './auth/providers';
 import type {LoginRequest} from './data/api';
@@ -27,6 +27,9 @@ import {SaveURLHost} from './system-actions/SaveURLHost';
 import {createSaveURLController, createSystemEntryRouter, createSystemSurfacesController} from './system-actions/adapters';
 import type {SystemSurfacesController} from './system-actions/system-surfaces';
 import {systemSurfaceCapabilities, systemSurfacePreferences} from './settings/system-surface-preferences';
+import {readMobileAppearancePreference, writeMobileAppearancePreference, type MobileAppearancePreference} from './data/preferences';
+import {resolveMobileNightMode} from './theme';
+import {MobileAppearanceScope} from './theme/appearance';
 
 const idleCredentials: CredentialReadinessState = {status: 'idle'};
 const noCredentialSubscription = () => () => {};
@@ -78,8 +81,13 @@ function createSettingsStore(initial: PreferenceValues) {
   };
 }
 const staticSubscription = () => () => {};
+function MobileAppearance({children}: {children: React.ReactNode}) {
+  const preference = useMobileSettings(readMobileAppearancePreference);
+  const scheme = useColorScheme();
+  return <MobileAppearanceScope night={resolveMobileNightMode(preference, scheme)}>{children}</MobileAppearanceScope>;
+}
 function MobileContexts({services, reading, settings, webSession, children}: {services: MobileServices; reading: MobileServices; settings: SettingsStore; webSession: MobileWebSession; children: React.ReactNode}) {
-  return <MobileContext.Provider value={services}><ReadingContext.Provider value={reading}><SettingsContext.Provider value={settings}><WebSessionContext.Provider value={webSession}>{children}</WebSessionContext.Provider></SettingsContext.Provider></ReadingContext.Provider></MobileContext.Provider>;
+  return <MobileContext.Provider value={services}><ReadingContext.Provider value={reading}><SettingsContext.Provider value={settings}><WebSessionContext.Provider value={webSession}><MobileAppearance>{children}</MobileAppearance></WebSessionContext.Provider></SettingsContext.Provider></ReadingContext.Provider></MobileContext.Provider>;
 }
 function FixtureContexts({value, children}: {value: MobileContextValue; children: React.ReactNode}) {
   const settings = useMemo<SettingsStore>(() => ({getSnapshot: () => value.settings, subscribe: staticSubscription}), [value.settings]);
@@ -112,7 +120,7 @@ export function MobileProvider({children, appIntents}: {children: React.ReactNod
   // Handlers chain to React Native's own; installing them here keeps the root entry free of telemetry.
   useEffect(() => { setActiveErrorLog(runtime.errorLog); installNativeErrorHandlers(); }, [runtime]);
   useEffect(() => runtime.diagnostics?.start(), [runtime]);
-  const [systemActions] = useState(() => createSaveURLController(runtime, appIntents?.removePendingInvocationAsync ?? (async () => {})));
+  const [systemActions] = useState(() => createSaveURLController(runtime, appIntents?.removePendingInvocationAsync ?? (async () => {}), removeShareHandoff));
   const unavailableIntentAction = async (): Promise<never> => {throw new Error('System App Intents are unavailable on this platform');};
   const [systemSurfaces] = useState(() => createSystemSurfacesController(runtime, {
     setEntityCatalogAsync: appIntents?.setEntityCatalogAsync ?? unavailableIntentAction,
@@ -233,7 +241,41 @@ export function MobileProvider({children, appIntents}: {children: React.ReactNod
   [runtime, preferences, nativeResourceOwner, systemSurfaces, systemEntry, repositories, cache, session, upgrade, locale, t, config, payments, retryStart]);
   const saveOwner = session.status === 'authenticated' && nativeResourceOwner ? {userId: session.session.userId, origin: apiUrl, generation: nativeResourceOwner} : null;
   const saveReady = Boolean(saveOwner && upgrade.status === 'ready' && credentialState.status === 'ready' && repositories);
-  return <MobileContexts services={value} reading={reading} settings={settingsStore} webSession={visibleWebSession}><AvatarResourcesContext.Provider value={dataReady ? runtime.getAvatarCache?.() ?? null : null}>{children}<EmailLinkLoginNotice {...emailLink} t={t}/><SaveURLHost controller={systemActions} router={systemEntry.router} owner={saveOwner} ready={saveReady} appIntents={appIntents} t={t}/></AvatarResourcesContext.Provider></MobileContexts>;
+  const [shareAccount, setShareAccount] = useState<{generation: string; label: string} | null>(null);
+  useEffect(() => {
+    if (Platform.OS !== 'ios' || !saveReady || !repositories || !nativeResourceOwner || !userId || !token) return;
+    let active = true;
+    const current = () => active && runtime.getNativeResourceOwner() === nativeResourceOwner && runtime.api.options.baseUrl === apiUrl;
+    const unsubscribe = repositories.watchUser(rows => {
+      if (!current()) return;
+      const user = rows.find(row => row.id === userId);
+      const label = [user?.email, user?.name].find(value => typeof value === 'string' && value.trim());
+      setShareAccount(typeof label === 'string' ? {generation: nativeResourceOwner, label} : null);
+    });
+    const importLinks = async (state: string) => {
+      if (state !== 'active') return;
+      try {
+        const scope = runtime.sessions.captureRequestScope();
+        const pending = await readShareHandoffs(apiUrl, token);
+        if (!pending.length || (await scope.getSession())?.token !== token || !current()) return;
+        scope.assertCurrent();
+        if (pending.some(link => link.requiresSignIn)) {
+          await runtime.sessions.rejectIfMatches(token, scope);
+          return;
+        }
+        await systemActions.receive(
+          pending.map(({id, url, title}) => ({id, name: 'saveURL', params: {url, title}, source: 'share'})),
+        );
+      } catch {
+        // The extension's files remain pending for the next foreground transition.
+      }
+    };
+    const subscription = AppState.addEventListener('change', state => {void importLinks(state);});
+    if (AppState.currentState) void importLinks(AppState.currentState);
+    return () => {active = false; subscription.remove(); unsubscribe();};
+  }, [runtime, systemActions, saveReady, repositories, nativeResourceOwner, userId, apiUrl, token]);
+  const shareAccountLabel = shareAccount?.generation === nativeResourceOwner ? shareAccount?.label : undefined;
+  return <MobileContexts services={value} reading={reading} settings={settingsStore} webSession={visibleWebSession}><AvatarResourcesContext.Provider value={dataReady ? runtime.getAvatarCache?.() ?? null : null}>{children}<EmailLinkLoginNotice {...emailLink} t={t}/><SaveURLHost controller={systemActions} router={systemEntry.router} owner={saveOwner} ready={saveReady} appIntents={appIntents} accountLabel={shareAccountLabel} t={t}/></AvatarResourcesContext.Provider></MobileContexts>;
 }
 export function useReadingMobile(): MobileServices {
   const context = useContext(ReadingContext);
@@ -254,6 +296,15 @@ export function useMobileSettings<T>(select?: (settings: PreferenceValues) => T)
   const snapshot = useCallback(() => select ? select(store.getSnapshot()) : store.getSnapshot(), [store, select]);
   return useSyncExternalStore(store.subscribe, snapshot);
 }
+export function useMobileAppearancePreference() {
+  const {runtime} = useMobile();
+  const preference = useMobileSettings(readMobileAppearancePreference);
+  const setPreference = useCallback(async (value: MobileAppearancePreference) => {
+    await runtime.preferences.update(values => writeMobileAppearancePreference(values, value));
+  }, [runtime]);
+  return {preference, setPreference};
+}
+
 export function useWebSession(): MobileWebSession {
   const context = useContext(WebSessionContext);
   if (!context) throw new Error('MobileProvider is missing');

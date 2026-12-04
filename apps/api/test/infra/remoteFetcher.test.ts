@@ -32,3 +32,40 @@ describe('decodeHtmlBody', () => {
     expect(decodeHtmlBody(new TextEncoder().encode(html).buffer)).toBe(html)
   })
 })
+
+describe('SlaxFetch.screenshot', () => {
+  const setup = (browser: Response, html: string | null = '<p>body</p>') => {
+    const put = vi.fn().mockResolvedValue(undefined)
+    const get = vi.fn().mockResolvedValue(html === null ? null : { text: async () => html })
+    const fetch = vi.fn().mockResolvedValue(browser)
+    const env = { OSS: { get, put }, SlaxBrowser: { fetch } } as unknown as Env
+    return { env, get, put, fetch }
+  }
+
+  test('renders stored HTML in the Browser Worker and stores the JPEG under screenshot/', async () => {
+    const jpeg = new Uint8Array([0xff, 0xd8, 0xff])
+    const h = setup(new Response(jpeg, { headers: { 'Content-Type': 'image/jpeg' } }))
+    await expect(new SlaxFetch(h.env).screenshot('html/body/abc.html')).resolves.toBe('screenshot/body/abc.jpg')
+    expect(h.get).toHaveBeenCalledWith('html/body/abc.html')
+    const [url, init] = h.fetch.mock.calls[0]
+    expect(new URL(url).pathname).toBe('/screenshot')
+    expect(init).toMatchObject({ method: 'POST', body: '<p>body</p>' })
+    const [key, body, options] = h.put.mock.calls[0]
+    expect(key).toBe('screenshot/body/abc.jpg')
+    expect(new Uint8Array(body)).toEqual(jpeg)
+    expect(options).toEqual({ httpMetadata: { contentType: 'image/jpeg' } })
+  })
+
+  test('fails without calling the browser when the HTML is missing', async () => {
+    const h = setup(new Response(''), null)
+    await expect(new SlaxFetch(h.env).screenshot('html/body/abc.html')).rejects.toThrow('HTML not found in R2')
+    expect(h.fetch).not.toHaveBeenCalled()
+    expect(h.put).not.toHaveBeenCalled()
+  })
+
+  test('stores nothing when the Browser Worker fails', async () => {
+    const h = setup(new Response('down', { status: 500 }))
+    await expect(new SlaxFetch(h.env).screenshot('html/body/abc.html')).rejects.toThrow('Screenshot Browser Error: 500')
+    expect(h.put).not.toHaveBeenCalled()
+  })
+})

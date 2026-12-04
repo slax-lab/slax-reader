@@ -42,6 +42,7 @@ const callbackState = z.object({
   target: z.string().optional().default('/bookmarks'),
   affCode: z.string().optional().default(''),
   platform: z.enum(['google', 'apple']).optional().default('google'),
+  pageLocale: z.enum(['en', 'zh']).optional().catch(undefined),
   auth_attribution: z.union([
     z.object({
       collection_id: z.string().min(1).max(64).regex(/^[a-zA-Z0-9]+$/),
@@ -151,6 +152,7 @@ if (import.meta.client) {
       }, 20_000)
       phase = 'login'
       const token = await auth.grantAuth(code, state.redirectUrl, state.affCode, state.platform, authAttribution, {
+        pageLocale: state.pageLocale,
         signal: controller.signal,
         // The callback owns persistent recovery instead of the shared request toast.
         errorInterceptors: () => {}

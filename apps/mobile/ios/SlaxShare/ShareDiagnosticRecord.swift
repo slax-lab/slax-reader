@@ -58,7 +58,7 @@ enum ShareDiagnosticRecord {
     return result
   }
   static func shown(_ message: String) -> String {
-    let fixed = ["Collecting", "Success!", "Failed!", "No content to share", "Not have URL content to collect.", "Not have auth info, please login first.", "Collection failed, please try again.", "Auth expired, please reopen the app to login again.", "Request timed out, please try again.", "Network unavailable, please check your connection."]
+    let fixed = ["Collecting", "Success!", "Failed!", "No content to share", "Not have URL content to collect.", "auth_required", "share_kept", "Collection failed, please try again.", "Request timed out, please try again.", "Network unavailable, please check your connection."]
     return fixed.contains(message) ? message : "[redacted]"
   }
   static func timestamp(_ date: Date) -> String {

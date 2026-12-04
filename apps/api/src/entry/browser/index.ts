@@ -4,14 +4,10 @@ import { Failed } from '@/utils/responseUtils'
 export default {
   async fetch(request: Request, env: Env, ctx: ExecutionContext) {
     try {
+      // One instance keeps one browser session, so every task reuses it while the session is open.
       // @ts-ignore
       const obj = env.SLAX_BROWSER
-      const doId = Math.floor(Math.random() * 5)
-      const browser = obj.get(obj.idFromName(`${doId}`))
-
-      if (browser.name) {
-        console.log(`headless fetch ${request.url} browser name: ${browser.name}`)
-      }
+      const browser = obj.get(obj.idFromName('main'))
 
       const reqUrl = new URL(request.url)
       if (reqUrl.pathname === '/screenshot') {
@@ -32,7 +28,7 @@ export default {
         }
 
         return new Response(resp.body, {
-          headers: { 'Content-Type': 'application/json' }
+          headers: { 'Content-Type': 'image/jpeg' }
         })
       }
 

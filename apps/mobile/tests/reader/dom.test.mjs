@@ -5,7 +5,7 @@ import { readFile } from 'node:fs/promises'
 import { pathToFileURL } from 'node:url'
 import { composeReaderDocument } from '../../src/reader/document.ts'
 import { parseReaderMessage, parseReaderSelection } from '../../src/reader/bridge.ts'
-import {buildReaderMarks, sourceStableId, youtubeCues} from '../../src/reader/model.ts'
+import {buildReaderMarks, sourceDisplayTime, sourceStableId, youtubeCues} from '../../src/reader/model.ts'
 import {parseReaderInputSnapshot} from '../../src/reader/input.ts'
 
 // Reuse an existing test runtime if available; do not add an optional mobile integration.
@@ -194,6 +194,14 @@ for (const platform of ['android', 'ios']) {
       assert.ok(marked.every(mark => mark.classList.contains('stroke') && mark.classList.contains('comment')))
       const event = messages.map(message => parseReaderMessage(JSON.stringify(message), 'fixture')).findLast(event => event?.type === 'markItemInfosChanged')
       assert.equal(event.marks[0].comments[0].children[0].comment, 'A threaded reply')
+      for (const night of [true, false]) {
+        execute('setNightMode', night)
+        assert.equal(window.document.documentElement.hasAttribute('data-reader-night'), night)
+        const recolored = [...window.document.querySelectorAll('slax-mark')]
+        assert.equal(recolored.length, marked.length)
+        recolored.forEach((node, index) => assert.equal(node, marked[index]))
+        assert.equal(recolored.map(mark => mark.textContent).join(''), 'bold end.Second')
+      }
       const originalId = marked[0].dataset.uuid
       execute('drawMarks', detail)
       assert.equal(window.document.querySelector('slax-mark').dataset.uuid, originalId)
@@ -242,6 +250,39 @@ test('controlled fixture selection uses actual DOM Range and source serializatio
   } finally {await close()}
 })
 for (const platform of ['android', 'ios']) {
+  test(`${platform} HTML comment and reply keep their local time after synchronization`, options, async () => {
+    const originalTimezone = process.env.TZ
+    process.env.TZ = 'Asia/Shanghai'
+    try {
+      const bundle = JSON.parse(await readFile(new URL('../../fixtures/scenarios.json', import.meta.url), 'utf8'))
+      const {sr_bookmark_comment: records, sr_user: [user]} = bundle.scenarios['reader-mixed'].payload.database
+      const content = await readFile(new URL('../../fixtures/articles/mixed.html', import.meta.url), 'utf8')
+      const {messages, execute, close} = await fixture(platform, content, () => {}, {controlledFixture: true})
+      try {
+        const rootId = sourceStableId(bundle.ids.comment)
+        const drawAndOpen = (rootTime, replyTime) => {
+          const rows = records.map(row => row.type === 2 ? {...row, created_at: rootTime} :
+            row.type === 3 ? {...row, created_at: replyTime} : row)
+          execute('drawMarks', buildReaderMarks(rows, [], user, {showMarks: true, showProfile: true}))
+          const previousMessages = messages.length
+          execute('prepareFixture', {kind: 'open-comment', markId: rootId})
+          const click = messages.slice(previousMessages).map(message => parseReaderMessage(JSON.stringify(message), 'fixture')).find(event => event?.type === 'markClicked')
+          const root = click?.mark.comments.find(comment => comment.markId === rootId)
+          assert.ok(root, 'The newly opened thread contains the persisted comment')
+          return [root.createdAt, root.children[0].createdAt].map(sourceDisplayTime)
+        }
+        const optimistic = drawAndOpen('2026-11-30T12:00:00.000Z', '2026-11-30T12:01:00.000Z')
+        assert.match(optimistic[0], /20:00$/)
+        assert.match(optimistic[1], /20:01$/)
+        assert.deepEqual(drawAndOpen('2026-11-30T12:00:00', '2026-11-30T20:01:00+08:00'), optimistic)
+        assert.deepEqual(drawAndOpen('2026-11-30T20:00:00+08:00', '2026-11-30 12:01:00'), optimistic)
+      } finally {await close()}
+    } finally {
+      if (originalTimezone === undefined) delete process.env.TZ
+      else process.env.TZ = originalTimezone
+    }
+  })
+
   test(`${platform} shared native fixture resolves persisted comment IDs to generated range groups`, options, async () => {
     const bundle = JSON.parse(await readFile(new URL('../../fixtures/scenarios.json', import.meta.url), 'utf8'))
     const prepared = bundle.scenarios['reader-mixed']

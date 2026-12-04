@@ -24,7 +24,7 @@ export class ContentEntry extends WorkerEntrypoint<Env> {
     const pathname = new URL(request.url).pathname
     const timing = request.method === 'GET' && pathname === '/content/meta' ? new ContentTiming('edge', request) : undefined
     const rayId = request.headers.get('CF-Ray')
-    if (timing && rayId) forwardedHeaders.set(EDGE_RAY_ID_HEADER, rayId)
+    if (timing && rayId && !forwardedHeaders.has(EDGE_RAY_ID_HEADER)) forwardedHeaders.set(EDGE_RAY_ID_HEADER, rayId)
     const authorization = forwardedHeaders.get('Authorization') || ''
     if (pathname.startsWith('/content/') && authorization.startsWith('Bearer ')) {
       forwardedHeaders.set('x-slax-token', authorization.slice(7))

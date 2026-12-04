@@ -1,6 +1,10 @@
 import {requireNativeModule} from 'expo';
 
+export interface NativeShareHandoff {id: string; url: string; title?: string; requiresSignIn: boolean}
+
 interface SlaxPlatform {
+  readShareHandoffs?(origin: string, token: string): Promise<NativeShareHandoff[]>;
+  removeShareHandoff?(id: string): Promise<void>;
   googleSignIn(webClientId: string): Promise<string|null>;
   googleLinkCredential(webClientId: string, nonce: string): Promise<string|null>;
   openInAppBrowser(url: string): Promise<void>;
@@ -14,6 +18,12 @@ interface SlaxPlatform {
   shareArticle(uri: string|null, title: string, text: string, url: string): Promise<void>;
 }
 const platform = () => requireNativeModule<SlaxPlatform>('SlaxPlatform');
+export const readShareHandoffs = (origin: string, token: string) => platform().readShareHandoffs?.(origin, token) ?? Promise.resolve([]);
+export async function removeShareHandoff(id: string) {
+  const native = platform();
+  if (!native.removeShareHandoff) throw new Error('Native Share handoff is unavailable');
+  await native.removeShareHandoff(id);
+}
 export const googleSignIn = (webClientId: string) => platform().googleSignIn(webClientId);
 export const googleLinkCredential = (webClientId: string, nonce: string) => platform().googleLinkCredential(webClientId, nonce);
 /** On iOS, invoke after a closing Modal's onDismiss, not after its visible state update. */

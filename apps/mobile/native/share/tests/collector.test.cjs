@@ -100,6 +100,13 @@ enum SharedPreferences {
     }
     var message = "Success!"
     do { _ = try await task.value; diagnostics.end(outcome: "success", shown: message) }
+    catch ShareFailure.authRequired(let url, let title, let rejectedSession) {
+      precondition(url == "https://fixture.test/private?secret=123")
+      precondition(title == "Private fixture title")
+      precondition((rejectedSession != nil) == mode.hasPrefix("unauthorized"))
+      message = "auth_required"
+      diagnostics.end(outcome: "failed", shown: message)
+    }
     catch ShareFailure.message(let value) { message = value; diagnostics.end(outcome: "failed", shown: message) }
     catch { message = "Collection failed, please try again."; diagnostics.end(outcome: "failed", shown: message) }
     let elapsedMs = Int((DispatchTime.now().uptimeNanoseconds - started.uptimeNanoseconds) / 1_000_000)
@@ -121,14 +128,14 @@ enum SharedPreferences {
 `);
     const binary = path.join(executableDirectory, 'host');
     const sources = ['ShareCollector.swift', 'ShareDiagnosticRecord.swift', 'ShareDiagnostics.swift', 'ShareNetworkMetrics.swift'].map(name => path.resolve(__dirname, '../ios', name));
+    sources.push(path.resolve(__dirname, '../../../modules/slax-platform/ios/ShareHandoffStore.swift'));
     execFileSync('xcrun', ['swiftc', ...sources, main, '-o', binary], {encoding: 'utf8', timeout: 60000});
     const runHost = mode => execute(binary, [mode], {encoding: 'utf8', timeout: 12000});
     const generic = 'Collection failed, please try again.';
-    const login = 'Not have auth info, please login first.';
-    const expired = 'Auth expired, please reopen the app to login again.';
+    const login = 'auth_required';
     const expectations = {
       success: ['success', 'Success!'], empty: ['success', 'Success!'], successStall: ['success', 'Success!'],
-      unauthorized: ['http_401', expired], unauthorizedStall: ['http_401', expired],
+      unauthorized: ['http_401', login], unauthorizedStall: ['http_401', login],
       bad: ['http_400', 'Original server message: https://private.test/token?secret=hidden'],
       badEmpty: ['http_400', generic], badStall: ['http_400', generic],
       limited: ['http_429', generic], service: ['http_5xx', generic], serviceTrickle: ['http_5xx', generic],

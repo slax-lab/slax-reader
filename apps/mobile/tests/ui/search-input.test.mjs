@@ -6,6 +6,7 @@ import {pathToFileURL} from 'node:url';
 import vm from 'node:vm';
 import ts from 'typescript';
 import React, {act} from 'react';
+import {mobileColors, mobileNightColors} from '../../src/theme/index.ts';
 import {tagSuggestions} from '../../src/search/query.ts';
 
 const require = createRequire(import.meta.url);
@@ -39,28 +40,34 @@ test('search clear only clears typed text and tag selection retains its own cont
   const Pressable = props => {pressables.push(props); return React.createElement('div', {role: 'button', 'aria-label': props.accessibilityLabel, onClick: props.onPress}, props.children);};
   const TextInput = React.forwardRef((props, ref) => {inputs.push(props); return React.createElement('input', {value: props.value, readOnly: true, ref, 'aria-label': props.accessibilityLabel});});
   const text = props => React.createElement('span', {role: props.accessibilityRole}, props.children);
-  const native = {View, Pressable, TextInput, ScrollView: View, useWindowDimensions: () => ({height: 844, width: 393}), Keyboard: {dismiss() {}, metrics: () => undefined, addListener(name, callback) {keyboardListeners.set(name, callback); return {remove: () => keyboardListeners.delete(name)};}}, ActivityIndicator: () => null, StyleSheet: {create: value => value, hairlineWidth: 1}};
-  const theme = {mobileColors: {surface: '#fff', text: '#000', bodyText: '#333', border: '#ddd', searchSelection: '#eef', searchSecondaryText: '#666', searchActionText: '#065'}};
+  const native = {View, Pressable, TextInput, ScrollView: View, Platform: {OS: 'ios'}, useWindowDimensions: () => ({height: 844, width: 393}), Keyboard: {dismiss() {}, metrics: () => undefined, addListener(name, callback) {keyboardListeners.set(name, callback); return {remove: () => keyboardListeners.delete(name)};}}, ActivityIndicator: () => null, StyleSheet: {create: value => value, hairlineWidth: 1}};
+  const theme = {mobileColors};
+  let palette = mobileColors;
+  const appearance = {useMobileColors: () => palette};
   const picker = await load('../../src/search/SearchTagPicker.tsx', {
-    react: React, 'react-native': native, '../theme': theme,
+    react: React, 'react-native': native, '../theme': theme, '../theme/appearance': appearance,
     'react-native-safe-area-context': {useSafeAreaInsets: () => ({top: 59, bottom: 34})},
     '../components/SourceSheetModal': {SourceSheetModal: props => props.visible ? React.createElement(View, {}, props.children) : null},
     '../components/SourceUI': {SourceText: text, SourceIcon: () => null},
     './SearchSymbols': {SearchCheck: () => null},
   });
+  const glyph = await load('../../src/components/SearchGlyph.tsx', {
+    react: React, 'react-native': native, '../theme': theme, '../theme/appearance': appearance,
+  });
   const {SearchInput} = await load('../../src/search/SearchInput.tsx', {
     react: React,
     'react-native': native,
     './SearchTagPicker': picker,
-    '../components/SearchGlyph': {SearchGlyph: () => null},
+    '../components/SearchGlyph': glyph,
     './SearchSymbols': {SearchChevron: () => null, SearchClose: () => null, SearchCheck: () => null},
     '../components/SourceUI': {SourceText: props => React.createElement('span', {role: props.accessibilityRole}, props.children)},
-    '../theme': theme,
+    '../theme': theme, '../theme/appearance': appearance,
     './query': {tagSuggestions},
   });
   const calls = [];
   const render = props => React.createElement(SearchInput, {text: '', selected: [], tags: [], onText: value => calls.push(['text', value]), onTags: value => calls.push(['tags', value]), onSubmit: () => {}, busy: false, t: key => key, ...props});
   await act(async () => root.render(render({})));
+  assert.equal(inputs.findLast(props => props.testID === 'search-keyword').style.paddingVertical, 0, 'let the iOS single-line field center its own text');
   assert.equal(pressables.some(props => props.accessibilityLabel === 'search_clear'), false);
   await act(async () => root.render(render({text: 'needle', selected: ['tag-1']})));
   const clear = pressables.find(props => props.accessibilityLabel === 'search_clear');
@@ -92,6 +99,16 @@ test('search clear only clears typed text and tag selection retains its own cont
   await act(async () => toggle.onPress());
   assert.ok(pressables.some(props => props.accessibilityRole === 'checkbox'), 'the tag sheet opens on request');
   const panel = () => Object.assign({}, ...views.findLast(props => props.testID === 'search-tag-panel').style);
+  assert.equal(panel().backgroundColor, mobileColors.readerBackground);
+  palette = mobileNightColors;
+  await act(async () => root.render(render({tags: [tag]})));
+  assert.equal(panel().backgroundColor, mobileNightColors.readerBackground, 'the open tag panel uses the live palette');
+  const [lens, handle] = views.findLast(props => props.accessible === false && Array.isArray(props.children)).children;
+  assert.equal(Object.assign({}, ...lens.props.style).borderColor, mobileNightColors.bodyText, 'the keyword field magnifier uses the night foreground');
+  assert.equal(Object.assign({}, ...handle.props.style).backgroundColor, mobileNightColors.bodyText);
+  assert.equal(inputs.findLast(props => props.testID === 'search-keyword').style.color, mobileNightColors.bodyText);
+  palette = mobileColors;
+  await act(async () => root.render(render({tags: [tag]})));
   assert.equal(panel().height, Math.round(844 * 0.72), 'the panel has a concrete viewport height, independent of intrinsic wrappers');
   await act(async () => keyboardListeners.get('keyboardWillChangeFrame')({endCoordinates: {screenY: 500}}));
   assert.equal(panel().height, 500 - 59 - 12, 'the panel fits the visible area above the keyboard');

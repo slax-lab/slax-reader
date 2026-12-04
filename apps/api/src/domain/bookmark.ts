@@ -18,6 +18,7 @@ import { callbackType, QueueClient, queueParseMessage } from '@/infra/queue/queu
 import { ContextManager } from '@/utils/context'
 import { NotificationMessage } from '@/infra/message/notification'
 import { parserType, processTargetUrl, URLPolicie } from '@/utils/urlPolicie'
+import { extractYoutubeVideoId } from '@/utils/platformDetector'
 import { ServerError, ErrorParam, BookmarkContentNotFoundError, BookmarkNotFoundError, CreateBookmarkFailError, UserNotFoundError, BlockTargetUrlError } from '@/const/err'
 import { CrawlService } from '@/domain/crawl'
 import { Hashid } from '@/utils/hashids'
@@ -33,12 +34,19 @@ import { authToken } from '@/middleware/auth'
 import { randomUUID } from 'crypto'
 import { selectDORegion } from '@/utils/location'
 import { readerBookmarkUuid } from '@slax-reader/contracts'
-import { BookmarkForkService } from './bookmarkFork'
+import { BookmarkForkService, type CompletedFork } from './bookmarkFork'
 import { MediaSnapshotService } from './mediaSnapshot'
 import { BookmarkReadService } from './bookmarkRead'
 import { snapshotBundleMembers } from '@/utils/snapshotBundle'
 import { forkError } from '@/utils/bookmarkForkError'
 import { dispatchVectorMaintenance } from './vectorMaintenanceHooks'
+
+type UrlBookmarkResult = number | ({ kind: 'completed'; bookmark_id: number } & Pick<CompletedFork, 'fork_receipt'>) | { id: string; info: queueParseMessage }
+
+const isInvalidYoutubeWatch = (targetUrl: string) => {
+  const url = new URL(targetUrl)
+  return url.pathname === '/watch' && ['youtube.com', 'www.youtube.com', 'm.youtube.com', 'music.youtube.com'].includes(url.hostname) && !extractYoutubeVideoId(targetUrl)
+}
 
 type ImportedFork = {
   kind: 'completed'
@@ -274,6 +282,7 @@ export class BookmarkService extends BookmarkReadService {
 
     let { target_url, target_title, target_icon, taget_cover, content, description } = req
     const urlEntity = new URL(target_url)
+    if (isInvalidYoutubeWatch(target_url)) throw ErrorParam()
 
     // 处理URL
     const urlPolicie = new URLPolicie(ctx.env, urlEntity)
@@ -371,13 +380,9 @@ export class BookmarkService extends BookmarkReadService {
     return batchMessage
   }
 
-  private async createUrlBookmark(
-    ctx: ContextManager,
-    req: addUrlBookmarkReq,
-    callback: callbackType,
-    callbackPayload: any = {}
-  ): Promise<number | { kind: 'completed'; bookmark_id: number } | { id: string; info: queueParseMessage }> {
+  private async createUrlBookmark(ctx: ContextManager, req: addUrlBookmarkReq, callback: callbackType, callbackPayload: any = {}): Promise<UrlBookmarkResult> {
     if (!req.target_url) throw ErrorParam()
+    if (isInvalidYoutubeWatch(req.target_url)) throw ErrorParam()
 
     const target_url = new URL(req.target_url)
     const urlPolicie = new URLPolicie(ctx.env, target_url)
@@ -1446,7 +1451,12 @@ export class BookmarkService extends BookmarkReadService {
     assertExternalNewsletterTarget(req?.target_url)
     const source = readerBookmarkUuid(req?.target_url, [ctx.env.FRONT_END_URL])
     if (source)
-      return { kind: 'completed' as const, ...(await (callback === callbackType.NOT_CALLBACK ? this.forkService.admit(ctx, source) : this.forkService.fork(ctx, source))) }
+      return {
+        kind: 'completed' as const,
+        ...(await (callback === callbackType.NOT_CALLBACK
+          ? this.forkService.admit(ctx, source, req.snapshot_save === true && !req.import_only)
+          : this.forkService.fork(ctx, source)))
+      }
     // Covers /add_url, Telegram and the CLI; the extension and iOS share go through addBookmark
     await this.labService.assertUrlAllowed(ctx, req.target_url)
     try {
@@ -1455,6 +1465,35 @@ export class BookmarkService extends BookmarkReadService {
       console.error(`addUrlBookmark error: ${e}`)
       throw e
     }
+  }
+
+  public async retryFailedArticle(ctx: ContextManager, bookmarkUid: string) {
+    const userId = ctx.getUserId()
+    const relation = await this.bookmarkRepo.getUserBookmarkByUId(bookmarkUid, userId)
+    const bookmark = relation?.bookmark
+    if (
+      !relation ||
+      !bookmark ||
+      relation.deleted_at ||
+      relation.forked_from_id != null ||
+      relation.type !== 0 ||
+      bookmark.private_user !== userId ||
+      bookmark.moderation_result > 0
+    ) {
+      throw BookmarkNotFoundError()
+    }
+    if (bookmark.status !== queueStatus.FAILED) return null
+
+    const url = bookmark.target_url
+    const target = new URL(url)
+    if (target.protocol !== 'http:' && target.protocol !== 'https:') throw BookmarkNotFoundError()
+    const policy = new URLPolicie(ctx.env, target)
+    if (policy.isBlocked()) throw BlockTargetUrlError()
+    if (policy.isUrlShortcut() || readerBookmarkUuid(url, [ctx.env.FRONT_END_URL])) throw BookmarkNotFoundError()
+    await this.labService.assertUrlAllowed(ctx, url)
+
+    const revision = await this.bookmarkRepo.retryFailedCapture(bookmark.id, userId, bookmarkUid, bookmark.updated_at)
+    return revision ? { url, userId, bookmarkId: bookmark.id, captureRevision: revision.toISOString() } : null
   }
 
   /** 获取书签标题和文本内容 */

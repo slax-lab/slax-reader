@@ -5,6 +5,7 @@ import { useNuxtApp } from '#app'
 import useAuth from '~~/app/composables/useAuth'
 import { fetchSyncCredentials } from '~~/app/local-first/connector'
 import authMiddleware from '~~/app/middleware/auth.global'
+import { beginSignInLanguage } from '~~/app/utils/signInLanguage'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 const { cookieSet, cookieGet, cookieRemove, clearUserInfo, mockPost, mockRequest } = vi.hoisted(() => {
@@ -91,6 +92,7 @@ describe('useAuth', () => {
       expect(stateObj.platform).toBe('google')
       expect(stateObj.target).toBe('/home')
       expect(stateObj.affCode).toBe('aff1')
+      expect(stateObj.pageLocale).toBe(useNuxtApp().$i18n.locale.value)
     })
   })
 
@@ -100,11 +102,29 @@ describe('useAuth', () => {
       expect(window.location.href).toContain('https://appleid.apple.com/auth/authorize')
       expect(window.location.href).toContain('client_id=a-client-id')
       const state = decodeURIComponent(window.location.href.split('state=')[1] ?? '')
-      expect(JSON.parse(state).platform).toBe('apple')
+      expect(JSON.parse(state)).toMatchObject({ platform: 'apple', pageLocale: useNuxtApp().$i18n.locale.value })
     })
   })
 
   describe('grantAuth', () => {
+    it.each(['google', 'apple'] as const)('sends the %s callback locale despite a newer sign-in attempt', async provider => {
+      runtimeConfig.public.COOKIE_DOMAIN = ''
+      beginSignInLanguage(provider, 'en')
+      mockPost.mockResolvedValueOnce({ token: 'new-user-token' })
+
+      await useAuth().grantAuth('code', 'https://auth.test/auth', '', provider, undefined, { pageLocale: 'zh' })
+
+      expect(mockPost).toHaveBeenCalledWith(expect.objectContaining({ headers: { 'X-CLIENT-LOCALE': 'zh' } }))
+    })
+
+    it('allows the API to use the browser language when the initiating locale is missing', async () => {
+      runtimeConfig.public.COOKIE_DOMAIN = ''
+      beginSignInLanguage('google', 'zh')
+      mockPost.mockResolvedValueOnce({ token: 'new-user-token' })
+      await useAuth().grantAuth('code', 'https://auth.test/auth', '', 'google')
+      expect(mockPost).toHaveBeenCalledWith(expect.objectContaining({ headers: { 'X-CLIENT-LOCALE': '' } }))
+    })
+
     it('does not store a session when a canceled request completes late', async () => {
       const controller = new AbortController()
       let finish!: (response: { token: string }) => void

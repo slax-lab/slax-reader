@@ -39,19 +39,15 @@ describe('withTimeout', () => {
 })
 
 describe('deriveScreenshotKey', () => {
-  test('converts html content key to screenshot key', () => {
-    expect(deriveScreenshotKey('html/parse/workflow_123_456.html')).toBe('screenshot/workflow_123_456.jpg')
+  test('keeps snapshot bundle bodies under screenshot/', () => {
+    expect(deriveScreenshotKey('html/body/0b2c4d6e-uuid.html')).toBe('screenshot/body/0b2c4d6e-uuid.jpg')
   })
 
-  test('handles different bookmark IDs', () => {
-    expect(deriveScreenshotKey('html/parse/workflow_999_1000.html')).toBe('screenshot/workflow_999_1000.jpg')
+  test('keeps legacy parse keys under screenshot/', () => {
+    expect(deriveScreenshotKey('html/parse/workflow_123_456.1700000000000.html')).toBe('screenshot/parse/workflow_123_456.1700000000000.jpg')
   })
 
-  test('only replaces the expected path prefix and extension', () => {
-    expect(deriveScreenshotKey('html/parse/test.html')).toBe('screenshot/test.jpg')
-  })
-
-  test('does not modify keys without the expected prefix', () => {
-    expect(deriveScreenshotKey('other/path/file.html')).toBe('other/path/file.jpg')
+  test.each(['other/path/file.html', 'html/body/nested/file.html', 'html/body/file.htm', 'pdf/body/file.pdf', 'html/file.html'])('rejects %s', key => {
+    expect(() => deriveScreenshotKey(key)).toThrow('Unsupported screenshot content key')
   })
 })

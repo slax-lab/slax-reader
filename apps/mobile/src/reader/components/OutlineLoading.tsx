@@ -2,6 +2,8 @@ import React, {useEffect} from 'react'
 import {PixelRatio, StyleSheet, View} from 'react-native'
 import Reanimated, {cancelAnimation, Easing, ReduceMotion, useAnimatedStyle, useSharedValue, withDelay, withRepeat, withSequence, withTiming} from 'react-native-reanimated'
 import {useReducedMotion} from '../../motion/useReducedMotion'
+import {mobileColors} from '../../theme'
+import {useMobileColors} from '../../theme/appearance'
 
 const fastOutSlowIn = Easing.bezier(.4, 0, .2, 1)
 const lineColors = ['#16B998', '#FFC255', '#56CAF2', '#FB8F6C'] as const
@@ -9,6 +11,7 @@ const ringDots = 20
 
 /** Source SkeletonLoadingAnimation: three 18-point bars pulsing 0.3 ↔ 1 over 800 ms. Reduced motion holds them opaque. */
 export function OutlineSkeleton({label}: {label: string}) {
+  const C = useMobileColors()
   const reducedMotion = useReducedMotion()
   const alpha = useSharedValue(reducedMotion ? 1 : .3)
   useEffect(() => {
@@ -19,8 +22,10 @@ export function OutlineSkeleton({label}: {label: string}) {
     return () => cancelAnimation(alpha)
   }, [alpha, reducedMotion])
   const style = useAnimatedStyle(() => ({opacity: alpha.value}))
+  const gradient = C === mobileColors ? 'linear-gradient(to right, #F5F5F3, #F5F5F399)' :
+    `linear-gradient(to right, ${C.skeleton}, ${C.skeletonBody})`
   return <View testID="reader-outline-skeleton" accessible accessibilityRole="progressbar" accessibilityLabel={label} style={styles.skeleton}>
-    {[0, 1, 2].map(index => <Reanimated.View key={index} style={[styles.skeletonBar, style]} />)}
+    {[0, 1, 2].map(index => <Reanimated.View key={index} style={[styles.skeletonBar, {experimental_backgroundImage: gradient}, style]} />)}
   </View>
 }
 
@@ -74,7 +79,7 @@ function ringColor(fraction: number) {
 
 const styles = StyleSheet.create({
   skeleton: {gap: 12},
-  skeletonBar: {height: 18, borderRadius: 4, experimental_backgroundImage: 'linear-gradient(to right, #F5F5F3, #F5F5F399)'},
+  skeletonBar: {height: 18, borderRadius: 4},
   dotsLine: {height: 8, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 4},
   dot: {width: 4, height: 4, borderRadius: 2},
   ringDot: {position: 'absolute'},

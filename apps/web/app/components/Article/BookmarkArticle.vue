@@ -44,7 +44,8 @@
     </ClientOnly>
     <!-- 保留 .article-detail ref + articleStyle class，processors 管道 / mark 绘制依赖 -->
     <div v-else class="article-detail article-body" ref="articleDetail" :class="{ [articleStyle]: true, 'newsletter-body': isNewsletterBookmarkTarget(detail.target_url) }">
-      <div class="html-text" lang="en" v-article-html="articleHTML"></div>
+      <div ref="articleProse" class="html-text" lang="en" v-article-html="articleHTML"
+        :data-reader-size="appearance?.size !== 'standard' ? appearance?.size : undefined"></div>
     </div>
     <!-- Content derived from the article (YouTube AI article). Outside .article-detail on purpose:
          the original DOM, marks and processors stay untouched -->
@@ -66,6 +67,7 @@ import SnapshotForkAttribution from '~/components/Snapshot/SnapshotForkAttributi
 
 import { applyArticleImageLoading } from '~/utils/articleImageLoading'
 import { isNewsletterBookmarkTarget } from '~/utils/bookmarkSource'
+import type { ReaderTypography } from '~/utils/readerTypography'
 
 import 'katex/dist/katex.css'
 import { registerComponents } from './CEComponents'
@@ -112,7 +114,8 @@ const props = defineProps({
     required: false,
     default: true
   },
-  pdfLoadError: Boolean
+  pdfLoadError: Boolean,
+  appearance: Object as PropType<ReaderTypography>
 })
 
 const emits = defineEmits(['screenLockUpdate', 'chatBotQuote', 'retryPdf'])
@@ -125,6 +128,26 @@ const appConfig = useAppConfig()
 const { detail } = toRefs(props)
 const bookmarkArticle = ref<HTMLDivElement>()
 const articleDetail = ref<HTMLDivElement>()
+const articleProse = ref<HTMLDivElement>()
+
+watch(() => props.appearance?.size, async () => {
+  const prose = articleProse.value
+  if (!prose || window.scrollY <= 0) return
+  const viewportPoint = window.innerHeight / 4
+  const anchor = Array.from(prose.querySelectorAll('p, li, h1, h2, h3, h4, h5, h6, pre, blockquote, figure, td, div:not(:has(div, p, ul, ol, table, figure))'))
+    .find(element => {
+      const rect = element.getBoundingClientRect()
+      return rect.height > 0 && rect.bottom > viewportPoint && rect.top < window.innerHeight
+    })
+  if (!anchor) return
+  const before = anchor.getBoundingClientRect()
+  const fraction = Math.max(0, Math.min(1, (viewportPoint - before.top) / before.height))
+  await nextTick()
+  if (articleProse.value !== prose || !prose.contains(anchor)) return
+  const after = anchor.getBoundingClientRect()
+  const delta = after.top - before.top + (after.height - before.height) * fraction
+  if (Math.abs(delta) >= 1) window.scrollBy({ top: delta, behavior: 'instant' })
+})
 const pdfSelection = shallowRef<ReaderSelection | null>(null)
 const isPdf = computed(() => !!props.detail.pdf || ('type' in props.detail && props.detail.type === 'pdf'))
 const pdfMetadata = shallowRef<{ author?: string }>()
@@ -383,6 +406,21 @@ defineExpose({ findQuote, articleSelection: activeSelection })
       font-weight: 300;
       color: var(--slax-text-light);
       text-align: center;
+    }
+
+    &[data-reader-size='small'] { --reader-text-scale: 0.875; }
+    &[data-reader-size='large'] { --reader-text-scale: 1.125; }
+    &[data-reader-size] {
+      font-size: calc(var(--slax-fs-body) * var(--reader-text-scale));
+
+      :is(div, section, article, p, li, blockquote, dt, dd, h6, figcaption):not(pre *, code *, .katex *) {
+        font-size: calc(var(--slax-fs-body) * var(--reader-text-scale));
+      }
+
+      span:not(.katex, .katex span, pre span, code span) { font-size: inherit; }
+      :is(h1, h2) { font-size: calc(var(--slax-fs-h2) * var(--reader-text-scale)); }
+      :is(h3, h4, h5) { font-size: calc(var(--slax-fs-brand) * var(--reader-text-scale)); }
+      :is(table, td, th) { font-size: calc(var(--slax-fs-meta) * var(--reader-text-scale)); }
     }
   }
 

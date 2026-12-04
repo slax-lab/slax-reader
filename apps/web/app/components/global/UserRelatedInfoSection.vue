@@ -1,20 +1,21 @@
 <template>
-  <UserSubscribeSection v-if="userInfo" :user-info="userInfo" />
-  <!-- 合集配置区已下线，移至 /collection/manage -->
-  <UserApiKeySection v-if="userInfo" :user-info="userInfo" />
-  <section class="settings-card">
-    <div class="title">{{ $t('page.user.third_party_binding') }}</div>
-    <div class="info">
-      <div class="binding">
-        <NavigateStyleButton v-if="!isEnablePlaform('telegram')" :title="$t('page.user.telegram')" @action="() => bindPlathform('telegram')" />
-        <p v-else>Telegram: {{ getPlatformAccount('telegram') }}</p>
+  <UserSubscribeSection v-if="section === 'account'" :user-info="userInfo" />
+  <template v-else>
+    <UserApiKeySection :user-info="userInfo" />
+    <section class="settings-card">
+      <div class="title">{{ $t('page.user.third_party_binding') }}</div>
+      <div class="info">
+        <div class="binding">
+          <NavigateStyleButton v-if="!isEnablePlaform('telegram')" :title="$t('page.user.telegram')" @action="() => bindPlathform('telegram')" />
+          <p v-else>Telegram: {{ getPlatformAccount('telegram') }}</p>
+        </div>
+        <div class="binding">
+          <NavigateStyleButton v-if="!isEnablePlaform('twitter')" :title="$t('page.user.twitter')" @action="() => bindPlathform('twitter')" />
+          <p v-else>Twitter: {{ getPlatformAccount('twitter') }}</p>
+        </div>
       </div>
-      <div class="binding">
-        <NavigateStyleButton v-if="!isEnablePlaform('twitter')" :title="$t('page.user.twitter')" @action="() => bindPlathform('twitter')" />
-        <p v-else>Twitter: {{ getPlatformAccount('twitter') }}</p>
-      </div>
-    </div>
-  </section>
+    </section>
+  </template>
 </template>
 
 <script lang="ts" setup>
@@ -26,12 +27,10 @@ import { RESTMethodPath } from '@slax-reader/contracts/const'
 import type { BindedPlatformInfo, UserDetailInfo } from '@slax-reader/contracts/interface'
 
 const emits = defineEmits(['update'])
-const props = defineProps({
-  userInfo: {
-    type: Object as PropType<UserDetailInfo>,
-    required: true
-  }
-})
+const props = defineProps<{
+  section: 'account' | 'connections'
+  userInfo: UserDetailInfo
+}>()
 
 const isEnablePlaform = (platform: string) => {
   return props.userInfo?.platform?.some((item: BindedPlatformInfo) => item.platform === platform)

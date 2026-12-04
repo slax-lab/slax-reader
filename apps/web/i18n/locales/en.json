@@ -74,8 +74,8 @@
     "sign_in_link_failed": "This link is invalid, expired, or already used. Return to sign in and request a new email."
   },
   "bookmark_fork": {
-    "sign_in_to_save": "Sign in to add this article to your Inbox.",
-    "retry_after_login": "The article could not be saved. Select Save for later to retry.",
+    "sign_in_to_save": "This article will be saved automatically after sign-in.",
+    "retry_after_login": "This article couldn’t be saved after sign-in. Please try again.",
     "action": "Save for later",
     "submitting": "Saving…",
     "saved": "Saved",
@@ -84,7 +84,19 @@
     "pending_source": "From another save",
     "unavailable": "Original save unavailable",
     "offline": "Connect to the internet to save this article.",
-    "failed": "Could not save this article. Please try again."
+    "failed": "Could not save this article. Please try again.",
+    "save_copy": "Save",
+    "keep_copy": "Save it for later",
+    "copy_description": "Find it next time you open Slax Reader.",
+    "copying": "Saving this article…",
+    "saved_copy": "Article saved",
+    "email_sent": "We emailed you a link to Slax Reader",
+    "email_sent_to": "Reading link sent to {email}",
+    "view_saved_articles": "View saved articles",
+    "failed_title": "Couldn’t save this article",
+    "retry": "Try again",
+    "checking": "Checking…",
+    "check_status": "Check status"
   },
   "pdf": {
     "local_upload": "Local upload",
@@ -116,6 +128,14 @@
     "upload_limit": "One PDF, up to 50 MiB",
     "invalid_file": "Choose a PDF file.",
     "upload_failed": "PDF upload failed. Please retry."
+  },
+  "reader_appearance": {
+    "title": "Reading appearance",
+    "size": "Text size",
+    "small": "Small",
+    "standard": "Standard",
+    "large": "Large",
+    "reset": "Restore defaults"
   },
   "common": {
     "app": {
@@ -343,6 +363,8 @@
       "video_not_support_tips": ">>> Video cannot be played, please visit the original article <<<"
     },
     "bookmark_cell": {
+      "capture_unavailable": "Could not capture this article.",
+      "capture_retry_requested": "Capture requested. Refresh shortly to check the result.",
       "add_tag": "Add tag",
       "title_required": "Enter a title with at least one non-space character.",
       "edit_title_placeholder": "Enter title",

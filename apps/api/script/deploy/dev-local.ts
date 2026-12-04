@@ -102,7 +102,9 @@ export function localDevOptions(args: string[]) {
       (role !== 'core' && workflows.length) ||
       workflows.some(
         workflow =>
-          workflow.binding !== 'CRAWL_WORKFLOW' || workflow.class_name !== 'CrawlWorkflow' || Object.keys(workflow).some(key => !['binding', 'name', 'class_name'].includes(key))
+          workflow.binding !== 'CRAWL_WORKFLOW' ||
+          workflow.class_name !== 'CrawlWorkflow' ||
+          Object.keys(workflow).some(key => !['binding', 'name', 'class_name', 'default_retention'].includes(key))
       )
     )
       throw new Error('Only the declared local Crawl Workflow on Core is supported')

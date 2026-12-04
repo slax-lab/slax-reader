@@ -216,6 +216,33 @@ describe('Fork service publication boundary', () => {
     return relation
   }
 
+  it('returns an already-published reader copy without scheduling another workflow or receipt', async () => {
+    const relation = admission()
+    relation.bookmark.status = 'success'
+    repo.admit.mockResolvedValue({ disposition: 'already_saved', relation })
+    Object.assign(service, { users: { getUserInfo: async () => ({ created_at: new Date() }) } })
+    await expect(service.admit(ctx, source.uuid, true)).resolves.toEqual({ bookmark_id: 20, bookmark_uid: 'destination', disposition: 'already_saved' })
+    expect(repo.admit).toHaveBeenCalledWith(expect.objectContaining({ reusePublished: true }))
+    expect(ctx.env.CRAWL_WORKFLOW.create).not.toHaveBeenCalled()
+  })
+
+  it('does not copy or send a receipt when the sign-in account owns the source', async () => {
+    admission()
+    source.user_id = ctx.getUserId()
+    repo.ownSource = vi.fn().mockResolvedValue({ uuid: source.uuid, bookmark_id: source.bookmark_id })
+    const getUserInfo = vi.fn()
+    Object.assign(service, { users: { getUserInfo } })
+
+    await expect(service.admit(ctx, source.uuid, true)).resolves.toEqual({
+      bookmark_uid: source.uuid,
+      bookmark_id: source.bookmark_id,
+      disposition: 'already_saved'
+    })
+    expect(repo.admit).not.toHaveBeenCalled()
+    expect(ctx.env.CRAWL_WORKFLOW.create).not.toHaveBeenCalled()
+    expect(getUserInfo).not.toHaveBeenCalled()
+  })
+
   it('acknowledges admission before blocked R2 work and binds the Workflow to the accepted revision', async () => {
     admission()
     const read = vi.spyOn(bucket.bucket, 'get').mockImplementation(() => new Promise(() => {}))
@@ -294,6 +321,79 @@ describe('Fork service publication boundary', () => {
     await service.execute(ctx, 20, job)
     expect(repo.publish).toHaveBeenCalledOnce()
     expect(await (await bucket.bucket.get('html/body/destination.html'))?.text()).toContain('Original')
+  })
+
+  it.each([
+    { age: 86_399_999, marked: true, address: 'reader@example.test', expected: 'Original' },
+    { age: 86_400_000, marked: true, address: 'reader@example.test', expected: undefined },
+    { age: 0, marked: true, address: 'hidden@appleid.apple.com', expected: undefined },
+    { age: 0, marked: false, address: 'reader@example.test', expected: undefined }
+  ])('carries receipt eligibility from authenticated admission ($age/$marked/$address)', async ({ age, marked, address, expected }) => {
+    admission()
+    const now = Date.now()
+    const clock = vi.spyOn(Date, 'now').mockReturnValue(now)
+    const getUserInfo = vi.fn(async () => ({ created_at: new Date(now - age) }))
+    Object.assign(service, { users: { getUserInfo, getActiveLoginBindings: async () => [{ platform: 'apple', user_name: address }] } })
+    try {
+      const admitted = await service.admit({ ...ctx, env: { ...ctx.env, RESEND_API_KEY: 'fixture-key' } }, source.uuid, marked)
+      const job = ctx.env.CRAWL_WORKFLOW.create.mock.calls[0][0].params.fork
+      expect(job.receiptTitle).toBe(expected)
+      expect(admitted.fork_receipt).toBe(expected === undefined ? undefined : 'queued_generic')
+      expect(getUserInfo).toHaveBeenCalledTimes(marked ? 1 : 0)
+    } finally {
+      clock.mockRestore()
+    }
+  })
+
+  it.each([
+    { accepted: true, lang: 'en', title: 'One article', subject: 'Fork Success — your article is saved', phrase: '“One article”' },
+    { accepted: false, lang: 'en', title: '', subject: 'Fork Success — your article is saved', phrase: 'your own copy of this article' },
+    { accepted: true, lang: 'zh-CN', title: '河岸手记', subject: 'Fork 成功，文章已保存', phrase: '已经把《河岸手记》存好了。' },
+    { accepted: true, lang: 'zh-CN', title: '  ', subject: 'Fork 成功，文章已保存', phrase: '已经把这篇文章存好了。' }
+  ])('sends localized receipts using the mail binding ($lang/$accepted/$title)', async ({ accepted, lang, title, subject, phrase }) => {
+    const revision = new Date()
+    const receipt = { sourceId: 11, receiptTitle: title, revision: revision.toISOString() } as Parameters<BookmarkForkService['deliverReceipt']>[1]
+    Object.assign(service, { users: {
+      getUserInfo: vi.fn(async () => ({ email: 'profile@example.test', lang, deleted_at: null })),
+      getActiveLoginBindings: vi.fn(async () => [
+        { platform: 'apple', user_name: 'relay@privaterelay.appleid.com' },
+        { platform: 'google', user_name: 'google@example.test' },
+        { platform: 'mail', user_name: 'reader@example.test' }
+      ])
+    } })
+    const send = vi.fn(async () => new Response(null, { status: accepted ? 200 : 400 }))
+    vi.stubGlobal('fetch', send)
+    try {
+      const sendingCtx = { ...ctx, env: { ...ctx.env, RESEND_API_KEY: 'fixture-key' } }
+      await service.deliverReceipt(sendingCtx, receipt)
+      const [, options] = send.mock.calls[0] as unknown as [string, RequestInit]
+      expect(new Headers(options.headers).get('Idempotency-Key')).toBe(`fork-receipt-2-11-${revision.getTime()}`)
+      expect(JSON.parse(options.body as string)).toMatchObject({ to: ['reader@example.test'], subject, text: expect.stringContaining(phrase) })
+      expect(JSON.parse(options.body as string).text).toContain('https://r.slax.com/')
+    } finally {
+      vi.unstubAllGlobals()
+    }
+  })
+
+  it.each([
+    { google: 'google@example.test', apple: 'relay@privaterelay.appleid.com', expected: 'google@example.test' },
+    { google: '', apple: 'relay@privaterelay.appleid.com', expected: 'relay@privaterelay.appleid.com' },
+    { google: '', apple: 'unlinked@appleid.apple.com', expected: undefined }
+  ])('sends through Google and Apple in order and skips the Apple placeholder', async ({ google, apple, expected }) => {
+    const receipt = { sourceId: 11, receiptTitle: 'One article', revision: new Date().toISOString() } as Parameters<BookmarkForkService['deliverReceipt']>[1]
+    Object.assign(service, { users: {
+      getUserInfo: vi.fn(async () => ({ email: 'profile@example.test', lang: 'en', deleted_at: null })),
+      getActiveLoginBindings: vi.fn(async () => [{ platform: 'apple', user_name: apple }, { platform: 'google', user_name: google }])
+    } })
+    const send = vi.fn<typeof fetch>().mockResolvedValue(new Response(null, { status: 200 }))
+    vi.stubGlobal('fetch', send)
+    try {
+      await service.deliverReceipt({ ...ctx, env: { ...ctx.env, RESEND_API_KEY: 'fixture-key' } }, receipt)
+      if (expected) expect(JSON.parse(String(send.mock.calls[0][1]?.body)).to).toEqual([expected])
+      else expect(send).not.toHaveBeenCalled()
+    } finally {
+      vi.unstubAllGlobals()
+    }
   })
 
   it.each(['pending', 'pending_retry', 'parseing', 'success', 'failed'])('projects viewer Fork state for %s', async status => {

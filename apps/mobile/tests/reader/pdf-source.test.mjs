@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import vm from 'node:vm'
 import {parseReaderMark, parseReaderMessage, parseReaderSelection, ReaderBridgeSession} from '../../src/reader/bridge.ts'
 import {buildReaderMarks, htmlPaths, readerPaths, refreshSelectedMark, selectionForMark, selectionPaths, sourceStableId, sourceStrokeToRemove} from '../../src/reader/model.ts'
+import {groupPdfMarks} from '../../../../packages/reader-embed/src/pdf/runtime/annotations.ts'
 
 const documentId = 'a'.repeat(64)
 const otherDocumentId = 'b'.repeat(64)
@@ -64,6 +65,22 @@ test('PDF sources round-trip native capture, persistence transport, mark events 
     assert.equal(selectionForMark({...restored, approx: null}, 'wrong fallback').text, text)
     assert.deepEqual(buildReaderMarks(rows, [], {}, {...policy, showMarks: false}).mark_list, [])
   } finally { session.dispose() }
+})
+
+test('PDF comment grouping receives the same unambiguous timestamp for equivalent stored forms', () => {
+  const instant = '2026-11-30T12:00:00.000Z'
+  const rows = [
+    {...record('own'), created_at: '2026-11-30T12:00:00'},
+    {...record('comment', 2), created_at: '2026-11-30 12:00:00'},
+    {...record('reply', 3, source, {parent_id: 'comment', root_id: 'comment'}), created_at: '2026-11-30T20:00:00+08:00'},
+  ]
+  const detail = buildReaderMarks(rows, [], {}, policy)
+  const {items: [{comments: [root]}]} = groupPdfMarks(detail, documentId)
+  assert.equal(root.createdAt, instant)
+  assert.equal(root.children[0].createdAt, instant)
+  assert.equal(detail.mark_list[0].created_at, rows[0].created_at, 'Stroke rows keep their existing timestamp representation')
+  const malformed = buildReaderMarks([{...rows[1], created_at: 'not a date'}], [], {}, policy)
+  assert.equal(malformed.mark_list[0].created_at, 'not a date')
 })
 
 test('PDF validation rejects malformed geometry, mixed source kinds and mismatched document segments atomically', () => {

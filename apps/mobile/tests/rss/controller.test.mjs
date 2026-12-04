@@ -54,6 +54,23 @@ async function fixture(heldRoute) {
   return {sessions, old, api, calls, started, release, getOwner: () => owner};
 }
 
+test('RSS Labs guidance distinguishes an explicitly disabled capability from unavailable capability data', async () => {
+  let features = [];
+  const rss = new RssController({async rssLabs() {
+    if (!features) throw new Error('Labs unavailable');
+    return {features};
+  }});
+  rss.activate();
+  try {
+    await rss.load();
+    assert.equal(rss.getSnapshot().confirmedDisabled, false);
+    features = [{key: 'rss', enabled: false}]; await rss.load();
+    assert.equal(rss.getSnapshot().confirmedDisabled, true);
+    features = null; await rss.load();
+    assert.equal(rss.getSnapshot().confirmedDisabled, false);
+  } finally {rss.dispose();}
+});
+
 test('RSS chained load/history cannot continue under a later account', async t => {
   for (const route of ['load', 'history']) await t.test(route, async () => {
     const f = await fixture(route);

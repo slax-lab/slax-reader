@@ -1,3 +1,4 @@
+import type { PopupNotificationResult } from '@commons/frontend-types/frontend'
 import type { MetricActionType } from '@slax-reader/contracts/analytics'
 
 export interface BridgeBookmarkTag {
@@ -45,6 +46,7 @@ export interface BridgeBookmarkPayload {
   description: string
   byline: string
   status: string
+  readable?: boolean
   published_at: string | null
   created_at: string
   updated_at: string
@@ -66,6 +68,7 @@ export enum MessageTypeAction {
   QueryHTMLContent = 'query-html-content',
   OpenWelcome = 'open-welcome-tab',
   ShowCollectPopup = 'show-collect-popup',
+  SaveFromActionPopup = 'save-from-action-popup',
   ShowPdfCollectPopup = 'show-pdf-collect-popup',
   PdfCollectSurfaceUpdate = 'pdf-collect-surface-update',
   HideCollectPopup = 'hide-collect-popup',
@@ -89,17 +92,23 @@ export enum BookmarkActionType {
   DELETE = 1
 }
 
+export type CollectionResume = { id: string; url: string }
+
 export type MessageType =
   | {
       action:
         | MessageTypeAction.QueryHTMLContent
-        | MessageTypeAction.ShowCollectPopup
         | MessageTypeAction.HideCollectPopup
         | MessageTypeAction.OpenWelcome
         | MessageTypeAction.CheckLogined
         | MessageTypeAction.QueryUserInfo
         | MessageTypeAction.QueryPinnedStatus
         | MessageTypeAction.ContentScriptReady
+    }
+  | { action: MessageTypeAction.ShowCollectPopup; resume?: CollectionResume }
+  | {
+      action: MessageTypeAction.SaveFromActionPopup
+      url: string
     }
   | {
       action: MessageTypeAction.PinnedStatusUpdate
@@ -127,3 +136,18 @@ export type MessageType =
       actionType: number
       bookmarkId?: number
     }
+
+export const ACTION_POPUP_NOTIFICATIONS_KEY = 'slax:action-popup-notifications'
+
+export type ActionPopupNotificationsSnapshot = {
+  /** Opaque scope shared with the environment- and account-specific Inbox state. */
+  accountKey: string | null
+  revision: number
+  result: PopupNotificationResult
+}
+
+export type ActionPopupBookmark =
+  | { state: 'unsaved' | 'saving' | 'saved' | 'current-reader' }
+  | { state: 'readable'; id: string }
+
+export type ActionPopupSubmission = { accepted: boolean; labMessage?: string }

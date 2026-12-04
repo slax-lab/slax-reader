@@ -1,3 +1,4 @@
+import { ARTICLE_RAY_ID_HEADER } from './articleRequestTiming'
 import { getCookie, getHeader, type H3Event } from 'h3'
 
 export const SHARE_PATH = /^\/b\/([^/]+)\/?$/
@@ -31,14 +32,16 @@ export async function matchesCurrentSnapshot(
   uuid: string,
   token: string | undefined,
   role: 'owner' | 'visitor',
-  onServerTiming?: (value: string) => void
+  onServerTiming?: (value: string) => void,
+  rayId?: string
 ): Promise<boolean> {
   const revision = cached.headers.get(SNAPSHOT_REVISION_HEADER)
   if (!revision) return false
   try {
-    const response = await backend.fetch(`https://content.internal/content/meta?uuid=${encodeURIComponent(uuid)}`, {
-      headers: token ? { Authorization: `Bearer ${token}` } : {}
-    })
+    const headers: Record<string, string> = {}
+    if (token) headers.Authorization = `Bearer ${token}`
+    if (rayId) headers[ARTICLE_RAY_ID_HEADER] = rayId
+    const response = await backend.fetch(`https://content.internal/content/meta?uuid=${encodeURIComponent(uuid)}`, { headers })
     if (!response.ok) return false
     const metadata = (await response.json()) as { role?: string }
     if (metadata.role !== role || (await snapshotMetadataRevision(metadata)) !== revision) return false

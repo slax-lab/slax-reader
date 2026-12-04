@@ -17,7 +17,8 @@ const TARGET = 'SlaxShare';
 const GROUP = 'group.app.slax.reader';
 const BUNDLE_ID = 'app.slax.reader.share';
 const ACTIVITY = 'com.slax.reader.extension.ShareActivity';
-const SOURCES = ['ShareViewController.swift', 'SharedPreferences.swift', 'ShareCollector.swift', 'SharePage.swift', 'ShareDiagnosticRecord.swift', 'ShareDiagnostics.swift', 'ShareNetworkMetrics.swift'];
+const HANDOFF_STORE = 'ShareHandoffStore.swift';
+const SOURCES = ['ShareViewController.swift', 'SharedPreferences.swift', 'ShareCollector.swift', 'SharePage.swift', 'ShareDiagnosticRecord.swift', 'ShareDiagnostics.swift', 'ShareNetworkMetrics.swift', HANDOFF_STORE];
 function normalizedOptions(config, options) {
   const base = options.apiBaseUrl;
   if (!base || !/^https?:\/\//.test(base)) throw new Error('Slax share requires the configured public apiBaseUrl');
@@ -43,7 +44,10 @@ function writeIosFiles(platformRoot, projectRoot, options) {
   const directory = path.join(platformRoot, TARGET);
   fs.mkdirSync(directory, {recursive: true});
   const sourceRoot = path.join(projectRoot, 'native/share/ios');
-  for (const file of [...SOURCES, 'ExtensionClass.js']) fs.copyFileSync(path.join(sourceRoot, file), path.join(directory, file));
+  for (const file of [...SOURCES, 'ExtensionClass.js']) {
+    const root = file === HANDOFF_STORE ? path.join(projectRoot, 'modules/slax-platform/ios') : sourceRoot;
+    fs.copyFileSync(path.join(root, file), path.join(directory, file));
+  }
   const info = {
     CFBundleDisplayName: 'Slax Reader', CFBundleExecutable: '$(EXECUTABLE_NAME)', CFBundleIdentifier: '$(PRODUCT_BUNDLE_IDENTIFIER)', CFBundleInfoDictionaryVersion: '6.0', CFBundleName: '$(PRODUCT_NAME)', CFBundlePackageType: 'XPC!',
     CFBundleShortVersionString: options.versionName, CFBundleVersion: options.versionCode,

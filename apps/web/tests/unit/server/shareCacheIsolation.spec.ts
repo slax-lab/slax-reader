@@ -2,7 +2,7 @@
 import { SNAPSHOT_REVISION_HEADER, snapshotMetadataRevision } from '../../../server/utils/shareCache'
 
 import * as h3 from 'h3'
-import { beforeAll, beforeEach, expect, it, vi } from 'vitest'
+import { afterEach, beforeAll, beforeEach, expect, it, vi } from 'vitest'
 
 const config = { public: { COOKIE_TOKEN_NAME: 'token' } }
 vi.mock('#app/nuxt', async original => ({ ...(await original<Record<string, unknown>>()), useRuntimeConfig: () => ({ public: { COOKIE_TOKEN_NAME: 'token' } }) }))
@@ -21,7 +21,11 @@ beforeAll(async () => {
   })
   const middleware = await import('../../../server/middleware/share-cache')
   const plugin = await import('../../../server/plugins/share-cache')
-  const app = h3.createApp()
+  const timingPlugin = await import('../../../server/plugins/article-request-timing')
+  const timingHooks = new Map<string, (event: h3.H3Event) => void>()
+  const timingRuntime = { hooks: { hook: (name: string, callback: (event: h3.H3Event) => void) => timingHooks.set(name, callback) } }
+  timingPlugin.default(timingRuntime as unknown as Parameters<typeof timingPlugin.default>[0])
+  const app = h3.createApp({ onRequest: timingHooks.get('request'), onBeforeResponse: timingHooks.get('beforeResponse') })
   app.use(middleware.default)
   app.use(h3.defineEventHandler(() => 'fresh page'))
   lookup = h3.toPlainHandler(app)
@@ -32,6 +36,45 @@ beforeEach(() => {
   diagnostic.enabled = false
   vi.stubGlobal('caches', { default: cache })
   backend.fetch.mockImplementation(async () => Response.json(metadata))
+})
+
+afterEach(() => vi.restoreAllMocks())
+
+it('logs one warm document and sends its platform Ray to cache validation', async () => {
+  const info = vi.spyOn(console, 'info').mockImplementation(() => {})
+  const ray = '0123456789abcdef-HKG'
+  cache.match.mockResolvedValue(new Response('cached body', { headers: { [SNAPSHOT_REVISION_HEADER]: await snapshotMetadataRevision(metadata) } }))
+  const request = new Request('https://reader.example.test/b/source', { headers: { 'CF-Ray': ray } })
+
+  const result = await lookup({
+    method: 'GET', path: '/b/source', headers: { 'x-slax-ray-id': 'spoofed' },
+    context: { cloudflare: { request, env: { BACKEND: backend } } }
+  })
+
+  expect(result.body).toBe('cached body')
+  expect(backend.fetch).toHaveBeenCalledWith(expect.any(String), { headers: { 'x-slax-ray-id': ray } })
+  expect(info.mock.calls).toEqual([['content.timing', {
+    scope: 'web', phase: 'response', ray_id: ray, status_code: 200, cache_path: 'hit', total_ms: expect.any(Number),
+    phases_ms: { 'cache-match': expect.any(Number), 'cache-validation': expect.any(Number), 'cache-body': expect.any(Number) }
+  }]])
+  const headers = new Headers(result.headers as never)
+  expect(headers.get('server-timing')).toBeNull()
+  expect(headers.get('x-slax-ray-id')).toBeNull()
+})
+
+it.each([
+  ['/b/source', undefined],
+  ['/b/source', 'invalid-ray'],
+  ['/api/content/source', '0123456789abcdef-HKG']
+])('omits document correlation for ineligible requests (%s, %s)', async (path, ray) => {
+  const info = vi.spyOn(console, 'info').mockImplementation(() => {})
+  cache.match.mockResolvedValue(undefined)
+  const request = new Request(`https://reader.example.test${path}`, { headers: ray ? { 'CF-Ray': ray } : {} })
+  await lookup({
+    method: 'GET', path, headers: { 'x-slax-ray-id': '0123456789abcdef-HKG' },
+    context: { cloudflare: { request, env: { BACKEND: backend } } }
+  })
+  expect(info).not.toHaveBeenCalled()
 })
 
 it.each([false, true])('times the complete warm delivery without changing production policy (%s)', async enabled => {
