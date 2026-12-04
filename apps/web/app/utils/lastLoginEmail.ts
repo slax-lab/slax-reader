@@ -11,7 +11,7 @@ export const readLastLoginEmail = (): string => {
   const input = document.createElement('input')
   input.type = 'email'
   input.value = email
-  return input.validity.valid ? email : ''
+  return input.validity.valid && /@[^@]+\.[^@]+$/.test(input.value) ? input.value : ''
 }
 
 export const rememberLoginEmail = (email: string): void => {

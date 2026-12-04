@@ -11,6 +11,19 @@
       </button>
     </div>
     <EmailCodeForm v-if="open" :id="formId" ref="form" class="email-code-form--inline email-code-form--login" :initial-email="initialEmail" :restored-challenge="restoredChallenge" @challenge="updateChallenge" retain-pending-on-success :on-challenge-issued="bindSnapshotChallenge" :verify="verifyEmail" :authenticate-passkey="passkeysSupported ? authenticatePasskey : undefined" :passkey-autofill="passkeyAutofill" />
+    <button
+      v-if="passkeysSupported && hasRememberedEmail"
+      ref="shortcutButton"
+      class="passkey-shortcut"
+      type="button"
+      :disabled="!!shortcutOperation || departing"
+      :aria-busy="!!shortcutOperation"
+      @click="authenticateShortcut"
+    >
+      <AppIcon name="account.sign-in.passkey" />
+      <span>{{ t(shortcutOperation ? 'passkey_auth.authenticating' : 'passkey_auth.shortcut') }}</span>
+    </button>
+    <p v-if="shortcutError" class="passkey-shortcut-error" role="alert">{{ t(shortcutError) }}</p>
   </div>
 </template>
 
@@ -22,15 +35,15 @@ import { bindSnapshotEmail, finishSnapshotSave } from '~/utils/bookmarkFork'
 import { authReturnTarget } from '~/utils/emailAuth'
 import { readLastLoginEmail, rememberLoginEmail } from '~/utils/lastLoginEmail'
 import type { PasskeyAuthenticationMode } from '~/utils/passkeyAuth'
-import { signalUnknownPasskey } from '~/utils/passkeyAuth'
-import { type PendingEmailLogin,readPendingEmailLogin, writePendingEmailLogin } from '~/utils/pendingEmailLogin'
+import { passkeyAuthErrorKey, signalUnknownPasskey } from '~/utils/passkeyAuth'
+import { type PendingEmailLogin, readPendingEmailLogin, writePendingEmailLogin } from '~/utils/pendingEmailLogin'
 import { beginSignInLanguage } from '~/utils/signInLanguage'
 
 import { browserSupportsPasskeys, browserSupportsWebAuthn, browserSupportsWebAuthnAutofill, getBrowserCapabilities, startAuthentication, WebAuthnAbortService } from '@simplewebauthn/browser'
 import { RESTMethodPath } from '@slax-reader/contracts/const'
 import type { EmailCodeInput } from '@slax-reader/contracts/email-auth'
 import { isSnapshotAuthAttribution, type WebAuthAttribution } from '@slax-reader/contracts/events'
-import type { PasskeyAuthenticationChallenge } from '@slax-reader/contracts/passkey'
+import type { PasskeyAuthenticationChallenge, PasskeyLoginTarget } from '@slax-reader/contracts/passkey'
 
 const props = defineProps<{
   surface: 'page' | 'modal'
@@ -46,9 +59,17 @@ const cookieDomain = useRuntimeConfig().public.COOKIE_DOMAIN
 const formId = useId()
 const passkeysSupported = ref(false)
 const passkeyAutofill = ref(false)
+const hasRememberedEmail = ref(false)
+const shortcutOperation = shallowRef<AbortController>()
+const shortcutButton = ref<HTMLButtonElement>()
+const shortcutError = ref('')
 let mounted = true
-onBeforeUnmount(() => { mounted = false })
+onBeforeUnmount(() => {
+  mounted = false
+  cancelShortcut()
+})
 onMounted(async () => {
+  hasRememberedEmail.value = props.surface === 'page' && Boolean(readLastLoginEmail())
   restoredChallenge.value = readPendingEmailLogin(challengeKey())
   if (restoredChallenge.value) open.value = true
   try {
@@ -82,8 +103,15 @@ const initialEmail = ref('')
 const departing = ref(false)
 const form = ref<InstanceType<typeof EmailCodeForm>>()
 
+const cancelShortcut = () => {
+  shortcutOperation.value?.abort()
+  shortcutOperation.value = undefined
+  shortcutError.value = ''
+}
+
 const cancel = () => {
   if (departing.value) return
+  cancelShortcut()
   form.value?.cancel()
   open.value = false
 }
@@ -96,6 +124,7 @@ const toggle = () => {
     updateChallenge()
     cancel()
   } else {
+    cancelShortcut()
     beginSignInLanguage('email', nuxtApp.$i18n.locale.value, cookieDomain)
     initialEmail.value = readLastLoginEmail()
     open.value = true
@@ -105,10 +134,10 @@ const toggle = () => {
 
 const bindSnapshotChallenge = (id: string) => bindSnapshotEmail(id, props.redirect, props.authAttribution)
 
-const continueLogin = async (email: string, target: string, token: string, signal: AbortSignal) => {
+const continueLogin = async (email: string | undefined, target: string, token: string, signal: AbortSignal) => {
   signal.throwIfAborted()
   updateChallenge()
-  rememberLoginEmail(email)
+  if (email !== undefined) rememberLoginEmail(email)
   departing.value = true
   try {
     const destination = await nuxtApp.runWithContext(() => finishSnapshotSave(target, props.authAttribution, token, signal))
@@ -119,11 +148,11 @@ const continueLogin = async (email: string, target: string, token: string, signa
   }
 }
 
-const authenticatePasskey = async (email: string, signal: AbortSignal, mode: PasskeyAuthenticationMode = {}) => {
+const authenticatePasskeyFor = async (loginTarget: PasskeyLoginTarget, signal: AbortSignal, mode: PasskeyAuthenticationMode = {}) => {
   const target = authReturnTarget(props.redirect, location.origin)
   const response = await request().post<PasskeyAuthenticationChallenge>({
     url: RESTMethodPath.PASSKEY_CHALLENGE,
-    body: { purpose: 'login', email },
+    body: { purpose: 'login', ...loginTarget },
     signal,
     errorInterceptors: () => {}
   })
@@ -139,7 +168,7 @@ const authenticatePasskey = async (email: string, signal: AbortSignal, mode: Pas
     let token: string
     try {
       token = await auth.verifyPasskeyAuth({
-        type: 'passkey', email, request_id: response.request_id, credential,
+        type: 'passkey', ...loginTarget, request_id: response.request_id, credential,
         ...(props.authAttribution ? { auth_attribution: props.authAttribution } : {})
       }, { signal, errorInterceptors: () => {} })
     } catch (error) {
@@ -147,9 +176,35 @@ const authenticatePasskey = async (email: string, signal: AbortSignal, mode: Pas
       void signalUnknownPasskey(error, response.options.rpId ?? location.hostname, credential.id)
       throw error
     }
-    await continueLogin(email, target, token, signal)
+    await continueLogin(loginTarget.email, target, token, signal)
   } finally {
     signal.removeEventListener('abort', cancelCeremony)
+  }
+}
+
+const authenticatePasskey = (email: string, signal: AbortSignal, mode?: PasskeyAuthenticationMode) =>
+  authenticatePasskeyFor({ email }, signal, mode)
+
+const authenticateShortcut = async () => {
+  if (departing.value || shortcutOperation.value) return
+  cancel()
+  beginSignInLanguage('email', nuxtApp.$i18n.locale.value, cookieDomain)
+  const controller = new AbortController()
+  shortcutOperation.value = controller
+  try {
+    await authenticatePasskeyFor({ mode: 'discoverable' }, controller.signal)
+  } catch (error) {
+    if (controller.signal.aborted) return
+    const message = passkeyAuthErrorKey(error)
+    if (message !== 'passkey_auth.canceled') shortcutError.value = message
+  } finally {
+    if (shortcutOperation.value === controller) {
+      shortcutOperation.value = undefined
+      if (!departing.value) {
+        await nextTick()
+        if (!controller.signal.aborted && !open.value && mounted) shortcutButton.value?.focus()
+      }
+    }
   }
 }
 
@@ -197,7 +252,8 @@ const verifyEmail = async (proof: EmailCodeInput, signal: AbortSignal) => {
   flex-shrink: 0;
 }
 
-.email-login-toggle {
+.email-login-toggle,
+.passkey-shortcut {
   display: flex;
   align-items: center;
   justify-content: center;
@@ -216,12 +272,14 @@ const verifyEmail = async (proof: EmailCodeInput, signal: AbortSignal) => {
   cursor: pointer;
 }
 
-.email-login-toggle:hover:not(:disabled) {
+.email-login-toggle:hover:not(:disabled),
+.passkey-shortcut:hover:not(:disabled) {
   background: var(--slax-accent-bg);
   color: var(--slax-text);
 }
 
-.email-login-toggle:disabled {
+.email-login-toggle:disabled,
+.passkey-shortcut:disabled {
   cursor: default;
   opacity: 0.65;
 }
@@ -239,8 +297,19 @@ const verifyEmail = async (proof: EmailCodeInput, signal: AbortSignal) => {
   color: var(--slax-text);
 }
 
-.email-login-toggle:focus-visible {
+.email-login-toggle:focus-visible,
+.passkey-shortcut:focus-visible {
   outline: 2px solid var(--slax-accent);
   outline-offset: 3px;
+}
+
+.passkey-shortcut:hover:not(:disabled) {
+  border-color: var(--slax-accent-soft);
+}
+
+.passkey-shortcut-error {
+  margin: 0;
+  color: var(--slax-text-muted);
+  font-size: var(--slax-fs-meta);
 }
 </style>

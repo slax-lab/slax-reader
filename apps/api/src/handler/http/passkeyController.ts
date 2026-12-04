@@ -6,7 +6,7 @@ import { Get, Post } from '@/decorators/route'
 import { PasskeyService } from '@/domain/passkey'
 import type { ContextManager } from '@/utils/context'
 import { RequestUtils } from '@/utils/requestUtils'
-import { parsePasskeyEmail } from '@/utils/passkey'
+import { parsePasskeyLoginTarget } from '@/utils/passkey'
 import { Successed } from '@/utils/responseUtils'
 
 @Controller('/v1/user')
@@ -20,7 +20,7 @@ export class PasskeyController {
       return Successed(await this.passkeys.challenge(ctx.env, input, ctx.getUserId()), 200, 'ok', { 'Cache-Control': 'no-store' })
     }
     if (input?.purpose !== 'login') throw ErrorParam()
-    return Successed(await this.passkeys.challenge(ctx.env, { purpose: 'login', email: parsePasskeyEmail(input.email) }), 200, 'ok', { 'Cache-Control': 'no-store' })
+    return Successed(await this.passkeys.challenge(ctx.env, { purpose: 'login', ...parsePasskeyLoginTarget(input) }), 200, 'ok', { 'Cache-Control': 'no-store' })
   }
 
   @Get('/passkey')

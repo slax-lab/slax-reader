@@ -4,7 +4,8 @@ import type {
   PasskeyChallengeRequest,
   PasskeyInfo,
   PasskeyDeleteResponse,
-  PasskeyLoginRequest,
+  PasskeyLoginChallengeRequest,
+  PasskeyLoginProof,
   PasskeyRegistrationChallenge,
   PasskeyRegistrationInput
 } from '@slax-reader/contracts/passkey'
@@ -34,7 +35,7 @@ export class PasskeyService {
   ) {}
 
   async challenge(env: Env, input: { purpose: 'register' }, userId: number): Promise<PasskeyRegistrationChallenge>
-  async challenge(env: Env, input: { purpose: 'login'; email: string }): Promise<PasskeyAuthenticationChallenge>
+  async challenge(env: Env, input: PasskeyLoginChallengeRequest): Promise<PasskeyAuthenticationChallenge>
   async challenge(env: Env, input: PasskeyChallengeRequest, userId?: number): Promise<PasskeyRegistrationChallenge | PasskeyAuthenticationChallenge> {
     const { rpId } = passkeyConfiguration(env)
     if (input.purpose === 'login') {
@@ -48,7 +49,12 @@ export class PasskeyService {
       await this.challenges.save(
         env.RUN_TYPE,
         requestId,
-        { purpose: 'login', emailKey: input.email.trim().toLowerCase(), rpId, challenge: options.challenge },
+        {
+          purpose: 'login',
+          rpId,
+          challenge: options.challenge,
+          ...(input.mode === 'discoverable' ? { mode: input.mode } : { emailKey: input.email.trim().toLowerCase() })
+        },
         PASSKEY_CONFIG.CHALLENGE_SECONDS
       )
       return { purpose: 'login', request_id: requestId, options }
@@ -96,20 +102,28 @@ export class PasskeyService {
     })
   }
 
-  async authenticate(env: Env, input: PasskeyLoginRequest, profile: PasskeyLoginMetadata = { last_login_at: new Date() }): Promise<PasskeyAccount> {
+  async authenticate(env: Env, input: PasskeyLoginProof, profile: PasskeyLoginMetadata = { last_login_at: new Date() }): Promise<PasskeyAccount> {
     const challenge = await this.challenges.consume(env.RUN_TYPE, input.request_id)
     const { rpId, origins } = passkeyConfiguration(env)
-    if (!challenge || challenge.purpose !== 'login' || challenge.rpId !== rpId || challenge.emailKey !== input.email.trim().toLowerCase()) throw PasskeyVerificationError()
-    if (!(await this.credentials.credentialExistsForRp(input.credential.id, rpId))) throw PasskeyCredentialUnknownError()
-    const owners = await this.credentials.findLoginAccounts(challenge.emailKey)
-    if (owners.length !== 1) throw PasskeyVerificationError()
-    const owner = activeAccount(owners[0])
-    return this.credentials.withAccount(owner.id, async tx => {
+    if (!challenge || challenge.purpose !== 'login' || challenge.rpId !== rpId || challenge.mode !== input.mode) throw PasskeyVerificationError()
+
+    const emailKey = input.mode === 'discoverable' ? undefined : input.email.trim().toLowerCase()
+    if (challenge.mode !== 'discoverable' && challenge.emailKey !== emailKey) throw PasskeyVerificationError()
+    const ownerId = await this.credentials.findCredentialOwner(input.credential.id, rpId)
+    if (ownerId === null) throw PasskeyCredentialUnknownError()
+
+    if (emailKey !== undefined) {
+      const owners = await this.credentials.findLoginAccounts(emailKey)
+      if (owners.length !== 1 || activeAccount(owners[0]).id !== ownerId) throw PasskeyVerificationError()
+    }
+
+    return this.credentials.withAccount(ownerId, async tx => {
       const account = activeAccount(tx.account)
       const mailbox = await verifiedMailbox(tx)
-      if (mailbox.platform_id !== challenge.emailKey) throw PasskeyVerificationError()
+      if (emailKey !== undefined && mailbox.platform_id !== emailKey) throw PasskeyVerificationError()
       const credential = await tx.findCredential(input.credential.id, rpId)
       if (!credential) throw PasskeyVerificationError()
+      if (input.mode === 'discoverable' && !input.credential.response.userHandle) throw PasskeyVerificationError()
       const counter = await verifyPasskeyAuthentication(input.credential, challenge.challenge, rpId, origins, credential, account.uuid)
       await tx.updateCredential(credential.id, counter)
       await tx.recordLogin(profile)

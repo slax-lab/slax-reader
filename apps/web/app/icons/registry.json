@@ -714,6 +714,18 @@
         "sourcePath": "apps/web/package.json#dependencies/@iconify-json/solar",
         "sourceCommit": "954ea26fc7e2d64dd0b01381459b04d691657df6"
       }
+    },
+    "account.sign-in.passkey": {
+      "kind": "inline",
+      "source": "sign-in/passkey.svg",
+      "viewBox": "0 0 24 24",
+      "defaultSize": 20,
+      "paint": "currentColor",
+      "accessibility": "decorative",
+      "provenance": {
+        "sourcePath": "apps/web/app/assets/icons/sign-in/README.md#account-sign-in-artwork",
+        "sourceCommit": "954ea26fc7e2d64dd0b01381459b04d691657df6"
+      }
     }
   }
 }

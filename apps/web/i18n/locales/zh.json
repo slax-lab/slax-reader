@@ -2,6 +2,7 @@
   "passkey_auth": {
     "title": "通行密钥",
     "sign_in": "使用通行密钥登录",
+    "shortcut": "通过通行密钥登录",
     "authenticating": "正在登录…",
     "manage": "管理",
     "add": "添加通行密钥",

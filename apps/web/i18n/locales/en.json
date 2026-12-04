@@ -2,6 +2,7 @@
   "passkey_auth": {
     "title": "Passkeys",
     "sign_in": "Sign in with Passkey",
+    "shortcut": "Sign in with a passkey",
     "authenticating": "Signing in…",
     "manage": "Manage",
     "add": "Add Passkey",
