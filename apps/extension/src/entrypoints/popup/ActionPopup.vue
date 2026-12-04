@@ -19,7 +19,7 @@ const working = ref(false)
 const failed = ref(false)
 const labMessage = ref('')
 const labsUrl = `${process.env.PUBLIC_BASE_URL}/user#labs`
-const bookmark = ref<ActionPopupBookmark>({ state: 'unsaved' })
+const bookmark = ref<ActionPopupBookmark | { state: 'checking' }>({ state: 'checking' })
 const fadeSaveStatus = ref(false)
 watch(() => bookmark.value.state, (state, previous) => {
   fadeSaveStatus.value = (previous === 'saving' && state === 'saved') || (previous === 'saved' && state === 'readable')
@@ -93,7 +93,7 @@ const onStorageChanged = (changes: Record<string, Browser.storage.StorageChange>
   if (showSnapshot(snapshot)) void refreshBookmark()
   else if (snapshot.accountKey || snapshot.result.state !== 'unavailable') {
     ++bookmarkRead
-    bookmark.value = { state: 'unsaved' }
+    bookmark.value = { state: 'checking' }
     working.value = false
     failed.value = false
     labMessage.value = ''
@@ -204,7 +204,8 @@ async function open(item: PopupNotification) {
 
 <template>
   <main v-if="visible" class="action-popup" :lang="getExtensionLocale()">
-    <button class="action action-primary" type="button" :disabled="saveDisabled" @click="act(bookmark.state === 'readable' ? 'open-bookmark' : 'save')">
+    <div v-if="bookmark.state === 'checking'" class="action-primary" aria-hidden="true" />
+    <button v-else class="action action-primary" type="button" :disabled="saveDisabled" @click="act(bookmark.state === 'readable' ? 'open-bookmark' : 'save')">
       <span class="sr-only" aria-live="polite">{{ saveLabel }}</span>
       <Transition name="save-status" :mode="fadeSaveStatus ? 'out-in' : 'default'" :css="fadeSaveStatus">
         <span :key="bookmark.state" class="action-primary-content" :data-state="bookmark.state" aria-hidden="true">

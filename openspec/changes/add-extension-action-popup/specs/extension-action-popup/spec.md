@@ -77,6 +77,13 @@ The Extension SHALL open a native action popup from the toolbar and its action s
 - **AND** the notification and Inbox surface stays below the divider, with Inbox available when there are no notifications
 - **AND** a different reader destination remains available through View details
 
+#### Scenario: Resolve the initial bookmark state
+
+- **WHEN** the popup opens before the current tab's bookmark lookup completes
+- **THEN** the popup reserves the 52 CSS pixel primary slot without showing a provisional action
+- **AND** notification and Inbox actions remain available during the lookup
+- **AND** the primary slot renders the resolved action or status once the lookup completes
+
 ### Requirement: Local account reminders
 
 The popup SHALL derive at most two current-account notifications from the existing PowerSync data. Subscriptions SHALL use the existing unread meaning and omit counts. When both kinds are eligible, the popup SHALL show the highest-ranked subscription first and the highest-ranked readable save second. When only one kind is eligible, the popup SHALL display up to two from that kind in its existing order.
