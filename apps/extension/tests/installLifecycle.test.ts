@@ -111,9 +111,16 @@ test('signed-out toolbar clicks and stale popup actions use the same login tab',
   await vi.waitFor(() => expect(createTab).toHaveBeenCalledWith({ url }))
 
   queryTabs.mockResolvedValue([{ id: 2, url }])
-  for (const method of ['open', 'save', 'open-inbox']) {
+  const popupSender = { id: 'test', url: 'chrome-extension://test/popup.html' }
+  const passiveLookup = await new Promise(resolve => messages.addListener.mock.calls[0][0](
+    { target: 'action-popup', method: 'bookmark-state' }, popupSender, resolve
+  ))
+  expect(passiveLookup).toEqual({ ok: false })
+  expect(updateTab).not.toHaveBeenCalled()
+
+  for (const method of ['open', 'save', 'open-inbox', 'bookmark-state']) {
     const response = await new Promise(resolve => messages.addListener.mock.calls[0][0](
-      { target: 'action-popup', method }, { id: 'test', url: 'chrome-extension://test/popup.html' }, resolve
+      { target: 'action-popup', method, interactive: true }, popupSender, resolve
     ))
     expect(response).toEqual({ ok: true, redirected: true })
   }

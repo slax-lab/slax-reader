@@ -221,6 +221,7 @@
     "save": "收藏当前网页",
     "open_bookmark": "查看详情",
     "already_collected": "已收藏",
+    "retry_bookmark_lookup": "重试检查收藏状态",
     "inbox": "打开 Inbox",
     "notifications": "通知",
     "empty": "暂无通知",

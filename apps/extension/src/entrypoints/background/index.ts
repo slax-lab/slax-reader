@@ -512,7 +512,8 @@ export default defineBackground(() => {
       if (!['open', 'open-inbox', 'bookmark-state', 'open-bookmark', 'save'].includes(message.method)) return false
       void (async () => {
         const passiveOpen = message.method === 'open' && message.passive === true
-        if (message.method === 'bookmark-state' || passiveOpen) {
+        const passiveBookmarkState = message.method === 'bookmark-state' && message.interactive !== true
+        if (passiveBookmarkState || passiveOpen) {
           await sessionTransition
           if (!(await sessionService.hasSession())) return { ok: false }
         } else if (!(await checkPopupLogin())) return { ok: true, redirected: true }
@@ -527,7 +528,7 @@ export default defineBackground(() => {
         if (tab.url !== url) return { ok: false }
         const token = await sessionService.getToken()
         if (!token) {
-          if (message.method !== 'bookmark-state' && !(await checkPopupLogin())) return { ok: true, redirected: true }
+          if (!passiveBookmarkState && !(await checkPopupLogin())) return { ok: true, redirected: true }
           return { ok: false }
         }
         const account = await getSessionAccountKey(token)

@@ -83,6 +83,7 @@ The Extension SHALL open a native action popup from the toolbar and its action s
 - **THEN** the popup reserves the 52 CSS pixel primary slot without showing a provisional action
 - **AND** notification and Inbox actions remain available during the lookup
 - **AND** the primary slot renders the resolved action or status once the lookup completes
+- **AND** when an initial lookup fails or cannot determine the bookmark state, the empty slot becomes a retry action that can resume the existing sign-in flow if the session has expired
 
 ### Requirement: Local account reminders
 
