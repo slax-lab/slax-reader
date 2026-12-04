@@ -74,20 +74,26 @@ export class VectorMaintenanceWorkflow extends WorkflowEntrypoint<Env, VectorMai
           if (results.length !== 1) throw new Error('vector_refresh_missing_result')
           return { result: requireRefreshSuccess(results[0]), previous: previous[articleVectorId(identity)] ?? null }
         })
-        await step.do('article-visible', retry, () => verifyVectorVisibility(service, written.result))
-        const applied = await step.do('preference-write', retry, () => service.applyArticle(identity, written.previous ?? undefined))
+        // The article check is read-only and owner apply is idempotent by token, so one retryable step holds both.
+        const applied = await step.do('preference-write', retry, async () => {
+          await verifyVectorVisibility(service, written.result)
+          return service.applyArticle(identity, written.previous ?? undefined)
+        })
+        const published: VectorRefreshResult[] = []
         for (const output of applied) {
-          const name = `preference-${output.target.kind}-${output.target.id}`
-          const published =
+          published.push(
             output.state === 'failed'
-              ? await step.do(`${name}-retry-write`, retry, async () =>
+              ? await step.do(`preference-${output.target.kind}-${output.target.id}-retry-write`, retry, async () =>
                   requireRefreshSuccess(
                     output.target.kind === 'collection' ? await service.applyCollection(output.target.id) : await service.refreshUser(output.target.id, 'article')
                   )
                 )
               : output
-          await step.do(`${name}-visible`, retry, () => verifyVectorVisibility(service, published))
+          )
         }
+        await step.do('preference-visible', retry, async () => {
+          for (const output of published) await verifyVectorVisibility(service, output)
+        })
         return
       }
 

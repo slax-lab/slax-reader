@@ -94,11 +94,15 @@ describe('each Worker bundles only its own code', () => {
     for (const owned of ['src/entry/vector/index.ts', 'src/domain/semanticCandidates.ts', 'src/utils/embeddingMean.ts']) expect(modules.vector, owned).toContain(owned)
   })
 
-  test('Objects carries its three classes and no registry, router or job handler', () => {
+  test('Objects carries its two classes and the retired screenshot stub, with no registry, router, job handler or browser', () => {
     expect(matching('objects', /src\/di\/generated\/|src\/handler\/|src\/entry\/(core|ai|edge)\/|Workflow\.ts$/)).toEqual([])
+    expect(matching('objects', /@cloudflare\/puppeteer|src\/utils\/screenshotPage\.ts/)).toEqual([])
     expect(assets.objects!.some(name => /jieba.*\.wasm$/.test(name))).toBe(true)
-    for (const owned of ['src/utils/hybridSearch/jieba.ts', 'src/infra/message/websocket.ts', 'src/entry/objects/screenshotBrowser.ts'])
-      expect(modules.objects, owned).toContain(owned)
+    for (const owned of ['src/utils/hybridSearch/jieba.ts', 'src/infra/message/websocket.ts', 'src/entry/retired.ts']) expect(modules.objects, owned).toContain(owned)
+  })
+
+  test('Browser renders screenshots itself', () => {
+    for (const owned of ['src/utils/browser.ts', 'src/utils/screenshotPage.ts']) expect(modules.browser, owned).toContain(owned)
   })
 })
 

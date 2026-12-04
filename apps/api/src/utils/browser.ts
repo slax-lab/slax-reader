@@ -5,6 +5,7 @@ import { Failed, Successed } from './responseUtils'
 import { withTimeout } from './async'
 import { publicTarget } from './publicTargetPolicy'
 import { publicFetch } from './publicFetch'
+import { renderScreenshot } from './screenshotPage'
 
 const maxBrowserResourceBytes = 512 * 1024
 const browserProxyWaiters: Array<() => void> = []
@@ -96,17 +97,6 @@ export interface fetchResponse {
   data: fetchResult
 }
 
-export interface screenshotResult {
-  screenshot: string
-  url: string
-}
-
-export interface screenshotResponse {
-  status: number
-  message: string
-  data: screenshotResult
-}
-
 export interface browserParams {
   url: string
   ublock: boolean
@@ -118,11 +108,14 @@ export interface browserParams {
 }
 
 export class SlaxBrowser extends DurableObject {
-  static readonly destroy_delay = 60 * 1000
+  // Close the session shortly after the last task: Browser Run bills every second a session stays open.
+  static readonly idle_close_delay = 5 * 1000
 
   private bins: Env['BROWSER']
   private browser?: Browser
+  private browserPromise?: Promise<Browser>
   private storage: DurableObjectStorage
+  private activeTasks = 0
 
   constructor(state: DurableObjectState, env: Env) {
     super(state, env)
@@ -130,33 +123,37 @@ export class SlaxBrowser extends DurableObject {
     this.storage = state.storage
   }
 
-  private async resetDestroyAlarm() {
+  private async runTask<T>(task: () => Promise<T>): Promise<T> {
+    this.activeTasks++
     try {
-      const alarmTime = Date.now() + SlaxBrowser.destroy_delay
-      await this.storage.setAlarm(alarmTime)
-    } catch (e) {
-      console.error(`Browser DO: reset destroy alarm failed, err: ${e}`)
+      await this.storage.deleteAlarm().catch(e => console.error(`Browser DO: clear idle alarm failed, err: ${e}`))
+      return await task()
+    } finally {
+      this.activeTasks--
+      if (this.activeTasks === 0) await this.storage.setAlarm(Date.now() + SlaxBrowser.idle_close_delay).catch(e => console.error(`Browser DO: set idle alarm failed, err: ${e}`))
     }
   }
 
   private async getBrowser() {
-    if (!!this.browser) {
-      await this.resetDestroyAlarm()
-      return this.browser
-    }
+    if (this.browser) return this.browser
+    // Concurrent tasks share one launch, so this object never opens a second session.
+    this.browserPromise ??= this.openBrowser().finally(() => (this.browserPromise = undefined))
+    return this.browserPromise
+  }
 
-    const sessions = await puppeteer.sessions(this.bins)
-    if (sessions.length > 0) {
-      const idx = Math.floor(Math.random() * sessions.length)
-      this.browser = await connect(this.bins, sessions[idx].sessionId)
-    } else {
-      this.browser = await puppeteer.launch(this.bins, { keep_alive: 120000 })
+  private async openBrowser() {
+    // A session another object still holds has a connectionId and refuses a second connection.
+    const free = (await puppeteer.sessions(this.bins)).filter(session => !session.connectionId)
+    if (free.length > 0) {
+      try {
+        this.browser = await connect(this.bins, free[0].sessionId)
+      } catch (e) {
+        console.log(`Browser DO: connect to free session failed, launching instead, err: ${e}`)
+      }
     }
-    if (!this.browser) {
-      console.error(`Browser DO: get browser failed, sessions: ${JSON.stringify(sessions)}`)
-    } else {
-      await this.resetDestroyAlarm()
-    }
+    // The platform's default idle timeout closes the session if this object is evicted before its alarm.
+    if (!this.browser) this.browser = await puppeteer.launch(this.bins)
+    if (!this.browser) console.error('Browser DO: get browser failed')
 
     return this.browser
   }
@@ -211,48 +208,24 @@ export class SlaxBrowser extends DurableObject {
     await sleep(500)
   }
 
+  /** Renders the request body's article HTML and returns the JPEG; the caller stores it. */
   async screenshotFunction(request: Request): Promise<Response> {
     console.log(`Browser DO: Screenshot Request`)
     let browserContext: Awaited<ReturnType<Browser['createBrowserContext']>> | undefined
 
     try {
-      const browserIns = await withTimeout(this.getBrowser(), 7000, 'Get browser timeout')
+      const html = await request.text()
+      if (!html) return Failed(Error('Browser DO: screenshot HTML is empty'), 400)
+      const browserIns = await withTimeout(this.getBrowser(), 30_000, 'Get browser timeout')
       if (!browserIns) throw new Error('Failed to get browser instance')
 
       browserContext = await browserIns.createBrowserContext()
       const page = await browserContext.newPage()
       await enforcePublicRequests(page)
-      await Promise.all([page.setViewport({ width: 1280, height: 960, deviceScaleFactor: 1 }), page.setJavaScriptEnabled(false)])
+      await Promise.all([page.setBypassCSP(false), page.setJavaScriptEnabled(false)])
 
-      // body 就是 HTML 原文
-      const html = await request.text()
-
-      try {
-        await page.setContent(html, {
-          waitUntil: 'domcontentloaded',
-          timeout: 30 * 1000
-        })
-      } catch (e) {
-        const err = e as Error
-        if (!err.name.includes('Timeout') && !err.message.includes('Timeout')) {
-          await page.close()
-          return Failed(err, 500)
-        }
-      }
-
-      // 等待网络空闲（图片等资源加载完成），最多30s
-      try {
-        await page.waitForNetworkIdle({ timeout: 30000, idleTime: 1000 })
-      } catch {
-        console.log('Browser DO: screenshot network idle timeout, proceeding with screenshot')
-      }
-
-      const screenshotBuffer = await page.screenshot({ fullPage: true, type: 'png' })
-      const base64 = Buffer.from(screenshotBuffer).toString('base64')
-
-      await page.close()
-
-      return Successed({ screenshot: base64, url: 'screenshot' })
+      const screenshot = await renderScreenshot(page, html)
+      return new Response(screenshot, { headers: { 'Content-Type': 'image/jpeg' } })
     } catch (e) {
       console.error(`Browser DO: screenshot failed, err: ${e}`)
       return Failed(Error(`Browser DO: screenshot failed, err: ${e}`), 500)
@@ -354,10 +327,8 @@ export class SlaxBrowser extends DurableObject {
   async fetch(request: Request): Promise<Response> {
     try {
       const url = new URL(request.url)
-      if (url.pathname === '/screenshot') {
-        return await this.screenshotFunction(request)
-      }
-      return await this.fetchFunction(request)
+      if (url.pathname === '/screenshot') return await this.runTask(() => this.screenshotFunction(request))
+      return await this.runTask(() => this.fetchFunction(request))
     } catch (e) {
       console.log(`Browser DO: fetch failed, err: ${e}`)
       return Failed(Error(`Browser DO: fetch failed, err: ${e}`))
@@ -365,6 +336,8 @@ export class SlaxBrowser extends DurableObject {
   }
 
   async alarm() {
+    // A running task re-arms the alarm in runTask's finally, so leaving here keeps the browser for that task.
+    if (this.activeTasks > 0) return
     try {
       if (this.browser) {
         await this.browser.close()

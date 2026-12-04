@@ -16,9 +16,12 @@ export function withTimeout<T>(promise: Promise<T>, ms: number, message = 'Opera
 }
 
 /**
- * 根据 HTML content key 推导截图的 R2 key。
- * 例：`html/parse/workflow_123_456.html` → `screenshot/workflow_123_456.jpg`
+ * Derives the R2 key of a Content Validation screenshot from its HTML content key, keeping the content path
+ * family under `screenshot/` so the bucket's lifecycle rule for that prefix expires it.
+ * Example: `html/body/<uuid>.html` -> `screenshot/body/<uuid>.jpg`.
  */
 export function deriveScreenshotKey(contentKey: string): string {
-  return contentKey.replace('html/parse/', 'screenshot/').replace('.html', '.jpg')
+  const match = /^html\/([^/]+)\/([^/]+)\.html$/.exec(contentKey)
+  if (!match) throw new Error(`Unsupported screenshot content key: ${contentKey}`)
+  return `screenshot/${match[1]}/${match[2]}.jpg`
 }
