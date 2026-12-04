@@ -24,10 +24,11 @@ const fadeSaveStatus = ref(false)
 watch(() => bookmark.value.state, (state, previous) => {
   fadeSaveStatus.value = (previous === 'saving' && state === 'saved') || (previous === 'saved' && state === 'readable')
 })
-const saveDisabled = computed(() => working.value || bookmark.value.state === 'saving' || bookmark.value.state === 'saved')
+const saveDisabled = computed(() => working.value || !['unsaved', 'readable'].includes(bookmark.value.state))
 const saveLabel = computed(() => {
   if (bookmark.value.state === 'saving') return $t('collection_in_progress')
   if (bookmark.value.state === 'saved') return $t('collection_successful')
+  if (bookmark.value.state === 'current-reader') return $t('action_popup.already_collected')
   return $t(bookmark.value.state === 'readable' ? 'action_popup.open_bookmark' : 'action_popup.save')
 })
 let source: { tabId: number; url: string } | undefined
@@ -203,14 +204,14 @@ async function open(item: PopupNotification) {
 
 <template>
   <main v-if="visible" class="action-popup" :lang="getExtensionLocale()">
-    <button v-if="bookmark.state !== 'current-reader'" class="action action-primary" type="button" :disabled="saveDisabled" @click="act(bookmark.state === 'readable' ? 'open-bookmark' : 'save')">
+    <button class="action action-primary" type="button" :disabled="saveDisabled" @click="act(bookmark.state === 'readable' ? 'open-bookmark' : 'save')">
       <span class="sr-only" aria-live="polite">{{ saveLabel }}</span>
       <Transition name="save-status" :mode="fadeSaveStatus ? 'out-in' : 'default'" :css="fadeSaveStatus">
         <span :key="bookmark.state" class="action-primary-content" :data-state="bookmark.state" aria-hidden="true">
           <DotLoading v-if="bookmark.state === 'saving'" class="action-loading" />
           <span v-else-if="bookmark.state === 'saved'" class="i-solar-check-circle-linear icon" />
           <span v-else-if="bookmark.state === 'readable'" class="i-solar-arrow-right-up-linear icon" />
-          <span v-else class="i-solar-bookmark-linear icon" />
+          <span v-else-if="bookmark.state === 'unsaved'" class="i-solar-bookmark-linear icon" />
           <span>{{ saveLabel }}</span>
         </span>
       </Transition>
@@ -268,6 +269,7 @@ async function open(item: PopupNotification) {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   width: 320px;
+  padding-block-start: var(--popup-gutter);
   color: var(--popup-text);
   font: 13px/18px Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
 }
@@ -291,7 +293,7 @@ async function open(item: PopupNotification) {
 .action-primary {
   width: calc(100% - 2 * var(--popup-gutter));
   min-height: 52px;
-  margin: var(--popup-gutter) var(--popup-gutter) 12px;
+  margin: 0 var(--popup-gutter) 12px;
   border-radius: 10px;
   color: #fff8f2;
   font-size: 14px;
@@ -309,7 +311,7 @@ async function open(item: PopupNotification) {
   color: var(--popup-text-muted);
 }
 
-.action-primary-content[data-state='saved'] {
+.action-primary-content:is([data-state='saved'], [data-state='current-reader']) {
   color: var(--popup-accent);
 }
 
@@ -320,11 +322,8 @@ async function open(item: PopupNotification) {
 }
 
 .popup-footer {
-  background: #f7f3eb;
-}
-
-.action-primary + .popup-footer {
   border-top: 1px solid var(--popup-border);
+  background: #f7f3eb;
 }
 
 .action-inbox {

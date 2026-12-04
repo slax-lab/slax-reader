@@ -73,9 +73,8 @@ The Extension SHALL open a native action popup from the toolbar and its action s
 #### Scenario: The current tab already displays the saved reader
 
 - **WHEN** the current Slax Reader page identifies the same readable bookmark as the View details destination
-- **THEN** the primary action area, its spacing, and its divider are hidden, while the toolbar saved check remains visible
-- **AND** the notification and Inbox surface starts at the top of the popup
-- **AND** when there are no notifications, the popup contains the 44 CSS pixel full-width Inbox action
+- **THEN** the primary area displays a disabled Already Collected label in the Collected state style, with its divider and the toolbar saved check still visible
+- **AND** the notification and Inbox surface stays below the divider, with Inbox available when there are no notifications
 - **AND** a different reader destination remains available through View details
 
 ### Requirement: Local account reminders
@@ -112,7 +111,7 @@ The popup SHALL derive at most two current-account notifications from the existi
 #### Scenario: Open a reminder
 
 - **WHEN** a user selects a reminder
-- **THEN** the popup hides it and opens the bookmark reader or selects the matching subscribed collection in Inbox after the corresponding local dismissal or cursor write
+- **THEN** the popup hides it and opens the main Inbox for a completed save or selects the matching subscribed collection in Inbox after the corresponding local dismissal or cursor write
 - **AND** Inbox consumes the subscription code once its subscription list is ready, removes the code from the URL, and keeps later collection switches on the same page
 - **AND** entering the collection preserves save reminders and any subscription updates newer than the clicked reminder
 - **AND** Inbox consumes the code and displays its main list if the subscription list fails to load or contains no match

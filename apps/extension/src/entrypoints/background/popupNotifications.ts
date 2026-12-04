@@ -243,7 +243,7 @@ export class PopupNotifications {
     await this.removeFromSnapshot(account, candidate => candidate.id === item.id && candidate.kind === item.kind
       && (candidate.kind === 'save' || (item.kind === 'subscription' && Date.parse(candidate.throughAt) <= Date.parse(item.throughAt))))
     if ((await this.account())?.storageKey !== account.storageKey) return false
-    const path = item.kind === 'save' ? `/b/${encodeURIComponent(item.id)}` : '/bookmarks?filter=inbox'
+    const path = item.kind === 'save' ? '/bookmarks' : '/bookmarks?filter=inbox'
     const url = new URL(path, process.env.PUBLIC_BASE_URL)
     if (item.kind === 'subscription') url.searchParams.set('sub_code', item.id)
     await browser.tabs.create({ url: url.href })

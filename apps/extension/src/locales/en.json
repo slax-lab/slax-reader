@@ -220,6 +220,7 @@
   "action_popup": {
     "save": "Save current page",
     "open_bookmark": "View details",
+    "already_collected": "Already Collected",
     "inbox": "Open Inbox",
     "notifications": "Notifications",
     "empty": "No notifications",
