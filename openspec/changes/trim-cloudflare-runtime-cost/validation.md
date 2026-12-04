@@ -59,3 +59,5 @@ The automated PR review reported no Important findings and three Nits, all fixed
 - `deriveScreenshotKey` now runs inside the `take-screenshot` step, so an unexpected key fails only that step and the failure card is still sent.
 - `SlaxBrowser` reuses only a session without a `connectionId`, and launches a new session when connecting fails, as the removed `ScreenshotBrowser` did. Covered by a lifecycle test.
 - Objects imports the stub through the `@/entry/retired` alias.
+
+Second review round: no Important findings and two Nits. The Browser entry now has its own test (`test/entry/browserEntry.test.ts`): screenshots and headless capture both go to the `main` object, JPEG bytes and content type pass through, and a failed render keeps its status. The unused `SCREENSHOT_BROWSER` bindings that deployment still generates for Core, AI, Browser and Vector are left for a follow-up, as the review suggests; this change keeps the namespace and its stub unchanged.
