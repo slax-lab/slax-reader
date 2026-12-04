@@ -1,5 +1,14 @@
 # Verification
 
+## Current reader status and completed save reminders in Extension `1.17.2`
+
+- Follow-up for PR #789's automated review. Reproduced the empty slot for failed, missing, and rejected lookup responses and an unavailable source tab. With the fix, the native Chinese and English popups kept the 52 CSS pixel slot empty during the lookup, showed Retry when the bridge returned no usable state, and switched to the resolved Already Collected label after a successful retry. The Extension suite passed 156 tests, including the existing sign-in handoff for a retry after session expiry. WXT build, Extension type check, targeted ESLint, and strict OpenSpec validation passed.
+- On 2026-12-04, the requester accepted the updated Chromium demo after the first-open flash was fixed and approved opening the follow-up pull request.
+- Held the first bookmark lookup in the native Chromium popup in Chinese and English. The old build showed Save current page during the hold. The revised build showed an empty 52 CSS pixel slot with notifications and Inbox enabled, then rendered Already Collected when the existing lookup returned. Verified the original and shared pages still resolve to View details in the same fixture.
+- In the unpacked Chromium `1.17.2` build, the current Reader shows disabled Already Collected or 已收藏 text in the 52 CSS pixel primary area, with the divider and the saved toolbar check visible. A completed save reminder opens `/bookmarks`. The original webpage and another shared reader still offer View details and open the saved reader when selected.
+- Used an isolated loopback fixture for the account, reader pages, and bridge responses. The unpacked Extension and native popup were real. The fixture did not use a deployed PowerSync stream or a production account.
+- The notification navigation regression failed on the old reader URL and passed with the Inbox URL. All 151 Extension tests, the Extension type check, targeted ESLint, and the WXT Chrome build passed. Strict OpenSpec validation passed for 218 items. The requester approved version `1.17.2`.
+
 ## Extension version `1.17.1`
 
 - On 2026-12-04, the requester asked for another Extension version increase. The follow-up raises the source package from `1.17.0` to `1.17.1`.

@@ -19,15 +19,17 @@ const working = ref(false)
 const failed = ref(false)
 const labMessage = ref('')
 const labsUrl = `${process.env.PUBLIC_BASE_URL}/user#labs`
-const bookmark = ref<ActionPopupBookmark>({ state: 'unsaved' })
+const bookmark = ref<ActionPopupBookmark | { state: 'checking' | 'lookup-failed' }>({ state: 'checking' })
 const fadeSaveStatus = ref(false)
 watch(() => bookmark.value.state, (state, previous) => {
   fadeSaveStatus.value = (previous === 'saving' && state === 'saved') || (previous === 'saved' && state === 'readable')
 })
-const saveDisabled = computed(() => working.value || bookmark.value.state === 'saving' || bookmark.value.state === 'saved')
+const saveDisabled = computed(() => working.value || !['unsaved', 'readable', 'lookup-failed'].includes(bookmark.value.state))
 const saveLabel = computed(() => {
+  if (bookmark.value.state === 'lookup-failed') return $t('action_popup.retry_bookmark_lookup')
   if (bookmark.value.state === 'saving') return $t('collection_in_progress')
   if (bookmark.value.state === 'saved') return $t('collection_successful')
+  if (bookmark.value.state === 'current-reader') return $t('action_popup.already_collected')
   return $t(bookmark.value.state === 'readable' ? 'action_popup.open_bookmark' : 'action_popup.save')
 })
 let source: { tabId: number; url: string } | undefined
@@ -48,18 +50,26 @@ async function activeSource() {
   return source
 }
 
-async function refreshBookmark() {
+async function refreshBookmark(interactive = false) {
   if (disposed || working.value || feedbackTimer) return
   const version = ++bookmarkRead
   try {
     const tab = await activeSource()
     if (!tab) return
-    const response = (await browser.runtime.sendMessage({ target: 'action-popup', method: 'bookmark-state', ...tab })) as { ok?: boolean; bookmark?: ActionPopupBookmark } | undefined
-    if (disposed || version !== bookmarkRead || !response?.ok) return
+    const response = (await browser.runtime.sendMessage({ target: 'action-popup', method: 'bookmark-state', interactive, ...tab })) as { ok?: boolean; redirected?: boolean; bookmark?: ActionPopupBookmark } | undefined
+    if (disposed || version !== bookmarkRead) return
+    if (response?.redirected) {
+      ++bookmarkRead
+      window.close()
+      return
+    }
+    if (!response?.ok) return
     if (response.bookmark) bookmark.value = response.bookmark
     else if (bookmark.value.state === 'saving') bookmark.value = { state: 'unsaved' }
   } catch {
     // A temporary lookup failure shouldn't reset feedback for an accepted save.
+  } finally {
+    if (!disposed && version === bookmarkRead && bookmark.value.state === 'checking') bookmark.value = { state: 'lookup-failed' }
   }
 }
 
@@ -92,7 +102,7 @@ const onStorageChanged = (changes: Record<string, Browser.storage.StorageChange>
   if (showSnapshot(snapshot)) void refreshBookmark()
   else if (snapshot.accountKey || snapshot.result.state !== 'unavailable') {
     ++bookmarkRead
-    bookmark.value = { state: 'unsaved' }
+    bookmark.value = { state: snapshot.result.state === 'signed-out' ? 'lookup-failed' : 'checking' }
     working.value = false
     failed.value = false
     labMessage.value = ''
@@ -129,6 +139,16 @@ onUnmounted(() => {
   browser.storage.onChanged.removeListener(onStorageChanged)
   locale.dispose()
 })
+
+function onPrimaryAction() {
+  if (bookmark.value.state === 'lookup-failed') {
+    source = undefined
+    bookmark.value = { state: 'checking' }
+    void refreshBookmark(true)
+    return
+  }
+  void act(bookmark.value.state === 'readable' ? 'open-bookmark' : 'save')
+}
 
 async function act(method: 'save' | 'open-inbox' | 'open-bookmark') {
   if (working.value) return
@@ -173,7 +193,10 @@ async function act(method: 'save' | 'open-inbox' | 'open-bookmark') {
     bookmark.value = previousBookmark
     failed.value = true
   } finally {
-    if (version === bookmarkRead) working.value = false
+    if (version === bookmarkRead) {
+      working.value = false
+      if (failed.value && bookmark.value.state === 'checking') void refreshBookmark()
+    }
   }
 }
 
@@ -203,14 +226,15 @@ async function open(item: PopupNotification) {
 
 <template>
   <main v-if="visible" class="action-popup" :lang="getExtensionLocale()">
-    <button class="action action-primary" type="button" :disabled="saveDisabled" @click="act(bookmark.state === 'readable' ? 'open-bookmark' : 'save')">
+    <div v-if="bookmark.state === 'checking'" class="action-primary" aria-hidden="true" />
+    <button v-else class="action action-primary" type="button" :disabled="saveDisabled" @click="onPrimaryAction">
       <span class="sr-only" aria-live="polite">{{ saveLabel }}</span>
       <Transition name="save-status" :mode="fadeSaveStatus ? 'out-in' : 'default'" :css="fadeSaveStatus">
         <span :key="bookmark.state" class="action-primary-content" :data-state="bookmark.state" aria-hidden="true">
           <DotLoading v-if="bookmark.state === 'saving'" class="action-loading" />
           <span v-else-if="bookmark.state === 'saved'" class="i-solar-check-circle-linear icon" />
           <span v-else-if="bookmark.state === 'readable'" class="i-solar-arrow-right-up-linear icon" />
-          <span v-else class="i-solar-bookmark-linear icon" />
+          <span v-else-if="bookmark.state === 'unsaved'" class="i-solar-bookmark-linear icon" />
           <span>{{ saveLabel }}</span>
         </span>
       </Transition>
@@ -310,11 +334,11 @@ async function open(item: PopupNotification) {
   color: var(--popup-text-muted);
 }
 
-.action-primary-content[data-state='saved'] {
+.action-primary-content:is([data-state='saved'], [data-state='current-reader']) {
   color: var(--popup-accent);
 }
 
-.action-primary:not(:disabled) .action-primary-content:is([data-state='unsaved'], [data-state='readable']) {
+.action-primary:not(:disabled) .action-primary-content:is([data-state='unsaved'], [data-state='readable'], [data-state='lookup-failed']) {
   background: var(--popup-accent);
   color: inherit;
   font-weight: 600;
@@ -338,7 +362,7 @@ async function open(item: PopupNotification) {
   background: var(--popup-accent-bg);
 }
 
-.action-primary:is(:hover, :focus-visible):not(:disabled) .action-primary-content:is([data-state='unsaved'], [data-state='readable']) {
+.action-primary:is(:hover, :focus-visible):not(:disabled) .action-primary-content:is([data-state='unsaved'], [data-state='readable'], [data-state='lookup-failed']) {
   background: #8a4829;
 }
 

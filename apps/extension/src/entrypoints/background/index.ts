@@ -19,6 +19,7 @@ import { PendingCollection } from '@/entrypoints/background/pendingCollection'
 import { getSessionAccountKey, getTokenIdentityKeys, SessionService, userInfoMatchesIdentity } from '@/entrypoints/background/sessionService'
 import { StorageService } from '@/entrypoints/background/storageService'
 import { isPopupInboxPath, type PopupBookmarkCheckpoint } from '@commons/frontend-types/frontend'
+import { readerBookmarkUuid } from '@slax-reader/contracts'
 import type { MetricActionType } from '@slax-reader/contracts/analytics'
 import type { UserInfo } from '@slax-reader/contracts/interface'
 
@@ -237,7 +238,9 @@ export default defineBackground(() => {
       const canOpen = readable ?? (status === 'success')
       if (canOpen || status === 'failed') {
         if (acknowledged) await browser.storage.session.remove(receiptKey(tabId))
-        return canOpen ? { state: 'readable', id: uuid } : { state: 'unsaved' }
+        if (!canOpen) return { state: 'unsaved' }
+        const currentReader = readerBookmarkUuid(url, [process.env.PUBLIC_BASE_URL, process.env.SHARE_BASE_URL])
+        return currentReader === uuid.toLowerCase() ? { state: 'current-reader' } : { state: 'readable', id: uuid }
       }
       return { state: 'saved' }
     }
@@ -509,7 +512,8 @@ export default defineBackground(() => {
       if (!['open', 'open-inbox', 'bookmark-state', 'open-bookmark', 'save'].includes(message.method)) return false
       void (async () => {
         const passiveOpen = message.method === 'open' && message.passive === true
-        if (message.method === 'bookmark-state' || passiveOpen) {
+        const passiveBookmarkState = message.method === 'bookmark-state' && message.interactive !== true
+        if (passiveBookmarkState || passiveOpen) {
           await sessionTransition
           if (!(await sessionService.hasSession())) return { ok: false }
         } else if (!(await checkPopupLogin())) return { ok: true, redirected: true }
@@ -524,7 +528,7 @@ export default defineBackground(() => {
         if (tab.url !== url) return { ok: false }
         const token = await sessionService.getToken()
         if (!token) {
-          if (message.method !== 'bookmark-state' && !(await checkPopupLogin())) return { ok: true, redirected: true }
+          if (!passiveBookmarkState && !(await checkPopupLogin())) return { ok: true, redirected: true }
           return { ok: false }
         }
         const account = await getSessionAccountKey(token)

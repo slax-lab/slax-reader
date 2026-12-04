@@ -147,7 +147,7 @@ export type ActionPopupNotificationsSnapshot = {
 }
 
 export type ActionPopupBookmark =
-  | { state: 'unsaved' | 'saving' | 'saved' }
+  | { state: 'unsaved' | 'saving' | 'saved' | 'current-reader' }
   | { state: 'readable'; id: string }
 
 export type ActionPopupSubmission = { accepted: boolean; labMessage?: string }

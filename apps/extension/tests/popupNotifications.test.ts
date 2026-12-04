@@ -160,7 +160,7 @@ test('a refresh started before a reminder was dismissed cannot republish it', as
   for (const [value] of storage.setSnapshot.mock.calls) expect(value[ACTION_POPUP_NOTIFICATIONS_KEY].result).toEqual({ state: 'ready', items: [] })
 })
 
-test('a still-visible save can be opened after another item displaces it from the stored slots', async () => {
+test('a still-visible save reminder opens Inbox after another item displaces it from the stored slots', async () => {
   const storage = stubStorage()
   const token = `header.${btoa(JSON.stringify({ id: 'reader' }))}.signature`
   const saved = { kind: 'save' as const, id: 'ready', title: 'Ready' }
@@ -181,7 +181,7 @@ test('a still-visible save can be opened after another item displaces it from th
   await expect(click()).rejects.toThrow('Tab unavailable')
   storage.createTab.mockClear()
   await expect(click()).resolves.toBe(true)
-  expect(storage.createTab).toHaveBeenCalledExactlyOnceWith({ url: 'https://reader.test/b/ready' })
+  expect(storage.createTab).toHaveBeenCalledExactlyOnceWith({ url: 'https://reader.test/bookmarks' })
 })
 
 test('a subscription cursor write prunes the displayed row while an older refresh is still in flight', async () => {

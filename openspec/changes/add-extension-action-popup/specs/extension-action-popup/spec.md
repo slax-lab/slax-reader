@@ -62,13 +62,28 @@ The Extension SHALL open a native action popup from the toolbar and its action s
 
 #### Scenario: Distinguish the main action, notification list, and Inbox
 
-- **WHEN** the popup opens in its native frame
+- **WHEN** the popup opens in its native frame on a page with an available primary action
 - **THEN** Save is the 52 CSS pixel filled primary action above a full-width divider that starts the notification and Inbox navigation area
 - **AND** the 320 CSS pixel panel uses the Web Inbox light background, with a shared light warm surface across notifications and Inbox below the divider
 - **AND** each notification has a 30 CSS pixel full-row hit area, and a text-aligned divider separates two rows within a 65 CSS pixel group
 - **AND** the Inbox icon and label are centered together in the full-width 44 CSS pixel action below the notifications
 - **AND** the rows use line icons to distinguish followed collections from completed saves
 - **AND** the Save action and notification group sit 16 CSS pixels from both popup sides, and keyboard focus remains visible within the controls
+
+#### Scenario: The current tab already displays the saved reader
+
+- **WHEN** the current Slax Reader page identifies the same readable bookmark as the View details destination
+- **THEN** the primary area displays a disabled Already Collected label in the Collected state style, with its divider and the toolbar saved check still visible
+- **AND** the notification and Inbox surface stays below the divider, with Inbox available when there are no notifications
+- **AND** a different reader destination remains available through View details
+
+#### Scenario: Resolve the initial bookmark state
+
+- **WHEN** the popup opens before the current tab's bookmark lookup completes
+- **THEN** the popup reserves the 52 CSS pixel primary slot without showing a provisional action
+- **AND** notification and Inbox actions remain available during the lookup
+- **AND** the primary slot renders the resolved action or status once the lookup completes
+- **AND** when an initial lookup fails or cannot determine the bookmark state, the empty slot becomes a retry action that can resume the existing sign-in flow if the session has expired
 
 ### Requirement: Local account reminders
 
@@ -104,7 +119,7 @@ The popup SHALL derive at most two current-account notifications from the existi
 #### Scenario: Open a reminder
 
 - **WHEN** a user selects a reminder
-- **THEN** the popup hides it and opens the bookmark reader or selects the matching subscribed collection in Inbox after the corresponding local dismissal or cursor write
+- **THEN** the popup hides it and opens the main Inbox for a completed save or selects the matching subscribed collection in Inbox after the corresponding local dismissal or cursor write
 - **AND** Inbox consumes the subscription code once its subscription list is ready, removes the code from the URL, and keeps later collection switches on the same page
 - **AND** entering the collection preserves save reminders and any subscription updates newer than the clicked reminder
 - **AND** Inbox consumes the code and displays its main list if the subscription list fails to load or contains no match

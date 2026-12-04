@@ -50,3 +50,7 @@ The requester asked to separate the top save action from the lower navigation ar
 The requester approved one light, warm surface for the notifications and Inbox below the divider. Keep the notification inset, row separators, and existing heights. The centered Inbox action remains full width, and navigation keeps its current destinations. The top save action is 52 CSS pixels high.
 
 The requester then approved opening a subscription reminder in the matching Inbox collection with a one-time `sub_code` query. Once Inbox selects the collection, it removes the query without adding a history entry. Subsequent collection switches use the existing Inbox behavior.
+
+On 2026-12-04, the requester chose to keep the primary area and divider on the current bookmark's reader page. When View details would reopen the same bookmark, the area displays the disabled Already Collected label in the Collected style. The toolbar saved check stays visible. A processed save reminder opens the main Inbox. Subscription reminders continue to select the matching subscribed collection.
+
+The requester reported a brief Save current page button before Already Collected appeared on first open. The primary area now keeps its 52 CSS pixel slot empty until the bookmark state is known. Notifications and Inbox remain available while the lookup runs.
