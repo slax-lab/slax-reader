@@ -2,6 +2,7 @@ import { afterEach, describe, expect, test, vi } from 'vitest'
 import { UserService } from '@/domain/user'
 import { ContextManager } from '@/utils/context'
 import { SlaxAuth } from '@/utils/auth'
+import { passkeyAuthenticator } from '@test/helpers/passkeyFixture'
 
 const attribution = {
   collection_id: 'Collection123',
@@ -45,6 +46,8 @@ function fixture(isNew = false) {
   const persisted = { id: 7, uuid: 'fixture-user', lang: 'en', email: 'fixture@example.test', name: 'Fixture' }
   const bindAlias = vi.fn().mockResolvedValue(undefined)
   const verifyCode = vi.fn().mockResolvedValue({ key: 'email-key', delivery: 'fixture@example.test' })
+  const authenticatePasskey = vi.fn().mockResolvedValue(persisted)
+  const trackEvent = vi.fn().mockResolvedValue(undefined)
   const signInWithEmail = vi.fn().mockResolvedValue({ user: persisted, isNew })
   const collectionRepo = { ensureUserShareCollectWithCreation: vi.fn().mockResolvedValue({ collection: { id: 3 }, created: false }) }
   const service = new UserService(
@@ -59,11 +62,13 @@ function fixture(isNew = false) {
     collectionRepo as never,
     {} as never,
     {} as never,
-    { trackEvent: vi.fn().mockResolvedValue(undefined) } as never,
+    { trackEvent } as never,
     { track: vi.fn().mockResolvedValue(undefined) } as never,
     {} as never,
     { verifyCode } as never,
     { signInWithProvider: vi.fn().mockResolvedValue({ user: persisted, isNew }), signInWithEmail } as never,
+    {} as never,
+    { authenticate: authenticatePasskey } as never,
     {} as never
   )
   const login = (metadata: unknown, type = 'google') =>
@@ -84,7 +89,36 @@ function fixture(isNew = false) {
         body: JSON.stringify({ type: 'email', email: 'fixture@example.test', request_id: 'request-1', code: '012345', auth_attribution: metadata })
       })
     )
-  return { login, loginEmail, send, createBatch, provider, bindAlias, collectionRepo, verifyCode, signInWithEmail, settled: () => Promise.all(pending) }
+  const loginPasskey = (metadata: unknown) =>
+    service.userLogin(
+      ctx,
+      new Request('https://fixture.test/v1/user/login', {
+        method: 'POST',
+        headers: { 'X-Device-ID': 'browser-1' },
+        body: JSON.stringify({
+          type: 'passkey',
+          email: persisted.email,
+          request_id: 'passkey-request-1',
+          credential: passkeyAuthenticator().assertion('fixture-challenge'),
+          auth_attribution: metadata
+        })
+      })
+    )
+  return {
+    login,
+    loginEmail,
+    loginPasskey,
+    send,
+    createBatch,
+    provider,
+    bindAlias,
+    collectionRepo,
+    verifyCode,
+    signInWithEmail,
+    authenticatePasskey,
+    trackEvent,
+    settled: () => Promise.all(pending)
+  }
 }
 
 afterEach(() => vi.restoreAllMocks())
@@ -343,6 +377,24 @@ describe('snapshot save authentication attribution', () => {
         user_id: 7,
         device_id: 'browser-1',
         properties: { ...snapshot, method: 'email', platform: 'web', locale: 'en', client_version: 'unknown' }
+      })
+    ])
+  })
+
+  test('keeps the Passkey label in the API response and both success events', async () => {
+    const f = fixture()
+    await expect(f.loginPasskey(snapshot)).resolves.toMatchObject({ token: expect.any(String), is_new_user: false, login_type: 'passkey' })
+    await f.settled()
+    expect(f.authenticatePasskey).toHaveBeenCalledOnce()
+    expect(f.verifyCode).not.toHaveBeenCalled()
+    expect(f.signInWithEmail).not.toHaveBeenCalled()
+    expect(f.trackEvent).toHaveBeenCalledExactlyOnceWith('fixture-user', 'user_login_complete', { is_new_user: false, login_method: 'passkey' })
+    expect(f.send).toHaveBeenCalledExactlyOnceWith([
+      expect.objectContaining({
+        event_name: 'user_logged_in',
+        user_id: 7,
+        device_id: 'browser-1',
+        properties: { ...snapshot, method: 'passkey', platform: 'web', locale: 'en', client_version: 'unknown' }
       })
     ])
   })

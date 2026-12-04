@@ -305,6 +305,101 @@ describe('global/LoginView', () => {
     wrapper.unmount()
   })
 
+  it('shows the final shortcut with remembered email and authenticates without forwarding it', async () => {
+    localStorage.setItem('slax:last-login-email', 'remembered@example.com')
+    const options = { challenge: 'challenge', rpId: location.hostname }
+    const credential = { id: 'selected-credential' }
+    post.mockResolvedValueOnce({ purpose: 'login', request_id: 'direct-attempt', options })
+    startAuthentication.mockResolvedValueOnce(credential)
+    verifyPasskeyAuth.mockResolvedValueOnce('session')
+    const wrapper = mountWithApp(LoginView, { props: { redirect: '/bookmarks' } })
+    await flushPromises()
+    expect(wrapper.get('.auth-btns').element.lastElementChild?.lastElementChild?.matches('.passkey-shortcut')).toBe(true)
+    expect(post).not.toHaveBeenCalled()
+    await wrapper.get('.passkey-shortcut').trigger('click')
+    await flushPromises()
+    expect(post).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ body: { purpose: 'login', mode: 'discoverable' } }))
+    expect(startAuthentication).toHaveBeenCalledWith({ optionsJSON: options })
+    expect(verifyPasskeyAuth).toHaveBeenCalledWith(
+      { type: 'passkey', mode: 'discoverable', request_id: 'direct-attempt', credential },
+      expect.objectContaining({ signal: expect.any(AbortSignal) })
+    )
+    expect(navigate).toHaveBeenCalledWith(`${location.origin}/bookmarks`, { external: true })
+    expect(localStorage.getItem('slax:last-login-email')).toBe('remembered@example.com')
+    wrapper.unmount()
+  })
+
+  it.each([null, 'not-an-email', ' \n\r\t ', 'reader@example'])('keeps Passkey inside email sign-in for remembered value %s', async value => {
+    if (value) localStorage.setItem('slax:last-login-email', value)
+    const wrapper = mountWithApp(LoginView)
+    await flushPromises()
+    expect(wrapper.find('.passkey-shortcut').exists()).toBe(false)
+    await wrapper.get('.email-login-toggle').trigger('click')
+    expect(wrapper.find('.email-passkey-button').exists()).toBe(true)
+    wrapper.unmount()
+  })
+
+  it('hides the shortcut when the browser reports Passkeys unsupported', async () => {
+    localStorage.setItem('slax:last-login-email', 'remembered@example.com')
+    browserSupportsPasskeys.mockResolvedValueOnce(false)
+    vi.stubGlobal('PublicKeyCredential', undefined)
+    const wrapper = mountWithApp(LoginView)
+    await flushPromises()
+    expect(wrapper.find('.passkey-shortcut').exists()).toBe(false)
+    await wrapper.get('.email-login-toggle').trigger('click')
+    expect(wrapper.find('input[type=email]').exists()).toBe(true)
+    wrapper.unmount()
+  })
+
+  it('keeps email sign-in usable when remembered-email storage is blocked', async () => {
+    const read = vi.spyOn(Storage.prototype, 'getItem').mockImplementation(() => { throw new DOMException('Blocked', 'SecurityError') })
+    const wrapper = mountWithApp(LoginView)
+    try {
+      await flushPromises()
+      expect(wrapper.find('.passkey-shortcut').exists()).toBe(false)
+      await wrapper.get('.email-login-toggle').trigger('click')
+      expect(wrapper.find('.email-passkey-button').exists()).toBe(true)
+    } finally {
+      wrapper.unmount()
+      read.mockRestore()
+    }
+  })
+
+  it('restores the shortcut quietly after browser cancellation and shows a real failure', async () => {
+    localStorage.setItem('slax:last-login-email', 'remembered@example.com')
+    post.mockResolvedValueOnce({ purpose: 'login', request_id: 'direct-attempt', options: { challenge: 'challenge' } })
+    startAuthentication.mockRejectedValueOnce(new DOMException('Dismissed', 'NotAllowedError'))
+    const wrapper = mountWithApp(LoginView)
+    await flushPromises()
+    await wrapper.get('.passkey-shortcut').trigger('click')
+    await flushPromises()
+    expect(wrapper.find('[role="alert"]').exists()).toBe(false)
+    expect(wrapper.get('.passkey-shortcut').attributes('disabled')).toBeUndefined()
+    post.mockRejectedValueOnce(new Error('Passkey service unavailable'))
+    await wrapper.get('.passkey-shortcut').trigger('click')
+    await flushPromises()
+    expect(wrapper.get('[role="alert"]').text()).toBeTruthy()
+    expect(wrapper.get('.email-login-toggle').attributes('disabled')).toBeUndefined()
+    wrapper.unmount()
+  })
+
+  it('discards the direct assertion when switching to email sign-in', async () => {
+    localStorage.setItem('slax:last-login-email', 'remembered@example.com')
+    post.mockResolvedValueOnce({ purpose: 'login', request_id: 'direct-attempt', options: { challenge: 'challenge' } })
+    let resolveCredential!: (value: unknown) => void
+    startAuthentication.mockImplementationOnce(() => new Promise(resolve => { resolveCredential = resolve }))
+    const wrapper = mountWithApp(LoginView)
+    await flushPromises()
+    await wrapper.get('.passkey-shortcut').trigger('click')
+    await flushPromises()
+    await wrapper.get('.email-login-toggle').trigger('click')
+    resolveCredential({ id: 'late-credential' })
+    await flushPromises()
+    expect(verifyPasskeyAuth).not.toHaveBeenCalled()
+    expect(wrapper.find('.email-passkey-button').exists()).toBe(true)
+    wrapper.unmount()
+  })
+
   it('authenticates the entered mailbox with Passkey and keeps its continuation context', async () => {
     const authAttribution = { source: 'hackerlinks', medium: 'header', campaign: 'mvp' } as const
     const options = { challenge: 'challenge', rpId: location.hostname, userVerification: 'required' }

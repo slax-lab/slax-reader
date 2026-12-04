@@ -7,6 +7,7 @@ These curated SVGs come from dependencies already present in the Web application
 | `google.svg` | `@iconify-json/logos` 1.2.14, `google-icon` | Gil Barbara / SVG Logos | CC0-1.0 | Add explicit source dimensions and viewBox; preserve fixed brand colors. |
 | `apple.svg` | `@iconify-json/logos` 1.2.14, `apple` | Gil Barbara / SVG Logos | CC0-1.0 | Add explicit source dimensions and viewBox; apply currentColor to the supplied monochrome silhouette. |
 | `email.svg` | `@iconify-json/solar` 1.2.12, `letter-linear` | 480 Design / Solar | CC-BY-4.0 | Add explicit source dimensions and viewBox; preserve currentColor strokes and geometry. |
+| `passkey.svg` | Original Slax Reader shortcut artwork | Slax Reader | Project artwork | Use currentColor for the account outline and key. |
 
 SVG Logos source and license: [gilbarbara/logos](https://github.com/gilbarbara/logos), [CC0 notice](https://github.com/gilbarbara/logos/blob/master/LICENSE.txt).
 

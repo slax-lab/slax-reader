@@ -4,10 +4,9 @@ import type { LazyInstance } from '@/decorators/lazy'
 import { RedisClient } from './redisClient'
 
 export type PasskeyChallenge = {
-  emailKey: string
   rpId: string
   challenge: string
-} & ({ purpose: 'register'; userId: number } | { purpose: 'login' })
+} & ({ purpose: 'register'; userId: number; emailKey: string } | { purpose: 'login'; emailKey: string; mode?: never } | { purpose: 'login'; mode: 'discoverable' })
 
 @injectable()
 export class PasskeyChallengeRepo {
