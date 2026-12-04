@@ -1,5 +1,10 @@
 # Verification
 
+## Extension version `1.17.1`
+
+- On 2026-12-04, the requester asked for another Extension version increase. The follow-up raises the source package from `1.17.0` to `1.17.1`.
+- All 18 `pnpm run test:extension-tooling` tests passed. A local WXT Chrome ZIP built with synthetic preview configuration had manifest version `1.17.1`, display version `1.17.1-dev`, and `popup.html` as its default action.
+
 ## Open subscription notifications in Inbox
 
 - In the unpacked native Chromium extension, clicked a subscription notification and reached the real Nuxt Inbox with its matching subscribed collection selected. The existing collection view displayed that collection's article. Verified that `sub_code` disappeared, another avatar switched collections at the same URL, and reloading returned to the main Inbox. The saved-article reminder was still available afterward and opened its reader.
