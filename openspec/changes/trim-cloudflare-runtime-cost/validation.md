@@ -12,7 +12,7 @@ Run on 2026-12-03 in the source worktree, with placeholder database URLs for Pri
 
 - `pnpm api -- typecheck`: passed.
 - `pnpm api -- lint`: 0 errors, 317 warnings. The changed files carry the same 8 warnings before and after the change.
-- `pnpm api -- test`: 291 files passed, 21 skipped; 4,703 tests passed, 171 skipped; no failures. Skips are the existing database-gated integration suites.
+- `pnpm api -- test`: 291 files passed, 21 skipped; 4,704 tests passed, 171 skipped; no failures (rerun after the review fixes below). Skips are the existing database-gated integration suites.
 - `pnpm api -- test test/script/layerArchitecture.test.ts`: 45/45. The baseline lost only the three entries of the deleted `src/entry/objects/screenshotBrowser.ts`; no entry was added.
 - `openspec validate --all --strict`: 214 passed. The `api-worker-topology` INFO about a missing base spec also appears for `place-vector-search-in-us` and clears once `split-api-worker-tiers` is archived.
 - `pnpm api -- build --config deploy/cloudflare/api.toml.example`: all six Workers completed Wrangler `--dry-run`.
@@ -51,3 +51,11 @@ Local `REVIEW.md` pre-push review, change-id `trim-cloudflare-runtime-cost`:
 - Security: no Important findings. Browser keeps no storage binding; screenshot HTML reaches Browser only from Core's R2 read; public-only request enforcement and disabled scripts are unchanged and covered. No dependency was added. The private configuration diff adds only retention lines and a README section.
 - Compliance: the implementation matches the proposal, design, delta specs and checked tasks. Stale comments in ContentValidationWorkflow and the Worker tables in the CN/EN/JP deploy documents were updated. The UI is unaffected, so no hands-on acceptance applies. API only; no CLI, Extension or Mobile version bump is needed.
 - Archive sequencing: after `split-api-worker-tiers`, `place-vector-search-in-us`, `vector-incremental-repair` and `pull-collection-preferences`.
+
+## PR review follow-up
+
+The automated PR review reported no Important findings and three Nits, all fixed:
+
+- `deriveScreenshotKey` now runs inside the `take-screenshot` step, so an unexpected key fails only that step and the failure card is still sent.
+- `SlaxBrowser` reuses only a session without a `connectionId`, and launches a new session when connecting fails, as the removed `ScreenshotBrowser` did. Covered by a lifecycle test.
+- Objects imports the stub through the `@/entry/retired` alias.

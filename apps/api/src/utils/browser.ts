@@ -142,15 +142,18 @@ export class SlaxBrowser extends DurableObject {
   }
 
   private async openBrowser() {
-    const sessions = await puppeteer.sessions(this.bins)
-    if (sessions.length > 0) {
-      const idx = Math.floor(Math.random() * sessions.length)
-      this.browser = await connect(this.bins, sessions[idx].sessionId)
-    } else {
-      // The platform's default idle timeout closes the session if this object is evicted before its alarm.
-      this.browser = await puppeteer.launch(this.bins)
+    // A session another object still holds has a connectionId and refuses a second connection.
+    const free = (await puppeteer.sessions(this.bins)).filter(session => !session.connectionId)
+    if (free.length > 0) {
+      try {
+        this.browser = await connect(this.bins, free[0].sessionId)
+      } catch (e) {
+        console.log(`Browser DO: connect to free session failed, launching instead, err: ${e}`)
+      }
     }
-    if (!this.browser) console.error(`Browser DO: get browser failed, sessions: ${JSON.stringify(sessions)}`)
+    // The platform's default idle timeout closes the session if this object is evicted before its alarm.
+    if (!this.browser) this.browser = await puppeteer.launch(this.bins)
+    if (!this.browser) console.error('Browser DO: get browser failed')
 
     return this.browser
   }

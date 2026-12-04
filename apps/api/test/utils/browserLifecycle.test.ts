@@ -47,6 +47,28 @@ describe('browser idle lifecycle', () => {
     expect(h.browser.close).toHaveBeenCalledOnce()
   })
 
+  test('reuses only a session no other object holds, and launches when connecting fails', async () => {
+    const h = harness()
+    const connected = { close: vi.fn().mockResolvedValue(undefined) }
+    puppeteerMocks.sessions.mockResolvedValue([{ sessionId: 'held', connectionId: 'other' }, { sessionId: 'free' }])
+    puppeteerMocks.connect.mockResolvedValue(connected)
+    await expect((h.service as any).getBrowser()).resolves.toBe(connected)
+    expect(puppeteerMocks.connect).toHaveBeenCalledExactlyOnceWith({}, 'free')
+    expect(puppeteerMocks.launch).not.toHaveBeenCalled()
+
+    const retry = harness()
+    puppeteerMocks.sessions.mockResolvedValue([{ sessionId: 'free' }])
+    puppeteerMocks.connect.mockRejectedValue(new Error('session gone'))
+    await expect((retry.service as any).getBrowser()).resolves.toBe(retry.browser)
+    expect(puppeteerMocks.launch).toHaveBeenCalledExactlyOnceWith({})
+
+    const held = harness()
+    puppeteerMocks.sessions.mockResolvedValue([{ sessionId: 'held', connectionId: 'other' }])
+    puppeteerMocks.connect.mockClear()
+    await expect((held.service as any).getBrowser()).resolves.toBe(held.browser)
+    expect(puppeteerMocks.connect).not.toHaveBeenCalled()
+  })
+
   test('a task after the browser closed launches a new one, and reuse does not re-arm the alarm', async () => {
     const h = harness()
     const run = async () => {
