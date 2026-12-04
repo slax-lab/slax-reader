@@ -941,6 +941,37 @@ async function main() {
     assert.equal(before.status, 200)
     assert.equal(before.body.code, 200)
     assert.deepEqual(before.body.data, [])
+    const invalidYoutubeTarget = 'https://www.youtube.com/watch?v=short&token=smoke-private'
+    const rejectedYoutube = await request('youtube-invalid-add', '/v1/bookmark/add', {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({ target_url: invalidYoutubeTarget, target_title: 'Invalid video', content: '<p>not saved</p>' })
+    })
+    assert.equal(rejectedYoutube.status, 400)
+    assert.equal(rejectedYoutube.body.code, 400)
+    assert.equal(resources.sql(pg.id, 'http_reader', "SELECT count(*) FROM sr_bookmark WHERE private_user=1 AND target_url LIKE 'https://www.youtube.com/watch%'"), '0')
+    assert.equal(resources.sql(pg.id, 'http_reader', "SELECT count(*) FROM sr_user_bookmark WHERE user_id=1 AND bookmark_id IN (SELECT id FROM sr_bookmark WHERE target_url LIKE 'https://www.youtube.com/watch%')"), '0')
+    const rejectedYoutubeUrl = await request('youtube-invalid-add-url', '/v1/bookmark/add_url', {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({ target_url: invalidYoutubeTarget, target_title: 'Invalid video URL' })
+    })
+    assert.equal(rejectedYoutubeUrl.status, 400)
+    assert.equal(rejectedYoutubeUrl.body.code, 400)
+    assert.equal(resources.sql(pg.id, 'http_reader', "SELECT count(*) FROM sr_bookmark WHERE private_user=1 AND target_url LIKE 'https://www.youtube.com/watch%'"), '0')
+    assert.equal(resources.sql(pg.id, 'http_reader', "SELECT count(*) FROM sr_user_bookmark WHERE user_id=1 AND bookmark_id IN (SELECT id FROM sr_bookmark WHERE target_url LIKE 'https://www.youtube.com/watch%')"), '0')
+    await poll(() => workerLog.includes('[bookmark/add] save rejected: route=/v1/bookmark/add method=POST'), 'safe YouTube rejection log')
+    await poll(() => workerLog.includes('[bookmark/add] save rejected: route=/v1/bookmark/add_url method=POST'), 'safe YouTube add_url rejection log')
+    assert.ok(!workerLog.includes('smoke-private'))
+    evidence.youtubeValidation = {
+      status: rejectedYoutube.status,
+      code: rejectedYoutube.body.code,
+      addUrlStatus: rejectedYoutubeUrl.status,
+      addUrlCode: rejectedYoutubeUrl.body.code,
+      bookmarkWrites: 0,
+      relationWrites: 0,
+      safeLog: true
+    }
     const targetUrl = `${vars.FRONT_END_URL}/s/SmokeA1`
     const added = await request('bookmark-add', '/v1/bookmark/add', {
       method: 'POST',
