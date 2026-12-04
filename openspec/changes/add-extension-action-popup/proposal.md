@@ -54,3 +54,5 @@ The requester then approved opening a subscription reminder in the matching Inbo
 On 2026-12-04, the requester chose to keep the primary area and divider on the current bookmark's reader page. When View details would reopen the same bookmark, the area displays the disabled Already Collected label in the Collected style. The toolbar saved check stays visible. A processed save reminder opens the main Inbox. Subscription reminders continue to select the matching subscribed collection.
 
 The requester reported a brief Save current page button before Already Collected appeared on first open. The primary area now keeps its 52 CSS pixel slot empty until the bookmark state is known. Notifications and Inbox remain available while the lookup runs.
+
+On 2026-12-04, the requester asked to use the signed-in Web home route for Popup links to Inbox ahead of retiring the legacy `/bookmarks` path.

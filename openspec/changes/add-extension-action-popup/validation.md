@@ -1,5 +1,12 @@
 # Verification
 
+## Inbox links use the Web home route in Extension `1.17.3`
+
+- On 2026-12-04, the requester specified `/` as the Inbox destination and approved the source version increase to `1.17.3`.
+- Verified in the unpacked native Chromium popup against the real local Nuxt Inbox. Open Inbox and a completed save reminder both loaded the list at `/`. A subscription reminder requested `/?filter=inbox&sub_code=feed-one`, showed the matching collection and its article, and consumed the code. Switching to another collection kept `/?filter=inbox`.
+- The browser used a loopback account and extension bridge fixture with seeded PowerSync SQLite rows in the Web app. A deployed PowerSync stream and release upload were outside the run.
+- The three route assertions failed against the old destinations and passed after the change. All 157 Extension tests and 18 Extension release-tooling tests passed. The Extension type check, targeted ESLint, WXT Chrome build at `1.17.3`, strict OpenSpec validation, and `git diff --check` passed.
+
 ## Current reader status and completed save reminders in Extension `1.17.2`
 
 - Follow-up for PR #789's automated review. Reproduced the empty slot for failed, missing, and rejected lookup responses and an unavailable source tab. With the fix, the native Chinese and English popups kept the 52 CSS pixel slot empty during the lookup, showed Retry when the bridge returned no usable state, and switched to the resolved Already Collected label after a successful retry. The Extension suite passed 156 tests, including the existing sign-in handoff for a retry after session expiry. WXT build, Extension type check, targeted ESLint, and strict OpenSpec validation passed.
