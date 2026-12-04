@@ -6,7 +6,7 @@ Vectorize applies writes asynchronously in batches. In production, a newly writt
 
 ## What Changes
 
-- An article event waits 10 minutes after `article-write` (a Workflow sleep) before it publishes owner state, so the article vector has normally been applied before the first visibility check.
+- An article event waits 10 minutes after `article-write` (a Workflow sleep) before it publishes owner state, so the article vector has normally been applied before the first visibility check. The wait happens only when the write submitted a Vectorize mutation; relation-only events on existing articles and reused vectors publish right away.
 - `preference-write` keeps its leading check that the article result is visible and keeps its retries. With the wait in front, the total time the event allows for the article vector to become readable grows from about 5 minutes to about 15 minutes.
 - The trailing `preference-visible` step is removed. A failed publication still gets its own retry-write step.
 - An article event therefore runs `article-write`, the wait, `preference-write`, and retry-write steps only for failed publications. Collection and user targets keep their write and visibility steps.

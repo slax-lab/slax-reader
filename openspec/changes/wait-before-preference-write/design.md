@@ -16,7 +16,7 @@ Cloudflare bills Workflow steps per executed step, including sleeps, and exclude
 
 ### Sleep 10 minutes after the article write
 
-`await step.sleep('wait-article-indexed', '10 minutes')` sits between `article-write` and `preference-write`. Ten minutes is about twice the batch interval observed on dev and covers the 5-minute-plus cases that failed in production. With `preference-write` retries after it, the event allows about 15 minutes in total.
+`await step.sleep('wait-article-indexed', '10 minutes')` sits between `article-write` and `preference-write`, guarded by `written.result.mutationIds.length`: a write that submitted no mutation (a relation-only event on an existing article returns `empty`; a reused unchanged vector is `written` with no mutation) has nothing to wait for, and `verifyRefresh` already passes for it. Ten minutes is about twice the batch interval observed on dev and covers the 5-minute-plus cases that failed in production. With `preference-write` retries after it, the event allows about 15 minutes in total.
 
 - Alternative: retry with a delay function that waits 10 minutes after the first failure. Rejected by the change requester in favour of an explicit wait; it also always spends one failed attempt.
 - Alternative: raise `limit` to 7. Rejected: the article check still starts immediately and fails repeatedly while the batch is pending.

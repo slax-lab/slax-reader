@@ -22,7 +22,20 @@ Read-only, 2026-12-04, with the local Wrangler login:
 
 ## Running environment
 
-Pending until the dev deployment of this PR: a new dev save must show `article-write`, the `wait-article-indexed` sleep of about 10 minutes, `preference-write` passing on its first or an early attempt, and no `preference-visible`. Recorded here after the `slax/deepseek-flash` agent checks it.
+After slax-lab/slax-reader#784 deployed to dev (`reader-core` deployment 2026-12-04T06:52:14Z), a dev save created `vector-v5-maintenance-workflow-dev` instance `v5-6efb195e-2c04-460d-a3ff-8f75dfed76c5` (queued 07:02:07Z), read back with `wrangler workflows instances describe` by the `slax/deepseek-flash` agent and confirmed independently:
+
+- `article-write`: 07:02:09-07:02:12Z, one attempt, `written` (`a:1:1043946`).
+- `wait-article-indexed` (sleep): 07:02:12-07:12:12Z, 10 minutes.
+- `preference-write`: 07:12:13-07:12:19Z, passed on the first attempt (no `vector_mutation_not_visible`).
+- No `preference-visible`; the instance completed at 07:12:19Z.
+
+Before the change, dev instances on the same data spent about 5 minutes per check retrying (`v5-d75dcd96`) or failed after six attempts (`v5-ca80ac51`).
+
+Not verified in a running environment: the follow-up that skips the wait for a write without mutations (a star or share change on an existing article). It is covered by flow tests; a dev star toggle after its deployment should show `article-write` and `preference-write` with no sleep.
+
+## PR review follow-up
+
+The automated review of #784 approved with two Nits. The wait no longer fires for writes that submitted no index mutation. This delta's `MODIFIED` text is based on `trim-cloudflare-runtime-cost`'s pending delta, so it archives after that change, as the proposal's sequencing note states.
 
 ## Review
 

@@ -335,10 +335,24 @@ it('relation mode bypasses source embedding and applies owner state', async () =
     previous: null
   }))
   Object.assign(mocks.service, { refreshArticleRelationWithPrevious })
-  await run({ kind: 'article', userId: 7, id: 99, mode: 'relation' })
+  const execution = step()
+  await run({ kind: 'article', userId: 7, id: 99, mode: 'relation' }, execution)
   expect(refreshArticleRelationWithPrevious).toHaveBeenCalledExactlyOnceWith({ userId: 7, id: 99 })
   expect(mocks.service.refreshArticlesWithPrevious).not.toHaveBeenCalled()
   expect(mocks.service.applyArticle).toHaveBeenCalledExactlyOnceWith({ userId: 7, id: 99 }, undefined)
+  // Nothing was written, so there is no index batch to wait for.
+  expect(execution.names).toEqual(['article-write', 'preference-write'])
+})
+
+it('skips the wait when the article write reused an unchanged vector', async () => {
+  mocks.service.refreshArticlesWithPrevious.mockResolvedValue({
+    results: [{ target: { kind: 'article', userId: 7, id: 99 }, state: 'written', vectorIds: ['a:7:99'], mutationIds: [], writeToken: 'c'.repeat(64) }],
+    previous: {}
+  })
+  const execution = step()
+  await run({ kind: 'article', userId: 7, id: 99 }, execution)
+  expect(execution.names).toEqual(['article-write', 'preference-write'])
+  expect(execution.sleeps).toEqual([])
 })
 
 it('relation-mode deletion hands the removed vector to owner state', async () => {
@@ -348,8 +362,11 @@ it('relation-mode deletion hands the removed vector to owner state', async () =>
     previous: removed
   }))
   Object.assign(mocks.service, { refreshArticleRelationWithPrevious })
-  await run({ kind: 'article', userId: 7, id: 99, mode: 'relation' })
+  const execution = step()
+  await run({ kind: 'article', userId: 7, id: 99, mode: 'relation' }, execution)
   expect(mocks.service.applyArticle).toHaveBeenCalledExactlyOnceWith({ userId: 7, id: 99 }, removed)
+  // The deletion is a pending index mutation, so the event waits for it.
+  expect(execution.sleeps).toEqual([['wait-article-indexed', '10 minutes']])
 })
 
 it('accepted repair receipts hand over the replaced vector', async () => {

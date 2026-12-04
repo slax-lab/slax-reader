@@ -76,7 +76,8 @@ export class VectorMaintenanceWorkflow extends WorkflowEntrypoint<Env, VectorMai
           return { result: requireRefreshSuccess(results[0]), previous: previous[articleVectorId(identity)] ?? null }
         })
         // Vectorize applies writes in batches minutes apart; owner publication reads the article vector back.
-        await step.sleep('wait-article-indexed', ARTICLE_INDEX_WAIT)
+        // A write that mutated nothing (relation-only event, reused vector) has no batch to wait for.
+        if (written.result.mutationIds.length) await step.sleep('wait-article-indexed', ARTICLE_INDEX_WAIT)
         // The article check is read-only and owner apply is idempotent by token, so one retryable step holds both.
         const applied = await step.do('preference-write', retry, async () => {
           await verifyVectorVisibility(service, written.result)
