@@ -1,10 +1,32 @@
+import { ACTION_POPUP_NOTIFICATIONS_KEY, type ActionPopupNotificationsSnapshot } from '../src/config/message'
+
 import { clearPopupInbox, dismissPopupSave, PopupNotifications, selectPopupNotifications } from '../src/entrypoints/background/popupNotifications'
+import type { PopupSaveState } from '@commons/frontend-types/frontend'
 import { afterEach, expect, test, vi } from 'vitest'
 
 afterEach(() => {
   vi.unstubAllEnvs()
   vi.unstubAllGlobals()
 })
+
+function stubStorage() {
+  let state: PopupSaveState = { inboxSeenAt: 1, pendingAtInboxIds: [], dismissedIds: [] }
+  let snapshot: ActionPopupNotificationsSnapshot | undefined
+  const createTab = vi.fn(async () => {})
+  const setSnapshot = vi.fn(async (values: Record<string, ActionPopupNotificationsSnapshot>) => { snapshot = values[ACTION_POPUP_NOTIFICATIONS_KEY] })
+  vi.stubEnv('PUBLIC_BASE_URL', 'https://reader.test')
+  vi.stubGlobal('browser', { tabs: { create: createTab }, storage: {
+    local: {
+      get: async (key: string) => ({ [key]: state }),
+      set: async (values: Record<string, PopupSaveState>) => { state = Object.values(values)[0] }
+    },
+    session: {
+      get: async (key: string) => ({ [key]: snapshot }),
+      set: setSnapshot
+    }
+  } })
+  return { snapshot: () => snapshot, setSnapshot, createTab }
+}
 
 test('Inbox clears all ready saves and retains older unfinished bookmarks', () => {
   const checkpoint = {
@@ -38,11 +60,8 @@ test('both kinds share the slots, otherwise one kind can fill both', () => {
   expect(selectPopupNotifications([], [])).toEqual([])
 })
 
-test('the toolbar shares one live query with the popup and keeps watching after it closes', async () => {
-  vi.stubEnv('PUBLIC_BASE_URL', 'https://reader.test')
-  vi.stubGlobal('browser', { storage: { local: {
-    get: async (key: string) => ({ [key]: { inboxSeenAt: 1, pendingAtInboxIds: [], dismissedIds: [] } })
-  } } })
+test('the toolbar and popup share a session snapshot and one live watch', async () => {
+  const storage = stubStorage()
   const token = `header.${btoa(JSON.stringify({ id: 'reader' }))}.signature`
   const session = { getToken: async () => token, hasSession: vi.fn(async () => true) }
   const saved = { kind: 'save' as const, id: 'ready', title: 'Ready' }
@@ -60,37 +79,31 @@ test('the toolbar shares one live query with the popup and keeps watching after 
   notifications.refresh()
   await vi.waitFor(() => expect(showDot).toHaveBeenLastCalledWith(true))
 
-  const disconnect = vi.fn()
-  const postMessage = vi.fn()
-  notifications.connect({
-    postMessage,
-    onMessage: { addListener: vi.fn() },
-    onDisconnect: { addListener: disconnect }
-  } as unknown as Browser.runtime.Port, async () => true)
-  await vi.waitFor(() => expect(postMessage).toHaveBeenLastCalledWith({ state: 'ready', items: [saved] }))
-  expect(showDot).toHaveBeenLastCalledWith(true)
+  const first = storage.snapshot()!
+  expect(first.result).toEqual({ state: 'ready', items: [saved] })
+  expect(await notifications.openPopup()).toBe(first.accountKey)
+  await vi.waitFor(() => expect(storage.snapshot()!.revision).toBeGreaterThan(first.revision))
+  expect(storage.snapshot()?.result).toEqual(first.result)
   expect(startPopupWatch).toHaveBeenCalledOnce()
-  disconnect.mock.calls[0][0]()
 
   const [watchId] = startPopupWatch.mock.calls[0]
   saves = []
   notifications.refresh(watchId)
   await vi.waitFor(() => expect(showDot).toHaveBeenLastCalledWith(false))
-  expect(postMessage).toHaveBeenCalledOnce()
+  expect(storage.snapshot()?.result).toEqual({ state: 'ready', items: [] })
 
   saves = [saved]
   notifications.refresh(watchId)
   await vi.waitFor(() => expect(showDot).toHaveBeenLastCalledWith(true))
+  notifications.bridgeReady()
+  await vi.waitFor(() => expect(startPopupWatch).toHaveBeenCalledTimes(2))
   notifications.reset()
   expect(showDot).toHaveBeenLastCalledWith(false)
+  await vi.waitFor(() => expect(storage.snapshot()).toMatchObject({ accountKey: null, result: { state: 'loading' } }))
 })
 
 test('notification clicks check sign-in, and an interactive bridge 401 carries the failed token', async () => {
-  vi.stubEnv('PUBLIC_BASE_URL', 'https://reader.test')
-  const createTab = vi.fn(async () => {})
-  vi.stubGlobal('browser', { tabs: { create: createTab }, storage: { local: {
-    get: async (key: string) => ({ [key]: { inboxSeenAt: 1, pendingAtInboxIds: [], dismissedIds: [] } })
-  } } })
+  const storage = stubStorage()
   const token = `header.${btoa(JSON.stringify({ id: 'reader' }))}.signature`
   const subscription = { kind: 'subscription' as const, id: 'feed', title: 'Feed', throughAt: '2026-11-26T12:00:00Z' }
   const readPopupSubscription = vi.fn(async () => 'auth-required' as const)
@@ -101,21 +114,100 @@ test('notification clicks check sign-in, and an interactive bridge 401 carries t
     popupNotifications: async () => ({ userKey: 'reader', hasSynced: true, subscriptions: [subscription], saves: [] })
   }, vi.fn())
   const checkLogin = vi.fn(async (failedToken?: string) => !failedToken)
-  const listen = vi.fn()
-  const postMessage = vi.fn()
-  notifications.connect({ postMessage, onMessage: { addListener: listen }, onDisconnect: { addListener: vi.fn() } } as unknown as Browser.runtime.Port, checkLogin)
-  await vi.waitFor(() => expect(postMessage).toHaveBeenCalledWith({ state: 'ready', items: [subscription] }))
-  const click = () => listen.mock.calls[0][0]({ method: 'open', kind: subscription.kind, id: subscription.id, throughAt: subscription.throughAt })
+  const accountKey = await notifications.openPopup()
+  await vi.waitFor(() => expect(storage.snapshot()?.result).toEqual({ state: 'ready', items: [subscription] }))
+  const click = (key = accountKey) => notifications.openNotification({ accountKey: key, kind: subscription.kind, id: subscription.id, throughAt: subscription.throughAt }, checkLogin)
 
-  click()
-  await vi.waitFor(() => expect(postMessage).toHaveBeenCalledWith({ method: 'opened', ok: true }))
+  await expect(click('old-account')).resolves.toBe(false)
+  expect(readPopupSubscription).not.toHaveBeenCalled()
+  await expect(click()).resolves.toBe(true)
   expect(checkLogin).toHaveBeenCalledWith(token)
   expect(readPopupSubscription).toHaveBeenCalledOnce()
 
   checkLogin.mockResolvedValue(false)
-  postMessage.mockClear()
-  click()
-  await vi.waitFor(() => expect(postMessage).toHaveBeenCalledWith({ method: 'opened', ok: true }))
+  await expect(click()).resolves.toBe(true)
   expect(readPopupSubscription).toHaveBeenCalledOnce()
-  expect(createTab).not.toHaveBeenCalled()
+  expect(storage.createTab).not.toHaveBeenCalled()
+})
+
+test('a refresh started before a reminder was dismissed cannot republish it', async () => {
+  const storage = stubStorage()
+  const token = `header.${btoa(JSON.stringify({ id: 'reader' }))}.signature`
+  const saved = { kind: 'save' as const, id: 'ready', title: 'Ready' }
+  const data = { userKey: 'reader', hasSynced: true, subscriptions: [], saves: [saved] }
+  let finishRead!: (value: typeof data) => void
+  const popupNotifications = vi.fn(async (_user: string, state?: PopupSaveState) => ({
+    ...data,
+    saves: state?.dismissedIds.includes(saved.id) ? [] : [saved]
+  }))
+  const notifications = new PopupNotifications({ getToken: async () => token, hasSession: async () => true }, {
+    startPopupWatch: async () => true,
+    stopPopupWatch: async () => {},
+    readPopupSubscription: async () => true,
+    popupNotifications
+  }, vi.fn())
+  const accountKey = await notifications.openPopup()
+  await vi.waitFor(() => expect(storage.snapshot()?.result).toEqual({ state: 'ready', items: [saved] }))
+
+  popupNotifications.mockImplementationOnce(() => new Promise(resolve => { finishRead = resolve }))
+  notifications.refresh()
+  await vi.waitFor(() => expect(finishRead).toBeDefined())
+  storage.setSnapshot.mockClear()
+  await expect(notifications.openNotification({ accountKey, kind: saved.kind, id: saved.id }, async () => true)).resolves.toBe(true)
+  expect(storage.snapshot()?.result).toEqual({ state: 'ready', items: [] })
+  finishRead(data)
+  await vi.waitFor(() => expect(storage.setSnapshot).toHaveBeenCalledTimes(2))
+  for (const [value] of storage.setSnapshot.mock.calls) expect(value[ACTION_POPUP_NOTIFICATIONS_KEY].result).toEqual({ state: 'ready', items: [] })
+})
+
+test('a still-visible save can be opened after another item displaces it from the stored slots', async () => {
+  const storage = stubStorage()
+  const token = `header.${btoa(JSON.stringify({ id: 'reader' }))}.signature`
+  const saved = { kind: 'save' as const, id: 'ready', title: 'Ready' }
+  let saves = [saved]
+  const notifications = new PopupNotifications({ getToken: async () => token, hasSession: async () => true }, {
+    startPopupWatch: async () => true,
+    stopPopupWatch: async () => {},
+    readPopupSubscription: async () => true,
+    popupNotifications: async () => ({ userKey: 'reader', hasSynced: true, subscriptions: [], saves })
+  }, vi.fn())
+  const accountKey = await notifications.openPopup()
+  await vi.waitFor(() => expect(storage.snapshot()?.result).toEqual({ state: 'ready', items: [saved] }))
+  saves = [{ ...saved, id: 'higher' }, { ...saved, id: 'other' }]
+  notifications.refresh()
+  await vi.waitFor(() => expect(storage.snapshot()?.result).toEqual({ state: 'ready', items: saves }))
+  const click = () => notifications.openNotification({ accountKey, kind: saved.kind, id: saved.id }, async () => true)
+  storage.createTab.mockRejectedValueOnce(new Error('Tab unavailable'))
+  await expect(click()).rejects.toThrow('Tab unavailable')
+  storage.createTab.mockClear()
+  await expect(click()).resolves.toBe(true)
+  expect(storage.createTab).toHaveBeenCalledExactlyOnceWith({ url: 'https://reader.test/b/ready' })
+})
+
+test('a subscription cursor write prunes the displayed row while an older refresh is still in flight', async () => {
+  const storage = stubStorage()
+  const token = `header.${btoa(JSON.stringify({ id: 'reader' }))}.signature`
+  const subscription = { kind: 'subscription' as const, id: 'feed', title: 'Feed', throughAt: '2026-11-26T12:00:00Z' }
+  const data = { userKey: 'reader', hasSynced: true, subscriptions: [subscription], saves: [] }
+  let read = false
+  let finishRead!: (value: typeof data) => void
+  const popupNotifications = vi.fn(async () => ({ ...data, subscriptions: read ? [] : [subscription] }))
+  const notifications = new PopupNotifications({ getToken: async () => token, hasSession: async () => true }, {
+    startPopupWatch: async () => true,
+    stopPopupWatch: async () => {},
+    readPopupSubscription: async () => { read = true; return true },
+    popupNotifications
+  }, vi.fn())
+  const accountKey = await notifications.openPopup()
+  await vi.waitFor(() => expect(storage.snapshot()?.result).toEqual({ state: 'ready', items: [subscription] }))
+  popupNotifications.mockImplementationOnce(() => new Promise(resolve => { finishRead = resolve }))
+  notifications.refresh()
+  await vi.waitFor(() => expect(finishRead).toBeDefined())
+  storage.setSnapshot.mockClear()
+  await expect(notifications.openNotification({ accountKey, ...subscription }, async () => true)).resolves.toBe(true)
+  expect(storage.createTab).toHaveBeenCalledExactlyOnceWith({ url: 'https://reader.test/bookmarks?filter=inbox&sub_code=feed' })
+  expect(storage.snapshot()?.result).toEqual({ state: 'ready', items: [] })
+  finishRead(data)
+  await vi.waitFor(() => expect(storage.setSnapshot).toHaveBeenCalledTimes(2))
+  for (const [value] of storage.setSnapshot.mock.calls) expect(value[ACTION_POPUP_NOTIFICATIONS_KEY].result).toEqual({ state: 'ready', items: [] })
 })

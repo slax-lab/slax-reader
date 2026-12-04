@@ -1,5 +1,49 @@
 # Verification
 
+## Open subscription notifications in Inbox
+
+- In the unpacked native Chromium extension, clicked a subscription notification and reached the real Nuxt Inbox with its matching subscribed collection selected. The existing collection view displayed that collection's article. Verified that `sub_code` disappeared, another avatar switched collections at the same URL, and reloading returned to the main Inbox. The saved-article reminder was still available afterward and opened its reader.
+- Seeded the Web app's local PowerSync SQLite with two subscriptions and a bookmark newer than the clicked reminder's cutoff. The clicked subscription's cursor stayed at that cutoff when Inbox selected it, while a manual click on the other avatar updated that subscription's cursor. The loopback bridge supplied the reminder and acknowledged the extension's write. This run did not use the deployed PowerSync stream or a production account.
+- The Chrome WXT build, 150 Extension tests, 70 Inbox integration tests, both application type checks, targeted ESLint, and strict OpenSpec validation passed. The Inbox integration tests covered a delayed list, an absent target, and a failed subscription request.
+- On 2026-12-04, the requester tried the updated Chromium demo and approved submitting the one-time Inbox subscription link to PR #757. The approval followed the shared lower surface and 52 CSS pixel Save action adjustments.
+- The edge-case review found that a failed subscription query left the pending link on a blank Inbox. The link now clears on a failed query and restores the main Inbox. Exercised the actual Vue watcher with a failed REST request, a failed local query, and a successful local match. The integration suite includes a regression for the request failure.
+
+## Compact notification and Inbox grouping
+
+- Measured the primary action at 52 CSS pixels in the Chinese native Chromium popup with two, one, and zero notifications. Notification rows still measure 30 CSS pixels and the Inbox action remains 44 CSS pixels. The WXT build, 150 Extension tests, targeted ESLint, and strict validation for this change passed.
+- Verified the shared warm footer in the native Chromium popup with Chinese and English loopback fixtures. The 16 CSS pixel notification group inset and text-aligned separator remain visible. The mixed, single, and empty popup heights measured 192, 161, and 115 CSS pixels. The 44 CSS pixel Inbox action stayed centered, hovered at either side of the popup, and opened `/bookmarks` when activated at its right edge. Subscription and save notifications opened their existing collection and reader destinations.
+- Rebuilt the Chrome extension with `pnpm exec wxt build`. The 150 Extension tests (`pnpm exec vitest run`), `pnpm exec vue-tsc --noEmit`, targeted ESLint, and strict OpenSpec validation passed. Captured both locales and left the Chinese Chromium demo running with loopback data.
+- In the native Chromium popup with loopback data, verified that the full-width divider starts the shared navigation area and the Inbox icon and label center in a 44 CSS pixel button. Each notification remains a 30 CSS pixel button with full-row hover.
+- Measured the 320 CSS pixel popup at 192, 161, and 115 CSS pixels with two, one, and zero notifications. The two-row group measures 65 CSS pixels. Verified complete status copy and middle ellipsis in both locales, along with keyboard focus and notification navigation.
+- Chrome WXT build, the 150-test Extension suite, targeted ESLint and strict OpenSpec validation passed.
+
+## Single-line notification labels on 2026-12-04
+
+- In native Chromium 152 with loopback data, confirmed that Chinese and English subjects and statuses share a line. Short names display in full. Long titles keep their start and end, the status stays fully visible, and the button exposes the complete subject and status to assistive technology.
+- Verified that the native popup document stays 320 CSS pixels wide with the hidden measurement element in place. The 150-test Extension suite, focused layout-related checks, WXT build, type check and strict OpenSpec validation passed.
+- Verified the medium-weight title and three CSS pixel gap in both locales using a realistic collection name and a long article title with mixed Chinese and Latin text in the Chinese fixture. The short titles remained complete and the long titles kept both ends and their full statuses.
+
+## Compact notification rows and toolbar markers on 2026-12-04
+
+- In the 320 CSS pixel native Chromium 152 popup, verified the heading and row dots are absent, titles and statuses use independent single-line end ellipsis, and accessible button names retain the full text. Verified quieter regular-weight statuses, keyboard focus, and notification navigation and dismissal in Chinese and English.
+- Sent a native pointer click to the original webpage and observed one page pointer event, restored webpage focus, and removal of the popup target in both locales. The live preview detaches its inspection session before handing over the window.
+- With the popup closed, simulated a followed collection becoming unread and a pending save becoming readable. Verified each transition activates the global coral dot. Verified the saved tab has both the brown outline check and coral dot without native badge text, and the final notification dismissal clears the dot. The icon unit test covers restoring tab icon state after a worker restart.
+- The loopback fixture supplied the account and synchronized data. The Extension suite passed 148 tests, and the Chrome WXT build, Extension type check, targeted ESLint and strict OpenSpec validation passed.
+- For the smaller toolbar dot, verified that the rebuilt native Chromium action uses the original center and a smaller coral fill, still coexists with the brown check, and updates while the popup is closed. The nine focused toolbar and notification tests passed.
+
+## Refined notification layout on 2026-12-04
+
+- In the 320 CSS pixel native Chromium 152 popup, verified one- and two-line subjects, two-line middle truncation with both ends visible, complete localized statuses, and the full title and status in accessible button names. Exercised the mixed, single-item, empty, hover and keyboard states in Chinese and English.
+- Verified that notification clicks open the matching collection or reader and clear the reminder. Clearing the last reminder hides the group and removes the toolbar dot. The unpacked extension used a loopback fixture for the account and synchronized data.
+- The Extension suite passed 149 tests. The Chrome WXT build, Extension type check, targeted ESLint and strict OpenSpec validation passed.
+
+## Session snapshot follow-up · 2026-12-03
+
+- The Extension suite passed 139 tests across 29 files, including eight focused notification tests. The tests covered a new revision for an unchanged result, re-registering the watch on bridge readiness, opening a displayed target after it falls out of the latest ranking, and preventing late save or subscription results from republishing dismissed content. Extension type checking and the Chrome WXT build passed. Targeted ESLint reported two existing warnings.
+- Ran the unpacked extension in Chromium 152 against the loopback fixture. Verified that a foreign pre-existing snapshot stays hidden, completed sync updates the current page with unchanged notification slots, and switching accounts during a pending save restores the current account's notifications and available actions. Verified red-dot updates while closed, Inbox clearing, notification navigation, and passive versus interactive sign-in.
+- Repeated content script injection in a loaded page and verified that selecting Save sends one add request. Exercised the normal and reduced-motion save sequences and opened the resulting reader. The PDF browser suite passed all five smoke scenarios, including repeated saves and file-permission recovery.
+- The quick review and the GPT-6.2 Astra boundary review covered account switching, queued operations, stale snapshots, reminder ranking, and bridge remount. Their follow-up checks confirmed the fixes for those findings. The fixture supplies PowerSync messages locally. Production sync timing and automatic service-worker idle suspension remain outside this run.
+
 ## Automated checks
 
 - For the toolbar save states, all 136 Extension tests across 29 files passed. The Extension and Web `vue-tsc` checks, the Chrome WXT build, and the notification query smoke check against in-memory SQLite passed. Targeted ESLint reported only existing warnings. Strict OpenSpec validation passed 195 items, and `git diff --check` passed.

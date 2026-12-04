@@ -1,4 +1,4 @@
-import { ACTION_POPUP_PORT, type ActionPopupBookmark, BookmarkActionType, type BookmarkLookupResult, MessageTypeAction } from '@/config/message'
+import { type ActionPopupBookmark, BookmarkActionType, type BookmarkLookupResult, MessageTypeAction } from '@/config/message'
 
 import { setExtensionLocale } from '@/utils/locale'
 import { ACCOUNT_LOCALE_KEY, normalizeBrowserLocale } from '@/utils/localeCore'
@@ -37,12 +37,11 @@ export default defineBackground(() => {
   const popupNotifications = new PopupNotifications(sessionService, bridgeService, visible => BrowserService.setToolbarNotificationDot(visible))
   const popupUrl = browser.runtime.getURL('/popup.html')
   const syncActionPopup = async () => {
-    await browser.action.setPopup({ popup: (await sessionService.hasSession()) ? popupUrl : '' })
+    const signedIn = await sessionService.hasSession()
+    await browser.action.setPopup({ popup: signedIn ? popupUrl : '' })
+    if (!signedIn) await BrowserService.clearToolbarBookmarkChecks()
   }
   const isPopup = (sender: Browser.runtime.MessageSender | undefined) => sender?.id === browser.runtime.id && sender.url === popupUrl && !sender.tab
-  browser.runtime.onConnect.addListener(port => {
-    if (port.name === ACTION_POPUP_PORT && isPopup(port.sender)) popupNotifications.connect(port, checkPopupLogin)
-  })
 
   const expireSession = (expectedToken?: string): Promise<void> => {
     popupNotifications.reset()
@@ -248,7 +247,8 @@ export default defineBackground(() => {
 
   const updateTabBookmarkStatus = async (tabId: number, url: string) => {
     const bookmarkRef = await queryBookmarkRef(url)
-    await browser.action.setBadgeText({ text: bookmarkRef.bookmarkUid ? '✓' : '', tabId })
+    if ((await browser.tabs.get(tabId).catch(() => null))?.url !== url) return
+    await BrowserService.setToolbarBookmarkSaved(tabId, Boolean(bookmarkRef.bookmarkUid))
   }
 
   const refreshOpenTabs = async () => {
@@ -367,7 +367,12 @@ export default defineBackground(() => {
       lastSessionIdentity = currentIdentity
       if (!sameUser) {
         popupNotifications.reset()
-        await Promise.allSettled([localeService.invalidateSession(await getSessionAccountKey(changeInfo.cookie.value)), storageService.clearUserData(), bridgeService.teardown()])
+        await Promise.allSettled([
+          localeService.invalidateSession(await getSessionAccountKey(changeInfo.cookie.value)),
+          storageService.clearUserData(),
+          bridgeService.teardown(),
+          BrowserService.clearToolbarBookmarkChecks()
+        ])
       }
     }).then(async () => {
       popupNotifications.refresh()
@@ -431,7 +436,6 @@ export default defineBackground(() => {
     if (reason === 'install') {
       void BrowserService.activateContentScripts().catch(() => console.warn('[install] collector activation failed'))
     }
-    BrowserService.setupBadge()
     await BrowserService.registerContextMenus()
 
     await ensureLocaleCalibrationAlarm()
@@ -498,13 +502,18 @@ export default defineBackground(() => {
   // 监听其他页面发送的消息
   browser.runtime.onMessage.addListener((message, sender, sendResponse) => {
     if (message?.target === 'action-popup' && isPopup(sender)) {
+      if (message.method === 'open-notification') {
+        void popupNotifications.openNotification(message, checkPopupLogin).then(sendResponse, () => sendResponse(false))
+        return true
+      }
       if (!['open', 'open-inbox', 'bookmark-state', 'open-bookmark', 'save'].includes(message.method)) return false
       void (async () => {
-        if (message.method === 'bookmark-state') {
+        const passiveOpen = message.method === 'open' && message.passive === true
+        if (message.method === 'bookmark-state' || passiveOpen) {
           await sessionTransition
           if (!(await sessionService.hasSession())) return { ok: false }
         } else if (!(await checkPopupLogin())) return { ok: true, redirected: true }
-        if (message.method === 'open') return { ok: true }
+        if (message.method === 'open') return { ok: true, accountKey: await popupNotifications.openPopup(!passiveOpen) }
         if (message.method === 'open-inbox') {
           await browser.tabs.create({ url: new URL('/bookmarks', process.env.PUBLIC_BASE_URL).href })
           return { ok: true }
@@ -549,8 +558,11 @@ export default defineBackground(() => {
           if (!submission) return { ok: true, operation }
           if (!submission.accepted) return { ok: false, labMessage: submission.labMessage }
           if (account && (await browser.tabs.get(tabId).catch(() => undefined))?.url === url) {
-            await browser.storage.session.set({ [receiptKey(tabId)]: { url, account } satisfies PopupSaveReceipt })
-              .catch(() => console.warn('[popup] could not store the save receipt'))
+            const currentToken = await sessionService.getToken()
+            if (currentToken && await getSessionAccountKey(currentToken) === account) {
+              await browser.storage.session.set({ [receiptKey(tabId)]: { url, account } satisfies PopupSaveReceipt })
+                .catch(() => console.warn('[popup] could not store the save receipt'))
+            }
           }
           return { ok: true, bookmark: { state: 'saved' } }
         })().finally(() => {
@@ -572,6 +584,10 @@ export default defineBackground(() => {
       if (sender.id === browser.runtime.id && sender.url === browser.runtime.getURL('/offscreen.html') && !sender.tab && typeof message.watchId === 'string') {
         popupNotifications.refresh(message.watchId)
       }
+      return false
+    }
+    if (message?.target === 'slax-background' && message.method === 'popup-bridge-ready') {
+      if (sender.id === browser.runtime.id && sender.url === browser.runtime.getURL('/offscreen.html') && !sender.tab) popupNotifications.bridgeReady()
       return false
     }
     if (message?.target === 'pdf-save') {
@@ -661,9 +677,9 @@ export default defineBackground(() => {
     if (receiveMessage.target === 'slax-background' && receiveMessage.method === 'powersync-status') {
       console.log('[powersync] connection status changed:', receiveMessage.status)
       const status = receiveMessage.status as unknown as PowerSyncStatusSnapshot
-      const wasSynced = lastPowerSyncStatus?.hasSynced
+      const previous = lastPowerSyncStatus
       onPowerSyncStatusChanged(status)
-      if (wasSynced !== status.hasSynced) popupNotifications.refresh()
+      if (previous?.hasSynced !== status.hasSynced || previous?.lastSyncedAt !== status.lastSyncedAt) popupNotifications.refresh()
       return false
     }
 
@@ -728,6 +744,7 @@ export default defineBackground(() => {
   // 监听标签页更新
   browser.tabs.onUpdated.addListener(async (tabId, changeInfo, tab) => {
     if (changeInfo.url) void pendingCollection.pageChanged(tabId, changeInfo.url).catch(reportPendingCollectionError)
+    if (changeInfo.url) void BrowserService.setToolbarBookmarkSaved(tabId, false).catch(error => logTabMessageError('[toolbar] could not clear saved check:', error))
     if (changeInfo.status === 'complete') void pendingCollection.resume(tabId).catch(reportPendingCollectionError)
     if (changeInfo.status === 'loading' || changeInfo.url) {
       void import('./pdfOperations').then(({ invalidatePdfSource }) => invalidatePdfSource(tabId)).catch(() => {})
@@ -746,15 +763,12 @@ export default defineBackground(() => {
         return
       }
 
-      const tabInfo = await browser.tabs.get(tabId)
-      if (tabInfo) {
-        if (!(await sessionService.hasSession())) {
-          await browser.action.setBadgeText({ text: '', tabId })
-          return
-        }
-        await updateTabBookmarkStatus(tabId, tab.url)
-        await BrowserService.notifyUrlUpdate(tab, tab.url || '')
+      if (!(await sessionService.hasSession())) {
+        await BrowserService.setToolbarBookmarkSaved(tabId, false)
+        return
       }
+      await updateTabBookmarkStatus(tabId, tab.url)
+      await BrowserService.notifyUrlUpdate(tab, tab.url)
     } catch (error) {
       logTabMessageError(`Error checking tab with id: ${tabId}`, error)
     }
@@ -762,6 +776,7 @@ export default defineBackground(() => {
 
   browser.tabs.onRemoved.addListener(tabId => {
     void pendingCollection.tabClosed(tabId).catch(reportPendingCollectionError)
+    void BrowserService.forgetToolbarTab(tabId).catch(error => logTabMessageError('[toolbar] could not release tab icon:', error))
     void BrowserService.clearContentScript(tabId)
     void browser.storage.session.remove(receiptKey(tabId))
     void import('./pdfOperations').then(({ invalidatePdfSource }) => invalidatePdfSource(tabId, true)).catch(() => {})

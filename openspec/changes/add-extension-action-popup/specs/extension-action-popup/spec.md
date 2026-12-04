@@ -25,6 +25,11 @@ The Extension SHALL open a native action popup from the toolbar and its action s
 - **WHEN** the user chooses Save current page or Open Inbox
 - **THEN** Save uses the existing page or PDF collector, and Open Inbox opens the Web Inbox in a new tab
 
+#### Scenario: Click the webpage outside the popup
+
+- **WHEN** the user clicks the webpage outside the action popup
+- **THEN** the browser closes the popup
+
 #### Scenario: Save an ordinary webpage from the popup
 
 - **WHEN** the user saves an ordinary unsaved webpage
@@ -58,12 +63,12 @@ The Extension SHALL open a native action popup from the toolbar and its action s
 #### Scenario: Distinguish the main action, notification list, and Inbox
 
 - **WHEN** the popup opens in its native frame
-- **THEN** Save is the filled primary action above a notification section whose bell and localized label are grouped above the shared light card
-- **AND** the panel and footer use the Web Inbox light background color, with a subtle outline around the notification card
-- **AND** a text-aligned divider separates two notification rows, with spacing above and below the divider matching the card padding
-- **AND** the Inbox icon, label, and arrow are centered as one group in a control whose hit area and hover fill cover the footer below the card
-- **AND** the default rows have source icons for followed collections or completed saves, and visible coral unread dots
-- **AND** the Save action and notification card sit 16 CSS pixels from both popup sides, and keyboard focus remains visible within the controls
+- **THEN** Save is the 52 CSS pixel filled primary action above a full-width divider that starts the notification and Inbox navigation area
+- **AND** the 320 CSS pixel panel uses the Web Inbox light background, with a shared light warm surface across notifications and Inbox below the divider
+- **AND** each notification has a 30 CSS pixel full-row hit area, and a text-aligned divider separates two rows within a 65 CSS pixel group
+- **AND** the Inbox icon and label are centered together in the full-width 44 CSS pixel action below the notifications
+- **AND** the rows use line icons to distinguish followed collections from completed saves
+- **AND** the Save action and notification group sit 16 CSS pixels from both popup sides, and keyboard focus remains visible within the controls
 
 ### Requirement: Local account reminders
 
@@ -79,10 +84,12 @@ The popup SHALL derive at most two current-account notifications from the existi
 - **WHEN** notifications are available only for subscriptions or only for readable saves
 - **THEN** the popup displays up to two from that kind in its existing order
 
-#### Scenario: A long subject is displayed
+#### Scenario: Display reminder subjects and statuses
 
-- **WHEN** a collection name or bookmark title does not fit on its notification line
-- **THEN** the popup displays one ellipsis in the middle of the subject, preserving its corner quotes, the full localized status, and the coral dot at the end of the clickable row
+- **WHEN** the popup displays a collection name or bookmark title
+- **THEN** the popup shows the subject and its full localized status on the same line
+- **AND** a subject that exceeds the remaining width uses a middle ellipsis and keeps its beginning and end
+- **AND** the clickable row exposes the complete subject and status to assistive technology
 
 #### Scenario: Save completes after an Inbox visit
 
@@ -97,21 +104,29 @@ The popup SHALL derive at most two current-account notifications from the existi
 #### Scenario: Open a reminder
 
 - **WHEN** a user selects a reminder
-- **THEN** the popup hides it and opens its reader or collection after the corresponding local dismissal or cursor write
+- **THEN** the popup hides it and opens the bookmark reader or selects the matching subscribed collection in Inbox after the corresponding local dismissal or cursor write
+- **AND** Inbox consumes the subscription code once its subscription list is ready, removes the code from the URL, and keeps later collection switches on the same page
+- **AND** entering the collection preserves save reminders and any subscription updates newer than the clicked reminder
+- **AND** Inbox consumes the code and displays its main list if the subscription list fails to load or contains no match
 
 #### Scenario: Data temporarily unavailable
 
 - **WHEN** the current account or a usable local snapshot cannot be confirmed
 - **THEN** the popup hides the notification section without exposing a previous account's reminders
 
+#### Scenario: The current page finishes processing outside the two notification slots
+
+- **WHEN** an open popup receives a data refresh and the current page becomes readable while the two displayed reminders remain the same
+- **THEN** the current page action becomes available for opening its reader
+
 #### Scenario: No unread reminders
 
 - **WHEN** the notification list has no rows
-- **THEN** the heading and notification card are hidden
+- **THEN** the Inbox action follows directly below the divider
 
 ### Requirement: Toolbar unread dot
 
-The Extension SHALL show one red dot on the toolbar icon when the current account has any unread popup notification. The dot SHALL update while the popup is closed. The dot SHALL preserve the existing per-tab saved-page checkmark.
+The Extension SHALL show one red dot on the toolbar icon when the current account has any unread popup notification. The dot SHALL update while the popup is closed. A tab with a saved page SHALL show a brown outline check, including when the red dot is visible.
 
 #### Scenario: Unread reminders arrive or are cleared
 

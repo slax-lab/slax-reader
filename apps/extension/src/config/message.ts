@@ -1,3 +1,4 @@
+import type { PopupNotificationResult } from '@commons/frontend-types/frontend'
 import type { MetricActionType } from '@slax-reader/contracts/analytics'
 
 export interface BridgeBookmarkTag {
@@ -136,7 +137,14 @@ export type MessageType =
       bookmarkId?: number
     }
 
-export const ACTION_POPUP_PORT = 'slax-action-popup'
+export const ACTION_POPUP_NOTIFICATIONS_KEY = 'slax:action-popup-notifications'
+
+export type ActionPopupNotificationsSnapshot = {
+  /** Opaque scope shared with the environment- and account-specific Inbox state. */
+  accountKey: string | null
+  revision: number
+  result: PopupNotificationResult
+}
 
 export type ActionPopupBookmark =
   | { state: 'unsaved' | 'saving' | 'saved' }

@@ -136,7 +136,7 @@
           <!-- key 重建：切换列表不清空，
              复用会残留旧缓存致错位 -->
           <BookmarkListContent
-            v-else-if="showList"
+            v-else-if="showList && !popupSubscriptionCode"
             :key="`${filterStatus}:${filterTopicIds.join(',')}:${filterCollectionId}:${activeCollectionCode}:${sourceFilter?.domain || ''}`"
             :filter-status="filterStatus"
             :grouped-bookmarks="groupedBookmarks"
@@ -152,7 +152,7 @@
             @source-filter="applySourceFilter"
           />
 
-          <template v-if="!feedBlocked && !(isTransitioning && isDataEmpty) && !searchText && !isFirstSyncing">
+          <template v-if="!popupSubscriptionCode && !feedBlocked && !(isTransitioning && isDataEmpty) && !searchText && !isFirstSyncing">
             <!-- 跳转期间按 B 展示 -->
             <BookmarksEmptyState
               v-if="!loading && isDataEmpty"
@@ -293,6 +293,10 @@ const {
 const activeCollectionCode = ref<string | null>(null)
 const activeCollectionId = ref<string | null>(null)
 const sourceFilter = ref<{ domain: string; label: string } | null>(null)
+const popupSubscriptionCode = computed(() => {
+  const code = route.query.sub_code
+  return isInboxPath(route.path) && isCurrentInboxTab.value && !rssActive.value && typeof code === 'string' ? code : null
+})
 
 // 新订阅入场动画目标（来自 ?nc=code）
 const rawNc = route.query.nc
@@ -455,7 +459,7 @@ const subscriptionReady = computed(() =>
 const activeSubscribedCount = computed(() => subscribedCollections.value.filter(c => !c.is_cancelled).length)
 
 const isMainInbox = computed(
-  () => isInboxPath(route.path) && isCurrentInboxTab.value && !rssActive.value && !searchText.value && !sourceFilter.value && !activeCollectionCode.value
+  () => isInboxPath(route.path) && isCurrentInboxTab.value && !rssActive.value && !searchText.value && !sourceFilter.value && !activeCollectionCode.value && !popupSubscriptionCode.value
 )
 
 // inbox 空态三态判断
@@ -549,7 +553,7 @@ const openCollectionHome = () => {
 
 const collectionBookmarks = computed(() => bookmarks.value as unknown as CollectionBookmarkItem[])
 
-const selectFeed = async (code: string | null) => {
+const selectFeed = async (code: string | null, { markRead = true } = {}) => {
   if (searchText.value) searchText.value = ''
   sourceFilter.value = null
   scrollListToTop()
@@ -557,9 +561,32 @@ const selectFeed = async (code: string | null) => {
   activeCollectionId.value = code ? subscribedCollections.value.find(collection => collection.code === code)?.id || null : null
   if (filterStatus.value !== 'inbox') await applyTab('inbox')
   resetBookmarks()
-  if (code && localCollections) await localCollections.setLastRead(code)
+  if (code && localCollections && markRead) await localCollections.setLastRead(code)
   onLoadMore()
 }
+
+onMounted(() => {
+  watch(
+    () => {
+      const code = popupSubscriptionCode.value
+      if (!code) return null
+      if (!localCollections) return restCollectionsLoading.value ? null : code
+      if (subQuery?.error.value) return code
+      if (!subscriptionReady.value) return null
+      // A missing local subscription is conclusive only after the current account has synced.
+      return subscribedCollections.value.some(collection => collection.code === code) || onboardingReady.value ? code : null
+    },
+    code => {
+      if (!code) return
+      if (subscriptionReady.value && subscribedCollections.value.some(collection => collection.code === code)) {
+        // The Extension has already marked the reminder's cutoff as read.
+        void selectFeed(code, { markRead: false })
+      }
+      void router.replace({ path: route.path, query: { ...route.query, sub_code: undefined }, hash: route.hash })
+    },
+    { immediate: true }
+  )
+})
 
 const applySourceFilter = (source: { domain: string; label: string }) => {
   if (filterStatus.value !== 'inbox' || !source.domain) return

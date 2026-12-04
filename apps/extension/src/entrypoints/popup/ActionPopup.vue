@@ -4,7 +4,7 @@ import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import NotificationText from './NotificationText.vue'
 import DotLoading from '@/components/DotLoading.vue'
 
-import { ACTION_POPUP_PORT, type ActionPopupBookmark } from '@/config/message'
+import { ACTION_POPUP_NOTIFICATIONS_KEY, type ActionPopupBookmark, type ActionPopupNotificationsSnapshot } from '@/config/message'
 
 import { $t, getExtensionLocale } from '@/utils/locale'
 import { initializeLocaleClient } from '@/utils/localeClient'
@@ -33,9 +33,9 @@ const saveLabel = computed(() => {
 let source: { tabId: number; url: string } | undefined
 let bookmarkRead = 0
 let feedbackTimer: ReturnType<typeof setTimeout> | undefined
-let port: Browser.runtime.Port | undefined
+let accountKey: string | null = null
+let notificationRevision = 0
 let disposed = false
-let reconnecting = false
 
 const items = computed(() => result.value.state === 'ready'
   ? result.value.items.filter(item => item.kind !== opening.value?.kind || item.id !== opening.value.id)
@@ -63,51 +63,70 @@ async function refreshBookmark() {
   }
 }
 
-function connect() {
-  port = browser.runtime.connect({ name: ACTION_POPUP_PORT })
-  port.onMessage.addListener((message: PopupNotificationResult | { method: 'opened'; ok: boolean }) => {
-    reconnecting = false
-    if ('method' in message) {
-      if (message.ok) window.close()
-      else {
-        opening.value = undefined
-        failed.value = true
-      }
-      return
-    }
-    result.value = message
-    if (message.state !== 'ready') opening.value = undefined
-    if (message.state !== 'signed-out') void refreshBookmark()
-  })
-  port.onDisconnect.addListener(() => {
-    port = undefined
+function showSnapshot(snapshot: ActionPopupNotificationsSnapshot | undefined) {
+  if (disposed || !snapshot || snapshot.revision <= notificationRevision) return false
+  notificationRevision = snapshot.revision
+  if (!accountKey || snapshot.accountKey !== accountKey) {
+    result.value = { state: 'loading' }
     opening.value = undefined
-    if (!disposed && !reconnecting) {
-      reconnecting = true
-      result.value = { state: 'loading' }
-      connect()
-    } else result.value = { state: 'unavailable' }
-  })
+    return false
+  }
+  result.value = snapshot.result
+  if (snapshot.result.state !== 'ready') opening.value = undefined
+  return true
 }
+
+async function verifySnapshotAccount(snapshot: ActionPopupNotificationsSnapshot) {
+  const response = await browser.runtime.sendMessage({ target: 'action-popup', method: 'open', passive: true }).catch(() => undefined) as { accountKey?: string | null } | undefined
+  if (disposed || notificationRevision !== snapshot.revision || response?.accountKey !== snapshot.accountKey) return
+  accountKey = snapshot.accountKey
+  result.value = snapshot.result
+  void refreshBookmark()
+}
+
+const onStorageChanged = (changes: Record<string, Browser.storage.StorageChange>, area: string) => {
+  const change = changes[ACTION_POPUP_NOTIFICATIONS_KEY]
+  if (area !== 'session' || !change) return
+  const snapshot = change.newValue as ActionPopupNotificationsSnapshot | undefined
+  if (!snapshot || snapshot.revision <= notificationRevision) return
+  if (showSnapshot(snapshot)) void refreshBookmark()
+  else if (snapshot.accountKey || snapshot.result.state !== 'unavailable') {
+    ++bookmarkRead
+    bookmark.value = { state: 'unsaved' }
+    working.value = false
+    failed.value = false
+    labMessage.value = ''
+    clearTimeout(feedbackTimer)
+    feedbackTimer = undefined
+    if (snapshot.accountKey) void verifySnapshotAccount(snapshot)
+  }
+}
+
 onMounted(async () => {
   try {
-    const response = (await browser.runtime.sendMessage({ target: 'action-popup', method: 'open' })) as { redirected?: boolean } | undefined
+    const response = (await browser.runtime.sendMessage({ target: 'action-popup', method: 'open' })) as { redirected?: boolean; accountKey?: string | null } | undefined
     if (response?.redirected) {
       window.close()
       return
     }
+    accountKey = response?.accountKey ?? null
   } catch {
-    // The notification port can still connect if the worker restarted during the check.
+    // The actions can still check the session if the worker restarted during opening.
   }
   if (disposed) return
   visible.value = true
-  connect()
+  browser.storage.onChanged.addListener(onStorageChanged)
+  void browser.storage.session.get(ACTION_POPUP_NOTIFICATIONS_KEY).then(stored => {
+    const snapshot = stored[ACTION_POPUP_NOTIFICATIONS_KEY] as ActionPopupNotificationsSnapshot | undefined
+    if (!snapshot || snapshot.revision <= notificationRevision || disposed) return
+    if (!showSnapshot(snapshot) && snapshot.accountKey) void verifySnapshotAccount(snapshot)
+  }).catch(() => {})
   void refreshBookmark()
 })
 onUnmounted(() => {
   disposed = true
   clearTimeout(feedbackTimer)
-  port?.disconnect()
+  browser.storage.onChanged.removeListener(onStorageChanged)
   locale.dispose()
 })
 
@@ -116,13 +135,19 @@ async function act(method: 'save' | 'open-inbox' | 'open-bookmark') {
   working.value = true
   failed.value = false
   labMessage.value = ''
-  ++bookmarkRead
+  const version = ++bookmarkRead
+  const actionAccount = accountKey
   const previousBookmark = bookmark.value
   if (method === 'save') bookmark.value = { state: 'saving' }
   try {
     const message = { target: 'action-popup', method }
     const tab = method === 'open-inbox' ? undefined : await activeSource()
-    const response = (await browser.runtime.sendMessage({ ...message, ...tab })) as { ok?: boolean; operation?: string; bookmark?: ActionPopupBookmark; labMessage?: string } | undefined
+    const response = (await browser.runtime.sendMessage({ ...message, ...tab })) as { ok?: boolean; redirected?: boolean; operation?: string; bookmark?: ActionPopupBookmark; labMessage?: string } | undefined
+    if (response?.redirected && accountKey === actionAccount) {
+      window.close()
+      return
+    }
+    if (disposed || version !== bookmarkRead) return
     if (!response?.ok) {
       bookmark.value = response?.bookmark ?? previousBookmark
       labMessage.value = response?.labMessage ?? ''
@@ -144,24 +169,35 @@ async function act(method: 'save' | 'open-inbox' | 'open-bookmark') {
       location.replace(url.href)
     } else window.close()
   } catch {
+    if (disposed || version !== bookmarkRead) return
     bookmark.value = previousBookmark
     failed.value = true
   } finally {
-    working.value = false
+    if (version === bookmarkRead) working.value = false
   }
 }
 
-function open(item: PopupNotification) {
-  if (opening.value || !port) return
+async function open(item: PopupNotification) {
+  if (opening.value || !accountKey) return
+  const clickedAccount = accountKey
   failed.value = false
   labMessage.value = ''
   opening.value = item
-  port.postMessage({
-    method: 'open',
+  const opened = await browser.runtime.sendMessage({
+    target: 'action-popup',
+    method: 'open-notification',
+    accountKey: clickedAccount,
     kind: item.kind,
     id: item.id,
     ...(item.kind === 'subscription' ? { throughAt: item.throughAt } : {})
-  })
+  }).catch(() => false)
+  if (opened === true) {
+    window.close()
+    return
+  }
+  if (disposed || accountKey !== clickedAccount || !opening.value) return
+  opening.value = undefined
+  failed.value = true
 }
 </script>
 
@@ -180,31 +216,24 @@ function open(item: PopupNotification) {
       </Transition>
     </button>
 
-    <section v-if="items.length" class="notifications" aria-labelledby="popup-notifications-title">
-      <h1 id="popup-notifications-title" class="notifications-title">
-        <span class="i-solar-bell-linear icon" aria-hidden="true" />
-        {{ $t('action_popup.notifications') }}
-      </h1>
-      <div class="notification-card">
+    <footer class="popup-footer">
+      <section v-if="items.length" class="notifications" :aria-label="$t('action_popup.notifications')">
         <ul class="notification-list">
           <li v-for="item in items" :key="`${item.kind}:${item.id}`">
             <button type="button" class="action notification" :disabled="!!opening" @click="open(item)">
               <span class="notification-source" :class="{ 'source-subscription': item.kind === 'subscription' }" aria-hidden="true">
-                <span :class="item.kind === 'save' ? 'i-solar-bookmark-square-minimalistic-linear' : 'i-solar-user-heart-linear'" class="icon" />
+                <span :class="item.kind === 'save' ? 'i-solar-bookmark-linear' : 'i-solar-user-heart-linear'" class="icon" />
+                <span v-if="item.kind === 'save'" class="i-solar-check-linear icon notification-check" />
               </span>
               <NotificationText :item="item" />
-              <span class="notification-dot" aria-hidden="true" />
             </button>
           </li>
         </ul>
-      </div>
-    </section>
+      </section>
 
-    <footer class="popup-footer">
       <button class="action action-inbox" type="button" :disabled="working" @click="act('open-inbox')">
         <span class="i-solar-inbox-linear icon" aria-hidden="true" />
         <span>{{ $t('action_popup.inbox') }}</span>
-        <span class="i-solar-arrow-right-up-linear icon trailing" aria-hidden="true" />
       </button>
       <p v-if="failed" class="status error" role="alert">
         {{ labMessage || $t('action_popup.failed') }}
@@ -234,8 +263,6 @@ function open(item: PopupNotification) {
   --popup-danger: #a33333;
   --popup-gutter: 16px;
   --popup-row-gap: 9px;
-  --popup-notification-padding: 6px;
-  --popup-source-size: 26px;
 
   box-sizing: border-box;
   display: grid;
@@ -244,11 +271,6 @@ function open(item: PopupNotification) {
   padding-block-start: var(--popup-gutter);
   color: var(--popup-text);
   font: 13px/18px Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
-}
-
-.action-primary,
-.notifications {
-  margin: 0 var(--popup-gutter) 12px;
 }
 
 .action {
@@ -269,8 +291,8 @@ function open(item: PopupNotification) {
 
 .action-primary {
   width: calc(100% - 2 * var(--popup-gutter));
-  min-height: 42px;
-  margin-block-end: var(--popup-gutter);
+  min-height: 52px;
+  margin: 0 var(--popup-gutter) 12px;
   border-radius: 10px;
   color: #fff8f2;
   font-size: 14px;
@@ -300,12 +322,12 @@ function open(item: PopupNotification) {
 
 .popup-footer {
   border-top: 1px solid var(--popup-border);
+  background: #f7f3eb;
 }
 
 .action-inbox {
   min-height: 44px;
   justify-content: center;
-  gap: 14px;
   padding-inline: 15px;
   border-radius: 0;
   color: #67594d;
@@ -378,43 +400,20 @@ function open(item: PopupNotification) {
   flex: none;
 }
 
-.trailing {
-  width: 12px;
-  height: 12px;
-  margin-inline-start: -7px;
-}
+.notifications {
+  --popup-notification-inset: 8px;
+  --popup-notification-gap: 8px;
+  --popup-notification-status: #746c61;
+  --popup-source-size: 18px;
 
-.notifications-title {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  margin: 0 0 8px;
-  padding-inline: 4px;
-  color: var(--popup-text-muted);
-  font-size: 12px;
-  font-weight: 600;
-  line-height: 16px;
-}
-
-.notifications-title .icon {
-  width: 13px;
-  height: 13px;
-}
-
-.notification-card {
-  --popup-notification-card-padding: 4px;
-  --popup-notification-text-inset: calc(var(--popup-notification-padding) + var(--popup-source-size) + var(--popup-row-gap));
-
-  padding: var(--popup-notification-card-padding);
-  border-radius: 12px;
-  background: #fcf8f0;
-  box-shadow: inset 0 0 0 1px var(--popup-border);
+  margin: 8px var(--popup-gutter) 4px;
+  padding: 2px 4px;
 }
 
 .notification-list {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  row-gap: calc(2 * var(--popup-notification-card-padding) + 1px);
+  row-gap: 1px;
   margin: 0;
   padding: 0;
   list-style: none;
@@ -426,8 +425,8 @@ function open(item: PopupNotification) {
 
 .notification-list li + li::before {
   position: absolute;
-  inset-block-start: calc(-1px - var(--popup-notification-card-padding));
-  inset-inline: var(--popup-notification-text-inset) 9px;
+  inset-block-start: -1px;
+  inset-inline: calc(var(--popup-notification-inset) + var(--popup-source-size) + var(--popup-notification-gap)) 10px;
   block-size: 1px;
   background: var(--popup-border);
   opacity: 0.7;
@@ -435,9 +434,14 @@ function open(item: PopupNotification) {
 }
 
 .notification {
-  min-height: 44px;
-  padding-inline: var(--popup-notification-padding) 9px;
-  border-radius: 8px;
+  gap: var(--popup-notification-gap);
+  min-height: 30px;
+  padding: 6px 9px 6px var(--popup-notification-inset);
+  border-radius: 5px;
+}
+
+.notification:is(:hover:not(:disabled), :focus-visible) {
+  --popup-notification-status: var(--popup-text-muted);
 }
 
 .notification-source {
@@ -446,24 +450,21 @@ function open(item: PopupNotification) {
   flex: none;
   width: var(--popup-source-size);
   height: var(--popup-source-size);
-  border-radius: 7px;
-  background: #efeae0;
   color: #6b6156;
 }
 
-.source-subscription {
-  background: #fbe4d8;
-  color: #b4532c;
+.notification-source .icon {
+  grid-area: 1 / 1;
 }
 
-.notification-dot {
-  box-sizing: border-box;
-  width: 7px;
-  height: 7px;
-  flex: none;
-  border: 1px solid var(--popup-accent);
-  border-radius: 50%;
-  background: #F57F59;
+.notification-source .notification-check {
+  width: 8px;
+  height: 8px;
+  margin-block-start: 2px;
+}
+
+.source-subscription {
+  color: var(--popup-accent);
 }
 
 .status {

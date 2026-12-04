@@ -121,6 +121,7 @@ window.addEventListener('message', event => {
   }
 
   if (event.data?.type === 'slax-bridge-ready') {
+    const newlyReady = mountState !== 'ready'
     clearLoadTimer()
     mountState = 'ready'
     transportFailures = 0
@@ -130,6 +131,9 @@ window.addEventListener('message', event => {
       clearTimeout(waiter.timer)
       waiter.resolve()
     })
+    if (newlyReady) {
+      void runtimeBrowser.runtime.sendMessage({ target: 'slax-background', method: 'popup-bridge-ready' }).catch(() => undefined)
+    }
     return
   }
 

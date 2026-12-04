@@ -226,10 +226,8 @@
     "loading": "正在加载通知…",
     "signed_out": "登录后查看通知",
     "unavailable": "暂时无法获取通知",
-    "saved": "已收藏成功",
-    "saved_subject": "「$1」已收藏成功",
-    "new_content": "有新的未读收藏",
-    "new_content_subject": "「$1」有新的未读收藏",
+    "saved": "已存好",
+    "new_content": "有更新",
     "failed": "操作未完成，请重试。"
   }
 }

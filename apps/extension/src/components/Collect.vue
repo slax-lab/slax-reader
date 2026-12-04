@@ -160,7 +160,6 @@ const handleRuntimeMessage = (message: unknown, sender: Browser.runtime.MessageS
 
   return false
 }
-props.browser.runtime.onMessage.addListener(handleRuntimeMessage)
 
 watch(
   () => showPopup.value,
@@ -173,7 +172,8 @@ watch(
   }
 )
 
-onMounted(async () => {
+onMounted(() => {
+  props.browser.runtime.onMessage.addListener(handleRuntimeMessage)
   updateTitle()
 })
 

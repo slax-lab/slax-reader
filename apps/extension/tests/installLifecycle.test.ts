@@ -3,7 +3,6 @@ import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 const mocks = vi.hoisted(() => ({
   activate: vi.fn(async () => {}),
   reset: vi.fn(async () => {}),
-  badge: vi.fn(),
   menus: vi.fn(async () => {}),
   openTab: vi.fn(),
   hasSession: vi.fn(async () => false),
@@ -12,8 +11,8 @@ const mocks = vi.hoisted(() => ({
 }))
 vi.mock('../src/entrypoints/background/browserService', () => ({ BrowserService: {
   activateContentScripts: mocks.activate, resetContentScripts: mocks.reset,
-  setupBadge: mocks.badge, registerContextMenus: mocks.menus, openTab: mocks.openTab,
-  watchPinnedStatusChanges: vi.fn(), setToolbarNotificationDot: vi.fn()
+  registerContextMenus: mocks.menus, openTab: mocks.openTab,
+  watchPinnedStatusChanges: vi.fn(), setToolbarNotificationDot: vi.fn(), clearToolbarBookmarkChecks: vi.fn(async () => {})
 } }))
 vi.mock('../src/entrypoints/background/localeAlarm', () => ({ ensureLocaleCalibrationAlarm: mocks.alarm }))
 vi.mock('../src/entrypoints/background/localeService', () => ({ LocaleService: class {
@@ -81,7 +80,6 @@ test('first install activates only after readiness reset and preserves logged-ou
   resolveReset()
   await pending
   expect(mocks.activate).toHaveBeenCalledOnce()
-  expect(mocks.badge).toHaveBeenCalledOnce()
   expect(mocks.menus).toHaveBeenCalledOnce()
   expect(mocks.alarm).toHaveBeenCalled()
   expect(mocks.openTab).toHaveBeenCalledWith('https://reader.test/guide?from=extension')

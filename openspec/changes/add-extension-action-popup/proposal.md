@@ -5,9 +5,9 @@ The toolbar action currently enters the save flow immediately. Users need an exp
 ## What Changes
 
 - Open a browser-native action popup with Save current page, Open Inbox, and up to two clickable account notifications.
-- Indicate unread account notifications with a red dot on the toolbar icon alongside the existing saved-page checkmark.
+- Indicate unread account notifications with a coral dot on the toolbar icon alongside a brown outline check for the saved page.
 - Reuse the existing save flow, collection unread rule, and PowerSync bridge. Show one notification of each kind when both kinds are available. Clear readable save reminders when the main Inbox is shown.
-- Show each reminder on one line with a quoted subject, its full status, and a coral dot at the end of the row.
+- Show each reminder on one line with its subject followed by a short status in a compact warm group.
 - Use the Web's warm paper and accent roles in this popup through Extension-owned styles. Keep the existing Extension surfaces and PDF guidance profiles.
 - Store save reminder dismissals and the Inbox checkpoint in the current browser. Reuse the existing subscription cursor and upload path. No database migration or new HTTP endpoint is required.
 
@@ -36,3 +36,17 @@ The requester asked to lighten the popup background to match the Web Inbox in li
 The requester asked for a visibly inactive treatment for the saving and saved states. The loading dots match the muted label and sit directly on the paper surface. The saved label and completion icon use the primary action's accent on the same paper surface.
 
 The requester asked for a short fade when saving becomes saved and when saved becomes readable.
+
+On 2026-12-03 the requester approved replacing the dedicated popup port with an account-verified session snapshot and single request messages. The revised implementation reuses the existing PowerSync status and table-change events, retains the Web-confirmed Inbox checkpoint and its dismissal rules, and checks that a save is handled once after collector reinjection.
+
+On 2026-12-04 the requester approved implementing the refined 320 CSS pixel notification preview. The heading and rows share one warm group. Both notification types show their titles and statuses separately, with two title lines available and middle truncation for longer subjects.
+
+After trying the Chromium preview, the requester asked to remove the visible heading and the in-popup unread markers, give each subject and status one line with end ellipsis, and replace the green toolbar badge with a brown outline check. Focus outside the native popup closes it. Analytics will be planned separately.
+
+The requester then specified one shared line for the subject and its short status. The status stays fully visible, and long subjects keep their start and end with an ellipsis in the middle.
+
+The requester asked to separate the top save action from the lower navigation area, shorten the notification group to between one half and two thirds of its previous height, and remove the arrow beside Inbox.
+
+The requester approved one light, warm surface for the notifications and Inbox below the divider. Keep the notification inset, row separators, and existing heights. The centered Inbox action remains full width, and navigation keeps its current destinations. The top save action is 52 CSS pixels high.
+
+The requester then approved opening a subscription reminder in the matching Inbox collection with a one-time `sub_code` query. Once Inbox selects the collection, it removes the query without adding a history entry. Subsequent collection switches use the existing Inbox behavior.

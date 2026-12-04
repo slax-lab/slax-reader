@@ -1,15 +1,15 @@
 import { createApp } from 'vue'
 
 import CollectPopup from '@/components/Collect.vue'
-import { mountPdfCollectSurface } from '@/utils/pdfSurface'
 import SidePanel from '@/components/SidePanel.vue'
 
 import { MessageTypeAction } from '@/config/message'
 
 import { initializeLocaleClient } from '@/utils/localeClient'
 import { startLocaleRelay } from '@/utils/localeRelay'
-import { startPopupInboxRelay } from '@/utils/popupInboxRelay'
+import { mountPdfCollectSurface } from '@/utils/pdfSurface'
 import { watchPinnedStatus } from '@/utils/pinnedStatus'
+import { startPopupInboxRelay } from '@/utils/popupInboxRelay'
 
 import '@/styles/reset.scss'
 import 'uno.css'
@@ -78,6 +78,7 @@ export default defineContentScript({
       }
     })
 
+    if (invalidated) return
     collectUI.mount()
 
     // Register the probe as soon as the collector can receive commands. The sidebar may

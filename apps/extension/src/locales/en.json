@@ -226,10 +226,8 @@
     "loading": "Loading notifications…",
     "signed_out": "Sign in to see notifications",
     "unavailable": "Notifications are unavailable",
-    "saved": "Saved successfully",
-    "saved_subject": "「$1」 saved successfully",
-    "new_content": "New unread saves",
-    "new_content_subject": "「$1」 has unread saves",
+    "saved": "saved",
+    "new_content": "has updates",
     "failed": "Could not complete this action. Try again."
   }
 }

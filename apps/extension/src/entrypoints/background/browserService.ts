@@ -6,8 +6,9 @@ import type { ScriptPublicPath } from 'wxt/utils/inject-script'
 type AuthSession = { checkLogin: () => Promise<boolean> }
 type CollectAuthSession = { checkLogin: (tab: Browser.tabs.Tab) => Promise<boolean> }
 const CONTENT_SCRIPT_READY_TABS = 'content-script-ready-tabs'
+const TOOLBAR_TAB_BOOKMARKS = 'slax:toolbar-tab-bookmarks'
 
-async function notificationIcon(size: number, path: string): Promise<ImageData> {
+async function renderToolbarIcon(size: number, path: string, saved: boolean, unread: boolean): Promise<ImageData> {
   const canvas = new OffscreenCanvas(size, size)
   const context = canvas.getContext('2d')
   if (!context) throw new Error('Toolbar icon canvas is unavailable')
@@ -17,13 +18,29 @@ async function notificationIcon(size: number, path: string): Promise<ImageData> 
   context.drawImage(icon, 0, 0, size, size)
   icon.close()
 
-  context.beginPath()
-  context.arc(size * 0.82, size * 0.18, size * 0.163, 0, 2 * Math.PI)
-  context.fillStyle = '#F57F59'
-  context.fill()
-  context.strokeStyle = '#71351f'
-  context.lineWidth = size * 0.028
-  context.stroke()
+  if (saved) {
+    context.beginPath()
+    context.moveTo(size * 0.67, size * 0.78)
+    context.lineTo(size * 0.76, size * 0.88)
+    context.lineTo(size * 0.91, size * 0.69)
+    context.lineCap = 'round'
+    context.lineJoin = 'round'
+    context.strokeStyle = '#FAF8F2'
+    context.lineWidth = size * 0.16
+    context.stroke()
+    context.strokeStyle = '#9A5233'
+    context.lineWidth = size * 0.078
+    context.stroke()
+  }
+  if (unread) {
+    context.beginPath()
+    context.arc(size * 0.82, size * 0.18, size * 0.145, 0, 2 * Math.PI)
+    context.fillStyle = '#F57F59'
+    context.fill()
+    context.strokeStyle = '#71351f'
+    context.lineWidth = size * 0.028
+    context.stroke()
+  }
   return context.getImageData(0, 0, size, size)
 }
 
@@ -34,33 +51,87 @@ export const logTabMessageError = (message: string, error: unknown) => {
 export class BrowserService {
   private static toolbarDot: boolean | undefined
   private static toolbarIconWrite = Promise.resolve()
+  private static toolbarImages = new Map<string, Record<string, ImageData>>()
 
   static openTab(url: string): void {
     browser.tabs.create({ url })
   }
 
-  static setupBadge(): void {
-    browser.action.setBadgeBackgroundColor({ color: '#10b981' })
-    browser.action.setBadgeTextColor({ color: '#fff' })
+  private static queueToolbarIconWrite(update: () => Promise<void>): Promise<void> {
+    const next = this.toolbarIconWrite.then(update)
+    this.toolbarIconWrite = next.catch(() => undefined)
+    return next
+  }
+
+  private static async getToolbarTabBookmarks(): Promise<Record<number, boolean>> {
+    const stored = (await browser.storage.session.get(TOOLBAR_TAB_BOOKMARKS))[TOOLBAR_TAB_BOOKMARKS] as Record<number, boolean> | undefined
+    return stored ?? {}
+  }
+
+  private static async getToolbarIcon(saved: boolean, unread: boolean) {
+    const path = browser.runtime.getManifest().action!.default_icon as Record<string, string>
+    if (!saved && !unread) return { path }
+    const key = `${saved}:${unread}`
+    let imageData = this.toolbarImages.get(key)
+    if (!imageData) {
+      imageData = Object.fromEntries(await Promise.all(
+        Object.entries(path).map(async ([size, icon]) => [size, await renderToolbarIcon(Number(size), icon, saved, unread)] as const)
+      ))
+      this.toolbarImages.set(key, imageData)
+    }
+    return { imageData }
   }
 
   static setToolbarNotificationDot(visible: boolean): void {
     if (this.toolbarDot === visible) return
     this.toolbarDot = visible
-    this.toolbarIconWrite = this.toolbarIconWrite.then(async () => {
+    void this.queueToolbarIconWrite(async () => {
       if (this.toolbarDot !== visible) return
-      const path = browser.runtime.getManifest().action!.default_icon as Record<string, string>
-      if (!visible) {
-        await browser.action.setIcon({ path })
-        return
-      }
-      const icons = await Promise.all(
-        Object.entries(path).map(async ([size, icon]) => [size, await notificationIcon(Number(size), icon)] as const)
-      )
-      if (this.toolbarDot === visible) await browser.action.setIcon({ imageData: Object.fromEntries(icons) })
+      const tabs = await this.getToolbarTabBookmarks()
+      const defaultIcon = await this.getToolbarIcon(false, visible)
+      const savedIcon = Object.values(tabs).includes(true) ? await this.getToolbarIcon(true, visible) : defaultIcon
+      if (this.toolbarDot !== visible) return
+      await browser.action.setIcon(defaultIcon)
+      await Promise.allSettled(Object.entries(tabs).map(([tabId, saved]) =>
+        browser.action.setIcon({ ...(saved ? savedIcon : defaultIcon), tabId: Number(tabId) })
+      ))
     }).catch(error => {
       if (this.toolbarDot === visible) this.toolbarDot = undefined
       console.warn('[popup] Toolbar notification dot could not be updated:', error)
+    })
+  }
+
+  static setToolbarBookmarkSaved(tabId: number, saved: boolean): Promise<void> {
+    return this.queueToolbarIconWrite(async () => {
+      const tabs = await this.getToolbarTabBookmarks()
+      if (!saved && tabs[tabId] === undefined) return
+      const icon = await this.getToolbarIcon(saved, this.toolbarDot === true)
+      await browser.action.setIcon({ ...icon, tabId })
+      if (tabs[tabId] === saved) return
+      // Tab icons override the global icon, including after the saved mark has been cleared.
+      tabs[tabId] = saved
+      await browser.storage.session.set({ [TOOLBAR_TAB_BOOKMARKS]: tabs })
+    })
+  }
+
+  static clearToolbarBookmarkChecks(): Promise<void> {
+    return this.queueToolbarIconWrite(async () => {
+      const tabs = await this.getToolbarTabBookmarks()
+      const savedTabs = Object.keys(tabs).map(Number).filter(tabId => tabs[tabId])
+      if (!savedTabs.length) return
+      const icon = await this.getToolbarIcon(false, this.toolbarDot === true)
+      await Promise.allSettled(savedTabs.map(tabId => browser.action.setIcon({ ...icon, tabId })))
+      savedTabs.forEach(tabId => { tabs[tabId] = false })
+      await browser.storage.session.set({ [TOOLBAR_TAB_BOOKMARKS]: tabs })
+    })
+  }
+
+  static forgetToolbarTab(tabId: number): Promise<void> {
+    return this.queueToolbarIconWrite(async () => {
+      const tabs = await this.getToolbarTabBookmarks()
+      if (tabs[tabId] === undefined) return
+      delete tabs[tabId]
+      await browser.storage.session.set({ [TOOLBAR_TAB_BOOKMARKS]: tabs })
     })
   }
 
