@@ -203,7 +203,7 @@ async function open(item: PopupNotification) {
 
 <template>
   <main v-if="visible" class="action-popup" :lang="getExtensionLocale()">
-    <button class="action action-primary" type="button" :disabled="saveDisabled" @click="act(bookmark.state === 'readable' ? 'open-bookmark' : 'save')">
+    <button v-if="bookmark.state !== 'current-reader'" class="action action-primary" type="button" :disabled="saveDisabled" @click="act(bookmark.state === 'readable' ? 'open-bookmark' : 'save')">
       <span class="sr-only" aria-live="polite">{{ saveLabel }}</span>
       <Transition name="save-status" :mode="fadeSaveStatus ? 'out-in' : 'default'" :css="fadeSaveStatus">
         <span :key="bookmark.state" class="action-primary-content" :data-state="bookmark.state" aria-hidden="true">
@@ -268,7 +268,6 @@ async function open(item: PopupNotification) {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   width: 320px;
-  padding-block-start: var(--popup-gutter);
   color: var(--popup-text);
   font: 13px/18px Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
 }
@@ -292,7 +291,7 @@ async function open(item: PopupNotification) {
 .action-primary {
   width: calc(100% - 2 * var(--popup-gutter));
   min-height: 52px;
-  margin: 0 var(--popup-gutter) 12px;
+  margin: var(--popup-gutter) var(--popup-gutter) 12px;
   border-radius: 10px;
   color: #fff8f2;
   font-size: 14px;
@@ -321,8 +320,11 @@ async function open(item: PopupNotification) {
 }
 
 .popup-footer {
-  border-top: 1px solid var(--popup-border);
   background: #f7f3eb;
+}
+
+.action-primary + .popup-footer {
+  border-top: 1px solid var(--popup-border);
 }
 
 .action-inbox {

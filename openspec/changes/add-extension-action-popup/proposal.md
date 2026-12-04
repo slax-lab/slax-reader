@@ -50,3 +50,5 @@ The requester asked to separate the top save action from the lower navigation ar
 The requester approved one light, warm surface for the notifications and Inbox below the divider. Keep the notification inset, row separators, and existing heights. The centered Inbox action remains full width, and navigation keeps its current destinations. The top save action is 52 CSS pixels high.
 
 The requester then approved opening a subscription reminder in the matching Inbox collection with a one-time `sub_code` query. Once Inbox selects the collection, it removes the query without adding a history entry. Subsequent collection switches use the existing Inbox behavior.
+
+The requester approved the Chromium previews of the popup on the current bookmark's reader page. When View details would reopen the same bookmark, the primary action area and its divider disappear. With notifications, the existing warm navigation surface starts at the top. Without notifications, the popup consists of the centered 44 CSS pixel Inbox action. Other reader destinations remain available from the primary action, and the toolbar saved check stays visible.

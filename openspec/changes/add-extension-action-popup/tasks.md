@@ -26,6 +26,7 @@
 - [x] Fit each subject and its short status on a shared line with a middle ellipsis for long subjects.
 - [x] Group the compact notifications and Inbox below the save separator and verify the native popup layout.
 - [x] Open subscription reminders in the matching Inbox collection and consume the one-time query without changing the existing reminder cutoff.
+- [x] Hide the redundant primary action and divider on the bookmark's own reader page.
 
 ## 2. Verification
 

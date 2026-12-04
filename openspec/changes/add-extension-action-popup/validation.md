@@ -1,5 +1,11 @@
 # Verification
 
+## Hide the current reader's redundant action in Extension `1.17.2`
+
+- In the unpacked Chromium `1.17.2` build, verified the 320 CSS pixel popup on the current reader page at 121 CSS pixels with two reminders and 44 CSS pixels without reminders. The primary action and its divider were absent, the saved toolbar check remained visible, and the full-width Inbox action opened Inbox. The original webpage and another shared reader kept the 52 CSS pixel View details action and opened the saved reader when selected.
+- Used an isolated loopback fixture for the account, reader pages, and bridge responses. The unpacked Extension and native popup were real. The fixture did not use a deployed PowerSync stream or a production account.
+- Verified that the regression test failed before the change. All 151 Extension tests, the Extension type check, targeted ESLint, the WXT Chrome build, and all 18 Extension release tooling tests passed. Strict OpenSpec validation passed for 218 items. The requester approved version `1.17.2`.
+
 ## Extension version `1.17.1`
 
 - On 2026-12-04, the requester asked for another Extension version increase. The follow-up raises the source package from `1.17.0` to `1.17.1`.

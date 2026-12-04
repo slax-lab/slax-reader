@@ -6,6 +6,8 @@ const mocks = vi.hoisted(() => ({
   menus: vi.fn(async () => {}),
   openTab: vi.fn(),
   hasSession: vi.fn(async () => false),
+  getToken: vi.fn<() => Promise<string | null>>(async () => null),
+  lookup: vi.fn<() => Promise<unknown>>(async () => null),
   status: vi.fn(async () => ({ ok: false })),
   alarm: vi.fn(async () => {})
 }))
@@ -21,11 +23,11 @@ vi.mock('../src/entrypoints/background/localeService', () => ({ LocaleService: c
   invalidateSession = async () => {}
 } }))
 vi.mock('../src/entrypoints/background/sessionService', () => ({
-  SessionService: class { getToken = async () => null; hasSession = mocks.hasSession; clearSession = async () => true },
-  getTokenIdentityKeys: () => new Set(), getSessionAccountKey: async () => null, userInfoMatchesIdentity: () => false
+  SessionService: class { getToken = mocks.getToken; hasSession = mocks.hasSession; clearSession = async () => true },
+  getTokenIdentityKeys: (token: string | null) => new Set(token ? ['reader'] : []), getSessionAccountKey: async () => null, userInfoMatchesIdentity: () => false
 }))
 vi.mock('../src/entrypoints/background/bridgeService', () => ({
-  BridgeService: class { status = mocks.status; teardown = async () => {} }, canUseBridgeState: () => false
+  BridgeService: class { status = mocks.status; lookup = mocks.lookup; teardown = async () => {} }, canUseBridgeState: () => false
 }))
 vi.mock('../src/entrypoints/background/storageService', () => ({ StorageService: class { clearUserData = async () => {} } }))
 vi.mock('../src/entrypoints/background/metricService', () => ({ MetricService: class {} }))
@@ -37,6 +39,7 @@ let toolbar: ReturnType<typeof event>
 let messages: ReturnType<typeof event>
 const setPopup = vi.fn(async () => {})
 const createTab = vi.fn(async () => {})
+const getTab = vi.fn<() => Promise<{ id: number; url: string }>>()
 const updateTab = vi.fn(async () => {})
 const queryTabs = vi.fn(async (): Promise<{ id: number; url: string }[]> => [])
 
@@ -45,6 +48,8 @@ beforeEach(async () => {
   mocks.activate.mockResolvedValue(undefined)
   mocks.reset.mockResolvedValue(undefined)
   mocks.hasSession.mockResolvedValue(false)
+  mocks.getToken.mockResolvedValue(null)
+  mocks.lookup.mockResolvedValue(null)
   mocks.status.mockResolvedValue({ ok: false })
   installed = event()
   toolbar = event()
@@ -58,7 +63,7 @@ beforeEach(async () => {
     cookies: { onChanged: event() }, alarms: { onAlarm: event() },
     webRequest: { onCompleted: event() },
     runtime: { id: 'test', getURL: (path: string) => `chrome-extension://test${path}`, onConnect: event(), onInstalled: installed, onMessage: messages, setUninstallURL: vi.fn() },
-    tabs: { query: queryTabs, create: createTab, update: updateTab, onUpdated: event(), onRemoved: event(), onActivated: event() },
+    tabs: { query: queryTabs, get: getTab, create: createTab, update: updateTab, onUpdated: event(), onRemoved: event(), onActivated: event() },
     action: { onClicked: toolbar, setPopup }, contextMenus: { onClicked: event() }, commands: { onCommand: event() }
   })
   vi.spyOn(console, 'log').mockImplementation(() => {})
@@ -114,6 +119,33 @@ test('signed-out toolbar clicks and stale popup actions use the same login tab',
   }
   expect(createTab).toHaveBeenCalledOnce()
   expect(updateTab).toHaveBeenCalledWith(2, { active: true })
+})
+
+test('opens the bookmark reader only when it differs from the active reader page', async () => {
+  const id = 'a0c8ef29-bdbf-40bc-acc9-869dc38a2d1a'
+  const ownReader = `https://reader.test/b/${id}`
+  const sharedReader = 'https://share.reader.test/b/7fafd15f-1d69-4f36-a9a1-41b6779fa670'
+  vi.stubEnv('SHARE_BASE_URL', 'https://share.reader.test')
+  mocks.hasSession.mockResolvedValue(true)
+  mocks.getToken.mockResolvedValue('fixture-token')
+  mocks.lookup.mockResolvedValue({ state: 'synced', hasSynced: true, userKey: 'reader', bookmark: { uuid: id, readable: true, status: 'success' } })
+  const popupMessage = (method: string, url: string) => {
+    getTab.mockResolvedValue({ id: 1, url })
+    return new Promise(resolve => messages.addListener.mock.calls[0][0](
+      { target: 'action-popup', method, tabId: 1, url }, { id: 'test', url: 'chrome-extension://test/popup.html' }, resolve
+    ))
+  }
+
+  const current = { state: 'current-reader' }
+  expect(await popupMessage('bookmark-state', ownReader + '?from=inbox#paragraph')).toEqual({ ok: true, bookmark: current })
+  expect(await popupMessage('open-bookmark', ownReader)).toEqual({ ok: false, bookmark: current })
+  expect(createTab).not.toHaveBeenCalled()
+
+  for (const source of [sharedReader, 'https://example.test/article']) {
+    expect(await popupMessage('bookmark-state', source)).toEqual({ ok: true, bookmark: { state: 'readable', id } })
+  }
+  expect(await popupMessage('open-bookmark', sharedReader)).toEqual({ ok: true })
+  expect(createTab).toHaveBeenCalledExactlyOnceWith({ url: ownReader })
 })
 
 test('query failure does not interrupt installation and does not expose raw errors', async () => {

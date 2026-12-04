@@ -62,13 +62,21 @@ The Extension SHALL open a native action popup from the toolbar and its action s
 
 #### Scenario: Distinguish the main action, notification list, and Inbox
 
-- **WHEN** the popup opens in its native frame
+- **WHEN** the popup opens in its native frame on a page with an available primary action
 - **THEN** Save is the 52 CSS pixel filled primary action above a full-width divider that starts the notification and Inbox navigation area
 - **AND** the 320 CSS pixel panel uses the Web Inbox light background, with a shared light warm surface across notifications and Inbox below the divider
 - **AND** each notification has a 30 CSS pixel full-row hit area, and a text-aligned divider separates two rows within a 65 CSS pixel group
 - **AND** the Inbox icon and label are centered together in the full-width 44 CSS pixel action below the notifications
 - **AND** the rows use line icons to distinguish followed collections from completed saves
 - **AND** the Save action and notification group sit 16 CSS pixels from both popup sides, and keyboard focus remains visible within the controls
+
+#### Scenario: The current tab already displays the saved reader
+
+- **WHEN** the current Slax Reader page identifies the same readable bookmark as the View details destination
+- **THEN** the primary action area, its spacing, and its divider are hidden, while the toolbar saved check remains visible
+- **AND** the notification and Inbox surface starts at the top of the popup
+- **AND** when there are no notifications, the popup contains the 44 CSS pixel full-width Inbox action
+- **AND** a different reader destination remains available through View details
 
 ### Requirement: Local account reminders
 
