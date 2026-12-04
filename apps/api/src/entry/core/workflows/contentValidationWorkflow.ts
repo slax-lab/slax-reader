@@ -58,7 +58,7 @@ export class ContentValidationWorkflow extends WorkflowEntrypoint<Env, ContentVa
       return
     }
 
-    // Step 1: 通过 DO 渲染截图写入 R2，即使超时也检查 R2 是否已有截图
+    // Step 1: 由 Browser Worker 渲染截图并写入 R2，即使超时也检查 R2 是否已有截图
     const expectedKey = deriveScreenshotKey(contentKey)
     const screenshotKey = await step.do(
       'take-screenshot',
@@ -71,7 +71,7 @@ export class ContentValidationWorkflow extends WorkflowEntrypoint<Env, ContentVa
           const fetcher = new SlaxFetch(this.env)
           return await fetcher.screenshot(contentKey)
         } catch (e) {
-          // 截图可能已完成但 DO 响应超时，检查 R2 里有没有
+          // 截图可能已写入 R2 但 Browser 响应超时，检查 R2 里有没有
           const obj = await this.env.OSS.head(expectedKey)
           if (obj) {
             console.log(`Screenshot already exists in R2 despite error, continuing: ${expectedKey}`)

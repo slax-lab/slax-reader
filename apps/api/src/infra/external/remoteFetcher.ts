@@ -3,6 +3,7 @@ import { fetchResponse, fetchResult } from '@/utils/browser'
 import { createPublicFetch, publicFetch } from '@/utils/publicFetch'
 import { publicTarget } from '@/utils/publicTargetPolicy'
 import { DajialaArticleUnavailableError } from '@/const/err'
+import { deriveScreenshotKey } from '@/utils/async'
 
 export interface ZyteResponse {
   url: string
@@ -257,21 +258,22 @@ export class SlaxFetch {
     }
   }
 
+  /** Renders stored article HTML in the Browser Worker and stores the JPEG beside its validation key. */
   public async screenshot(contentKey: string): Promise<string> {
     try {
-      const doNs = this.priEnv.SCREENSHOT_BROWSER
-      const doId = Math.floor(Math.random() * 5)
-      const doStub = doNs.get(doNs.idFromName(`${doId}`))
-      const resp = await doStub.fetch('http://internal', {
+      const screenshotKey = deriveScreenshotKey(contentKey)
+      const htmlObj = await this.priEnv.OSS.get(contentKey)
+      if (!htmlObj) throw new FetchError(404, `HTML not found in R2: ${contentKey}`)
+      const resp = await this.priEnv.SlaxBrowser.fetch('https://browser.internal/screenshot', {
         method: 'POST',
-        body: JSON.stringify({ contentKey })
+        body: await htmlObj.text(),
+        headers: { 'Content-Type': 'text/html; charset=utf-8' }
       })
       if (!resp.ok) {
         const errBody = await resp.text().catch(() => '')
-        throw new FetchError(resp.status, `Screenshot DO Error: ${resp.status}, body: ${errBody.slice(0, 500)}`)
+        throw new FetchError(resp.status, `Screenshot Browser Error: ${resp.status}, body: ${errBody.slice(0, 500)}`)
       }
-
-      const { screenshotKey } = (await resp.json()) as { screenshotKey: string }
+      await this.priEnv.OSS.put(screenshotKey, await resp.arrayBuffer(), { httpMetadata: { contentType: 'image/jpeg' } })
       return screenshotKey
     } catch (e) {
       console.error(`screenshot failed: ${e}`)

@@ -5,7 +5,7 @@
 1. 安装依赖，配置 api.toml，在 deploy/local/.env 填写 Prisma 的两个 URL 和 Cloudflare 工具凭据（自动加载），执行 `pnpm api -- gen:all`。占位 URL 仅可生成客户端。
 2. 使用原生 Wrangler 的 `name`、`services`、`[env.*]`，不使用自定义 `[workers.*]`。Core 采用所选环境的 name，AI/Browser 使用 AIGC（或 VECTOR）/SlaxBrowser 服务名称；可通过 EDGE 服务绑定指定 Edge 名称，通过 OBJECTS 服务绑定指定 Objects 名称（默认把 Core 名称中的 `reader-core` 换成 `reader-objects`）。设置该环境的 BACKEND_API_PREFIX 和前端/图片/PowerSync URL。远程 API origin 必须是真实 HTTPS，只有 Edge 公开 HTTP。
 3. 创建自己的 D1、KV、R2、队列、五个 1024 维 cosine Vectorize 索引，配置 PostgreSQL/Hyperdrive、PowerSync。`resources` 默认仅列计划，`--apply` 才创建缺失资源并输出 ID，需账号与 API token；Hyperdrive/数据库/外部服务不由它创建。模板的 SlaxTwitterFxembed 是外部 `fxembed` 服务，需自行部署实现或提供等价服务名。Cloudflare 账号需具备这些产品及 Browser Rendering 的权限。
-4. 保留逻辑 binding 名称，自定义物理资源名。队列映射使用原生 producer binding，导入死信队列通过 IMPORT_OTHER 消费者的 dead_letter_queue 关联。配置原文件不被改写。环境间隔离物理队列和 Workflow 名称。
+4. 保留逻辑 binding 名称，自定义物理资源名。队列映射使用原生 producer binding，导入死信队列通过 IMPORT_OTHER 消费者的 dead_letter_queue 关联。配置原文件不被改写。环境间隔离物理队列和 Workflow 名称。每个 `[[workflows]]` 行设置 `default_retention = { success_retention = "1 day", error_retention = "3 days" }`：已完成和终止的实例保留 1 天，出错的实例保留 3 天。该设置只随 Core 发布，部署脚本生成 AI 配置时会去掉它，因为 Wrangler 不允许在引用其他 Worker 的 Workflow 绑定上设置保留期。保留期只作用于部署之后新建的实例。
 5. 已有安装必须保留原 Worker 名、资源 ID、DO migration tags/classes 与所有历史迁移，模板不是生产配置的替代品。远程 D1/fulltext 与 PostgreSQL/logs 迁移需独立核对目标并运行开发文档中的对应命令。
 6. Secret 使用 Cloudflare Worker secrets；本地使用忽略的 `deploy/local/.dev.vars`。Edge/Core/AI/Vector 配置同一个 EDGE_SHARED_SECRET，按功能配置 JWT、Hashids、支付、OAuth、模型和 PowerSync 等凭据（完整 Env 契约在 apps/api/worker-configuration.d.ts）。不要写进 TOML。支付/OAuth 等提供方的回调域名也要配置为自己的 origin。
 
@@ -32,9 +32,9 @@ pnpm api -- secrets:sync --from ~/slax-secrets/prod.env --dry-run   # 新增 Wor
 | Edge（公开） | 不设置，就近运行 | HTTP 入口：CORS、缓存、图片代理、鉴权，转发到 Core 或 AI；`ContentEntry`；队列消费者、cron 和 Email Routing 的接收方，收到的事件原样转给 Core 的内部主机 `jobs.internal` |
 | Core | `aws:ap-southeast-1` | `AI_ROUTES` 以外的 Reader 路由；通过内部主机 `jobs.internal` 执行的队列、cron 和 newsletter 邮件处理；六个 Workflow、`VectorPreferenceObject` |
 | AI | `aws:ap-southeast-1` | `apps/api/src/const/routes.ts` 中 `AI_ROUTES` 列出的路由（AIGC、概要/大纲、搜索、推荐、向量刷新）和 `AiEntry` 向量 RPC |
-| Objects | `aws:ap-southeast-1` | `SlaxJieba`、`SlaxWebSocketServer`、`ScreenshotBrowser` 三个 Durable Object，不提供 HTTP |
+| Objects | `aws:ap-southeast-1` | `SlaxJieba`、`SlaxWebSocketServer` 两个 Durable Object，以及保留命名空间的 `ScreenshotBrowser` 空壳；不提供 HTTP |
 | Vector | `aws:us-east-1` | 不带 tag 的 `/v1/bookmark/search` 语义步骤（查询向量化、一次带向量的 V5 文章查询、按平台均值去中心化打分），通过内部主机 `vector.internal/search` 提供给 AI 的 `VECTOR_SEARCH` 绑定；只绑定 `VECTOR_V5_ARTICLE`，没有路由 |
-| Browser | 不设置 | `SlaxBrowser`（不变） |
+| Browser | 不设置 | `SlaxBrowser`：固定单实例，执行无头抓取和内容校验截图；最后一个任务结束 5 秒后关闭浏览器。截图的 R2 读写由 Core 完成 |
 
 placement 由 `apps/api/script/deploy/config.ts` 的 `DATABASE_REGION` 决定，即离主 PostgreSQL 最近的区域。私有配置中出现 `[placement]` 会在任何远程操作前被拒绝。Core 和 Edge 保留原有的 `SlaxJieba`、`SlaxWebSocketServer`、`ScreenshotBrowser` 命名空间，由返回 410 的空壳类承接（`apps/api/src/entry/retired.ts`），这些数据不会被删除。MCP Server 已下线，其 `SlaxMcpServer` 命名空间连同保存的会话一起删除：只要账号中还有这个命名空间，发布就会给 Edge 和 Core 加上 `retire-mcp-v1`（`deleted_classes = ["SlaxMcpServer"]`，见下文），私有迁移历史无需修改。Objects 使用独立迁移标签 `objects-v1`。
 

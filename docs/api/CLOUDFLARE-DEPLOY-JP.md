@@ -5,7 +5,7 @@
 1. 依存関係をインストールし、api.toml と deploy/local/.env（Prisma の二つの URL と Cloudflare 認証情報、自動ロード）を設定して `pnpm api -- gen:all` を実行します。仮 URL はクライアント生成専用です。
 2. Wrangler 標準の name、services、[env.*] を使用します。独自の [workers.*] は不要です。Core は環境の name、AI/Browser は AIGC/VECTOR と SlaxBrowser のサービス名を使います。EDGE サービスで公開 Worker 名、OBJECTS サービスで Objects Worker 名を指定できます（既定は Core 名の `reader-core` を `reader-objects` に置き換えた名前）。リモート API は HTTPS を使用し、公開 HTTP は Edge のみです。
 3. D1・KV・R2・キュー・五つの 1024 次元 cosine Vectorize・PostgreSQL/Hyperdrive・PowerSync を用意します。resources は計画のみ、--apply は自分の account/token で不足リソースを作り ID を表示します。Hyperdrive・DB・外部サービスは作成しません。外部 `fxembed`（SlaxTwitterFxembed）は別途用意します。Browser Rendering を含む各製品の権限が必要です。
-4. 論理 binding 名を維持し、物理名を設定します。キューは producer binding と IMPORT_OTHER の dead_letter_queue で関連付けます。元の設定ファイルは変更しません。環境ごとにキューと Workflow 名を分離してください。
+4. 論理 binding 名を維持し、物理名を設定します。キューは producer binding と IMPORT_OTHER の dead_letter_queue で関連付けます。元の設定ファイルは変更しません。環境ごとにキューと Workflow 名を分離してください。各 `[[workflows]]` 行に `default_retention = { success_retention = "1 day", error_retention = "3 days" }` を設定し、完了・終了したインスタンスは 1 日、エラーのインスタンスは 3 日保持します。この設定は Core だけが公開し、他 Worker の Workflow を参照する binding には Wrangler が保持期間を許可しないため、デプロイスクリプトは AI の設定から取り除きます。デプロイ後に作成されたインスタンスにのみ適用されます。
 5. 既存環境では Worker 名・リソース ID・DO migration tags/classes・履歴を維持します。テンプレートで本番履歴を置換しないでください。リモート D1/fulltext と PostgreSQL/logs のマイグレーションは、開発ガイドのコマンドで対象を確認して別途実行します。
 6. 秘密は Worker secrets、本地では無視対象の `.dev.vars` を使います。Edge/Core/AI/Vector の EDGE_SHARED_SECRET は同一にします。JWT・Hashids・決済・OAuth・モデル・PowerSync の設定は Env 契約を参照してください。TOML に秘密を書かず、提供者の callback URL も独自 origin に設定します。
 
@@ -32,9 +32,9 @@ pnpm api -- secrets:sync --from ~/slax-secrets/prod.env --dry-run   # Worker を
 | Edge（公開） | 指定なし（利用者の近く） | HTTP 入口：CORS、キャッシュ、画像プロキシ、認証と Core/AI への転送、`ContentEntry`、キュー consumer・cron・Email Routing の受信先（各イベントをそのまま Core の内部ホスト `jobs.internal` に転送） |
 | Core | `aws:ap-southeast-1` | `AI_ROUTES` 以外の Reader ルート、内部ホスト `jobs.internal` 経由のキュー・cron・newsletter メール処理、六つの Workflow、`VectorPreferenceObject` |
 | AI | `aws:ap-southeast-1` | `apps/api/src/const/routes.ts` の `AI_ROUTES`（AIGC、概要/アウトライン、検索、推薦、ベクトル更新）と `AiEntry` ベクトル RPC |
-| Objects | `aws:ap-southeast-1` | `SlaxJieba`、`SlaxWebSocketServer`、`ScreenshotBrowser` の Durable Object（HTTP なし） |
+| Objects | `aws:ap-southeast-1` | `SlaxJieba`、`SlaxWebSocketServer` の Durable Object と、名前空間を保持する `ScreenshotBrowser` のスタブ（HTTP なし） |
 | Vector | `aws:us-east-1` | タグなし `/v1/bookmark/search` のセマンティック処理（クエリのベクトル化、値付きの V5 記事クエリ 1 回、プラットフォーム平均を除いたスコア）。内部ホスト `vector.internal/search` で AI の `VECTOR_SEARCH` binding に提供。`VECTOR_V5_ARTICLE` のみを bind し、ルートなし |
-| Browser | 指定なし | `SlaxBrowser`（変更なし） |
+| Browser | 指定なし | `SlaxBrowser`：固定の単一インスタンスでヘッドレス取得とコンテンツ検証のスクリーンショットを処理し、最後のタスク終了 5 秒後にブラウザを閉じます。スクリーンショットの R2 読み書きは Core が行います |
 
 placement は `apps/api/script/deploy/config.ts` の `DATABASE_REGION`（主 PostgreSQL に最も近いリージョン）が決めます。非公開設定の `[placement]` はリモート操作前に拒否されます。Core と Edge は既存の `SlaxJieba`・`SlaxWebSocketServer`・`ScreenshotBrowser` namespace を 410 を返すスタブクラス（`apps/api/src/entry/retired.ts`）で保持し、そのデータは削除しません。廃止した MCP Server の `SlaxMcpServer` namespace は保存済みセッションごと削除します。アカウントにこの namespace が残っている間、リリースは Edge と Core に `retire-mcp-v1`（`deleted_classes = ["SlaxMcpServer"]`）を加えます（下記参照）。非公開の migration 履歴を変更する必要はありません。Objects は独自の migration tag `objects-v1` を持ちます。
 

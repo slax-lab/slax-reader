@@ -283,7 +283,11 @@ export function workerConfig(config: ApiConfig, target: Target, local = false, m
     output.workflows = rows(output.workflows).map(workflow => {
       const result = { ...workflow }
       if (target === 'core') delete result.script_name
-      else result.script_name = names.core
+      else {
+        // Wrangler rejects default_retention on a binding to another Worker's Workflow; Core publishes it.
+        result.script_name = names.core
+        delete result.default_retention
+      }
       return result
     })
   if (target === 'objects') output.migrations = structuredClone(OBJECTS_MIGRATIONS)

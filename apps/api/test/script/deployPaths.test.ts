@@ -110,6 +110,8 @@ describe('single API configuration', () => {
     expect(edge.durable_objects).toBeUndefined()
     for (const workflow of core.workflows as TomlTable[]) expect(workflow.script_name).toBeUndefined()
     for (const workflow of ai.workflows as TomlTable[]) expect(workflow.script_name).toBe('custom-core')
+    for (const workflow of core.workflows as TomlTable[]) expect(workflow.default_retention).toEqual({ success_retention: '1 day', error_retention: '3 days' })
+    for (const workflow of ai.workflows as TomlTable[]) expect(workflow.default_retention).toBeUndefined()
     for (const output of [edge, objects, browser]) expect(output.workflows).toBeUndefined()
     expect(core.migrations).toEqual(original)
     expect(objects.migrations).toEqual([{ tag: 'objects-v1', new_sqlite_classes: ['SlaxJieba', 'SlaxWebSocketServer', 'ScreenshotBrowser'] }])
