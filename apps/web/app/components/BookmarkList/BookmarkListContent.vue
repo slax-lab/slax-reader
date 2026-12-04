@@ -1,6 +1,6 @@
 <template>
   <!-- 主列表内容：按 filterStatus 分发 书签（日期分组）/ 高亮 两种列表 -->
-  <div class="bookmarks">
+  <div class="bookmarks" :class="{ 'bookmarks--spaced-text': spaceBeforeTextList && effectiveMode === 'text' }">
     <template v-if="filterStatus !== 'highlights'">
       <ClientOnly>
         <Transition name="list-mode" mode="out-in">
@@ -85,6 +85,7 @@ const props = defineProps<{
   groupedBookmarks: GroupedItem[]
   highlights: HighlightItem[]
   listMode: 'card' | 'text'
+  spaceBeforeTextList?: boolean
   filterCollectionCode: string
 }>()
 
@@ -142,6 +143,10 @@ const emit = defineEmits<{
 
 .bookmarks {
   --style: relative;
+
+  &--spaced-text {
+    padding-block-start: 16px;
+  }
 
   .card-cells-wrapper {
     --style: px-16px;

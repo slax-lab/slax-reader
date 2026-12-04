@@ -143,6 +143,7 @@
             :data-source="bookmarkDataSource"
             :highlights="highlights"
             :list-mode="listMode"
+            :space-before-text-list="showFeedSwitcher && !sourceFilter"
             :filter-collection-code="filterCollectionCode"
             @delete="handleDelete"
             @archive-update="handleCellArchive"
