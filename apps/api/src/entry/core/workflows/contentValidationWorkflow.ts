@@ -58,7 +58,7 @@ export class ContentValidationWorkflow extends WorkflowEntrypoint<Env, ContentVa
       return
     }
 
-    // Step 1: 由 Browser Worker 渲染截图并写入 R2，即使超时也检查 R2 是否已有截图
+    // Step 1: Core 从 R2 读取 HTML，由 Browser Worker 渲染截图，再由 Core 写回 R2；即使超时也检查 R2 是否已有截图
     const screenshotKey = await step.do(
       'take-screenshot',
       {

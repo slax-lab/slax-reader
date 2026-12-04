@@ -336,6 +336,7 @@ export class SlaxBrowser extends DurableObject {
   }
 
   async alarm() {
+    // A running task re-arms the alarm in runTask's finally, so leaving here keeps the browser for that task.
     if (this.activeTasks > 0) return
     try {
       if (this.browser) {

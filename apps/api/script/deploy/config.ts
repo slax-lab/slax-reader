@@ -204,11 +204,24 @@ export function validateConfig(config: ApiConfig, filename: string): ApiConfig {
   if (!['http:', 'https:'].includes(origin.protocol) || origin.username || origin.password || origin.search || origin.hash || origin.pathname !== '/')
     throw new Error('BACKEND_API_PREFIX must be an HTTP(S) origin without credentials or a path')
   for (const key of Object.keys(vars ?? {})) if (/^(STRIPE_CONNECT|NOTE_STRIPE|SES_)/.test(key)) throw new Error(`${key} is retired and must be removed from Reader configuration`)
+  for (const workflow of rows(config.workflows)) {
+    const retention = workflow.default_retention
+    if (retention === undefined) continue
+    const keys = retention && typeof retention === 'object' && !Array.isArray(retention) ? Object.keys(retention) : []
+    if (!keys.length || keys.some(key => !['success_retention', 'error_retention'].includes(key) || !validRetention((retention as TomlTable)[key])))
+      throw new Error(
+        `${filename}: workflow ${String(workflow.name)} default_retention needs success_retention and/or error_retention as milliseconds or a duration such as "1 day"`
+      )
+  }
   queueMapping(config)
   // Build every target before any remote operation to validate merged values.
   for (const target of TARGETS) workerConfig(config, target)
   return config
 }
+
+// Wrangler's Workflow duration: a positive whole number of milliseconds, or a number followed by a unit.
+const validRetention = (value: unknown) =>
+  (typeof value === 'number' && Number.isInteger(value) && value > 0) || (typeof value === 'string' && /^\d+(?:\.\d+)? +(?:second|minute|hour|day|week|month|year)s?$/.test(value))
 
 export function queueMapping(config: ApiConfig): Record<string, string> {
   const queues = config.queues as TomlTable | undefined

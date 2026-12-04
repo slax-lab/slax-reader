@@ -12,7 +12,7 @@ Run on 2026-12-03 in the source worktree, with placeholder database URLs for Pri
 
 - `pnpm api -- typecheck`: passed.
 - `pnpm api -- lint`: 0 errors, 317 warnings. The changed files carry the same 8 warnings before and after the change.
-- `pnpm api -- test`: 291 files passed, 21 skipped; 4,704 tests passed, 171 skipped; no failures (rerun after the review fixes below). Skips are the existing database-gated integration suites.
+- `pnpm api -- test`: 292 files passed, 21 skipped; 4,713 tests passed, 171 skipped; no failures (final run after all review fixes below). Skips are the existing database-gated integration suites.
 - `pnpm api -- test test/script/layerArchitecture.test.ts`: 45/45. The baseline lost only the three entries of the deleted `src/entry/objects/screenshotBrowser.ts`; no entry was added.
 - `openspec validate --all --strict`: 214 passed. The `api-worker-topology` INFO about a missing base spec also appears for `place-vector-search-in-us` and clears once `split-api-worker-tiers` is archived.
 - `pnpm api -- build --config deploy/cloudflare/api.toml.example`: all six Workers completed Wrangler `--dry-run`.
@@ -61,3 +61,5 @@ The automated PR review reported no Important findings and three Nits, all fixed
 - Objects imports the stub through the `@/entry/retired` alias.
 
 Second review round: no Important findings and two Nits. The Browser entry now has its own test (`test/entry/browserEntry.test.ts`): screenshots and headless capture both go to the `main` object, JPEG bytes and content type pass through, and a failed render keeps its status. The unused `SCREENSHOT_BROWSER` bindings that deployment still generates for Core, AI, Browser and Vector are left for a follow-up, as the review suggests; this change keeps the namespace and its stub unchanged.
+
+Third review round: no Important findings and five Nits, all fixed. `validateConfig` now rejects a `default_retention` that is not a positive millisecond count or a Wrangler duration such as `1 day`, before any remote operation (covered in `test/script/deployPaths.test.ts`). The `alarm()` re-arm invariant has a comment, the ContentValidationWorkflow step comment names Core as the R2 reader and writer, and the deploy guides document the `screenshot/` lifecycle prerequisite. The test count in this file and the PR Test plan now come from the same final run below.
