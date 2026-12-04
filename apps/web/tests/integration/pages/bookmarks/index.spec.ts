@@ -619,6 +619,34 @@ describe('components/BookmarkList/BookmarksPage.vue', () => {
     expect(mockNavigateTo).not.toHaveBeenCalledWith({ path: '/onboarding', query: {} }, expect.anything())
   })
 
+  it.each([
+    { scenario: 'no subscriptions', collections: [], showsTimestamp: true },
+    {
+      scenario: 'a subscription',
+      collections: [{ id: 2, code: 'subscribed', display_name: 'A collection', cancelled: false }],
+      showsTimestamp: false
+    }
+  ])('gates the timestamp on the subscription result ($scenario)', async ({ collections, showsTimestamp }) => {
+    mockHaveRequestToken.mockReturnValue(true)
+    let resolveCollections!: (rows: typeof collections) => void
+    const pendingCollections = new Promise<typeof collections>(resolve => {
+      resolveCollections = resolve
+    })
+    mockGet.mockImplementation(({ url }: { url: string }) => {
+      if (url === RESTMethodPath.COLLECT_SUBSCRIBED_LIST) return pendingCollections
+      return Promise.resolve(url === RESTMethodPath.BOOKMARK_LIST ? [baseBookmarkItem] : [])
+    })
+
+    const wrapper = mountIndexPage()
+    await flushPromises()
+    expect(wrapper.find('.layout-switcher').exists()).toBe(true)
+    expect(wrapper.find('.page-subtitle').exists()).toBe(false)
+
+    resolveCollections(collections)
+    await flushPromises()
+    expect(wrapper.find('.page-subtitle').exists()).toBe(showsTimestamp)
+  })
+
   describe('挂载 + computed（C1-C7）', () => {
     it('C1: 默认 mount → .bookmarks-view 渲染 + filterStatus="inbox"', () => {
       const wrapper = mountIndexPage()

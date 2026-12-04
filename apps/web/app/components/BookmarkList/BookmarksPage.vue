@@ -63,7 +63,7 @@
             v-if="showFeedSwitcher || showListToolbar"
             :show-toolbar="showListToolbar"
             v-model="listMode"
-            :last-updated-text="lastUpdatedText"
+            :last-updated-text="subscriptionReady && subscribedCollections.length === 0 ? lastUpdatedText : ''"
             :show-leading="!!sourceFilter"
           >
             <template v-if="showFeedSwitcher" #avatars>
