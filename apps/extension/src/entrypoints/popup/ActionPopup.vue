@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
+import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 
 import NotificationText from './NotificationText.vue'
 import DotLoading from '@/components/DotLoading.vue'
@@ -38,6 +38,11 @@ let feedbackTimer: ReturnType<typeof setTimeout> | undefined
 let accountKey: string | null = null
 let notificationRevision = 0
 let disposed = false
+
+function track(action: 'view' | 'save' | 'open-bookmark' | 'open-inbox' | 'open-notification') {
+  if (!accountKey) return
+  void browser.runtime.sendMessage({ target: 'action-popup', method: 'track', action, accountKey, occurredAt: Date.now() }).catch(() => {})
+}
 
 const items = computed(() => result.value.state === 'ready'
   ? result.value.items.filter(item => item.kind !== opening.value?.kind || item.id !== opening.value.id)
@@ -125,6 +130,7 @@ onMounted(async () => {
   }
   if (disposed) return
   visible.value = true
+  void nextTick(() => { if (!disposed) track('view') })
   browser.storage.onChanged.addListener(onStorageChanged)
   void browser.storage.session.get(ACTION_POPUP_NOTIFICATIONS_KEY).then(stored => {
     const snapshot = stored[ACTION_POPUP_NOTIFICATIONS_KEY] as ActionPopupNotificationsSnapshot | undefined
@@ -152,6 +158,7 @@ function onPrimaryAction() {
 
 async function act(method: 'save' | 'open-inbox' | 'open-bookmark') {
   if (working.value) return
+  track(method)
   working.value = true
   failed.value = false
   labMessage.value = ''
@@ -202,6 +209,7 @@ async function act(method: 'save' | 'open-inbox' | 'open-bookmark') {
 
 async function open(item: PopupNotification) {
   if (opening.value || !accountKey) return
+  track('open-notification')
   const clickedAccount = accountKey
   failed.value = false
   labMessage.value = ''

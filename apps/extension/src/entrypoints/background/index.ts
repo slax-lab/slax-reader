@@ -8,6 +8,7 @@ import { ensureLocaleCalibrationAlarm } from './localeAlarm'
 import { readLocaleUserInfo } from './localeApi'
 import { LocaleService } from './localeService'
 import { expireLocaleSession } from './localeSessionExpiry'
+import { trackPopupInteraction } from './popupAnalytics'
 import { PopupNotifications } from './popupNotifications'
 import { AuthService } from '@/entrypoints/background/authService'
 import { BridgeService, canUseBridgeState } from '@/entrypoints/background/bridgeService'
@@ -505,6 +506,10 @@ export default defineBackground(() => {
   // 监听其他页面发送的消息
   browser.runtime.onMessage.addListener((message, sender, sendResponse) => {
     if (message?.target === 'action-popup' && isPopup(sender)) {
+      if (message.method === 'track') {
+        void trackPopupInteraction(message, sessionService).then(sendResponse, () => sendResponse({ ok: false }))
+        return true
+      }
       if (message.method === 'open-notification') {
         void popupNotifications.openNotification(message, checkPopupLogin).then(sendResponse, () => sendResponse(false))
         return true

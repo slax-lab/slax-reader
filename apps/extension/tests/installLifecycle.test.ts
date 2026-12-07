@@ -9,8 +9,10 @@ const mocks = vi.hoisted(() => ({
   getToken: vi.fn<() => Promise<string | null>>(async () => null),
   lookup: vi.fn<() => Promise<unknown>>(async () => null),
   status: vi.fn(async () => ({ ok: false })),
-  alarm: vi.fn(async () => {})
+  alarm: vi.fn(async () => {}),
+  eventLog: vi.fn(async () => {})
 }))
+vi.mock('../src/utils/analytics', () => ({ eventLog: mocks.eventLog }))
 vi.mock('../src/entrypoints/background/browserService', () => ({ BrowserService: {
   activateContentScripts: mocks.activate, resetContentScripts: mocks.reset,
   registerContextMenus: mocks.menus, openTab: mocks.openTab,
@@ -24,7 +26,9 @@ vi.mock('../src/entrypoints/background/localeService', () => ({ LocaleService: c
 } }))
 vi.mock('../src/entrypoints/background/sessionService', () => ({
   SessionService: class { getToken = mocks.getToken; hasSession = mocks.hasSession; clearSession = async () => true },
-  getTokenIdentityKeys: (token: string | null) => new Set(token ? ['reader'] : []), getSessionAccountKey: async () => null, userInfoMatchesIdentity: () => false
+  getTokenIdentityKeys: (token: string | null) => new Set(token ? ['reader'] : []),
+  getSessionAccountKey: async (token: string) => token === 'analytics-token' ? 'id:reader' : null,
+  userInfoMatchesIdentity: () => false
 }))
 vi.mock('../src/entrypoints/background/bridgeService', () => ({
   BridgeService: class { status = mocks.status; lookup = mocks.lookup; teardown = async () => {} }, canUseBridgeState: () => false
@@ -136,6 +140,41 @@ test('opens Inbox at the web home URL for a signed-in user', async () => {
 
   expect(response).toEqual({ ok: true })
   expect(createTab).toHaveBeenCalledExactlyOnceWith({ url: 'https://reader.test/' })
+})
+
+test('reports the Popup view and four registered actions through the first-party event writer', async () => {
+  const token = 'analytics-token'
+  const accountKey = 'popup-inbox:https://reader.test:id:reader'
+  const occurredAt = Date.UTC(2026, 11, 7, 12)
+  const sender = { id: 'test', url: 'chrome-extension://test/popup.html' }
+  mocks.hasSession.mockResolvedValue(true)
+  mocks.getToken.mockResolvedValue(token)
+  const report = (action: string, account = accountKey) => new Promise(resolve => {
+    const handled = messages.addListener.mock.calls[0][0](
+      { target: 'action-popup', method: 'track', action, accountKey: account, occurredAt }, sender, resolve
+    )
+    if (!handled) resolve(undefined)
+  })
+
+  expect(await report('view')).toEqual({ ok: true })
+  for (const [action, elementId] of [
+    ['save', 'toolbar_popup_save_button'], ['open-bookmark', 'toolbar_popup_open_bookmark_button'],
+    ['open-inbox', 'toolbar_popup_inbox_button'], ['open-notification', 'toolbar_popup_notification_row']
+  ]) {
+    expect(await report(action)).toEqual({ ok: true })
+    expect(mocks.eventLog).toHaveBeenLastCalledWith({
+      event_name: 'element_clicked', occurred_at: new Date(occurredAt).toISOString(),
+      properties: { screen_name: 'toolbar_popup', element_id: elementId }
+    }, token)
+  }
+  expect(mocks.eventLog).toHaveBeenNthCalledWith(1, {
+    event_name: 'screen_viewed', occurred_at: new Date(occurredAt).toISOString(), properties: { screen_name: 'toolbar_popup' }
+  }, token)
+  await report('retry')
+  await report('save', 'stale-account')
+  mocks.hasSession.mockResolvedValue(false)
+  await report('save')
+  expect(mocks.eventLog).toHaveBeenCalledTimes(5)
 })
 
 test('opens the bookmark reader only when it differs from the active reader page', async () => {

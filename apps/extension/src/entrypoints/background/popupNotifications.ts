@@ -38,6 +38,11 @@ const TOOLBAR_WATCH_ID = 'toolbar-notifications'
 type PopupAccount = { userKey: string; storageKey: string }
 type PopupNotificationTarget = Pick<PopupSaveNotification, 'kind' | 'id'> | Pick<PopupSubscriptionNotification, 'kind' | 'id' | 'throughAt'>
 
+export async function getPopupAccountStorageKey(token: string): Promise<string | null> {
+  const account = await getSessionAccountKey(token)
+  return account ? `popup-inbox:${new URL(process.env.PUBLIC_BASE_URL || '').origin}:${account}` : null
+}
+
 export class PopupNotifications {
   private writes: Promise<unknown> = Promise.resolve()
   private publication = Promise.resolve()
@@ -60,9 +65,9 @@ export class PopupNotifications {
     const token = await this.session.getToken()
     if (!token) return null
     const [userKey] = getTokenIdentityKeys(token)
-    const accountKey = await getSessionAccountKey(token)
-    if (!userKey || !accountKey) return null
-    return { userKey, storageKey: `popup-inbox:${new URL(process.env.PUBLIC_BASE_URL || '').origin}:${accountKey}` }
+    const storageKey = await getPopupAccountStorageKey(token)
+    if (!userKey || !storageKey) return null
+    return { userKey, storageKey }
   }
 
   private async state(account: PopupAccount): Promise<PopupSaveState | undefined> {

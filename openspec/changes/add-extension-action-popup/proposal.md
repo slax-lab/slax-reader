@@ -56,3 +56,5 @@ On 2026-12-04, the requester chose to keep the primary area and divider on the c
 The requester reported a brief Save current page button before Already Collected appeared on first open. The primary area now keeps its 52 CSS pixel slot empty until the bookmark state is known. Notifications and Inbox remain available while the lookup runs.
 
 On 2026-12-04, the requester asked to use the signed-in Web home route for Popup links to Inbox ahead of retiring the legacy `/bookmarks` path.
+
+On 2026-12-07, Yaojunchang approved implementing the [Q8 tracking plan](https://github.com/slax-lab/slax-reader-event-tracking/pull/4) in a follow-up. Measure signed-in Popup views and clicks on its four registered controls with the first-party product events. Use existing server-side save receipts for the version comparison.
