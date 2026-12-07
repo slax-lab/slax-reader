@@ -10,15 +10,16 @@ afterEach(() => {
 })
 
 function stubStorage() {
-  let state: PopupSaveState = { inboxSeenAt: 1, pendingAtInboxIds: [], dismissedIds: [] }
+  const state: PopupSaveState = { inboxSeenAt: 1, pendingAtInboxIds: [], dismissedIds: [] }
+  const local = new Map<string, unknown>()
   let snapshot: ActionPopupNotificationsSnapshot | undefined
   const createTab = vi.fn(async () => {})
   const setSnapshot = vi.fn(async (values: Record<string, ActionPopupNotificationsSnapshot>) => { snapshot = values[ACTION_POPUP_NOTIFICATIONS_KEY] })
   vi.stubEnv('PUBLIC_BASE_URL', 'https://reader.test')
   vi.stubGlobal('browser', { tabs: { create: createTab }, storage: {
     local: {
-      get: async (key: string) => ({ [key]: state }),
-      set: async (values: Record<string, PopupSaveState>) => { state = Object.values(values)[0] }
+      get: async (key: string) => ({ [key]: local.get(key) ?? (key.startsWith('popup-inbox:') ? state : undefined) }),
+      set: async (values: Record<string, unknown>) => { for (const [key, value] of Object.entries(values)) local.set(key, value) }
     },
     session: {
       get: async (key: string) => ({ [key]: snapshot }),
@@ -81,7 +82,7 @@ test('the toolbar and popup share a session snapshot and one live watch', async 
 
   const first = storage.snapshot()!
   expect(first.result).toEqual({ state: 'ready', items: [saved] })
-  expect(await notifications.openPopup()).toBe(first.accountKey)
+  expect((await notifications.openPopup()).accountKey).toBe(first.accountKey)
   await vi.waitFor(() => expect(storage.snapshot()!.revision).toBeGreaterThan(first.revision))
   expect(storage.snapshot()?.result).toEqual(first.result)
   expect(startPopupWatch).toHaveBeenCalledOnce()
@@ -102,6 +103,96 @@ test('the toolbar and popup share a session snapshot and one live watch', async 
   await vi.waitFor(() => expect(storage.snapshot()).toMatchObject({ accountKey: null, result: { state: 'loading' } }))
 })
 
+test('opening confirms visible and hidden reminders, then new content or a newly readable save lights the dot', async () => {
+  const storage = stubStorage()
+  const token = `header.${btoa(JSON.stringify({ id: 'reader' }))}.signature`
+  const session = { getToken: async () => token, hasSession: async () => true }
+  const subscription = { kind: 'subscription' as const, id: 'feed', title: 'Feed', throughAt: '2026-11-26T12:00:00Z' }
+  const save = { kind: 'save' as const, id: 'ready', title: 'Ready' }
+  const hidden = { kind: 'save' as const, id: 'hidden', title: 'Hidden' }
+  const saveKey = { kind: save.kind, id: save.id }
+  const hiddenKey = { kind: hidden.kind, id: hidden.id }
+  const subscriptionKey = { kind: subscription.kind, id: subscription.id, throughAt: subscription.throughAt }
+  let saves = [save]
+  let subscriptions = [subscription]
+  let candidates = [subscriptionKey, saveKey, hiddenKey]
+  const bridge = {
+    startPopupWatch: async () => true,
+    stopPopupWatch: async () => {},
+    readPopupSubscription: async () => true,
+    popupNotifications: async () => ({ userKey: 'reader', hasSynced: true, subscriptions, saves, candidates })
+  }
+  const showDot = vi.fn()
+  let notifications = new PopupNotifications(session, bridge, showDot)
+  const refresh = async () => {
+    const revision = storage.snapshot()?.revision ?? 0
+    notifications.refresh()
+    await vi.waitFor(() => expect(storage.snapshot()?.revision).toBeGreaterThan(revision))
+  }
+
+  await refresh()
+  const { accountKey, toolbarCandidates } = await notifications.openPopup()
+  expect(showDot).toHaveBeenLastCalledWith(true)
+  await notifications.acknowledgeToolbarDot(accountKey, toolbarCandidates!)
+  expect(showDot).toHaveBeenLastCalledWith(false)
+  expect(storage.snapshot()?.result).toMatchObject({ state: 'ready', items: [subscription, save] })
+
+  saves = [hidden]
+  candidates = [subscriptionKey, hiddenKey]
+  notifications = new PopupNotifications(session, bridge, showDot)
+  await refresh()
+  expect(storage.snapshot()?.result).toMatchObject({ state: 'ready', items: [subscription, hidden] })
+  expect(showDot).toHaveBeenLastCalledWith(false)
+
+  const newer = { ...subscription, throughAt: '2026-11-27T12:00:00Z' }
+  subscriptions = [newer]
+  candidates = [{ ...subscriptionKey, throughAt: newer.throughAt }, hiddenKey]
+  await refresh()
+  expect(showDot).toHaveBeenLastCalledWith(true)
+  const updated = await notifications.openPopup()
+  await notifications.acknowledgeToolbarDot(updated.accountKey, updated.toolbarCandidates!)
+  expect(showDot).toHaveBeenLastCalledWith(false)
+
+  candidates = [...candidates, { kind: 'save', id: 'newly-readable' }]
+  await refresh()
+  expect(storage.snapshot()?.result).toMatchObject({ state: 'ready', items: [newer, hidden] })
+  expect(showDot).toHaveBeenLastCalledWith(true)
+})
+
+test('a Popup acknowledgement is bounded by the opening snapshot even when the refresh publishes first', async () => {
+  const storage = stubStorage()
+  const token = `header.${btoa(JSON.stringify({ id: 'reader' }))}.signature`
+  const original = { kind: 'save' as const, id: 'original', title: 'Original' }
+  const newer = { kind: 'save' as const, id: 'new', title: 'New' }
+  const first = {
+    userKey: 'reader', hasSynced: true, subscriptions: [], saves: [original],
+    candidates: [{ kind: original.kind, id: original.id }]
+  }
+  let resolveRead!: (value: typeof first) => void
+  const popupNotifications = vi.fn(async () => first)
+  const showDot = vi.fn()
+  const notifications = new PopupNotifications({ getToken: async () => token, hasSession: async () => true }, {
+    startPopupWatch: async () => true,
+    stopPopupWatch: async () => {},
+    readPopupSubscription: async () => true,
+    popupNotifications
+  }, showDot)
+  notifications.refresh()
+  await vi.waitFor(() => expect(showDot).toHaveBeenLastCalledWith(true))
+  const { accountKey, toolbarCandidates } = await notifications.openPopup()
+  await notifications.acknowledgeToolbarDot('stale-account', toolbarCandidates!)
+  expect(showDot).toHaveBeenLastCalledWith(true)
+
+  popupNotifications.mockImplementationOnce(() => new Promise(resolve => { resolveRead = resolve }))
+  notifications.refresh()
+  await vi.waitFor(() => expect(resolveRead).toBeDefined())
+  resolveRead({ ...first, saves: [newer, original], candidates: [...first.candidates, { kind: newer.kind, id: newer.id }] })
+  await vi.waitFor(() => expect(storage.snapshot()?.result).toMatchObject({ state: 'ready', items: [newer, original] }))
+  expect(showDot).toHaveBeenLastCalledWith(true)
+  await notifications.acknowledgeToolbarDot(accountKey, toolbarCandidates!)
+  expect(showDot).toHaveBeenLastCalledWith(true)
+})
+
 test('notification clicks check sign-in, and an interactive bridge 401 carries the failed token', async () => {
   const storage = stubStorage()
   const token = `header.${btoa(JSON.stringify({ id: 'reader' }))}.signature`
@@ -114,7 +205,7 @@ test('notification clicks check sign-in, and an interactive bridge 401 carries t
     popupNotifications: async () => ({ userKey: 'reader', hasSynced: true, subscriptions: [subscription], saves: [] })
   }, vi.fn())
   const checkLogin = vi.fn(async (failedToken?: string) => !failedToken)
-  const accountKey = await notifications.openPopup()
+  const { accountKey } = await notifications.openPopup()
   await vi.waitFor(() => expect(storage.snapshot()?.result).toEqual({ state: 'ready', items: [subscription] }))
   const click = (key = accountKey) => notifications.openNotification({ accountKey: key, kind: subscription.kind, id: subscription.id, throughAt: subscription.throughAt }, checkLogin)
 
@@ -146,7 +237,7 @@ test('a refresh started before a reminder was dismissed cannot republish it', as
     readPopupSubscription: async () => true,
     popupNotifications
   }, vi.fn())
-  const accountKey = await notifications.openPopup()
+  const { accountKey } = await notifications.openPopup()
   await vi.waitFor(() => expect(storage.snapshot()?.result).toEqual({ state: 'ready', items: [saved] }))
 
   popupNotifications.mockImplementationOnce(() => new Promise(resolve => { finishRead = resolve }))
@@ -171,7 +262,7 @@ test('a still-visible save reminder opens Inbox after another item displaces it 
     readPopupSubscription: async () => true,
     popupNotifications: async () => ({ userKey: 'reader', hasSynced: true, subscriptions: [], saves })
   }, vi.fn())
-  const accountKey = await notifications.openPopup()
+  const { accountKey } = await notifications.openPopup()
   await vi.waitFor(() => expect(storage.snapshot()?.result).toEqual({ state: 'ready', items: [saved] }))
   saves = [{ ...saved, id: 'higher' }, { ...saved, id: 'other' }]
   notifications.refresh()
@@ -198,7 +289,7 @@ test('a subscription cursor write prunes the displayed row while an older refres
     readPopupSubscription: async () => { read = true; return true },
     popupNotifications
   }, vi.fn())
-  const accountKey = await notifications.openPopup()
+  const { accountKey } = await notifications.openPopup()
   await vi.waitFor(() => expect(storage.snapshot()?.result).toEqual({ state: 'ready', items: [subscription] }))
   popupNotifications.mockImplementationOnce(() => new Promise(resolve => { finishRead = resolve }))
   notifications.refresh()
