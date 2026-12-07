@@ -5,6 +5,9 @@ import { recommendationAlgorithm, type RecommendationFeedback } from '@/utils/re
 import type { PreferenceKind } from '@/utils/vectorMaintenanceTypes'
 import { ContentRecommendationService, type RankTrace } from '../contentRecommendation'
 import { submitServerEvent, submitServerEvents } from '../events'
+import { publisherUserIds } from '@/utils/publishedTime'
+import { buildImageProxyUrl } from '@/utils/imager'
+import type { CollectionDiscovery, DiscoveryArticlePreview } from '@slax-reader/contracts/collections'
 
 @injectable()
 export class ContentRecommendationOrchestrator {
@@ -59,6 +62,24 @@ export class ContentRecommendationOrchestrator {
       items: result.items.map((item, position) => ({ position, item_id: 'bookmarkUuid' in item ? item.bookmarkUuid : item.code, score: item.score }))
     })
     return { ...result, impressionId, algorithm }
+  }
+
+  public async discovery(ctx: ContextManager): Promise<CollectionDiscovery> {
+    const result = await this.recommendations.discovery(ctx.getUserId(), publisherUserIds(ctx.env))
+    // Covers load through the signed image proxy so hotlink-protected sources such as WeChat still render
+    const proxied = async <T extends DiscoveryArticlePreview>(article: T): Promise<T> => {
+      if (!article.cover) return article
+      try {
+        return { ...article, cover: await buildImageProxyUrl(ctx.env, article.cover, article.url) }
+      } catch {
+        return { ...article, cover: '' }
+      }
+    }
+    return {
+      ...result,
+      collections: await Promise.all(result.collections.map(async collection => ({ ...collection, previews: await Promise.all(collection.previews.map(proxied)) }))),
+      articles: await Promise.all(result.articles.map(proxied))
+    }
   }
 
   public feedback(ctx: ContextManager, request: Request, feedback: RecommendationFeedback) {

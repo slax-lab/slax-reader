@@ -2,6 +2,11 @@ import { beforeEach, describe, expect, test, vi } from 'vitest'
 
 const events = vi.hoisted(() => ({ submitServerEvent: vi.fn(), submitServerEvents: vi.fn() }))
 vi.mock('../../../src/domain/events', () => events)
+// Node lacks Workers' MD5 Web Crypto extension. Keep the digest inputs real.
+vi.mock('@/utils/strings', async importOriginal => {
+  const { createHash } = await import('node:crypto')
+  return { ...(await importOriginal<Record<string, unknown>>()), hashMD5: async (input: string) => createHash('md5').update(input).digest('hex') }
+})
 
 import { ContentRecommendationController, parseRecommendationQuery } from '../../../src/handler/http/contentRecommendationController'
 import { ContentRecommendationOrchestrator } from '../../../src/domain/orchestrator/contentRecommendation'
@@ -10,13 +15,14 @@ import { ContextManager } from '../../../src/utils/context'
 
 const articles = vi.fn()
 const collections = vi.fn()
-const service = { articles, collections } as unknown as ContentRecommendationService
+const discovery = vi.fn()
+const service = { articles, collections, discovery } as unknown as ContentRecommendationService
 const controller = new ContentRecommendationController(new ContentRecommendationOrchestrator(service))
 const request = (query = '') => new Request(`https://api.example.com/v1/recommendations/articles${query}`)
 const IMPRESSION = '3f1c2d4e-5a6b-4c7d-8e9f-0a1b2c3d4e5f'
 
-function context(userId: number): ContextManager {
-  const ctx = new ContextManager({} as ExecutionContext, {} as Env)
+function context(userId: number, env: Partial<Env> = {}): ContextManager {
+  const ctx = new ContextManager({} as ExecutionContext, env as Env)
   ctx.setUserInfo(userId, 7, '', 'en')
   return ctx
 }
@@ -228,5 +234,41 @@ describe('recommendation feedback boundary', () => {
     const response = await controller.feedback(context(0), feedbackRequest(validFeedback()))
     expect(((await response.json()) as { code: number }).code).toBeGreaterThanOrEqual(400)
     expect(events.submitServerEvents).not.toHaveBeenCalled()
+  })
+})
+
+describe('public Discover boundary', () => {
+  const discoveryRequest = (query = '') => new Request(`https://api.example.com/v1/recommendations/discovery${query}`)
+
+  test('serves anonymous and signed-in viewers with the configured publisher accounts', async () => {
+    discovery.mockResolvedValue({ signed_in: false, personalized: false, generated_at: '2026-12-07T00:00:00.000Z', collections: [], articles: [] })
+    const anonymous = await controller.discovery(context(0, { PUBLISHER_USER_IDS: '7, 8' }), discoveryRequest())
+    expect(anonymous.headers.get('Cache-Control')).toBe('private, no-store')
+    expect(((await anonymous.json()) as { data: { signed_in: boolean } }).data.signed_in).toBe(false)
+    expect(discovery).toHaveBeenLastCalledWith(0, [7, 8])
+    await controller.discovery(context(3, { PUBLISHER_USER_IDS: '7' }), discoveryRequest())
+    expect(discovery).toHaveBeenLastCalledWith(3, [7])
+    expect(events.submitServerEvent).not.toHaveBeenCalled()
+  })
+
+  test('serves covers through the signed image proxy and drops covers it cannot sign', async () => {
+    const article = { bookmark_uuid: 'a', title: 'T', site_name: '', url: 'https://mp.weixin.qq.com/s/x', cover: 'https://mmbiz.qpic.cn/cover.jpg', excerpt: '', published_at: '2026-12-07T00:00:00.000Z' }
+    discovery.mockResolvedValue({ signed_in: false, personalized: false, generated_at: '', collections: [{ code: 'C', previews: [article] }], articles: [{ ...article, collection_code: 'C' }] })
+    const env = { PUBLISHER_USER_IDS: '7', PROXY_IMAGE_PREFIX: 'https://api.example.com/static/image', IMAGER_CHECK_DIGST_SALT: 'salt' }
+    const signed = (await (await controller.discovery(context(0, env), discoveryRequest())).json()) as { data: { articles: Array<{ cover: string }>; collections: Array<{ previews: Array<{ cover: string }> }> } }
+    const cover = new URL(signed.data.articles[0].cover)
+    expect(`${cover.origin}${cover.pathname}`).toBe('https://api.example.com/static/image')
+    expect(decodeURIComponent(cover.searchParams.get('u')!)).toBe('https://mmbiz.qpic.cn/cover.jpg')
+    expect(cover.searchParams.get('r')).toBe('https://mp.weixin.qq.com/s/x')
+    expect(cover.searchParams.get('d')).toMatch(/^[0-9a-f]{32}$/)
+    expect(signed.data.collections[0].previews[0].cover).toBe(signed.data.articles[0].cover)
+    const unsigned = (await (await controller.discovery(context(0, { PUBLISHER_USER_IDS: '7' }), discoveryRequest())).json()) as { data: { articles: Array<{ cover: string }> } }
+    expect(unsigned.data.articles[0].cover).toBe('')
+  })
+
+  test('rejects query parameters before ranking', async () => {
+    const response = await controller.discovery(context(0), discoveryRequest('?limit=5'))
+    expect(((await response.json()) as { code: number }).code).toBeGreaterThanOrEqual(400)
+    expect(discovery).not.toHaveBeenCalled()
   })
 })

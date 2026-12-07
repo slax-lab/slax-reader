@@ -109,6 +109,11 @@ describe('middleware/auth.global', () => {
     expect(mockNavigateTo).not.toHaveBeenCalled()
   })
 
+  it('lets an anonymous visitor open /discovery without signing in', async () => {
+    await runMiddleware(makeRoute({ path: '/discovery', fullPath: '/discovery?subscribe_after_login=1' }), makeRoute({ path: '/foo', fullPath: '/foo' }))
+    expect(mockNavigateTo).not.toHaveBeenCalled()
+  })
+
   it('未登录 + 目标 /login：跳过（避免循环）', async () => {
     await runMiddleware(makeRoute({ path: '/login', fullPath: '/login' }), makeRoute({ fullPath: '/foo' }))
     expect(mockNavigateTo).not.toHaveBeenCalled()

@@ -73,3 +73,48 @@ export interface CollectionCodeRequest {
 export interface SubscribeCollectionRequest extends CollectionCodeRequest {
   referrer?: string
 }
+
+export interface DiscoveryArticlePreview {
+  bookmark_uuid: string
+  title: string
+  site_name: string
+  url: string
+  /** Image-proxy URL of the article cover, or empty. */
+  cover: string
+  excerpt: string
+  published_at: string
+}
+
+export interface DiscoveryCollection {
+  code: string
+  name: string
+  description: string
+  article_count: number
+  /** Readable members published in the last 30 days. */
+  recent_count: number
+  /** Readable members published in the last 7 days. */
+  week_count: number
+  subscriber_count: number
+  /** ISO time the newest readable member was added. */
+  last_added_at: string
+  followed: boolean
+  recommended: boolean
+  /** Display only; never affects ranking. */
+  previews: DiscoveryArticlePreview[]
+}
+
+export interface DiscoveryArticle extends DiscoveryArticlePreview {
+  collection_code: string
+  reason?: 'interest'
+}
+
+/** `GET /v1/recommendations/discovery` on the AI Worker, proxied by Web at `/api/discovery`. */
+export interface CollectionDiscovery {
+  signed_in: boolean
+  personalized: boolean
+  reason?: 'cold_start'
+  generated_at: string
+  /** Ranked; followed Collections come last. */
+  collections: DiscoveryCollection[]
+  articles: DiscoveryArticle[]
+}

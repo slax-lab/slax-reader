@@ -4,6 +4,25 @@ import { ContentRecommendationRepo, type ArticleRecommendationRow } from '../inf
 import { VectorMaintenanceService } from './vectorMaintenance'
 import { articleVectorId, type PreferenceKind } from '../utils/vectorMaintenanceTypes'
 import { cosineSimilarity, MMR_CANDIDATES, MMR_LAMBDA, mmrSelect, NATIVE_TOP_K, PREVIEW_MEMBERS } from '../utils/recommendationAlgorithms'
+import {
+  daysBefore,
+  decodeEntities,
+  discoveryExcerpt,
+  discoveryPublishedAt,
+  DISCOVERY_PREVIEWS,
+  DISCOVERY_PUBLISHED_DAYS,
+  DISCOVERY_RECENT_DAYS,
+  DISCOVERY_RECOMMENDED,
+  DISCOVERY_STREAM_CANDIDATES,
+  DISCOVERY_WEEK_DAYS,
+  discoveryBaseScores,
+  isDiscoveryEligible,
+  orderDiscoveryCollections,
+  personalizedScores,
+  rankDiscoveryArticles
+} from '../utils/discoveryRanking'
+import type { CollectionDiscovery, DiscoveryArticlePreview } from '@slax-reader/contracts/collections'
+import type { DiscoveryMemberRow } from '../infra/repository/dbContentRecommendation'
 
 export interface ArticleRecommendationPreview {
   id: number
@@ -33,6 +52,18 @@ export interface RecommendationResult<T> {
   reason?: 'cold_start' | 'no_public_candidates'
 }
 
+function discoveryArticle(member: DiscoveryMemberRow): DiscoveryArticlePreview {
+  return {
+    bookmark_uuid: member.uuid,
+    title: decodeEntities(member.title),
+    site_name: member.site_name,
+    url: member.target_url,
+    cover: /^https?:\/\//i.test(member.cover ?? '') ? member.cover : '',
+    excerpt: discoveryExcerpt(member.excerpt),
+    published_at: discoveryPublishedAt(member.excerpt, member.published_at).toISOString()
+  }
+}
+
 function articlePreview(row: ArticleRecommendationRow): ArticleRecommendationPreview {
   return { id: row.id, sourceUserId: row.user_id, bookmarkUuid: row.uuid, title: row.title, url: row.target_url, collectionId: row.collection_id }
 }
@@ -54,6 +85,93 @@ export class ContentRecommendationService {
     @inject(ContentRecommendationRepo) private repo: ContentRecommendationRepo,
     @inject(VectorMaintenanceService) private vectors: VectorMaintenanceService
   ) {}
+
+  /** The public Discover page over publisher Collections; viewer 0 is anonymous. */
+  async discovery(viewerId: number, publisherIds: number[], now = Date.now()): Promise<CollectionDiscovery> {
+    const signedIn = viewerId > 0
+    const result: CollectionDiscovery = { signed_in: signedIn, personalized: false, generated_at: new Date(now).toISOString(), collections: [], articles: [] }
+    const pool = (
+      await this.repo.getDiscoveryCollections(publisherIds, viewerId, { recentSince: daysBefore(now, DISCOVERY_RECENT_DAYS), weekSince: daysBefore(now, DISCOVERY_WEEK_DAYS) })
+    ).filter(row => isDiscoveryEligible(row, now))
+    if (!pool.length) return result
+    const ids = pool.map(row => row.id)
+    const streamIds = pool.filter(row => !row.followed).map(row => row.id)
+    const window = { addedSince: daysBefore(now, DISCOVERY_RECENT_DAYS), publishedSince: daysBefore(now, DISCOVERY_PUBLISHED_DAYS) }
+    const [previews, candidates, collectionVectors, preference] = await Promise.all([
+      this.repo.getDiscoveryMembers(ids, DISCOVERY_PREVIEWS),
+      this.repo.getDiscoveryMembers(streamIds, DISCOVERY_STREAM_CANDIDATES, { viewerId: signedIn ? viewerId : undefined, window }),
+      this.vectors.readCollections(ids).catch(error => {
+        console.error('[discovery] collection vectors unavailable', error)
+        return null
+      }),
+      signedIn ? this.discoveryPreference(viewerId) : Promise.resolve({ vector: null, failed: false })
+    ])
+
+    const base = discoveryBaseScores(pool, now)
+    // Affinity is min-max normalized, so it carries a signal only across at least two Collection vectors
+    const personalized = !!(preference.vector && collectionVectors && collectionVectors.size >= 2)
+    const scores = personalized ? personalizedScores(base, preference.vector!, collectionVectors!) : base
+    const ordered = orderDiscoveryCollections(pool, scores, collectionVectors)
+    const recommended = new Set(
+      personalized
+        ? ordered
+            .filter(row => !row.followed)
+            .slice(0, DISCOVERY_RECOMMENDED)
+            .map(row => row.id)
+        : []
+    )
+    result.personalized = personalized
+    if (signedIn && !preference.vector && !preference.failed) result.reason = 'cold_start'
+    result.collections = ordered.map(row => ({
+      code: row.collection_code,
+      name: row.display_name,
+      description: row.description,
+      article_count: row.member_count,
+      recent_count: row.recent_count,
+      week_count: row.week_count,
+      subscriber_count: row.subscriber_count,
+      last_added_at: row.last_added_at ? new Date(row.last_added_at).toISOString() : '',
+      followed: row.followed,
+      recommended: recommended.has(row.id),
+      previews: previews.filter(member => member.collection_id === row.id).map(discoveryArticle)
+    }))
+
+    const articleVectors =
+      personalized && candidates.length
+        ? await this.vectors.readArticles(candidates.map(member => ({ userId: member.user_id, id: member.id }))).catch(error => {
+            console.error('[discovery] article vectors unavailable', error)
+            return null
+          })
+        : null
+    const codes = new Map(pool.map(row => [row.id, row.collection_code]))
+    result.articles = rankDiscoveryArticles(
+      candidates.map(member => ({
+        member,
+        url: member.target_url,
+        collectionId: member.collection_id,
+        publishedAt: discoveryPublishedAt(member.excerpt, member.published_at),
+        vector: articleVectors?.get(articleVectorId({ userId: member.user_id, id: member.id }))
+      })),
+      now,
+      articleVectors ? preference.vector : null
+    ).map(({ candidate: { member }, interest }) => ({
+      ...discoveryArticle(member),
+      collection_code: codes.get(member.collection_id) ?? '',
+      ...(interest ? { reason: 'interest' as const } : {})
+    }))
+    return result
+  }
+
+  private async discoveryPreference(viewerId: number): Promise<{ vector: number[] | null; failed: boolean }> {
+    try {
+      const usable = (vector: number[] | null) => (vector?.some(value => value !== 0) ? vector : null)
+      const vector = usable(await this.vectors.readUser(viewerId, 'article')) ?? usable(await this.vectors.readUser(viewerId, 'collection'))
+      return { vector, failed: false }
+    } catch (error) {
+      console.error('[discovery] preference unavailable', error)
+      return { vector: null, failed: true }
+    }
+  }
 
   async articles(_userId: number, preferenceKind: PreferenceKind = 'article', _limit = 10): Promise<RecommendationResult<ArticleRecommendation>> {
     if (preferenceKind !== 'article') throw new Error('invalid_preference_kind')

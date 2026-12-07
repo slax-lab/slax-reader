@@ -1,0 +1,150 @@
+import { defineComponent, h, ref, Suspense } from 'vue'
+
+import DiscoveryPage from '~~/app/pages/discovery.vue'
+
+import { mockNuxtImport } from '@nuxt/test-utils/runtime'
+import type { CollectionDiscovery, DiscoveryArticle, DiscoveryCollection } from '@slax-reader/contracts/collections'
+import { enableAutoUnmount, flushPromises } from '@vue/test-utils'
+import { mountWithApp } from '~~/tests/setup/mount'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+
+const { eventLog } = vi.hoisted(() => ({ eventLog: vi.fn() }))
+const data = ref<CollectionDiscovery | null>(null)
+const error = ref<Error | null>(null)
+mockNuxtImport('useAsyncData', () => async () => ({ data, error }))
+mockNuxtImport('useSchemaOrg', () => vi.fn())
+mockNuxtImport('useRequestURL', () => () => new URL('https://fixture.test/discovery'))
+vi.mock('@/utils/analytics', () => ({ eventLog }))
+vi.mock('~/components/Modal', () => ({ showLoginModal: vi.fn() }))
+
+const SubscribeStub = defineComponent({
+  name: 'SubscribeCollectionButton',
+  props: { collectionCode: String, subscribed: Boolean, placement: String, label: String },
+  emits: ['update'],
+  setup(props, { emit }) {
+    return () => h('button', { class: 'subscribe-stub', 'data-code': props.collectionCode, 'data-subscribed': String(props.subscribed), 'data-placement': props.placement, onClick: () => emit('update', !props.subscribed) })
+  }
+})
+
+const article = (uuid: string, code: string, cover = `https://img.test/${uuid}.jpg`): DiscoveryArticle => ({
+  bookmark_uuid: uuid,
+  title: `Story ${uuid}`,
+  site_name: 'Source',
+  url: `https://example.com/${uuid}`,
+  cover,
+  excerpt: `Excerpt ${uuid}`,
+  published_at: '2026-12-06T00:00:00.000Z',
+  collection_code: code
+})
+
+const collection = (code: string, patch: Partial<DiscoveryCollection> = {}): DiscoveryCollection => ({
+  code,
+  name: `Name ${code}`,
+  description: `About ${code}`,
+  article_count: 10,
+  recent_count: 3,
+  week_count: 2,
+  subscriber_count: 0,
+  last_added_at: '2026-12-07T00:00:00.000Z',
+  followed: false,
+  recommended: false,
+  previews: [{ ...article(`${code}-p`, code), title: `Preview ${code}` }],
+  ...patch
+})
+
+const fixture = (patch: Partial<CollectionDiscovery> = {}): CollectionDiscovery => ({
+  signed_in: false,
+  personalized: false,
+  generated_at: '2026-12-07T12:00:00.000Z',
+  collections: ['A', 'B', 'C', 'D', 'E', 'F'].map(code => collection(code)),
+  articles: [article('lead', 'A'), article('a2', 'A'), article('b1', 'B'), article('c1', 'C', ''), article('d1', 'D'), article('e1', 'E'), article('f1', 'F')],
+  ...patch
+})
+
+enableAutoUnmount(afterEach)
+
+const open = async () => {
+  const wrapper = mountWithApp({ render: () => h(Suspense, null, { default: () => h(DiscoveryPage) }) }, {
+    attachTo: document.body,
+    global: { stubs: { ThemeSwitcher: true, SubscribeCollectionButton: SubscribeStub, Teleport: true } }
+  })
+  await flushPromises()
+  return wrapper
+}
+
+describe('Discover page', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+    data.value = fixture()
+    error.value = null
+  })
+
+  it('shows the front page, the article strip and every Collection cover for an anonymous visitor', async () => {
+    const wrapper = await open()
+    expect(wrapper.get('.dp-title').text()).toBe("Today's Front Page")
+    expect(wrapper.get('.dp-dateline').text()).toContain('12 new articles this week')
+    expect(wrapper.get('.dp-lead-title a').attributes('href')).toBe('/b/lead')
+    // Secondary stories need a cover and come from Collections other than the lead's
+    expect(wrapper.findAll('.dp-secondary .dp-story-title').map(title => title.text())).toEqual(['Story b1', 'Story d1', 'Story e1'])
+    expect(wrapper.findAll('.dp-strip-title').map(title => title.text())).toEqual(['Story a2', 'Story c1', 'Story f1'])
+    expect(wrapper.findAll('.dp-wall .discovery-cover')).toHaveLength(6)
+    expect(wrapper.find('.dp-top-action.is-primary').exists()).toBe(true)
+    expect(eventLog).toHaveBeenCalledWith({ event_name: 'screen_viewed', properties: { screen_name: 'discovery', signed_in: false, personalized: false } })
+  })
+
+  it('shares one subscription state across every control for a Collection', async () => {
+    const wrapper = await open()
+    await wrapper.get('.dp-lead .subscribe-stub[data-code="A"]').trigger('click')
+    const controls = wrapper.findAll('.subscribe-stub[data-code="A"]')
+    expect(controls.length).toBe(2)
+    expect(controls.every(control => control.attributes('data-subscribed') === 'true')).toBe(true)
+  })
+
+  it('opens a Collection panel from a cover, subscribes from it and returns focus on close', async () => {
+    const wrapper = await open()
+    const opener = wrapper.findAll('.dp-wall .dc-open')[1]!
+    await opener.trigger('click')
+    const panel = wrapper.get('.dd-panel')
+    expect(panel.attributes('role')).toBe('dialog')
+    expect(panel.get('.dd-title').text()).toBe('Name B')
+    expect(panel.findAll('.dd-item-title').map(title => title.text())).toEqual(['Preview B'])
+    expect(eventLog).toHaveBeenCalledWith({ event_name: 'element_clicked', properties: { screen_name: 'discovery', element_id: 'discovery_collection_open', collection_id: 'B' } })
+    await panel.get('.subscribe-stub[data-code="B"]').trigger('click')
+    expect(wrapper.get('.dp-wall .subscribe-stub[data-code="B"]').attributes('data-subscribed')).toBe('true')
+    await wrapper.get('.dd-close').trigger('click')
+    expect(wrapper.find('.dd-panel').exists()).toBe(false)
+    expect(document.activeElement).toBe(opener.element)
+  })
+
+  it('labels a personalized front page and recommended covers', async () => {
+    data.value = fixture({
+      signed_in: true,
+      personalized: true,
+      collections: [collection('A', { recommended: true }), collection('B', { recommended: true }), collection('C', { followed: true })],
+      articles: [{ ...article('lead', 'A'), reason: 'interest' }]
+    })
+    const wrapper = await open()
+    expect(wrapper.get('.dp-lede').text()).toContain('match the articles you have saved')
+    expect(wrapper.get('.dp-lead .dp-match').text()).toBe('Similar to your saves')
+    expect(wrapper.findAll('.dp-wall .dc-badge').map(badge => badge.text())).toEqual(['For you', 'For you', '+2 this week'])
+    expect(wrapper.get('.dp-wall .subscribe-stub[data-code="C"]').attributes('data-subscribed')).toBe('true')
+    expect(wrapper.find('.dp-top-action.is-primary').exists()).toBe(false)
+  })
+
+  it('filters the wall and restores it when cleared', async () => {
+    const wrapper = await open()
+    await wrapper.get('.dp-filter input').setValue('PREVIEW c')
+    expect(wrapper.findAll('.dp-wall .dc-open').map(button => button.text())).toEqual(['Name C'])
+    await wrapper.get('.dp-filter input').setValue('nothing here')
+    expect(wrapper.find('.dp-no-match').exists()).toBe(true)
+    await wrapper.get('.dp-no-match button').trigger('click')
+    expect(wrapper.findAll('.dp-wall .discovery-cover')).toHaveLength(6)
+  })
+
+  it('explains an empty pool', async () => {
+    data.value = fixture({ collections: [], articles: [] })
+    const wrapper = await open()
+    expect(wrapper.find('.dp-empty').exists()).toBe(true)
+    expect(wrapper.find('.dp-lead').exists()).toBe(false)
+  })
+})

@@ -1,0 +1,216 @@
+<template>
+  <article class="discovery-cover" :style="{ '--cover-color': color }">
+    <div class="dc-art" aria-hidden="true">
+      <DiscoveryArt :src="cover" :mark="discoveryMark(collection.name)" />
+      <span class="dc-badge">{{ badge }}</span>
+    </div>
+    <div class="dc-panel">
+      <h3 class="dc-name">
+        <button type="button" class="dc-open" :aria-label="$t('page.discovery.open_collection', { name: collection.name })" @click="emit('open', $event)">
+          {{ collection.name }}
+        </button>
+      </h3>
+      <p v-if="latest" class="dc-latest">{{ latest.title }}</p>
+      <div class="dc-foot">
+        <span class="dc-meta">
+          {{ $t('page.discovery.article_count', { count: collection.article_count }) }}<span v-if="updatedLabel" class="dc-meta-wide"> · {{ updatedLabel }}</span>
+        </span>
+        <SubscribeCollectionButton
+          class="dc-follow"
+          :collection-code="collection.code"
+          :subscribed="subscribed"
+          :label="$t('page.discovery.subscribe_label', { name: collection.name })"
+          placement="cover"
+          source="discovery"
+          compact
+          inverse
+          stay-on-page
+          @update="value => emit('update', value)"
+        />
+      </div>
+    </div>
+  </article>
+</template>
+
+<script setup lang="ts">
+import SubscribeCollectionButton from '@/components/Collection/SubscribeCollectionButton.vue'
+import DiscoveryArt from '@/components/Discovery/DiscoveryArt.vue'
+
+import { discoveryCoverColor, discoveryMark, discoveryUpdatedLabel } from '~/utils/discovery'
+
+import type { DiscoveryCollection } from '@slax-reader/contracts/collections'
+
+const props = defineProps<{
+  collection: DiscoveryCollection
+  subscribed: boolean
+  now: number
+}>()
+
+const emit = defineEmits<{ open: [event: MouseEvent]; update: [subscribed: boolean] }>()
+
+const { t } = useI18n()
+const color = computed(() => discoveryCoverColor(props.collection.code))
+const latest = computed(() => props.collection.previews[0])
+const cover = computed(() => props.collection.previews.find(preview => preview.cover)?.cover ?? '')
+const updatedLabel = computed(() => discoveryUpdatedLabel(t, props.collection.last_added_at, props.now))
+const badge = computed(() => {
+  if (props.collection.recommended) return t('page.discovery.recommended')
+  if (props.collection.week_count) return t('page.discovery.week_badge', { count: props.collection.week_count })
+  return updatedLabel.value
+})
+</script>
+
+<style lang="scss" scoped>
+.discovery-cover {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  overflow: hidden;
+  border: 1px solid var(--slax-discovery-cover-border);
+  border-radius: var(--slax-radius);
+  background: var(--cover-color);
+  color: var(--slax-discovery-cover-text);
+  box-shadow: var(--slax-shadow-sm);
+  transition:
+    transform var(--slax-dur-normal) ease,
+    box-shadow var(--slax-dur-normal) ease;
+
+  &:hover {
+    transform: translateY(-3px);
+    box-shadow: var(--slax-shadow-warm);
+  }
+
+  &:focus-within {
+    outline: 2px solid var(--slax-accent);
+    outline-offset: 3px;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    &:hover {
+      transform: none;
+    }
+  }
+}
+
+.dc-art {
+  --discovery-art-mark-size: 112px;
+
+  position: relative;
+  flex: none;
+  aspect-ratio: 4 / 3;
+  overflow: hidden;
+  background: color-mix(in srgb, var(--slax-discovery-cover-text) 8%, transparent);
+
+  @media (max-width: 768px) {
+    --discovery-art-mark-size: 72px;
+  }
+}
+
+.dc-badge {
+  position: absolute;
+  top: 12px;
+  left: 12px;
+  padding: 3px 10px;
+  border-radius: 999px;
+  border: 1px solid var(--slax-discovery-cover-border);
+  background: var(--slax-discovery-badge-bg);
+  color: var(--slax-discovery-badge-text);
+  font-size: var(--slax-fs-tag);
+  line-height: 1.5;
+}
+
+.dc-panel {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+  padding: 16px 16px 14px;
+
+  @media (max-width: 768px) {
+    gap: 6px;
+    padding: 12px;
+  }
+}
+
+.dc-name {
+  margin: 0;
+  font-family: var(--slax-font-serif);
+  font-size: 21px;
+  font-weight: 600;
+  line-height: 1.25;
+
+  @media (max-width: 768px) {
+    font-size: 17px;
+  }
+}
+
+// The name button covers the whole card, so a click anywhere opens the Collection; the subscribe button sits above it
+.dc-open {
+  display: -webkit-box;
+  padding: 0;
+  overflow: hidden;
+  border: none;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+  font: inherit;
+  text-align: left;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+
+  &::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+  }
+
+  &:focus-visible {
+    outline: none;
+  }
+}
+
+.dc-latest {
+  display: -webkit-box;
+  min-height: calc(2 * 1.5em);
+  margin: 0;
+  overflow: hidden;
+  font-size: var(--slax-fs-aux);
+  line-height: 1.5;
+  opacity: 0.88;
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+.dc-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: auto;
+  padding-top: 4px;
+}
+
+.dc-meta {
+  min-width: 0;
+  overflow: hidden;
+  font-size: var(--slax-fs-tag);
+  opacity: 0.9;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.dc-meta-wide {
+  @media (max-width: 768px) {
+    display: none;
+  }
+}
+
+.dc-follow {
+  position: relative;
+  z-index: 1;
+  flex-shrink: 0;
+}
+</style>

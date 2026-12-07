@@ -32,6 +32,7 @@ const whiteList = [
   '/v1/share/collection',
   '/v1/collection/bookmark',
   '/v1/collection/owner_info',
+  '/v1/recommendations/discovery',
   '/v1/test/test',
   '/v1/subscriptions/plans',
   '/ping',
