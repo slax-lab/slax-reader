@@ -92,6 +92,8 @@ Its Nit and the two Nits of the `c0ed22f6` review concern the host on race-failu
 
 Runs after these fixes: `endpoint-selection` and `runtime-sync-observability` 29 passed; Web `local-first`, `plugins` and `utils` 70 files, 924 passed, 2 skipped; `pnpm mobile -- check` 1438 tests, 1434 passed, 3 skipped, 1 failed: `native/share/tests/android-transport.test.cjs`, a deadline test this branch does not touch, which ran alongside the Web suite and passed in two separate runs afterwards. Mobile `typecheck` passed; ESLint clean on the Web plugin.
 
+The review of `37cf7db5` reported no Important findings and two Nits, fixed in a follow-up commit: the Mobile SDK-log path now also clears the selected host when it records a race without a winner (new `runtime-sync-observability` case with an SDK-relayed race error, which fails on the previous code), and design.md now states that the first Mobile attempt after a cold launch waits for a race, as the code and the Android run do. After the fix: `pnpm mobile -- check` 1439 tests, 1436 passed, 0 failed, 3 skipped; Mobile `typecheck` passed.
+
 ## Gaps
 
 - The API's `endpoints` field was exercised by unit tests only; the production runs supplied the list client-side because the API is not deployed yet.

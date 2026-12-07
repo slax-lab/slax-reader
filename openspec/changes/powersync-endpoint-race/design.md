@@ -46,7 +46,7 @@ The race uses the runtime's injected fetch (`expo/fetch` in production), the sam
 
 The runtime also passes its own fetch implementation to the SDK (`remote.fetchImplementation` with `supportsStreams: true`, running the runtime's injected fetch). The SDK's default resolves the same `expo/fetch`, but owning it guarantees that the race and the stream share one client and removes the SDK's silent fallback to WebSocket when `expo/fetch` cannot be resolved. The selection lives in the sync connector, which already owns the credential generation, pause and invalidation for the account, so revocation, account change and pause abort a pending race without new call sites.
 
-The selection is a winner per account and origin, not persisted across launches: a cold launch races once, in the background when the cached credentials already name an endpoint (the previous endpoint is connected to while the race runs) and before connecting otherwise.
+The selection is a winner per account and origin, not persisted across launches: the first attempt after a cold launch holds no winner, so it waits for a race before connecting, even when the cached credentials already name an endpoint. Later attempts connect to the held winner while a background race refreshes it.
 
 ### One shared pure function
 

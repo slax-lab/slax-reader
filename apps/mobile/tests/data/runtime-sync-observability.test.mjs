@@ -311,3 +311,13 @@ test('a race without a winner after a connection names no endpoint host and retr
   await until(() => f.phases().filter(item => item.stage === 'endpoint_race').length === 2);
   assert.equal(f.tokenRequests(), tokens, 'the retry reuses the cached token');
 });
+
+test('a race without a winner relayed by the SDK sync loop names no endpoint host', async context => {
+  const f = await connected(context, {endpoints: ['https://sync.example', 'https://sync-b.example']});
+  await until(() => f.probeRows().length === 2);
+  const error = Object.assign(new Error('No synchronization endpoint answered (failure, failure)'), {name: 'PowerSyncEndpointRaceError', phase: 'connect', stage: 'endpoint_race'});
+  f.database().logger.log({level: LogLevels.error, message: 'Sync error', error});
+  const failure = f.phases().find(item => item.stage === 'endpoint_race');
+  assert.equal(failure.phase, 'connect');
+  assert.equal('endpoint_host' in failure, false, 'a race without a winner selected no endpoint');
+});

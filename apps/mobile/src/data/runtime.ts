@@ -357,6 +357,7 @@ export function createMobileDataRuntime(options: MobileDataRuntimeOptions) {
           // without a winner, and that tag decides the phase.
           const tag = typeof record.error === 'object' && record.error !== null ? record.error as {phase?: unknown; stage?: unknown} : undefined;
           const credentialFailure = tag?.phase === 'token' || tag?.stage === 'endpoint_race';
+          if (tag?.stage === 'endpoint_race') syncHost = '';
           // A failure before any stream connected for this account cannot be a dropped stream.
           const info = captureSyncFailure('sdk.logger', credentialFailure ? record.error : captured, everConnected ? 'stream' : 'connect', tag?.stage === 'endpoint_race' ? 'endpoint_race' : undefined);
           emitPhase(info.phase, 'failure', {...(tag?.stage === 'endpoint_race' ? {stage: 'endpoint_race'} : {}), ...(info.fingerprint ? {error_fingerprint: info.fingerprint} : {}), ...(info.ray ? {ray: info.ray} : {})});
