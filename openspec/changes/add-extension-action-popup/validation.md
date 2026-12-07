@@ -2,6 +2,7 @@
 
 ## Acknowledge the toolbar dot on opening the Popup in Extension `1.17.5`
 
+- Yaojunchang exercised the implemented `1.17.5` behavior in the native Chromium demo on 2026-12-07 and approved opening the pull request.
 - In the native Chromium extension, opening the Popup cleared the toolbar dot and retained its two reminder rows. A repeated refresh and the promotion of an already acknowledged reminder did not light the dot. A previously pending save becoming readable outside the display slots and a later unread item in the same subscription both lit the dot. Clicking the updated subscription still used the existing read and navigation flow.
 - The Chromium run used a loopback account and bridge. The Web query was exercised separately against SQLite to verify that eligible identities include hidden subscriptions and saves and omit processing or dismissed saves. Production PowerSync and the hosted bridge were outside the run.
 - The two independent reviews reproduced an opening acknowledgement that could consume a newly published reminder. The opening now captures the prior snapshot and the background evaluates the dot against the latest one. The regression publishes a new reminder before the acknowledgement and verifies that the dot stays lit. Both reviewers verified the fix.
