@@ -1,5 +1,15 @@
 # Verification
 
+## Popup save feedback in Extension `1.17.6`
+
+- On 2026-12-07, Yaojunchang accepted the updated Chromium demo and approved opening the pull request after the saving states, retry and failure labels, and short unsupported-page message were finalized.
+- The requester approved the version increase to `1.17.6` on 2026-12-07.
+- Reproduced Collecting and the generic error in the native Chromium Popup by holding a bookmark save, then returning the API's `BLOCK_TARGET_URL` response from a loopback fixture. The English and Chinese runs showed their localized saving labels and specific unsupported-page guidance after the fix. Labs failures kept the reason and settings link.
+- The follow-up reproduced the old confirmation, lookup retry, and generic failure labels and verified the approved replacements in the same native popup in English and Chinese. The acceptance and current-reader labels remained disabled, the lookup retry remained actionable, and an acknowledged ordinary save still became View details after processing.
+- Verified the shortened unsupported-page message in the native Popup in both locales using a loopback `BLOCK_TARGET_URL` response.
+- While the same save was held, the browser's default motion setting produced three moving dots in the label color. Emulating reduced motion stopped the dot animation while keeping all three dots visible and retaining the saving label. The fixture used a local account, bridge, and bookmark API.
+- All 164 Extension tests, Extension type checking, the Chromium WXT build, and 219 strict OpenSpec checks passed. Targeted ESLint produced zero errors and one existing unused selector warning in Collect.
+
 ## Acknowledge the toolbar dot on opening the Popup in Extension `1.17.5`
 
 - Yaojunchang exercised the implemented `1.17.5` behavior in the native Chromium demo on 2026-12-07 and approved opening the pull request.

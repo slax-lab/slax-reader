@@ -1,4 +1,4 @@
-import { type ActionPopupBookmark, BookmarkActionType, type BookmarkLookupResult, MessageTypeAction } from '@/config/message'
+import { type ActionPopupActionResponse, type ActionPopupBookmark, BookmarkActionType, type BookmarkLookupResult, MessageTypeAction } from '@/config/message'
 
 import { setExtensionLocale } from '@/utils/locale'
 import { ACCOUNT_LOCALE_KEY, normalizeBrowserLocale } from '@/utils/localeCore'
@@ -216,9 +216,8 @@ export default defineBackground(() => {
     return { bookmarkUid: null, bridgeReady: false, bookmark: null }
   }
 
-  type PopupSaveResponse = { ok: boolean; operation?: string; bookmark?: ActionPopupBookmark; labMessage?: string }
   type PopupSaveReceipt = { url: string; account: string }
-  const popupSaves = new Map<string, Promise<PopupSaveResponse>>()
+  const popupSaves = new Map<string, Promise<ActionPopupActionResponse>>()
   const receiptKey = (tabId: number) => `slax:action-popup-save:${tabId}`
   const submissionKey = (tabId: number, url: string, account: string | null) => JSON.stringify([tabId, url, account])
 
@@ -556,7 +555,7 @@ export default defineBackground(() => {
         const key = submissionKey(tabId, url, account)
         const existing = popupSaves.get(key)
         if (existing) return existing
-        const save = (async (): Promise<PopupSaveResponse> => {
+        const save = (async (): Promise<ActionPopupActionResponse> => {
           if (await hasSaveReceipt(tabId, url, account)) return { ok: true, bookmark: { state: 'saved' } }
           refreshLocale('open')
           void metricService.track().catch(error => console.warn('[collect] metric failed:', error))
@@ -570,7 +569,7 @@ export default defineBackground(() => {
             }
           })
           if (!submission) return { ok: true, operation }
-          if (!submission.accepted) return { ok: false, labMessage: submission.labMessage }
+          if (!submission.accepted) return { ok: false, labMessage: submission.labMessage, blockedUrl: submission.blockedUrl }
           if (account && (await browser.tabs.get(tabId).catch(() => undefined))?.url === url) {
             const currentToken = await sessionService.getToken()
             if (currentToken && await getSessionAccountKey(currentToken) === account) {

@@ -33,8 +33,9 @@ The Extension SHALL open a native action popup from the toolbar and its action s
 #### Scenario: Save an ordinary webpage from the popup
 
 - **WHEN** the user saves an ordinary unsaved webpage
-- **THEN** the button shows three loading dots in the same muted color as the disabled saving label while the request is pending
-- **AND** after the server acknowledges the save, the completion icon and disabled saved label use the primary accent color
+- **THEN** the button shows three loading dots in the same muted color as the disabled saving label while the request is pending, using Saving in English
+- **AND** the dots stay visible and still when the user prefers reduced motion
+- **AND** after the server acknowledges the save, the completion icon and disabled saved label use the primary accent color, with Saved as the English label
 - **AND** both disabled states sit directly on the paper background, and clickable actions use the filled primary style
 - **AND** after the current bookmark becomes readable in local sync, the button becomes an action that opens its reader detail page
 - **AND** the saving-to-saved and saved-to-readable transitions fade the primary content out and in unless the user prefers reduced motion
@@ -48,7 +49,13 @@ The Extension SHALL open a native action popup from the toolbar and its action s
 
 - **WHEN** the save request fails without an acknowledgement
 - **THEN** the popup shows actionable feedback and enables retry, or uses the sign-in handoff on authorization failure
+- **AND** an ordinary save failure identifies saving the current page as the action to retry
 - **AND** a Labs rejection shows the existing localized reason and a link to the Labs settings
+
+#### Scenario: Save a page blocked by the save policy
+
+- **WHEN** the save service rejects the page URL as unsupported
+- **THEN** the popup states that the page cannot be saved
 
 #### Scenario: Processing ends in failure after acknowledgement
 
@@ -73,7 +80,7 @@ The Extension SHALL open a native action popup from the toolbar and its action s
 #### Scenario: The current tab already displays the saved reader
 
 - **WHEN** the current Slax Reader page identifies the same readable bookmark as the View details destination
-- **THEN** the primary area displays a disabled Already Collected label in the Collected state style, with its divider and the toolbar saved check still visible
+- **THEN** the primary area displays a disabled Already saved label in English using the saved state style, with its divider and the toolbar saved check still visible
 - **AND** the notification and Inbox surface stays below the divider, with Inbox available when there are no notifications
 - **AND** a different reader destination remains available through View details
 
@@ -83,7 +90,7 @@ The Extension SHALL open a native action popup from the toolbar and its action s
 - **THEN** the popup reserves the 52 CSS pixel primary slot without showing a provisional action
 - **AND** notification and Inbox actions remain available during the lookup
 - **AND** the primary slot renders the resolved action or status once the lookup completes
-- **AND** when an initial lookup fails or cannot determine the bookmark state, the empty slot becomes a retry action that can resume the existing sign-in flow if the session has expired
+- **AND** when an initial lookup fails or cannot determine the bookmark state, the empty slot becomes a retry action labelled Check save status again in English that can resume the existing sign-in flow if the session has expired
 
 ### Requirement: Popup usage observation
 
