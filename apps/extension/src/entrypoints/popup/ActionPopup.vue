@@ -9,7 +9,7 @@ import { ACTION_POPUP_NOTIFICATIONS_KEY, type ActionPopupBookmark, type ActionPo
 import { $t, getExtensionLocale } from '@/utils/locale'
 import { initializeLocaleClient } from '@/utils/localeClient'
 
-import type { PopupNotification, PopupNotificationResult } from '@commons/frontend-types/frontend'
+import type { PopupNotification, PopupNotificationResult, PopupNotificationTarget } from '@commons/frontend-types/frontend'
 
 const locale = initializeLocaleClient()
 const visible = ref(false)
@@ -36,6 +36,7 @@ let source: { tabId: number; url: string } | undefined
 let bookmarkRead = 0
 let feedbackTimer: ReturnType<typeof setTimeout> | undefined
 let accountKey: string | null = null
+let toolbarAcknowledgementPending = false
 let notificationRevision = 0
 let disposed = false
 
@@ -87,16 +88,30 @@ function showSnapshot(snapshot: ActionPopupNotificationsSnapshot | undefined) {
     return false
   }
   result.value = snapshot.result
-  if (snapshot.result.state !== 'ready') opening.value = undefined
+  if (snapshot.result.state === 'ready') acknowledgeToolbarDot(snapshot.result.candidates)
+  else opening.value = undefined
   return true
 }
 
 async function verifySnapshotAccount(snapshot: ActionPopupNotificationsSnapshot) {
   const response = await browser.runtime.sendMessage({ target: 'action-popup', method: 'open', passive: true }).catch(() => undefined) as { accountKey?: string | null } | undefined
   if (disposed || notificationRevision !== snapshot.revision || response?.accountKey !== snapshot.accountKey) return
+  toolbarAcknowledgementPending = false
   accountKey = snapshot.accountKey
   result.value = snapshot.result
   void refreshBookmark()
+}
+
+function acknowledgeToolbarDot(candidates: PopupNotificationTarget[] | undefined) {
+  if (!toolbarAcknowledgementPending || !accountKey || !candidates) return
+  toolbarAcknowledgementPending = false
+  const openedAccountKey = accountKey
+  void nextTick(() => {
+    if (disposed || accountKey !== openedAccountKey) return
+    void browser.runtime.sendMessage({
+      target: 'action-popup', method: 'acknowledge-toolbar-dot', accountKey: openedAccountKey, candidates
+    }).catch(() => {})
+  })
 }
 
 const onStorageChanged = (changes: Record<string, Browser.storage.StorageChange>, area: string) => {
@@ -118,19 +133,29 @@ const onStorageChanged = (changes: Record<string, Browser.storage.StorageChange>
 }
 
 onMounted(async () => {
+  let toolbarCandidates: PopupNotificationTarget[] | undefined
   try {
-    const response = (await browser.runtime.sendMessage({ target: 'action-popup', method: 'open' })) as { redirected?: boolean; accountKey?: string | null } | undefined
+    const response = (await browser.runtime.sendMessage({ target: 'action-popup', method: 'open' })) as {
+      redirected?: boolean
+      accountKey?: string | null
+      toolbarCandidates?: PopupNotificationTarget[]
+    } | undefined
     if (response?.redirected) {
       window.close()
       return
     }
     accountKey = response?.accountKey ?? null
+    toolbarCandidates = response?.toolbarCandidates
   } catch {
     // The actions can still check the session if the worker restarted during opening.
   }
   if (disposed) return
   visible.value = true
-  void nextTick(() => { if (!disposed) track('view') })
+  toolbarAcknowledgementPending = !!accountKey
+  acknowledgeToolbarDot(toolbarCandidates)
+  void nextTick(() => {
+    if (!disposed) track('view')
+  })
   browser.storage.onChanged.addListener(onStorageChanged)
   void browser.storage.session.get(ACTION_POPUP_NOTIFICATIONS_KEY).then(stored => {
     const snapshot = stored[ACTION_POPUP_NOTIFICATIONS_KEY] as ActionPopupNotificationsSnapshot | undefined

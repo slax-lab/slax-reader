@@ -506,6 +506,11 @@ export default defineBackground(() => {
   // 监听其他页面发送的消息
   browser.runtime.onMessage.addListener((message, sender, sendResponse) => {
     if (message?.target === 'action-popup' && isPopup(sender)) {
+      if (message.method === 'acknowledge-toolbar-dot') {
+        if (typeof message.accountKey !== 'string' || !Array.isArray(message.candidates)) return false
+        void popupNotifications.acknowledgeToolbarDot(message.accountKey, message.candidates).then(() => sendResponse({ ok: true }))
+        return true
+      }
       if (message.method === 'track') {
         void trackPopupInteraction(message, sessionService).then(sendResponse, () => sendResponse({ ok: false }))
         return true
@@ -522,7 +527,7 @@ export default defineBackground(() => {
           await sessionTransition
           if (!(await sessionService.hasSession())) return { ok: false }
         } else if (!(await checkPopupLogin())) return { ok: true, redirected: true }
-        if (message.method === 'open') return { ok: true, accountKey: await popupNotifications.openPopup(!passiveOpen) }
+        if (message.method === 'open') return { ok: true, ...await popupNotifications.openPopup(!passiveOpen) }
         if (message.method === 'open-inbox') {
           await browser.tabs.create({ url: new URL('/', process.env.PUBLIC_BASE_URL).href })
           return { ok: true }
