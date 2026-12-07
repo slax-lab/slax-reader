@@ -173,3 +173,10 @@ The Extension SHALL show one red dot on the toolbar icon when the current accoun
 - **AND** the Popup keeps its reminders and existing dismissal and read rules
 - **AND** repeating the same snapshot or moving an already acknowledged reminder into a visible slot keeps the dot off
 - **AND** a later notification update can light the dot again
+
+#### Scenario: Open before the first notification snapshot
+
+- **WHEN** the signed-in Popup opens without a ready candidate list
+- **THEN** the Popup acknowledges the first available candidate list for the opening account while it remains open
+- **AND** if the Popup closes before receiving that list, the first available reminders can light the dot
+- **AND** subsequent notification updates can light the dot again
