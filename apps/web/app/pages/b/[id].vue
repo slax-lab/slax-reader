@@ -4,7 +4,11 @@
       v-if="detail"
       class="bookmark-detail"
       :data-reader-path="readerPath"
-      :class="{ 'has-save-action': !isOwner && bookmarkUid, 'is-pdf': !!detail.pdf, 'yt-transcript-folded': youtubeArticleReady && !youtubeTranscriptShown, 'podcast-translated': podcastShowsTranslation }"
+      :class="{ 'has-save-action': !isOwner && bookmarkUid, 'has-fork-card': forkCardHeight > 0, 'is-pdf': !!detail.pdf, 'yt-transcript-folded': youtubeArticleReady && !youtubeTranscriptShown, 'podcast-translated': podcastShowsTranslation }"
+      :style="{
+        '--snapshot-fork-card-offset': forkCardHeight ? `${forkCardHeight + 12}px` : '0px',
+        '--snapshot-fork-reading-offset': forkReadingHeight ? `calc(${forkReadingHeight + 12}px + var(--snapshot-fork-fade-reach))` : '0px'
+      }"
       @close-panel="onUserPanelChange(null)"
     >
       <template #topbar>
@@ -19,7 +23,18 @@
             <ClientOnly><ThemeSwitcher /></ClientOnly>
           </template>
           <template #right>
-            <ClientOnly><SnapshotForkButton v-if="!isOwner && bookmarkUid" :bookmark-uid="bookmarkUid" :viewer-fork-status="detail.viewer_fork_status" :ready="detail.viewer_fork_status !== undefined" @accepted="refreshForkDetail" /></ClientOnly>
+            <ClientOnly>
+              <SnapshotForkButton
+                v-if="!isOwner && bookmarkUid"
+                :key="`${accountGeneration}:${bookmarkUid}`"
+                :bookmark-uid="bookmarkUid"
+                :viewer-fork-status="detail.viewer_fork_status"
+                :ready="detail.viewer_fork_status !== undefined"
+                :mobile="isH5"
+                :panel-open="activePanel !== null"
+                @card-height="updateForkCardHeight"
+              />
+            </ClientOnly>
             <SnapshotSharePopover :bookmark-uid="bookmarkUid" :can-manage-share="isOwner" :twitter-text="twitterShareText" />
             <div v-if="menuLoading" class="i-svg-spinners:90-ring w-1em text-txt"></div>
             <SnapshotMoreMenu v-else-if="moreMenuActions.length" :actions="moreMenuActions" @action="moreMenuClick" />
@@ -27,11 +42,14 @@
         </SnapshotTopBar>
       </template>
 
+      <ReaderAppearanceDialog ref="appearanceDialog" :appearance="appearance" @change="setAppearance" />
+
       <BookmarkArticleLocalFirst
         v-if="detail"
         :key="`${detail.pdf?.document_id ?? 'title'}-${bodyKey}`"
         ref="bookmarkArticle"
         :detail="detail"
+        :appearance="appearanceAvailable ? appearance : undefined"
         :invalid-title="invalidTitle"
         :marks="marks"
         :footer-via="footerVia"
@@ -51,6 +69,7 @@
         @chat-bot-quote="onChatBotQuote"
       >
         <template #before-body>
+          <BookmarkCaptureRecovery v-if="captureRetryUid" :key="captureRetryUid" :bookmark-uid="captureRetryUid" />
           <ClientOnly>
             <div>
               <PodcastBar
@@ -94,6 +113,7 @@
       </template>
 
       <template #bottom-toolbar>
+        <div id="snapshot-fork-card" class="snapshot-fork-card" />
         <!-- owner 底栏：面板开时隐藏 -->
         <SnapshotBottomToolbar
           v-if="detail && isOwner"
@@ -213,6 +233,7 @@
 <script lang="ts" setup>
 import BookmarkArticleLocalFirst from '@/components/Article/BookmarkArticleLocalFirst.vue'
 import SnapshotMobileNotesEntry from '@/components/Snapshot/SnapshotMobileNotesEntry.vue'
+import BookmarkCaptureRecovery from '~/components/BookmarkList/BookmarkCaptureRecovery.vue'
 import ThemeSwitcher from '~/components/global/ThemeSwitcher.vue'
 import SnapshotDetailLayout from '~/components/Layouts/SnapshotDetailLayout.vue'
 import SnapshotSidePanel from '~/components/Layouts/SnapshotSidePanel.vue'
@@ -223,6 +244,8 @@ import SnapshotCommentComposer from '~/components/Snapshot/SnapshotCommentCompos
 import SnapshotCommentList from '~/components/Snapshot/SnapshotCommentList.vue'
 import SnapshotForkButton from '~/components/Snapshot/SnapshotForkButton.vue'
 import SnapshotLocalDetail, { type SnapshotLocalSources } from '~/components/Snapshot/SnapshotLocalDetail.vue'
+import ReaderAppearanceDialog from '~/components/Article/ReaderAppearanceDialog.vue'
+import { hasReaderProse, useReaderAppearance } from '~/composables/useReaderAppearance'
 import SnapshotMoreMenu, { type MoreMenuAction } from '~/components/Snapshot/SnapshotMoreMenu.vue'
 import SnapshotPanelLoading from '~/components/Snapshot/SnapshotPanelLoading.vue'
 import SnapshotRightEdgeToolbar from '~/components/Snapshot/SnapshotRightEdgeToolbar.vue'
@@ -238,6 +261,7 @@ import { extractFirstContentImage } from '@/utils/ogImage'
 import { sortBookmarkTags } from '@/utils/tags'
 import { youtubeArticleView as pickYoutubeArticleView, youtubeBodyHasArticle as bodyHasYoutubeArticle } from '@/utils/youtubeBody'
 import { tokenFingerprint } from '~/utils/accountContext'
+import { httpOriginalUrl } from '~/utils/bookmarkSource'
 import type { PdfTitlePreview } from '~/utils/pdfPreview'
 import { pdfTitlePreview } from '~/utils/pdfPreview'
 import { cancelReaderRestore, shouldScrollReaderToTop } from '~/utils/readerStartup'
@@ -253,6 +277,7 @@ import { extractHTMLTextContent } from '@commons/frontend-utils/text'
 import type { PowerSyncDatabase } from '@powersync/web'
 import { RESTMethodPath } from '@slax-reader/contracts/const'
 import type { PodcastTranslation as PodcastTranslationContent } from '@slax-reader/contracts/interface'
+import { BookmarkParseStatus } from '@slax-reader/contracts/interface'
 import { runArticleSsrProcessors } from '~/components/Article/processors/ssr-runner'
 import type { QuoteData } from '~/components/Chat/type'
 import CursorToast from '~/components/CursorToast'
@@ -432,6 +457,11 @@ const positionReady = ref(true)
 let stopWaitingForLocalRow: (() => void) | null = null
 onBeforeUnmount(() => stopWaitingForLocalRow?.())
 const isOwner = computed(() => (pageData.value?.metadata as { role?: string } | undefined)?.role === 'owner')
+const captureRetryUid = computed(() => {
+  const metadata = pageData.value?.metadata
+  if (!isOwner.value || metadata?.type !== 'article' || metadata.status !== BookmarkParseStatus.FAILED || metadata.trashed_at || metadata.has_fork || !httpOriginalUrl(metadata.target_url)) return ''
+  return metadata.bookmark_uuid
+})
 const shareInfo = useShareCollectInfo()
 const showFirstStarCue = useFirstStarCollectionCue()
 // A blocking-startup document has its database at setup. A deferred one receives it later and hands it to
@@ -469,9 +499,12 @@ onBeforeUnmount(() => {
   clearNuxtState(`snapshot-rejected-session-${uuid}`)
 })
 
-// Admission succeeds independently of this optional detail refresh.
-async function refreshForkDetail() {
-  await refreshContent().catch(() => {})
+const forkCardHeight = ref(0)
+const forkReadingHeight = ref(0)
+
+function updateForkCardHeight(height: number, preserveReadingSpace = false) {
+  forkCardHeight.value = height
+  if (!preserveReadingSpace) forkReadingHeight.value = height
 }
 
 const readingPosition = useReadingPosition(uuid, {
@@ -1094,17 +1127,23 @@ const menuLoading = ref(false)
 const invalidTitle = ref(false)
 
 // 标题与反馈均仅 owner 可见
+const { appearance, setAppearance } = useReaderAppearance()
+const appearanceDialog = ref<InstanceType<typeof ReaderAppearanceDialog>>()
+const appearanceAvailable = computed(() => hasReaderProse(detail.value))
+
 const moreMenuActions = computed<MoreMenuAction[]>(() => {
   const actions: MoreMenuAction[] = []
   if (isOwner.value) {
     actions.push({ id: 'edit_title', label: t('common.operate.edit_title'), icon: editTitleIcon })
     actions.push({ id: 'feedback', label: t('common.operate.report_issue'), icon: feedbackIcon })
   }
+  if (appearanceAvailable.value) actions.push({ id: 'reader_appearance', label: t('reader_appearance.title') })
   return actions
 })
 
-const moreMenuClick = (action: MoreMenuAction) => {
-  if (action.id === 'feedback') showFeedback()
+const moreMenuClick = (action: MoreMenuAction, trigger: HTMLButtonElement | null) => {
+  if (action.id === 'reader_appearance') appearanceDialog.value?.open(trigger)
+  else if (action.id === 'feedback') showFeedback()
   else if (action.id === 'edit_title') editTitle()
 }
 
@@ -1453,6 +1492,37 @@ renderServerData()
       flex-shrink: 0;
       display: block;
     }
+  }
+}
+
+.snapshot-fork-card { display: none; }
+
+@media (max-width: 768px) {
+  .bookmark-detail { --snapshot-fork-fade-reach: 96px; }
+
+  [data-slax-theme='eink'] .bookmark-detail { --snapshot-fork-fade-reach: 0px; }
+
+  .snapshot-fork-card:not(:empty) {
+    display: block;
+    position: fixed;
+    inset: auto 0 0;
+    pointer-events: none;
+    z-index: 22;
+  }
+
+  .bookmark-detail.has-fork-card {
+    :deep(.notes-pill-area),
+    :deep(.notes-welcome) {
+      z-index: 23;
+    }
+
+    :deep(.notes-pill-area) {
+      background: none;
+    }
+  }
+
+  .bookmark-detail :deep(.snapshot-content) {
+    padding-bottom: calc(var(--snapshot-fork-reading-offset, 0px) + env(safe-area-inset-bottom));
   }
 }
 

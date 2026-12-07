@@ -21,7 +21,7 @@ import {ReaderCrashRecovery, readerDocumentError, READER_PROCESS_GONE} from '../
 import {scriptJson} from '../../src/reader/document.ts'
 import {IncrementalMarkdown} from '../../src/reader/markdown.ts'
 import {markdownDomScript} from '../../src/reader/markdown-dom.ts'
-import {mobileColors, mobileTypography} from '../../src/theme/index.ts'
+import {mobileColors, mobileNightColors, mobileTypography} from '../../src/theme/index.ts'
 
 const deferred = () => {let resolve; const promise = new Promise(yes => {resolve = yes}); return {promise, resolve}}
 const captured = {source: [{type: 'text', xpath: '/p/text()', start_offset: 0, end_offset: 5}], text: 'Quote', approx_source: {exact: 'Quote'}, select_content: [{type: 'text', text: 'Quote', src: ''}]}
@@ -288,6 +288,7 @@ test('highlight uses the captured range before clearing selection; background ca
 
 test('mounted MarkdownView produces zero DOM replacements or parses on static outline scroll and restores once', nativeBoundary, async () => withNativeHost(async host => {
   let props, parses = 0, replacements = 0
+  let palette = mobileColors
   const positions = [], scrolls = []
   let scroll = 0, content
   const WebView = React.forwardRef((value, ref) => {
@@ -299,6 +300,8 @@ test('mounted MarkdownView produces zero DOM replacements or parses on static ou
   const {MarkdownView} = await loadComponent('../../src/reader/MarkdownView.tsx', {
     react: React, 'react-native': {PixelRatio: {get: () => 3}}, 'react-native-webview': {WebView}, './document.ts': {scriptJson},
     './markdown.ts': {IncrementalMarkdown: CountingMarkdown}, './markdown-dom.ts': {markdownDomScript},
+    '../theme': {mobileColors, mobileNightColors},
+    '../theme/appearance': {useMobileColors: () => palette},
   })
   const render = (initialPosition, markdown = '# Title\n\nStatic outline') => host.render(React.createElement(MarkdownView, {markdown, initialPosition, onLink() {}, onPosition: value => positions.push(value)}))
   await render(120)
@@ -324,6 +327,16 @@ test('mounted MarkdownView produces zero DOM replacements or parses on static ou
   assert.equal(parses, 1); assert.equal(replacements, 1); assert.equal(scrolls.length, beforeScrolls)
   scroll = 50
   const title = content.firstChild
+  for (const colors of [mobileNightColors, mobileColors]) {
+    palette = colors
+    await render(120)
+    assert.equal(host.window.document.documentElement.hasAttribute('data-reader-night'), colors === mobileNightColors)
+    assert.equal(props.source, source)
+    assert.equal(content.firstChild, title)
+    assert.equal(scroll, 50)
+    assert.equal(parses, 1)
+    assert.equal(replacements, 1)
+  }
   await render(0, '# Title\n\nStreamed addition')
   assert.equal(replacements, 2); assert.equal(scrolls.at(-1), 50, 'A genuine content revision preserves live scroll, not the restore seed')
   assert.equal(content.firstChild, title, 'The unchanged leading block keeps its retained DOM node')

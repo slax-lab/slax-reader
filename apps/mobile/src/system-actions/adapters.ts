@@ -12,14 +12,14 @@ function decodeJournal(value: unknown): SaveReceipt[] {
 }
 
 /** Infrastructure adapters are assembled with the production runtime, outside presentation. */
-export function createSaveURLController(runtime: MobileDataRuntime, removeInvocation: (id: string) => Promise<void>) {
+export function createSaveURLController(runtime: MobileDataRuntime, removeInvocation: (id: string) => Promise<void>, removeShare: (id: string) => Promise<void>) {
   return new SaveURLController({
     journal: {
       async read() {return decodeJournal((await runtime.preferences.read())[JOURNAL_KEY]);},
       async write(receipts) {await runtime.preferences.update(values => {values[JOURNAL_KEY] = JSON.stringify(receipts);});},
     },
     save: (url, title, signal) => runtime.api.addBookmarkUrl(url, title, signal),
-    removeInvocation,
+    removeInvocation: (id, source) => source === 'share' ? removeShare(id) : removeInvocation(id),
     currentOwner() {
       const session = runtime.sessions.getSnapshot(), generation = runtime.getNativeResourceOwner();
       return session.status === 'authenticated' && generation ? {userId: session.session.userId, origin: runtime.api.options.baseUrl, generation} : null;

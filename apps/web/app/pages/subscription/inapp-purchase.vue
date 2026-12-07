@@ -66,6 +66,8 @@ import type { InAppPurchaseOrderIdData, InAppPurchaseStatus } from '@slax-reader
 import { RESTMethodPath } from '@slax-reader/contracts/const'
 import Toast from '~/components/Toast'
 
+definePageMeta({ middleware: 'app-document-appearance' })
+
 const { t } = useI18n()
 
 useHead({
@@ -302,5 +304,13 @@ onMounted(() => {
   .loading {
     --style: size-screen flex-center;
   }
+}
+
+:global(html[data-color-mode-forced='dark'] .subscription-mobile-me) {
+  background: var(--slax-bg);
+}
+
+:global(html[data-color-mode-forced='dark'] .subscription-mobile-me .period) {
+  color: var(--slax-text-muted);
 }
 </style>

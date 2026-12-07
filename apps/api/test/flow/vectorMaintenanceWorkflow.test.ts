@@ -48,11 +48,17 @@ import type { VectorRefreshResult } from '@/utils/vectorMaintenanceTypes'
 
 const step = () => {
   const names: string[] = []
+  const sleeps: [string, unknown][] = []
   return {
     names,
+    sleeps,
     do: async (name: string, _options: unknown, callback: () => Promise<unknown>) => {
       names.push(name)
       return callback()
+    },
+    sleep: async (name: string, duration: unknown) => {
+      names.push(`sleep:${name}`)
+      sleeps.push([name, duration])
     }
   }
 }
@@ -99,10 +105,11 @@ describe('explicit maintenance business Workflow', () => {
     ])
     const execution = step()
     await run({ kind: 'article', userId: 7, id: 99 }, execution)
-    expect(execution.names.slice(0, 3)).toEqual(['article-write', 'article-visible', 'preference-write'])
+    expect(execution.names).toEqual(['article-write', 'sleep:wait-article-indexed', 'preference-write'])
+    expect(execution.sleeps).toEqual([['wait-article-indexed', '10 minutes']])
     expect(mocks.service.refreshArticlesWithPrevious).toHaveBeenCalledExactlyOnceWith([{ userId: 7, id: 99 }])
     expect(mocks.service.applyArticle).toHaveBeenCalledExactlyOnceWith({ userId: 7, id: 99 }, undefined)
-    expect(mocks.service.verifyRefresh).toHaveBeenCalledTimes(3)
+    expect(mocks.service.verifyRefresh).toHaveBeenCalledOnce()
     expect(mocks.service.refreshUser).not.toHaveBeenCalled()
     expect(mocks.service.refreshCollection).not.toHaveBeenCalled()
     expect(mocks.service.applyCollection).not.toHaveBeenCalled()
@@ -132,7 +139,7 @@ describe('explicit maintenance business Workflow', () => {
       ])
     const execution = step()
     await run({ kind: 'article', userId: 7, id: 99 }, execution)
-    expect(execution.names.slice(0, 3)).toEqual(['article-write', 'article-visible', 'preference-write'])
+    expect(execution.names).toEqual(['article-write', 'sleep:wait-article-indexed', 'preference-write'])
     expect(mocks.repo.listSubscriberUsers).not.toHaveBeenCalled()
     expect(mocks.service.applyArticle).toHaveBeenCalledExactlyOnceWith({ userId: 7, id: 99 }, undefined)
     expect(mocks.service.refreshUser).not.toHaveBeenCalled()
@@ -247,12 +254,14 @@ describe('explicit maintenance business Workflow', () => {
     const execution = step()
     const doStep = vi.spyOn(execution, 'do')
     await expect(run({ kind: 'article', userId: 7, id: 99 }, execution)).rejects.toThrow('vector_mutation_not_visible')
-    expect(execution.names).toEqual(['article-write', 'article-visible'])
+    expect(execution.names).toEqual(['article-write', 'sleep:wait-article-indexed', 'preference-write'])
     expect(mocks.service.applyArticle).not.toHaveBeenCalled()
     expect(mocks.cleanup).toHaveBeenCalledTimes(1)
     mocks.service.verifyRefresh.mockResolvedValue(true)
     await doStep.mock.calls[1][2]()
     expect(mocks.service.refreshArticlesWithPrevious).toHaveBeenCalledTimes(1)
+    expect(mocks.service.applyArticle).toHaveBeenCalledOnce()
+    mocks.service.applyArticle.mockClear()
 
     mocks.service.refreshArticlesWithPrevious.mockResolvedValue({
       results: [{ target: { kind: 'article', userId: 7, id: 99 }, state: 'failed', reason: 'embedding_http_503', vectorIds: [], mutationIds: [] }],
@@ -262,16 +271,16 @@ describe('explicit maintenance business Workflow', () => {
     expect(mocks.service.applyArticle).not.toHaveBeenCalled()
   })
 
-  it('retries preference visibility without applying its contribution again', async () => {
+  it('hands the replaced vector to owner state and does not re-verify the published projections', async () => {
     const previous = Array.from({ length: 1024 }, (_, index) => (index === 3 ? 1 : 0))
     mocks.service.refreshArticlesWithPrevious.mockResolvedValue({ results: [deleted({ kind: 'article', userId: 7, id: 99 })], previous: { 'a:7:99': previous } })
     const execution = step()
-    const doStep = vi.spyOn(execution, 'do')
     await run({ kind: 'article', userId: 7, id: 99 }, execution)
-    mocks.service.verifyRefresh.mockResolvedValueOnce(false)
-    await expect(doStep.mock.calls[3][2]()).rejects.toThrow('vector_mutation_not_visible')
-    await doStep.mock.calls[3][2]()
+    expect(execution.names).toEqual(['article-write', 'sleep:wait-article-indexed', 'preference-write'])
     expect(mocks.service.applyArticle).toHaveBeenCalledExactlyOnceWith({ userId: 7, id: 99 }, previous)
+    expect(mocks.service.verifyRefresh).toHaveBeenCalledExactlyOnceWith(deleted({ kind: 'article', userId: 7, id: 99 }))
+    expect(mocks.service.applyCollection).not.toHaveBeenCalled()
+    expect(mocks.service.refreshUser).not.toHaveBeenCalled()
   })
 
   it('retries failed Collection publication without replaying successful user apply', async () => {
@@ -279,7 +288,9 @@ describe('explicit maintenance business Workflow', () => {
       deleted({ kind: 'user', id: 7, preference: 'article' }),
       { target: { kind: 'collection', id: 5 }, state: 'failed', reason: 'index_unavailable', vectorIds: [], mutationIds: [] }
     ])
-    await run({ kind: 'article', userId: 7, id: 99 })
+    const execution = step()
+    await run({ kind: 'article', userId: 7, id: 99 }, execution)
+    expect(execution.names).toEqual(['article-write', 'sleep:wait-article-indexed', 'preference-write', 'preference-collection-5-retry-write'])
     expect(mocks.service.applyCollection).toHaveBeenCalledExactlyOnceWith(5)
     expect(mocks.service.applyArticle).toHaveBeenCalledOnce()
   })

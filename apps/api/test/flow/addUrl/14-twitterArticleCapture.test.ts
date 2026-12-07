@@ -359,6 +359,36 @@ describe('X Article provider fallback', () => {
     expect(api).toHaveBeenCalledOnce()
   })
 
+  test('empty initial tweet lookup uses the existing article providers with the original status', async () => {
+    const { service, ctx, embed, api } = wire()
+    vi.spyOn(SocialMediaApi, 'fetchTwitter').mockResolvedValue([])
+
+    const result = await service.fetchTwitterData(ctx, STATUS_URL)
+
+    expect(result).toMatchObject({ kind: 'article', sourceUrl: STATUS_URL })
+    expect(embed).toHaveBeenCalledWith('https://slaxfxembed.workers.dev/twitter/isnail/status/2100956349601624464', expect.anything())
+    expect(api).not.toHaveBeenCalled()
+  })
+
+  test('empty initial tweet lookup preserves the original failure when fallback is exhausted', async () => {
+    const { service, ctx, embed, api } = wire()
+    vi.spyOn(SocialMediaApi, 'fetchTwitter').mockResolvedValue([])
+    embed.mockRejectedValue(new Error('fxembed unavailable'))
+    api.mockRejectedValue(new Error('article API unavailable'))
+
+    await expect(service.fetchTwitterData(ctx, STATUS_URL)).rejects.toThrow('Failed to fetch tweet')
+    expect(api).toHaveBeenCalledExactlyOnceWith(ctx.env, '2100956349601624464')
+  })
+
+  test('initial transport failures do not trigger the empty-tweet fallback', async () => {
+    const { service, ctx, embed, api } = wire()
+    vi.spyOn(SocialMediaApi, 'fetchTwitter').mockRejectedValue(new Error('transport unavailable'))
+
+    await expect(service.fetchTwitterData(ctx, STATUS_URL)).rejects.toThrow('transport unavailable')
+    expect(embed).not.toHaveBeenCalled()
+    expect(api).not.toHaveBeenCalled()
+  })
+
   test('direct internal article URLs never send the internal ID to the status-ID API', async () => {
     const { service, ctx, embed, api } = wire()
     embed.mockRejectedValue(new Error('fxembed unavailable'))

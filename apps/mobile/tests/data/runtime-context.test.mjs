@@ -3,6 +3,9 @@ import assert from 'node:assert/strict';
 import {React, act, nativeBoundary, loadComponent, withNativeHost} from '../reader/parity-host.mjs';
 
 async function mountProvider(host) {
+  const NativeAppearance = React.createContext('light');
+  const appearanceRenders = [];
+  const MobileAppearanceScope = ({night, children}) => {appearanceRenders.push(night); return children;};
   const state = {session: {status: 'unauthenticated'}, owner: null, repositories: null, cache: null, scoped: null, upgrade: {status: 'ready'}, stops: 0, appState: null};
   const listeners = new Set(), preferenceListeners = new Set(), changes = [], cookies = [], reconciles = [], entryChanges = [];
   const preferences = {subscribe: listener => {preferenceListeners.add(listener); return () => preferenceListeners.delete(listener);}, read: async () => ({user_language: 'en'})};
@@ -15,8 +18,9 @@ async function mountProvider(host) {
     isLibraryPresented: () => runtime.presentedOwner !== null && runtime.presentedOwner === state.owner,
     subscribeLibraryPresented: listener => {runtime.presentationListeners.add(listener); return () => runtime.presentationListeners.delete(listener);}};
   const module = await loadComponent('../../src/runtime.tsx', {
-    react: React, 'react-native': {...host.native, Platform: {OS: 'android'}, AppState: {currentState: 'active', addEventListener: (_name, listener) => {state.appState = listener; return {remove() {state.appState = null;}};}}},
+    react: React, 'react-native': {...host.native, useColorScheme: () => React.useContext(NativeAppearance), Platform: {OS: 'android'}, AppState: {currentState: 'active', addEventListener: (_name, listener) => {state.appState = listener; return {remove() {state.appState = null;}};}}},
     'expo-localization': {getLocales: () => [{languageTag: 'en'}]}, 'expo-file-system': {},
+    './theme/appearance': {MobileAppearanceScope},
     './data': {createMobileDataRuntime: () => runtime}, './i18n': {normalizeLocale: value => value, createTranslator: locale => key => `${locale}:${key}`},
     './reader/security.ts': {readerProtectedHosts: () => ['fixture.test'], readerImageProxyOrigins: () => ['https://fixture.test']},
     './native/email-links': {nativeEmailLinks: {initialURL: async () => null, subscribe: () => () => {}, openURL: async () => {}}},
@@ -33,7 +37,7 @@ async function mountProvider(host) {
   });
   const emitSession = () => act(async () => {listeners.forEach(listener => listener());});
   const writePreferences = values => act(async () => {preferenceListeners.forEach(listener => listener(values));});
-  return {module, runtime, state, changes, cookies, reconciles, entryChanges, emitSession, writePreferences};
+  return {module, runtime, state, changes, cookies, reconciles, entryChanges, emitSession, writePreferences, NativeAppearance, appearanceRenders};
 }
 
 test('production provider keeps services stable across preference writes, pauses only in the background, and leases web preparation to its consumers', nativeBoundary, async () => withNativeHost(async host => {
@@ -114,4 +118,28 @@ test('system-surface reconciliation waits for the presented Library while signed
   assert.equal(reconciles.length, signedOut, 'A new resource owner waits for its own Library presentation');
   await act(async () => {runtime.markLibraryPresented();}); await host.settle();
   assert.equal(reconciles.at(-1).owner, 'owner-2');
+}));
+
+
+test('the Mobile provider tracks the device appearance only in Follow System mode', nativeBoundary, async () => withNativeHost(async host => {
+  const {module, NativeAppearance, appearanceRenders, writePreferences} = await mountProvider(host);
+  const {MobileProvider} = module;
+  const render = async scheme => {
+    await host.render(React.createElement(NativeAppearance.Provider, {value: scheme}, React.createElement(MobileProvider)));
+    await host.settle();
+  };
+  await render('light');
+  assert.equal(appearanceRenders.at(-1), false);
+  await render('dark');
+  assert.equal(appearanceRenders.at(-1), true);
+  await writePreferences({user_language: 'en', mobile_appearance: 'light'});
+  assert.equal(appearanceRenders.at(-1), false);
+  await render('light');
+  await render('dark');
+  assert.equal(appearanceRenders.at(-1), false);
+  await writePreferences({user_language: 'en', mobile_appearance: 'dark'});
+  await render('light');
+  assert.equal(appearanceRenders.at(-1), true);
+  await writePreferences({user_language: 'en'});
+  assert.equal(appearanceRenders.at(-1), false);
 }));

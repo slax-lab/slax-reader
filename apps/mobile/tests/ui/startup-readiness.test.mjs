@@ -26,7 +26,7 @@ for (const status of ['authenticated', 'unauthenticated']) test(`mounted ${statu
     '@react-navigation/native': {NavigationContainer: host.native.View, createNavigationContainerRef: () => React.createRef()},
     '@react-navigation/native-stack': {createNativeStackNavigator: () => ({Navigator, Group: host.native.View, Screen: props => {screens.set(props.name, props); return null;}})},
     'react-native-gesture-handler': {GestureHandlerRootView: host.native.View}, 'react-native-safe-area-context': {SafeAreaProvider: host.native.View, SafeAreaView: host.native.View},
-    './runtime': {useMobile: () => context, MobileProvider: nil}, './theme': theme, './telemetry': {useTelemetry: () => telemetry}, './components/SourceLine': {SourceLine: nil},
+    './runtime': {useMobile: () => context, useMobileSettings: select => select({}), MobileProvider: nil}, './theme': theme, './telemetry': {useTelemetry: () => telemetry}, './components/SourceLine': {SourceLine: nil},
     './screens/AppRecoveryScreen': {AppRecoveryScreen: nil}, './navigation/reader-route': {readerScreenOptions: () => ({}), useReaderPrewarm() {}},
   };
   for (const name of ['Login', 'Library', 'Reader', 'Settings', 'About', 'Feedback', 'DeleteAccount', 'Subscription', 'Debug', 'DiagnosticLog']) boundaries[`./screens/${name}Screen`] = {[`${name}Screen`]: nil};
@@ -57,7 +57,7 @@ test('mounted startup shows recoverable local errors, suppresses duplicate retri
     '@react-navigation/native': {NavigationContainer: host.native.View, createNavigationContainerRef: () => React.createRef()},
     '@react-navigation/native-stack': {createNativeStackNavigator: () => ({Navigator: host.native.View, Group: host.native.View, Screen: props => {screens.push(props.name); return null;}})},
     'react-native-gesture-handler': {GestureHandlerRootView: host.native.View}, 'react-native-safe-area-context': {SafeAreaProvider: host.native.View, SafeAreaView: host.native.View},
-    './runtime': {useMobile: () => context, MobileProvider: nil}, './theme': theme, './telemetry': {useTelemetry: () => telemetry}, './components/SourceLine': {SourceLine: nil}, './screens/AppRecoveryScreen': {AppRecoveryScreen}, './navigation/reader-route': {readerScreenOptions: () => ({}), useReaderPrewarm() {}},
+    './runtime': {useMobile: () => context, useMobileSettings: select => select({}), MobileProvider: nil}, './theme': theme, './telemetry': {useTelemetry: () => telemetry}, './components/SourceLine': {SourceLine: nil}, './screens/AppRecoveryScreen': {AppRecoveryScreen}, './navigation/reader-route': {readerScreenOptions: () => ({}), useReaderPrewarm() {}},
   };
   for (const name of ['Login', 'Library', 'Reader', 'Settings', 'About', 'Feedback', 'DeleteAccount', 'Subscription', 'Debug', 'DiagnosticLog']) boundaries[`./screens/${name}Screen`] = {[`${name}Screen`]: nil};
   const {ApplicationRoutes} = await loadComponent('../../src/App.tsx', boundaries);
@@ -92,7 +92,7 @@ async function libraryFixture(host, rows = []) {
   const primitive = props => {if (props.onPress) controls.set(props.accessibilityLabel ?? text(props.children), props); return React.createElement(host.native.View, props);};
   const FlatList = React.forwardRef((props, ref) => {listProps = props; React.useImperativeHandle(ref, () => ({scrollToOffset() {}}), []); return React.createElement(host.native.View, null, props.ListHeaderComponent, props.data.length ? props.data.map((item, index) => React.createElement(React.Fragment, {key: item.id}, props.renderItem({item, index}))) : props.ListEmptyComponent);});
   const native = {...host.native, Pressable: primitive, FlatList, Linking: {openURL: async url => opened.push(url)}, PixelRatio: {roundToNearestPixel: value => value}, Platform: {OS: 'ios', select: options => options.default}, AppState: {currentState: 'active', addEventListener: () => ({remove() {}})}};
-  const components = {...host.components, SourceProgress: primitive, SourceButton: props => primitive({...props, children: props.label}), ScreenSurface: primitive, Divider: nil, BookmarkRow: props => primitive({testID: `fixture-bookmark-${props.item.id}`, onPress: () => props.onOpen(props.item), children: props.item.title}), LinkInputDialog: nil, RssFeed: nil, RssFeedSwitcher: nil, SourceMenu: nil};
+  const components = {...host.components, SourceProgress: primitive, SourceButton: props => primitive({...props, children: props.label}), ScreenSurface: primitive, Divider: nil, BookmarkRow: props => primitive({testID: `fixture-bookmark-${props.item.id}`, onPress: () => props.onOpen(props.item), children: props.item.title}), LinkInputDialog: nil, RssFeed: nil, RssFeedSwitcher: nil, SourceMenu: nil, SourceSwitch: nil};
   const {LibraryDataStatus} = await loadComponent('../../src/screens/LibraryDataStatus.tsx', {react: React, 'react-native': native, '../components': components, '../theme': theme});
   const rssState = {enabled: false};
   class RssController {subscribe = () => () => {}; getSnapshot = () => rssState; activate() {} dispose() {} cancel() {} poll() {} async load() {}}
@@ -105,7 +105,8 @@ async function libraryFixture(host, rows = []) {
     '../pdf/usePdfLab': {usePdfLab: () => ({ready: false, enabled: false})}, './LibraryDataStatus': {LibraryDataStatus},
     '../components': components, '../data': {readContinueReading}, '../rss/controller': {RssController}, '../runtime': {useMobile: () => context}, '../theme': theme, '../theme/testIds': {mobileTestIds: {EmptyInbox: 'empty-inbox'}}, './collection-selection': {CollectionSelection}, '../components/feed-scroll': {FeedScrollPosition, useFeedScrollPosition: () => ({events: {}, reset})}, '../components/SourceDrawer': {SourceDrawer: props => React.createElement(host.native.View, null, props.children, props.open ? props.drawer : null)}, '../components/FeedList': {FeedList: props => React.createElement(native.FlatList, props)}, '../utils/source-time': {parseSourceTimestamp},
   }, {setInterval, clearInterval});
-  const render = () => {controls.clear(); return host.render(React.createElement(LibraryScreen, {navigation: {navigate: (...args) => navigations.push(args)}, route: {params: {}}}));};
+  const navigation = {navigate: (...args) => navigations.push(args), setOptions() {}};
+  const render = () => {controls.clear(); return host.render(React.createElement(LibraryScreen, {navigation, route: {params: {}}}));};
   return {context, controls, calls, navigations, opened, store, render, list: () => listProps, contextValue,
     admit() {Object.assign(context, {repositories, preferences: accountPreferences, nativeResourceOwner: 'admitted-owner', upgrade: {status: 'ready'}});},
     readGate(value) {readGate = value;}, updateGate(value) {updateGate = value;},
@@ -142,7 +143,7 @@ test('mounted Library confines admission loading/recovery to data area and prese
   const f = await libraryFixture(host); await f.render();
   assert.ok(host.window.document.querySelector('[data-testid="library-local-data-loading"]'));
   assert.equal(host.window.document.querySelector('[data-testid="empty-inbox"]'), null);
-  assert.equal(f.controls.get('Add Link').disabled, true);
+  assert.equal(f.controls.get('add_content_dialog_title').disabled, true);
   for (const upgrade of [{status: 'error', error: new Error('Synthetic storage unavailable')}, {status: 'error', error: new Error('Synthetic admission failure')}]) {
     f.context.upgrade = upgrade; await f.render();
     assert.ok(host.window.document.querySelector('[data-testid="library-local-data-recovery"]'));

@@ -2,7 +2,8 @@ import React, {useCallback, useMemo, useState} from 'react'
 import {Platform, StyleSheet, View} from 'react-native'
 import {SourceText, TextAction} from '../../components'
 import {SourceCircularProgress} from '../../components/SourceRing'
-import {mobileColors as C, mobileTypography as T} from '../../theme'
+import {mobileTypography as T} from '../../theme'
+import {useMobileColors} from '../../theme/appearance'
 import {ReaderWebView} from '../index'
 import {ReaderLoadingCover} from '../ReaderLoadingCover'
 import {ReaderSkeleton} from '../ReaderSkeleton'
@@ -27,6 +28,7 @@ interface ContentProps {
   reload(force?: boolean): void; retryPdf(): void; retryNative(): void
 }
 export function ReaderContent({isPdf, isPreview, loading, html, pdfProps, htmlProps, hostKey, top, header, title, transitionReady, contentError, nativeFailure, rssError, t, reload, retryPdf, retryNative}: ContentProps) {
+  const C = useMobileColors()
   // The inputs of ReaderWebView's page identity: a change creates a new page (for example a forced reload that publishes new HTML
   // under the same host key), which stays covered until it reports its own presentable.
   const {html: pageHtml, cacheKey, rewriteImageTransports, resourceOwner, currentUserId, baseUrl} = htmlProps
@@ -55,12 +57,12 @@ export function ReaderContent({isPdf, isPreview, loading, html, pdfProps, htmlPr
         <View testID="reader-rss-loading-or-error" style={styles.center}>{loading ? <SourceCircularProgress color={C.rssAccent} /> : <><SourceText>{t(`rss_error_${rssError ?? 'source_unavailable'}`)}</SourceText><TextAction label={t('rss_retry')} onPress={() => reload()} /></>}</View> :
       html !== null || loading ? article :
       <View style={styles.center}><SourceText>{t('load_bookmark_content_error')}</SourceText><TextAction label={t('rss_retry')} onPress={() => reload()} /></View>}
-    {contentError && !isPdf ? <View style={styles.errorBanner}><SourceText style={[T.helper, {flex: 1}]}>{contentError}</SourceText><TextAction label={t('rss_retry')} onPress={() => reload(true)} /></View> : null}
-    {nativeFailure ? <View testID="reader-native-retry" style={styles.errorBanner}><SourceText style={[T.helper, {flex: 1}]}>{nativeFailure}</SourceText><TextAction label={t('rss_retry')} onPress={retryNative} /></View> : null}
+    {contentError && !isPdf ? <View style={[styles.errorBanner, {backgroundColor: C.background}]}><SourceText style={[T.helper, {flex: 1}]}>{contentError}</SourceText><TextAction label={t('rss_retry')} onPress={() => reload(true)} /></View> : null}
+    {nativeFailure ? <View testID="reader-native-retry" style={[styles.errorBanner, {backgroundColor: C.background}]}><SourceText style={[T.helper, {flex: 1}]}>{nativeFailure}</SourceText><TextAction label={t('rss_retry')} onPress={retryNative} /></View> : null}
   </>
 }
 const styles = StyleSheet.create({
   layer: {flex: 1},
   center: {flex: 1, alignItems: 'center', justifyContent: 'center', padding: 20},
-  errorBanner: {position: 'absolute', top: 0, left: 0, right: 0, backgroundColor: C.background, paddingHorizontal: 12, flexDirection: 'row', alignItems: 'center'},
+  errorBanner: {position: 'absolute', top: 0, left: 0, right: 0, paddingHorizontal: 12, flexDirection: 'row', alignItems: 'center'},
 })

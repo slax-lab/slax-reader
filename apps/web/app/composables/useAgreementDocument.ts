@@ -1,8 +1,10 @@
+import { localizedAgreementPath } from '~/utils/agreementRoutes'
+
 export async function useAgreementDocument(kind: 'terms' | 'privacy') {
   const route = useRoute()
   const { locale, t, loadLocaleMessages } = useI18n()
   const documentLocale = computed(() => {
-    const hint = route.params.agreementLocale
+    const hint = localizedAgreementPath.exec(route.path)?.[1]
     return hint === 'zh' || hint === 'en' ? hint : locale.value
   })
   const path = '/' + kind

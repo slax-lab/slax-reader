@@ -1,15 +1,19 @@
-import React, {useEffect, useState} from 'react';
+import React, {useMemo, useEffect, useState} from 'react';
 import {Keyboard, Pressable, ScrollView, StyleSheet, TextInput, useWindowDimensions, View} from 'react-native';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import {SourceIcon, SourceText} from '../components/SourceUI';
 import {SourceSheetModal} from '../components/SourceSheetModal';
 import type {TagRecord} from '../data/repositories/types';
 import type {MobileContextValue} from '../runtime';
-import {mobileColors as C} from '../theme';
+import {mobileColors, type MobilePalette} from '../theme';
+import {useMobileColors} from '../theme/appearance';
 
 export function SearchTagPicker({visible, tags, selected, onChange, onDismiss, t}: {
   visible: boolean; tags: TagRecord[]; selected: string[]; onChange(ids: string[]): void; onDismiss(): void; t: MobileContextValue['t'];
 }) {
+  const C = useMobileColors();
+  const styles = useMemo(() => createStyles(C), [C]);
+  const night = C !== mobileColors;
   const [filter, setFilter] = useState('');
   const [keyboardHeight, setKeyboardHeight] = useState(0);
   const {height} = useWindowDimensions(), insets = useSafeAreaInsets();
@@ -38,7 +42,7 @@ export function SearchTagPicker({visible, tags, selected, onChange, onDismiss, t
         </Pressable>
       </View>
       <SourceText style={styles.hint}>{t('search_tags_hint')}</SourceText>
-      <TextInput selectionColor={C.accent} cursorColor={C.accent} accessibilityLabel={t('search_find_tag')} placeholder={t('search_find_tag')} placeholderTextColor={C.searchSecondaryText}
+      <TextInput selectionColor={C.accent} cursorColor={C.accent} keyboardAppearance={night ? 'dark' : undefined} accessibilityLabel={t('search_find_tag')} placeholder={t('search_find_tag')} placeholderTextColor={C.searchSecondaryText}
         value={filter} onChangeText={setFilter} autoCorrect={false} autoCapitalize="none" style={styles.input}/>
       <ScrollView testID="search-tag-options" style={styles.list} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag" contentContainerStyle={styles.listContent}>
         {selected.length ? <>
@@ -47,7 +51,7 @@ export function SearchTagPicker({visible, tags, selected, onChange, onDismiss, t
             <Pressable key={tag.id} accessibilityRole="checkbox" accessibilityLabel={tag.tag_name} accessibilityState={{checked: true}} hitSlop={{top: 7, bottom: 7}}
               onPress={() => onChange(selected.filter(id => id !== tag.id))} style={({pressed}) => [styles.tag, pressed && styles.pressed]}>
               <SourceText numberOfLines={1} style={styles.tagName}>{tag.tag_name}</SourceText>
-              <View style={styles.tagDivider}/><SourceIcon name="ic_xs_tag_close" size={14}/>
+              <View style={styles.tagDivider}/><SourceIcon name="ic_xs_tag_close" size={14} style={night ? {tintColor: C.warning} : undefined}/>
             </Pressable>)}</View>
         </> : null}
         <SourceText style={styles.groupLabel}>{t('tags_available')}</SourceText>
@@ -65,7 +69,7 @@ export function SearchTagPicker({visible, tags, selected, onChange, onDismiss, t
   </SourceSheetModal>;
 }
 
-const styles = StyleSheet.create({
+const createStyles = (C: MobilePalette) => StyleSheet.create({
   panel: {backgroundColor: C.readerBackground, borderTopLeftRadius: 24, borderTopRightRadius: 24, overflow: 'hidden'},
   handle: {width: 32, height: 4, borderRadius: 2, backgroundColor: C.buttonBorder, alignSelf: 'center', marginTop: 10, marginBottom: 10},
   header: {paddingHorizontal: 24, flexDirection: 'row', alignItems: 'center', gap: 12},
@@ -73,13 +77,13 @@ const styles = StyleSheet.create({
   action: {minHeight: 44, minWidth: 44, paddingLeft: 12, alignItems: 'center', justifyContent: 'center'},
   done: {fontSize: 15, lineHeight: 22, fontWeight: '600', color: C.bodyText},
   hint: {fontSize: 14, lineHeight: 20, color: C.searchSecondaryText, marginTop: 2, marginBottom: 16, marginHorizontal: 24},
-  input: {minHeight: 46, paddingHorizontal: 14, paddingVertical: 12, borderRadius: 8, backgroundColor: C.background, color: C.bodyText, fontSize: 15, marginBottom: 12, marginHorizontal: 24},
+  input: {minHeight: 46, paddingHorizontal: 14, paddingVertical: 12, borderRadius: 8, backgroundColor: C === mobileColors ? C.background : C.surface, color: C.bodyText, fontSize: 15, marginBottom: 12, marginHorizontal: 24},
   list: {flex: 1, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: C.border},
   listContent: {paddingHorizontal: 24, paddingTop: 20, paddingBottom: 14},
   groupLabel: {fontSize: 14, lineHeight: 20, color: C.searchSecondaryText, marginBottom: 12},
   tagFlow: {flexDirection: 'row', flexWrap: 'wrap', columnGap: 12, rowGap: 16},
   tag: {minHeight: 30, maxWidth: '100%', borderRadius: 3, borderWidth: 1, borderColor: C.tagBorder, flexDirection: 'row', alignItems: 'center', gap: 8, paddingLeft: 6, paddingRight: 8},
-  tagName: {flexShrink: 1, fontSize: 15, lineHeight: 21, color: '#A28D64'},
+  tagName: {flexShrink: 1, fontSize: 15, lineHeight: 21, color: C === mobileColors ? '#A28D64' : C.warning},
   tagDivider: {width: 1, height: 12, backgroundColor: C.border},
   empty: { fontSize: 14, lineHeight: 21, color: C.searchSecondaryText, paddingVertical: 24},
   reset: {minHeight: 48, paddingHorizontal: 24, alignItems: 'center', justifyContent: 'center', borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: C.border},

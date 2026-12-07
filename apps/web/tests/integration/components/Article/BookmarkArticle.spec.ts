@@ -300,6 +300,28 @@ describe('Article/BookmarkArticle', () => {
       expect(html).toContain('loading="lazy"')
     })
 
+    it('updates and resets typography without replacing the marked prose', async () => {
+      const wrapper = mountWithApp(BookmarkArticle, {
+        props: { detail: buildDetail({ content: '<p><slax-mark>阅读位置</slax-mark> <code>example()</code></p>' }) },
+        global: { stubs }
+      })
+      await flushPromises()
+      const prose = wrapper.get('.html-text')
+      const mark = prose.get('slax-mark').element
+      const runs = pipelineRunCalls.length
+
+      await wrapper.setProps({ appearance: { size: 'large' } })
+      expect(prose.attributes('data-reader-size')).toBe('large')
+      expect(prose.attributes('data-reader-typeface')).toBeUndefined()
+      expect(prose.get('slax-mark').element).toBe(mark)
+
+      await wrapper.setProps({ appearance: { size: 'standard' } })
+      expect(prose.attributes('data-reader-size')).toBeUndefined()
+      expect(prose.attributes('data-reader-typeface')).toBeUndefined()
+      expect(pipelineRunCalls).toHaveLength(runs)
+      wrapper.unmount()
+    })
+
     it('allowStarred=false：不渲染 star 按钮（star 已移至 BottomToolbar，BookmarkArticle 内不含 .star）', () => {
       mockArticleDetailReturn.allowStarredRef.value = false
       const wrapper = mountWithApp(BookmarkArticle, { props: { detail: buildDetail() }, global: { stubs } })

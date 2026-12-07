@@ -61,7 +61,7 @@ export class UserController {
     if (!deviceId || deviceId.length > 128 || email.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || /@(?:appleid\.apple\.com|deleted\.invalid)$/i.test(email)) {
       throw ErrorParam()
     }
-    const challenge = await this.userService.sendEmailCode(ctx, email, {
+    const challenge = await this.userService.sendEmailCode(ctx, request, email, {
       purpose,
       userId,
       deviceId,

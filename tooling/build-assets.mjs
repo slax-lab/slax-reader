@@ -9,8 +9,12 @@ import { AssetValidationError, POWER_SYNC_INDEX_PATH } from './powersync-assets.
 export const BUILD_ASSETS_INDEX_PATH = '/_nuxt/build-assets.json'
 const extensions = ['js', 'mjs', 'css', 'map', 'wasm', 'woff', 'woff2', 'ttf', 'otf', 'eot', 'png', 'jpg', 'jpeg', 'gif', 'webp', 'avif', 'svg', 'ico', 'json']
 const pathPattern = new RegExp(`^/_nuxt/(?:[A-Za-z0-9_-][A-Za-z0-9_.-]*/)*[A-Za-z0-9_-][A-Za-z0-9_.-]*\\.(?:${extensions.join('|')})$`)
+// Pages serves the nearest `404.html` with status 404 for a missing file in its directory. Without one under
+// /_nuxt/, a missing asset gets the application shell with status 200 and the immutable asset cache rule.
+export const BUILD_ASSET_NOT_FOUND_PATH = '/_nuxt/404.html'
+const NOT_FOUND_BODY = '<!DOCTYPE html><html><head><meta charset="utf-8"><meta name="robots" content="noindex"><title>Not found</title></head><body></body></html>\n'
 // Mutable build metadata changes meaning per release and must reflect the current build only.
-const excluded = new Set([BUILD_ASSETS_INDEX_PATH, POWER_SYNC_INDEX_PATH])
+const excluded = new Set([BUILD_ASSETS_INDEX_PATH, POWER_SYNC_INDEX_PATH, BUILD_ASSET_NOT_FOUND_PATH])
 const excludedPrefixes = ['/_nuxt/builds/']
 
 export function buildAssetPath(value) {
@@ -79,4 +83,9 @@ export async function writeBuildAssetsIndex(publicDir) {
   const index = validateBuildAssetsIndex({ assets })
   await writeFile(path.join(publicDir, BUILD_ASSETS_INDEX_PATH), `${JSON.stringify(index)}\n`)
   return index
+}
+
+/** Write the not-found page that makes a missing `/_nuxt/` file answer 404 instead of the application shell. */
+export async function writeBuildAssetNotFound(publicDir) {
+  await writeFile(path.join(publicDir, BUILD_ASSET_NOT_FOUND_PATH), NOT_FOUND_BODY)
 }

@@ -44,6 +44,7 @@ test('sidebar sync block renders connecting and download progress and hides afte
     './sync-state': await import('../../src/components/sync-state.ts'),
     './SourceUI': {SourceText: element('span'), SourceProgress: props => React.createElement('div', {'data-testid': props.testID})},
     '../theme': {mobileColors: {bodyText: '#333', syncBackground: '#eee'}, mobileTypography: {syncStatus: {}}},
+    '../theme/appearance': {useMobileColors: () => ({bodyText: '#333', syncBackground: '#eee'})},
     '../theme/testIds': {mobileTestIds: {SyncStatusBar: 'sync_status_bar', SyncStatusText: 'sync_status_text', SyncProgress: 'sync_progress'}},
   });
   const text = () => window.document.body.textContent;

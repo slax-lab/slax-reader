@@ -221,27 +221,33 @@ max_retries = 3
 binding = "CRAWL_WORKFLOW"
 name = "crawl-workflow"
 class_name = "CrawlWorkflow"
+default_retention = { success_retention = "1 day", error_retention = "3 days" }
 [[workflows]]
 binding = "CONTENT_VALIDATION_WORKFLOW"
 name = "content-validation-workflow"
 class_name = "ContentValidationWorkflow"
+default_retention = { success_retention = "1 day", error_retention = "3 days" }
 [[workflows]]
 binding = "IMPORT_PARSE_WORKFLOW"
 name = "import-parse-workflow"
 class_name = "ImportParseWorkflow"
+default_retention = { success_retention = "1 day", error_retention = "3 days" }
 [[workflows]]
 binding = "YOUTUBE_ARTICLE_WORKFLOW"
 name = "youtube-article-workflow"
 class_name = "YoutubeArticleWorkflow"
+default_retention = { success_retention = "1 day", error_retention = "3 days" }
 [[workflows]]
 binding = "PODCAST_WORKFLOW"
 name = "podcast-workflow"
 class_name = "PodcastWorkflow"
+default_retention = { success_retention = "1 day", error_retention = "3 days" }
 # Repeat in each selected environment. Production name: vector-v5-maintenance-workflow.
 [[workflows]]
 binding = "VECTOR_V5_MAINTENANCE_WORKFLOW"
 name = "vector-v5-maintenance-workflow-dev"
 class_name = "VectorMaintenanceWorkflow"
+default_retention = { success_retention = "1 day", error_retention = "3 days" }
 
 [triggers]
 crons = ["*/1 * * * *", "*/2 * * * *", "*/5 * * * *", "*/30 * * * *", "0 */1 * * *"]

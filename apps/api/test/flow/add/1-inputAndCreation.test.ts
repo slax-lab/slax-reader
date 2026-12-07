@@ -4,6 +4,7 @@
  */
 import { describe, test, expect, vi } from 'vitest'
 import { BookmarkAddOrchestrator } from '@/domain/orchestrator/bookmarkAdd'
+import { ErrorParam } from '@/const/err'
 import { createMockCtx, createMockBookmarkService, createMockCrawlService } from '@test/helpers/mockFactory'
 
 function wire() {
@@ -66,16 +67,27 @@ describe('addBookmark 异常处理', () => {
     expect(ctx.execution.waitUntil).toHaveBeenCalled()
   })
 
-  test('告警内容包含 source=add', async () => {
+  test('告警内容包含 source=add 且 URL 不携带 query', async () => {
     const { orch, bs, cs } = wire()
     bs.addBookmark.mockRejectedValue(new Error('fail'))
     const ctx = createMockCtx({ userId: 5 })
-    await orch.addByContent(ctx, { target_url: 'https://test.com' } as any).catch(() => {})
+    await orch.addByContent(ctx, { target_url: 'https://test.com/watch?token=private&v=1' } as any).catch(() => {})
     const p = ctx.execution.waitUntil.mock.calls[0][0]
     await p
     expect(cs.pushBookmarkFailureAlert).toHaveBeenCalledWith(
       5, 'pre_workflow.invalid_input',
-      expect.objectContaining({ source: 'add', url: 'https://test.com', user_id: 5 })
+      expect.objectContaining({ source: 'add', url: 'https://test.com/watch', user_id: 5 })
     )
+    expect(JSON.stringify(cs.pushBookmarkFailureAlert.mock.calls)).not.toContain('private')
+  })
+
+  test('ERROR_PARAM 用户输入错误 → rethrow 且不推送告警', async () => {
+    const { orch, bs, cs } = wire()
+    bs.addBookmark.mockRejectedValue(ErrorParam())
+    const ctx = createMockCtx()
+
+    await expect(orch.addByContent(ctx, { target_url: 'https://www.youtube.com/watch?token=private' } as any)).rejects.toMatchObject({ name: 'ERROR_PARAM' })
+    expect(ctx.execution.waitUntil).not.toHaveBeenCalled()
+    expect(cs.pushBookmarkFailureAlert).not.toHaveBeenCalled()
   })
 })

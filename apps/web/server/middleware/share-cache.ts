@@ -1,6 +1,8 @@
+import { getArticleRequestTiming, measureArticlePhase } from '../utils/articleRequestTiming'
 import { isServerTimingEnabled } from '../utils/serverTiming'
-import { getResponseHeader } from 'h3'
 import { getEdgeCache, hasSnapshotCredentials, matchesCurrentSnapshot, SHARE_PATH, visitorKey } from '../utils/shareCache'
+
+import { getResponseHeader } from 'h3'
 
 export default defineEventHandler(async event => {
   if (event.method !== 'GET') return
@@ -14,6 +16,7 @@ export default defineEventHandler(async event => {
   const lookupStartedAt = performance.now()
   const timingEnabled = isServerTimingEnabled(event)
   const timings: Record<string, number> = {}
+  const diagnostic = getArticleRequestTiming(event)
   const setLookupTiming = () => {
     if (!timingEnabled) return
     timings['cache-lookup'] = performance.now() - lookupStartedAt
@@ -31,16 +34,17 @@ export default defineEventHandler(async event => {
 
   const backend = event.context.cloudflare?.env.BACKEND as unknown as Parameters<typeof matchesCurrentSnapshot>[1]
 
-  const matchStartedAt = performance.now()
-  const visitorCached = await cache.match(new Request(visitorKey(uuid)))
-  timings['cache-match'] = performance.now() - matchStartedAt
+  const visitorCached = await measureArticlePhase(timings, diagnostic, 'cache-match', () => cache.match(new Request(visitorKey(uuid))))
   if (!visitorCached) {
+    if (diagnostic) diagnostic.cachePath = 'miss'
     setLookupTiming()
     return
   }
-  const validationStartedAt = performance.now()
-  const valid = await matchesCurrentSnapshot(visitorCached, backend, uuid, undefined, 'visitor', timingEnabled ? value => setResponseHeader(event, 'Server-Timing', value) : undefined)
-  timings['cache-validation'] = performance.now() - validationStartedAt
+  const onServerTiming = timingEnabled ? (value: string) => setResponseHeader(event, 'Server-Timing', value) : undefined
+  const valid = await measureArticlePhase(timings, diagnostic, 'cache-validation', () =>
+    matchesCurrentSnapshot(visitorCached, backend, uuid, undefined, 'visitor', onServerTiming, diagnostic?.rayId)
+  )
+  if (diagnostic) diagnostic.cachePath = valid ? 'hit' : 'rejected'
   if (!valid) {
     setLookupTiming()
     return
@@ -50,9 +54,7 @@ export default defineEventHandler(async event => {
   setResponseHeader(event, 'content-type', visitorCached.headers.get('content-type') || 'text/html; charset=utf-8')
   setResponseHeader(event, 'x-bcache', 'hit')
   setResponseHeader(event, 'x-bcache-type', 'visitor')
-  const bodyStartedAt = performance.now()
-  const body = await visitorCached.text()
-  timings['cache-body'] = performance.now() - bodyStartedAt
+  const body = await measureArticlePhase(timings, diagnostic, 'cache-body', () => visitorCached.text())
   setLookupTiming()
   return body
 })

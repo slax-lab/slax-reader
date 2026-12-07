@@ -1,6 +1,6 @@
 <template>
   <div class="more-menu-wrap" ref="wrapEl">
-    <button class="more-btn" :class="{ active: isOpen }" :title="$t('common.operate.more')" @click.stop="toggle">
+    <button ref="trigger" class="more-btn" :class="{ active: isOpen }" :title="$t('common.operate.more')" @click.stop="toggle">
       <AppIcon name="snapshot.more" :size="17" />
     </button>
     <Transition name="popover">
@@ -33,15 +33,17 @@ defineProps<{
 }>()
 
 const emits = defineEmits<{
-  action: [action: MoreMenuAction]
+  action: [action: MoreMenuAction, trigger: HTMLButtonElement | null]
 }>()
 
+const trigger = ref<HTMLButtonElement | null>(null)
 const { isOpen, toggle, close } = useExclusivePopover()
 
 const handleAction = (action: MoreMenuAction) => {
-  emits('action', action)
+  emits('action', action, trigger.value)
   close()
 }
+
 </script>
 
 <style lang="scss" scoped>

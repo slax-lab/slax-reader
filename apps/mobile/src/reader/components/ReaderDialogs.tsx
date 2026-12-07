@@ -1,7 +1,8 @@
 import React from 'react'
 import {Pressable, StyleSheet, TextInput, View} from 'react-native'
 import {SourceButton, SourceDialog, SourceIcon, SourceText, TextAction} from '../../components'
-import {mobileColors as C, mobileTypography as T} from '../../theme'
+import {mobileColors, mobileTypography as T} from '../../theme'
+import {useMobileColors} from '../../theme/appearance'
 import type {ReaderOverlay, Translate} from '../state/types'
 
 interface DialogProps {
@@ -14,13 +15,15 @@ interface DialogProps {
   error: {message: string | null; close(): void}
 }
 export function ReaderDialogs({active, overlay, t, closeOverlay, title, deleteBookmark, external, discard, comment, error}: DialogProps) {
+  const C = useMobileColors()
+  const tint = C === mobileColors ? undefined : {tintColor: C.text}
   return <>
     <SourceDialog testID="reader-edit-title-dialog" compact visible={active && overlay === 'edit'} onDismiss={closeOverlay}>
       <View style={styles.header}>
         <SourceText accessibilityRole="header" style={[T.dialogTitle, {fontWeight: '500'}]}>{t('edit_title_dialog_title')}</SourceText>
-        <Pressable accessibilityRole="button" accessibilityLabel={t('btn_close')} hitSlop={10} onPress={closeOverlay}><SourceIcon name="ic_xs_dialog_close" /></Pressable>
+        <Pressable accessibilityRole="button" accessibilityLabel={t('btn_close')} hitSlop={10} onPress={closeOverlay}><SourceIcon name="ic_xs_dialog_close" style={tint} /></Pressable>
       </View>
-      <TextInput selectionColor={C.accent} cursorColor={C.accent} accessibilityLabel={t('edit_title_dialog_title')} value={title.draft} onChangeText={title.change} multiline autoFocus style={styles.textInput} />
+      <TextInput selectionColor={C.accent} cursorColor={C.accent} accessibilityLabel={t('edit_title_dialog_title')} value={title.draft} onChangeText={title.change} multiline autoFocus style={[styles.textInput, {borderColor: C.border, color: C.bodyText}]} />
       <SourceButton label={t('btn_confirm')} disabled={!title.draft.trim()} onPress={title.confirm} style={{marginTop: 24}} />
     </SourceDialog>
     <SourceDialog visible={active && overlay === 'delete'} onDismiss={closeOverlay} title={t('bookmark_delete_confirm_title')} actions={<>
@@ -30,7 +33,7 @@ export function ReaderDialogs({active, overlay, t, closeOverlay, title, deleteBo
     <SourceDialog key={`external-link-${external.id}`} visible={active && external.visible} onDismiss={external.cancel} onDidDismiss={external.didDismiss} title={t('external_link_alert_title')} actions={<>
       <TextAction label={t('btn_cancel')} onPress={external.cancel} /><TextAction label={t('btn_confirm')} onPress={external.confirm} />
     </>}><SourceText>{t('external_link_alert_message')}</SourceText><Pressable accessibilityRole="checkbox" accessibilityState={{checked: external.doNotAlert}} onPress={external.toggleAlert} style={{flexDirection: 'row', alignItems: 'center', marginTop: 12}}>
-      <SourceIcon name={external.doNotAlert ? 'ic_agree_enable' : 'ic_agree_disable'} size={16} /><SourceText style={T.helper}>{t('external_link_do_not_alert')}</SourceText>
+      <SourceIcon name={external.doNotAlert ? 'ic_agree_enable' : 'ic_agree_disable'} size={16} style={external.doNotAlert ? undefined : tint} /><SourceText style={T.helper}>{t('external_link_do_not_alert')}</SourceText>
     </Pressable></SourceDialog>
     <SourceDialog visible={active && discard.visible} onDismiss={discard.cancel} title={t('comment_panel_discard_title')} actions={<>
       <TextAction label={t('comment_panel_discard_cancel')} onPress={discard.cancel} /><TextAction label={t('comment_panel_discard_confirm')} onPress={discard.confirm} />
@@ -43,5 +46,5 @@ export function ReaderDialogs({active, overlay, t, closeOverlay, title, deleteBo
 }
 const styles = StyleSheet.create({
   header: {flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', minHeight: 25, gap: 12},
-  textInput: {borderWidth: 1, borderColor: C.border, borderRadius: 8, minHeight: 50, maxHeight: 200, paddingHorizontal: 12, paddingVertical: 10, marginTop: 25, ...T.body, color: C.bodyText, includeFontPadding: false},
+  textInput: {borderWidth: 1, borderRadius: 8, minHeight: 50, maxHeight: 200, paddingHorizontal: 12, paddingVertical: 10, marginTop: 25, ...T.body, includeFontPadding: false},
 })

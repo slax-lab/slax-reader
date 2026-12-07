@@ -1,8 +1,11 @@
+import type {MobileAppearancePreference} from '../data/preferences';
+
 /** Mobile palette, including the owner-approved presentation refinements. */
 export const mobileColors = {
   background: '#F5F5F3',
   readerBackground: '#FCFCFC',
   surface: '#FFFFFF',
+  brandBackdrop: '#FFFFFF',
   text: '#0F1419',
   bodyText: '#333333',
   mutedText: '#999999',
@@ -13,6 +16,7 @@ export const mobileColors = {
   warning: '#F3B336',
   link: '#5490C2',
   border: '#0F141914',
+  divider: '#33333314',
   buttonBorder: '#6A6E8333',
   pressedOverlay: '#00000014',
   selectedOverlay: '#0F14190F',
@@ -113,7 +117,7 @@ export const mobileMotion = {
 
 export const mobileTheme = {
   profile: 'mobile-source',
-  appearance: 'light',
+  appearance: 'system',
   colors: mobileColors,
   typography: mobileTypography,
   layout: mobileLayout,
@@ -121,4 +125,50 @@ export const mobileTheme = {
 } as const;
 
 export type MobileColor = keyof typeof mobileColors;
+export type MobilePalette = Readonly<Record<MobileColor, string>>;
+
+export const mobileNightColors: MobilePalette = {
+  ...mobileColors,
+  background: '#171917',
+  readerBackground: '#171917',
+  surface: '#202420',
+  brandBackdrop: '#252C27',
+  text: '#EEEDE6',
+  bodyText: '#D6D5CD',
+  mutedText: '#A5AAA2',
+  secondaryText: '#B0B5AD',
+  danger: '#FF8E88',
+  validationError: '#FF8E88',
+  warning: '#E9BE79',
+  link: '#8DABC1',
+  rssAccent: '#E49A82',
+  rssIconMuted: '#AAAFA7',
+  border: '#303530',
+  divider: '#303530',
+  buttonBorder: '#647267',
+  pressedOverlay: '#EEEDE624',
+  selectedOverlay: '#16B99824',
+  scrim: '#000000A6',
+  disabledBackground: '#303530',
+  switchOff: '#535D54',
+  skeleton: '#242A25',
+  skeletonBody: '#282E29',
+  syncBackground: '#252C27',
+  syncTrack: '#3C473E',
+  syncActivity: '#79B8E6',
+  syncOffline: '#A5AAA2',
+  tagBorder: '#876C4D',
+  selectionMenu: '#303730',
+  selectionMenuPressed: '#424C43',
+  selectionText: '#EEEDE6',
+  markHighlight: '#392E22',
+};
+
+export function resolveMobileNightMode(preference: MobileAppearancePreference, scheme: 'light' | 'dark' | null | undefined): boolean {
+  return preference === 'dark' || (preference === 'system' && scheme === 'dark');
+}
+
+export function mobilePalette(night: boolean): MobilePalette {
+  return night ? mobileNightColors : mobileColors;
+}
 export type MobileTextStyle = keyof typeof mobileTypography;

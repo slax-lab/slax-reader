@@ -50,3 +50,15 @@ test('per-open composition inserts the article and configuration literally witho
   assert.equal(document.split('<head>').length, 2)
   assert.ok(document.indexOf('Content-Security-Policy') < document.indexOf(article))
 })
+
+test('night mode is applied at first paint and uses a readable highlight background', () => {
+  const article = '<p>Original passage</p><audio controls></audio><video controls></video><iframe></iframe>'
+  const options = {pageId: 'first-paint', platform: 'ios'}
+  const day = composeReaderDocument(article, options)
+  const night = composeReaderDocument(article, {...options, nightMode: true})
+  assert.match(day, /<html>/)
+  assert.match(night, /<html data-reader-night>/)
+  assert.match(night, /:root\[data-reader-night\]\{--slax-mark-highlight-bg:#392E22;/)
+  assert.match(night, /\[data-reader-night\] :is\(iframe,video,audio\)\{color-scheme:light\}/)
+  assert.ok(night.includes(article))
+})

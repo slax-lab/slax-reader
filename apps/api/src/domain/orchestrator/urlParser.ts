@@ -28,6 +28,9 @@ import { parseHTML } from 'linkedom'
 import { TweetInfo } from '@/const/twitterapi/struct'
 import { enqueueVectorMaintenance } from '@/domain/vectorMaintenanceHooks'
 
+// Waits before each retry of a rate-limited overview and tags generation; the post-processing step allows 10 minutes.
+const OVERVIEW_RATE_LIMIT_RETRY_DELAYS_MS = [5_000, 20_000]
+
 export type PostHandler = (meta: { parseRes: { title: string; textContent: string; byline?: string } }) => Promise<void>
 export type receiveRetryParseMesaage = receiveParseMessage<queueRetryParseMessage>
 export type receiveQueueParseMessage = receiveParseMessage<queueParseMessage>
@@ -433,7 +436,7 @@ export class UrlParserHandler {
         }
         ctx.set('ai_lang', userInfo.ai_lang)
 
-        const result = await this.aigcSvc.generateOverviewTag(ctx, parseRes.title, parseRes.textContent, parseRes.byline || '', userTags)
+        const result = await this.generateOverviewTagWithRateLimitRetry(ctx, parseRes.title, parseRes.textContent, parseRes.byline || '', userTags)
 
         // 写入overview
         if (result.overview.length > 0) {
@@ -499,6 +502,20 @@ export class UrlParserHandler {
     const callbacks = [telegramCallback(), searchCallback(), tagsAndOverviewCallback()]
     if (!taskInfo.info.importTaskId && !('skipParse' in taskInfo.info && taskInfo.info.skipParse)) callbacks.push(updateUserBookmarkCreateAtCallback())
     await Promise.allSettled(callbacks)
+  }
+
+  /** A provider rate limit is transient, so the paid overview and tags are retried a bounded number of times; other failures are not. */
+  private async generateOverviewTagWithRateLimitRetry(...args: Parameters<AigcService['generateOverviewTag']>) {
+    for (let attempt = 0; ; attempt++) {
+      try {
+        return await this.aigcSvc.generateOverviewTag(...args)
+      } catch (error) {
+        const delay = OVERVIEW_RATE_LIMIT_RETRY_DELAYS_MS[attempt]
+        if (delay === undefined || (error as { status?: unknown } | null)?.status !== 429) throw error
+        console.warn(`generate overview and tags rate limited, retrying in ${delay}ms`)
+        await new Promise(resolve => setTimeout(resolve, delay))
+      }
+    }
   }
 
   private async handleThirdPartyParseError(platform: string, m: receiveThirdPartyMessage, err: unknown) {

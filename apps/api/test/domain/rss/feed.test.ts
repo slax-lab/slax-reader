@@ -185,6 +185,38 @@ describe('Cloudflare feed fallback', () => {
     await expect(fetchFeed(target, {}, 30_000, env)).rejects.toMatchObject({ code: 'source_unavailable', nextAllowedAt: expect.any(Date) })
     expect(publicFetch).toHaveBeenCalledTimes(1)
   })
+  test.each([419, 403, 500])('retrieves the feed through the provider once when the source refuses the direct request (%s)', async status => {
+    vi.mocked(publicFetch)
+      .mockResolvedValueOnce(new Response('Sorry', { status }))
+      .mockResolvedValueOnce(zyte(rss('<item><guid>a</guid><title>A</title></item>')))
+    expect(await fetchFeed(target, {}, 30_000, env)).toMatchObject({ unchanged: false, feed: { items: [expect.objectContaining({ title: 'A' })] } })
+    expect(publicFetch).toHaveBeenCalledTimes(2)
+    expect(vi.mocked(publicFetch).mock.calls[1][0]).toBe('https://api.zyte.com/v1/extract')
+  })
+  test('retrieves the feed through the provider when the direct connection fails', async () => {
+    vi.mocked(publicFetch).mockRejectedValueOnce(new Error('connection reset')).mockResolvedValueOnce(zyte())
+    expect(await fetchFeed(target, {}, 30_000, env)).toMatchObject({ unchanged: false })
+    expect(publicFetch).toHaveBeenCalledTimes(2)
+  })
+  test('fails after one provider attempt when the provider is also refused', async () => {
+    vi.mocked(publicFetch)
+      .mockResolvedValueOnce(new Response('Sorry', { status: 419 }))
+      .mockResolvedValueOnce(zyte('', { statusCode: 419 }))
+    await expect(fetchFeed(target, {}, 30_000, env)).rejects.toMatchObject({ code: 'source_unavailable' })
+    expect(publicFetch).toHaveBeenCalledTimes(2)
+  })
+  test('keeps a refused direct request on the direct transport without a provider key', async () => {
+    vi.mocked(publicFetch).mockResolvedValueOnce(new Response('Sorry', { status: 419 }))
+    await expect(fetchFeed(target, {}, 30_000, {} as Env)).rejects.toMatchObject({ code: 'source_unavailable' })
+    vi.mocked(publicFetch).mockRejectedValueOnce(new Error('connection reset'))
+    await expect(fetchFeed(target, {}, 30_000, {} as Env)).rejects.toMatchObject({ code: 'source_unavailable' })
+    expect(publicFetch).toHaveBeenCalledTimes(2)
+  })
+  test('does not pay for a provider request on an unchanged feed', async () => {
+    vi.mocked(publicFetch).mockResolvedValueOnce(new Response(null, { status: 304 }))
+    expect(await fetchFeed(target, { etag: 'tag' }, 30_000, env)).toEqual({ unchanged: true })
+    expect(publicFetch).toHaveBeenCalledTimes(1)
+  })
   test('does not retry ordinary invalid feeds or repeated provider challenges', async () => {
     vi.mocked(publicFetch).mockResolvedValueOnce(new Response('<html>not a feed</html>'))
     await expect(fetchFeed(target, {}, 30_000, env)).rejects.toMatchObject({ code: 'invalid_feed' })
