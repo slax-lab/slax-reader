@@ -1,7 +1,7 @@
 import type { BridgeBookmarkPayload } from '@/config/message'
 
 import type { SessionService } from './sessionService'
-import type { PopupBookmarkCheckpoint, PopupSaveNotification, PopupSaveState, PopupSubscriptionNotification } from '@commons/frontend-types/frontend'
+import type { PopupBookmarkCheckpoint, PopupNotificationTarget, PopupSaveNotification, PopupSaveState, PopupSubscriptionNotification } from '@commons/frontend-types/frontend'
 import type { UserInfo } from '@slax-reader/contracts/interface'
 
 /**
@@ -195,6 +195,7 @@ export class BridgeService {
       checkpoint?: PopupBookmarkCheckpoint
       subscriptions?: PopupSubscriptionNotification[]
       saves?: PopupSaveNotification[]
+      candidates?: PopupNotificationTarget[]
     }>('popupNotifications', { userKey, state })
   }
 

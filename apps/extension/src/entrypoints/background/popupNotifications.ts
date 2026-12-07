@@ -2,7 +2,7 @@ import { ACTION_POPUP_NOTIFICATIONS_KEY, type ActionPopupNotificationsSnapshot }
 
 import type { BridgeService } from './bridgeService'
 import { getSessionAccountKey, getTokenIdentityKeys, type SessionService } from './sessionService'
-import type { PopupBookmarkCheckpoint, PopupNotification, PopupNotificationResult, PopupSaveNotification, PopupSaveState, PopupSubscriptionNotification } from '@commons/frontend-types/frontend'
+import type { PopupBookmarkCheckpoint, PopupNotification, PopupNotificationResult, PopupNotificationTarget, PopupSaveNotification, PopupSaveState, PopupSubscriptionNotification } from '@commons/frontend-types/frontend'
 
 export function clearPopupInbox(state: PopupSaveState | undefined, checkpoint: PopupBookmarkCheckpoint): PopupSaveState {
   if (state && checkpoint.seenAt <= state.inboxSeenAt) return state
@@ -36,7 +36,7 @@ export function selectPopupNotifications(subscriptions: PopupSubscriptionNotific
 
 const TOOLBAR_WATCH_ID = 'toolbar-notifications'
 type PopupAccount = { userKey: string; storageKey: string }
-type PopupNotificationTarget = Pick<PopupSaveNotification, 'kind' | 'id'> | Pick<PopupSubscriptionNotification, 'kind' | 'id' | 'throughAt'>
+const toolbarAcknowledgementKey = (accountKey: string) => `popup-toolbar-acknowledged:${accountKey}`
 
 export async function getPopupAccountStorageKey(token: string): Promise<string | null> {
   const account = await getSessionAccountKey(token)
@@ -131,6 +131,19 @@ export class PopupNotifications {
     this.refresh()
   }
 
+  private async hasUnacknowledgedNotifications(account: PopupAccount | null, result: PopupNotificationResult): Promise<boolean> {
+    if (result.state !== 'ready') return false
+    if (!account || !result.candidates) return result.items.length > 0
+    if (!result.candidates.length) return false
+
+    const key = toolbarAcknowledgementKey(account.storageKey)
+    const stored = (await browser.storage.local.get(key).catch(() => ({}))) as Record<string, PopupNotificationTarget[] | undefined>
+    const version = (item: PopupNotificationTarget) => item.kind === 'subscription' ? Date.parse(item.throughAt) : 0
+    const identity = (item: PopupNotificationTarget) => `${item.kind}:${item.id}`
+    const acknowledged = new Map(stored[key]?.map(item => [identity(item), version(item)]))
+    return result.candidates.some(item => version(item) > (acknowledged.get(identity(item)) ?? -1))
+  }
+
   private publish(result: PopupNotificationResult | ((previous?: ActionPopupNotificationsSnapshot) => PopupNotificationResult | undefined), account: PopupAccount | null = null) {
     const generation = this.generation
     const stateRevision = this.stateRevision
@@ -141,20 +154,25 @@ export class PopupNotifications {
       if (generation !== this.generation || (!update && account && stateRevision !== this.stateRevision)) return
       const next = update ? result(previous) : result
       if (!next) return
+      const showDot = await this.hasUnacknowledgedNotifications(account, next)
+      if (generation !== this.generation || (!update && account && stateRevision !== this.stateRevision)) return
       const snapshot: ActionPopupNotificationsSnapshot = { accountKey: account?.storageKey ?? null, revision: ++this.revision, result: next }
       await browser.storage.session.set({ [ACTION_POPUP_NOTIFICATIONS_KEY]: snapshot })
       if (generation === this.generation && (update || !account || stateRevision === this.stateRevision)) {
-        this.showToolbarDot(next.state === 'ready' && next.items.length > 0)
+        this.showToolbarDot(showDot)
       }
     }).catch(() => console.warn('[popup] notification snapshot could not be stored'))
     return this.publication
   }
 
-  private removeFromSnapshot(account: PopupAccount, remove: (item: PopupNotification) => boolean) {
+  private removeFromSnapshot(account: PopupAccount, remove: (item: PopupNotificationTarget) => boolean) {
     return this.publish(previous => {
       if (previous?.accountKey !== account.storageKey || previous.result.state !== 'ready') return
-      const items = previous.result.items.filter(item => !remove(item))
-      if (items.length !== previous.result.items.length) return { state: 'ready', items }
+      const { items, candidates } = previous.result
+      const remainingItems = items.filter(item => !remove(item))
+      const remainingCandidates = candidates?.filter(item => !remove(item))
+      if (remainingItems.length === items.length && remainingCandidates?.length === candidates?.length) return
+      return { ...previous.result, items: remainingItems, ...(remainingCandidates && { candidates: remainingCandidates }) }
     }, account)
   }
 
@@ -202,15 +220,39 @@ export class PopupNotifications {
     } else if (!result.hasSynced || result.userKey !== account.userKey || !result.subscriptions || !result.saves) {
       this.publish({ state: 'loading' }, account)
     } else {
-      this.publish({ state: 'ready', items: selectPopupNotifications(result.subscriptions, result.saves) }, account)
+      this.publish({
+        state: 'ready',
+        items: selectPopupNotifications(result.subscriptions, result.saves),
+        ...(result.candidates && { candidates: result.candidates })
+      }, account)
     }
   }
 
-  async openPopup(refresh = true): Promise<string | null> {
+  async openPopup(refresh = true): Promise<{ accountKey: string | null; toolbarCandidates?: PopupNotificationTarget[] }> {
     await this.publication
     const account = await this.account()
-    if (refresh) this.refresh()
-    return account?.storageKey ?? null
+    const accountKey = account?.storageKey ?? null
+    if (!refresh || !accountKey) return { accountKey }
+    const snapshot = await this.snapshot()
+    this.refresh()
+    const toolbarCandidates = snapshot?.accountKey === accountKey && snapshot.result.state === 'ready'
+      ? snapshot.result.candidates
+      : undefined
+    return { accountKey, ...(toolbarCandidates && { toolbarCandidates }) }
+  }
+
+  acknowledgeToolbarDot(accountKey: string | null, candidates: PopupNotificationTarget[]) {
+    const generation = this.generation
+    this.publication = this.publication.then(async () => {
+      const account = await this.account()
+      if (!account || account.storageKey !== accountKey || generation !== this.generation) return
+      await browser.storage.local.set({ [toolbarAcknowledgementKey(accountKey)]: candidates })
+      const snapshot = await this.snapshot()
+      if (snapshot?.accountKey !== accountKey) return
+      const showDot = await this.hasUnacknowledgedNotifications(account, snapshot.result)
+      if (generation === this.generation) this.showToolbarDot(showDot)
+    }).catch(() => console.warn('[popup] toolbar acknowledgement could not be stored'))
+    return this.publication
   }
 
   async openNotification(
