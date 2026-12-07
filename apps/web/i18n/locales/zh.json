@@ -2,7 +2,7 @@
   "passkey_auth": {
     "title": "通行密钥",
     "sign_in": "使用通行密钥登录",
-    "shortcut": "通过通行密钥登录",
+    "shortcut": "通行证登录",
     "authenticating": "正在登录…",
     "manage": "管理",
     "add": "添加通行密钥",
@@ -28,6 +28,7 @@
     "failed": "语言设置未能保存，请重试。"
   },
   "email_auth": {
+    "shortcut": "邮箱登录",
     "continue_with_email": "使用邮箱继续",
     "address_label": "邮箱地址",
     "code_label": "6 位验证码",
@@ -463,7 +464,7 @@
       "google_login": "Google 登录",
       "share_page_login_tips": "你还没有登录，登录成功后才可进行相关操作",
       "title": "创建你的账号，来了解一下我们吧~",
-      "apple_login": "通过 Apple 登录",
+      "apple_login": "Apple 登录",
       "tos_and": "与",
       "tos_prefix": "登录即代表你同意"
     },

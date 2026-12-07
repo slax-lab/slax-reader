@@ -1,29 +1,61 @@
 <template>
-  <div class="email-login">
-    <div class="email-login-header">
-      <span v-if="open" class="email-login-heading">
-        <AppIcon name="account.sign-in.email" :size="20" />
-        <span>{{ t('email_auth.continue_with_email') }}</span>
-      </span>
-      <button class="email-login-toggle" :class="{ 'email-login-cancel': open }" type="button" :disabled="departing" :aria-expanded="open" :aria-controls="open ? formId : undefined" @click="toggle">
-        <AppIcon v-if="!open" name="account.sign-in.email" :size="20" />
-        <span>{{ t(open ? 'email_auth.cancel' : 'email_auth.continue_with_email') }}</span>
-      </button>
+  <div class="email-login" :class="{ 'email-login--page': surface === 'page', 'email-login--open': open }">
+    <div v-if="surface === 'page' || !open" class="login-pane login-methods" :inert="open" :aria-hidden="open ? true : undefined">
+      <div class="login-pane-clip login-methods-content">
+        <slot name="providers" />
+        <div class="email-login-options" :class="{ 'email-login-options--split': showShortcut }">
+          <button
+            ref="emailButton"
+            class="email-login-toggle"
+            type="button"
+            :disabled="departing"
+            :aria-expanded="open"
+            :aria-controls="formId"
+            @click="toggle"
+          >
+            <AppIcon name="account.sign-in.email" :size="20" />
+            <span>{{ t(showShortcut ? 'email_auth.shortcut' : 'email_auth.continue_with_email') }}</span>
+          </button>
+          <template v-if="showShortcut">
+            <span class="email-login-divider" aria-hidden="true" />
+            <button
+              ref="shortcutButton"
+              class="passkey-shortcut"
+              type="button"
+              :disabled="!!shortcutOperation || departing"
+              :aria-busy="!!shortcutOperation"
+              @click="authenticateShortcut"
+            >
+              <AppIcon name="account.sign-in.passkey" />
+              <span>{{ t(shortcutOperation ? 'passkey_auth.authenticating' : 'passkey_auth.shortcut') }}</span>
+            </button>
+          </template>
+        </div>
+        <p v-if="shortcutError" class="passkey-shortcut-error" role="alert">{{ t(shortcutError) }}</p>
+      </div>
     </div>
-    <EmailCodeForm v-if="open" :id="formId" ref="form" class="email-code-form--inline email-code-form--login" :initial-email="initialEmail" :restored-challenge="restoredChallenge" @challenge="updateChallenge" retain-pending-on-success :on-challenge-issued="bindSnapshotChallenge" :verify="verifyEmail" :authenticate-passkey="passkeysSupported ? authenticatePasskey : undefined" :passkey-autofill="passkeyAutofill" />
-    <button
-      v-if="passkeysSupported && hasRememberedEmail"
-      ref="shortcutButton"
-      class="passkey-shortcut"
-      type="button"
-      :disabled="!!shortcutOperation || departing"
-      :aria-busy="!!shortcutOperation"
-      @click="authenticateShortcut"
-    >
-      <AppIcon name="account.sign-in.passkey" />
-      <span>{{ t(shortcutOperation ? 'passkey_auth.authenticating' : 'passkey_auth.shortcut') }}</span>
-    </button>
-    <p v-if="shortcutError" class="passkey-shortcut-error" role="alert">{{ t(shortcutError) }}</p>
+    <div :id="formId" class="login-pane email-login-panel" :inert="!open">
+      <div class="login-pane-clip">
+        <Transition name="email-panel" :css="surface === 'page'">
+          <div v-if="open" class="email-login-content">
+            <div class="email-login-header">
+              <span class="email-login-heading">
+                <AppIcon name="account.sign-in.email" :size="20" />
+                <span>{{ t('email_auth.continue_with_email') }}</span>
+              </span>
+              <button class="email-login-toggle email-login-cancel" type="button" :disabled="departing" @click="toggle">
+                {{ t('email_auth.cancel') }}
+              </button>
+            </div>
+            <EmailCodeForm ref="form" class="email-code-form--inline email-code-form--login" :initial-email="initialEmail" :restored-challenge="restoredChallenge" @challenge="updateChallenge" retain-pending-on-success :on-challenge-issued="bindSnapshotChallenge" :verify="verifyEmail" :authenticate-passkey="passkeysSupported ? authenticatePasskey : undefined" :passkey-autofill="passkeyAutofill">
+              <template v-if="surface === 'page'" #passkey-icon>
+                <AppIcon name="account.sign-in.passkey" />
+              </template>
+            </EmailCodeForm>
+          </div>
+        </Transition>
+      </div>
+    </div>
   </div>
 </template>
 
@@ -60,8 +92,10 @@ const formId = useId()
 const passkeysSupported = ref(false)
 const passkeyAutofill = ref(false)
 const hasRememberedEmail = ref(false)
+const showShortcut = computed(() => passkeysSupported.value && hasRememberedEmail.value)
 const shortcutOperation = shallowRef<AbortController>()
 const shortcutButton = ref<HTMLButtonElement>()
+const emailButton = ref<HTMLButtonElement>()
 const shortcutError = ref('')
 let mounted = true
 onBeforeUnmount(() => {
@@ -118,11 +152,13 @@ const cancel = () => {
 
 defineExpose({ cancel, departing })
 
-const toggle = () => {
+const toggle = async () => {
   if (departing.value) return
   if (open.value) {
     updateChallenge()
     cancel()
+    await nextTick()
+    if (!open.value) emailButton.value?.focus()
   } else {
     cancelShortcut()
     beginSignInLanguage('email', nuxtApp.$i18n.locale.value, cookieDomain)
@@ -186,8 +222,8 @@ const authenticatePasskey = (email: string, signal: AbortSignal, mode?: PasskeyA
   authenticatePasskeyFor({ email }, signal, mode)
 
 const authenticateShortcut = async () => {
-  if (departing.value || shortcutOperation.value) return
-  cancel()
+  if (open.value || departing.value || shortcutOperation.value) return
+  cancelShortcut()
   beginSignInLanguage('email', nuxtApp.$i18n.locale.value, cookieDomain)
   const controller = new AbortController()
   shortcutOperation.value = controller
@@ -224,9 +260,87 @@ const verifyEmail = async (proof: EmailCodeInput, signal: AbortSignal) => {
 .email-login {
   display: grid;
   min-width: 0;
-  gap: 12px;
   font-family: var(--slax-font-sans);
   text-align: start;
+}
+
+.email-login--page {
+  --login-panel-duration: var(--slax-dur-normal);
+  --login-methods-fade-duration: var(--slax-dur-fast);
+}
+
+/* Separate grids let each track animate against its own content height. */
+.email-login--page > .login-pane {
+  display: grid;
+  grid-template-rows: 0fr;
+  transition: grid-template-rows var(--login-panel-duration) ease;
+}
+
+.email-login--page:not(.email-login--open) > .login-methods,
+.email-login--page.email-login--open > .email-login-panel {
+  grid-template-rows: 1fr;
+}
+
+.email-login--page .login-pane-clip {
+  min-height: 0;
+  overflow: clip;
+  overflow-clip-margin: 5px;
+}
+
+.login-methods-content {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.email-login--page .login-methods-content {
+  transition: opacity var(--login-methods-fade-duration) ease;
+}
+
+.email-login--page.email-login--open .login-methods-content {
+  opacity: 0;
+  visibility: hidden;
+  transition: opacity var(--login-methods-fade-duration) ease, visibility 0s var(--login-panel-duration);
+}
+
+.email-panel-enter-active,
+.email-panel-leave-active {
+  transition: opacity var(--login-panel-duration) ease;
+}
+
+.email-panel-enter-from,
+.email-panel-leave-to {
+  opacity: 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .email-login--page {
+    --login-panel-duration: 0s;
+    --login-methods-fade-duration: 0s;
+  }
+}
+
+:global([data-slax-theme='eink']) .email-login--page {
+  --login-panel-duration: 0s;
+  --login-methods-fade-duration: 0s;
+}
+
+.email-login-options--split {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: center;
+  gap: 6px;
+}
+
+.email-login-divider {
+  width: 1px;
+  height: 24px;
+  background: var(--slax-border-strong);
+}
+
+.email-login-content {
+  display: grid;
+  gap: 12px;
 }
 
 .email-login-header {
@@ -270,6 +384,16 @@ const verifyEmail = async (proof: EmailCodeInput, signal: AbortSignal) => {
   font-weight: 500;
   line-height: 1.5;
   cursor: pointer;
+}
+
+.email-login-options--split button {
+  padding-inline: 6px;
+  gap: 6px;
+}
+
+.email-login-toggle > :first-child,
+.passkey-shortcut > :first-child {
+  flex-shrink: 0;
 }
 
 .email-login-toggle:hover:not(:disabled),

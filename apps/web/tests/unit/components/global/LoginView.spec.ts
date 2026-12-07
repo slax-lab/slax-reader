@@ -60,7 +60,7 @@ describe('global/LoginView', () => {
     sessionStorage.clear()
     runtimeConfig.public.slaxEnv = 'development'
     get.mockResolvedValue({ enabled: false })
-    post.mockResolvedValue({ request_id: 'attempt', expires_in: 300, resend_after: 60 })
+    post.mockReset().mockResolvedValue({ request_id: 'attempt', expires_in: 300, resend_after: 60 })
     verifyEmailAuth.mockReset().mockResolvedValue('session')
     navigate.mockReset().mockResolvedValue(undefined)
     runtimeConfig.public.APPLE_OAUTH_CLIENT_ID = 'apple-client-id'
@@ -84,6 +84,7 @@ describe('global/LoginView', () => {
     different.unmount()
     const restored = mount()
     await flushPromises()
+    expect(restored.get('.login-methods').attributes('inert')).toBeDefined()
     expect(restored.get('form').text()).toContain('reader@example.com')
     expect((restored.get('[autocomplete="one-time-code"]').element as HTMLInputElement).value).toBe('')
     expect(restored.get('.email-code-actions button:last-child').attributes('disabled')).toBeDefined()
@@ -190,7 +191,7 @@ describe('global/LoginView', () => {
     await wrapper.get('[autocomplete="one-time-code"]').setValue('012345')
     await wrapper.get('form').trigger('submit')
     const signal = verifyEmailAuth.mock.calls[0]![1].signal
-    await wrapper.get('.email-login-toggle').trigger('click')
+    await wrapper.get('.email-login-cancel').trigger('click')
     expect(signal.aborted).toBe(true)
     finish('late-session')
     await flushPromises()
@@ -201,9 +202,9 @@ describe('global/LoginView', () => {
 
   it('places Google and configured Apple before the email entry', () => {
     const wrapper = mountWithApp(LoginView)
-    expect(wrapper.get('.auth-btns').element.children[0]).toBe(wrapper.getComponent({ name: 'GoogleLoginButton' }).element)
-    expect(wrapper.get('.auth-btns').element.children[1]).toBe(wrapper.getComponent({ name: 'AppleLoginButton' }).element)
-    expect(wrapper.get('.auth-btns').element.lastElementChild).toBe(wrapper.get('.email-login').element)
+    expect(wrapper.get('.login-providers').element.children[0]).toBe(wrapper.getComponent({ name: 'GoogleLoginButton' }).element)
+    expect(wrapper.get('.login-providers').element.children[1]).toBe(wrapper.getComponent({ name: 'AppleLoginButton' }).element)
+    expect(wrapper.get('.login-methods-content').element.lastElementChild).toBe(wrapper.get('.email-login-options').element)
     wrapper.unmount()
   })
 
@@ -234,7 +235,7 @@ describe('global/LoginView', () => {
     expect(wrapper.get('.email-code-button').attributes('disabled')).toBeDefined()
     expect(wrapper.get('[autocomplete="one-time-code"]').attributes('disabled')).toBeDefined()
     expect(wrapper.findAll('.email-code-actions button').every(button => button.attributes('disabled') !== undefined)).toBe(true)
-    expect(wrapper.get('.email-login-toggle').attributes('disabled')).toBeDefined()
+    expect(wrapper.get('.email-login-cancel').attributes('disabled')).toBeDefined()
     wrapper.getComponent({ name: 'EmailLoginForm' }).vm.cancel()
     expect(wrapper.find('form').exists()).toBe(true)
     await wrapper.get('form').trigger('submit')
@@ -314,7 +315,10 @@ describe('global/LoginView', () => {
     verifyPasskeyAuth.mockResolvedValueOnce('session')
     const wrapper = mountWithApp(LoginView, { props: { redirect: '/bookmarks' } })
     await flushPromises()
-    expect(wrapper.get('.auth-btns').element.lastElementChild?.lastElementChild?.matches('.passkey-shortcut')).toBe(true)
+    const row = wrapper.get('.email-login-options--split')
+    expect(row.get('.email-login-toggle').text()).toBe('Email')
+    expect(row.get('.passkey-shortcut').text()).toBe('Passkey')
+    expect(row.element.children[1]?.getAttribute('aria-hidden')).toBe('true')
     expect(post).not.toHaveBeenCalled()
     await wrapper.get('.passkey-shortcut').trigger('click')
     await flushPromises()
@@ -362,6 +366,29 @@ describe('global/LoginView', () => {
     } finally {
       wrapper.unmount()
       read.mockRestore()
+    }
+  })
+
+  it.each([false, true])('shows only the email form while expanded and restores focus on cancel (remembered: %s)', async remembered => {
+    if (remembered) localStorage.setItem('slax:last-login-email', 'remembered@example.com')
+    const wrapper = mountWithApp(LoginView, { attachTo: document.body })
+    try {
+      await flushPromises()
+      const methods = wrapper.get('.login-methods')
+      const email = wrapper.get('.email-login-toggle')
+      expect(methods.attributes('inert')).toBeUndefined()
+      await email.trigger('click')
+      expect(methods.attributes('inert')).toBeDefined()
+      expect(methods.attributes('aria-hidden')).toBe('true')
+      expect(wrapper.get('.email-passkey-button svg').exists()).toBe(true)
+      expect(document.activeElement).toBe(wrapper.get('input[type=email]').element)
+
+      await wrapper.get('.email-login-cancel').trigger('click')
+      expect(methods.attributes('inert')).toBeUndefined()
+      expect(wrapper.find('form').exists()).toBe(false)
+      expect(document.activeElement).toBe(email.element)
+    } finally {
+      wrapper.unmount()
     }
   })
 
@@ -418,7 +445,7 @@ describe('global/LoginView', () => {
     expect(verifyPasskeyAuth).toHaveBeenCalledWith({ type: 'passkey', email: 'reader@example.com', request_id: 'passkey-attempt', credential, auth_attribution: authAttribution }, expect.objectContaining({ signal: expect.any(AbortSignal) }))
     expect(navigate).toHaveBeenCalledWith(`${location.origin}/bookmarks?filter=unread`, { external: true })
     expect(localStorage.getItem('slax:last-login-email')).toBe('reader@example.com')
-    expect(wrapper.get('.email-login-toggle').attributes('disabled')).toBeDefined()
+    expect(wrapper.get('.email-login-cancel').attributes('disabled')).toBeDefined()
     expect(wrapper.get('input[type=email]').attributes('disabled')).toBeDefined()
     expect(wrapper.get('.email-code-button').attributes('disabled')).toBeDefined()
     expect(wrapper.get('.email-passkey-button').attributes('disabled')).toBeDefined()
@@ -443,7 +470,7 @@ describe('global/LoginView', () => {
     await wrapper.get('input[type=email]').setValue('reader@example.com')
     await wrapper.get('.email-passkey-button').trigger('click')
     await flushPromises()
-    await wrapper.get('.email-login-toggle').trigger('click')
+    await wrapper.get('.email-login-cancel').trigger('click')
     finish({ id: 'late-credential' })
     await flushPromises()
     expect(browserSignal.aborted).toBe(true)
@@ -481,7 +508,7 @@ describe('global/LoginView', () => {
     await wrapper.get('.email-passkey-button').trigger('click')
     await flushPromises()
     expect(wrapper.get('[role="alert"]').text()).toBeTruthy()
-    for (const selector of ['.email-login-toggle', 'input[type=email]', '.email-code-button', '.email-passkey-button']) {
+    for (const selector of ['.email-login-cancel', 'input[type=email]', '.email-code-button', '.email-passkey-button']) {
       expect(wrapper.get(selector).attributes('disabled')).toBeUndefined()
     }
     expect(localStorage.getItem('slax:last-login-email')).toBe('previous@example.com')
@@ -653,7 +680,7 @@ describe('global/LoginView', () => {
     await flushPromises()
     expect(navigate).toHaveBeenCalledOnce()
     expect(localStorage.getItem('slax:last-login-email')).toBe('reader@example.com')
-    expect(wrapper.get('.email-login-toggle').attributes('disabled')).toBeDefined()
+    expect(wrapper.get('.email-login-cancel').attributes('disabled')).toBeDefined()
     expect(wrapper.get('.email-passkey-button').attributes('disabled')).toBeDefined()
     wrapper.unmount()
   })
