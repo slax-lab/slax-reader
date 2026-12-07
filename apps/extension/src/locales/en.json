@@ -232,7 +232,7 @@
     "unavailable": "Notifications are unavailable",
     "saved": "saved",
     "new_content": "has updates",
-    "unsupported_page": "This page can’t be saved.",
+    "unsupported_page": "Saving isn’t supported on this page.",
     "save_failed": "Couldn’t save this page. Try again.",
     "failed": "Could not complete this action. Try again."
   }
