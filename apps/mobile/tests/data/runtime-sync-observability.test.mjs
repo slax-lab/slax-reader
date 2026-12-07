@@ -20,7 +20,7 @@ const sdkError = Object.assign(new Error('HTTP Bad Gateway: upstream'), {status:
 
 async function fixture({status = 500, endpoints, liveness = {}} = {}) {
   const events = [], captured = [], sent = [], databases = [], flushed = [], probes = [], liveCalls = [], databaseOptions = [];
-  let networkListener = () => {}, onSessionChange;
+  let networkListener = () => {}, onSessionChange, tokenRequests = 0;
   class Database {
     constructor(options) {this.logger = options.logger; this.listeners = []; databases.push(this); databaseOptions.push(options);}
     async init() {} async close() {}
@@ -40,7 +40,7 @@ async function fixture({status = 500, endpoints, liveness = {}} = {}) {
   const storage = new MemoryPreferences({auth_token: 'token', user_id: '42', last_refresh_time: String(Math.floor(Date.now() / 1000)), analytics_device_id: 'device-1'});
   const fetch = async (url, request) => {
     const path = new URL(url).pathname;
-    if (path === '/v1/sync/token') return Response.json({code: 200, data: {endpoint: 'https://sync.example', ...(endpoints ? {endpoints} : {}), token: testJwt('42', Math.floor(Date.now() / 1000) + 86400, Math.floor(Date.now() / 1000))}});
+    if (path === '/v1/sync/token') return tokenRequests++, Response.json({code: 200, data: {endpoint: 'https://sync.example', ...(endpoints ? {endpoints} : {}), token: testJwt('42', Math.floor(Date.now() / 1000) + 86400, Math.floor(Date.now() / 1000))}});
     if (path === '/probes/liveness') {
       const origin = new URL(url).origin; liveCalls.push({origin, request});
       const answer = liveness[origin];
@@ -71,7 +71,7 @@ async function fixture({status = 500, endpoints, liveness = {}} = {}) {
     errorLog: () => ({capture: (kind, error, properties) => {captured.push({kind, message: error?.message, properties}); return `fp-${captured.length}`;}, telemetry: (event_name, properties, label) => {sent.push([{event_name, properties, label}]);}, flush: async hiding => {flushed.push(hiding);}})});
   const phases = () => sent.flat().filter(event => event.event_name === 'powersync_phase').map(event => event.properties);
   const probeRows = () => sent.flat().filter(event => event.event_name === 'powersync_endpoint_probe');
-  return {runtime, events, captured, sent, phases, probeRows, probes, liveCalls, fetch, databaseOptions: () => databaseOptions.at(-1), flushed: () => flushed, changeSessionOnNextRequest: change => {onSessionChange = () => {onSessionChange = undefined; change();};}, database: () => databases.at(-1), network: value => networkListener(value)};
+  return {runtime, events, captured, sent, phases, probeRows, probes, liveCalls, fetch, tokenRequests: () => tokenRequests, databaseOptions: () => databaseOptions.at(-1), flushed: () => flushed, changeSessionOnNextRequest: change => {onSessionChange = () => {onSessionChange = undefined; change();};}, database: () => databases.at(-1), network: value => networkListener(value)};
 }
 
 async function connected(context, options) {
@@ -293,4 +293,21 @@ test('a race without a winner is one connect failure, not a token failure, and b
   context.mock.timers.tick(4999); await setImmediate();
   assert.equal(f.liveCalls.length, before);
   context.mock.timers.tick(1); await until(() => f.liveCalls.length === before + 2);
+});
+
+test('a race without a winner after a connection names no endpoint host and retries with the cached token', async context => {
+  const liveness = {};
+  const f = await connected(context, {endpoints: ['https://sync.example', 'https://sync-b.example'], liveness});
+  await until(() => f.probeRows().length === 2);
+  Object.assign(liveness, {'https://sync.example': 'fail', 'https://sync-b.example': 'fail'});
+  f.database().streamFailure();
+  context.mock.timers.tick(5000);
+  await until(() => f.phases().some(item => item.stage === 'endpoint_race'));
+  const failure = f.phases().find(item => item.stage === 'endpoint_race');
+  assert.equal(failure.phase, 'connect');
+  assert.equal('endpoint_host' in failure, false, 'a race without a winner selected no endpoint');
+  const tokens = f.tokenRequests(), probed = f.liveCalls.length;
+  context.mock.timers.tick(10000); await until(() => f.liveCalls.length === probed + 2);
+  await until(() => f.phases().filter(item => item.stage === 'endpoint_race').length === 2);
+  assert.equal(f.tokenRequests(), tokens, 'the retry reuses the cached token');
 });

@@ -169,6 +169,8 @@ const createPowerSyncLogger = (mode: PowerSyncWorkerMode): PowerSyncLogger => {
         // An endpoint race without a winner reaches the SDK as "Sync error"; its name survives the shared worker's
         // relay, so the reporting tab records it here once, whichever tab ran the race.
         if (isEndpointRaceFailure(error)) {
+          // The shared connection has no endpoint now, whichever tab last selected one.
+          syncHost = undefined
           const capturedInfo = capturePowerSyncError('connector.endpointRace', captured, { worker_mode: mode, phase: 'connect', stage: 'endpoint_race' })
           emitPhase('connect', 'failure', { stage: 'endpoint_race', ...(capturedInfo.fingerprint ? { error_fingerprint: capturedInfo.fingerprint } : {}) })
         } else if (!consumeClaimedTokenFailure()) {

@@ -84,6 +84,14 @@ The automated review of `4782ee89` reported no Important findings and three Nits
 
 Runs after the fixes: `test/script/deployPaths.test.ts` and `test/domain/syncToken.test.ts` 39 passed; `tests/data/endpoint-selection.test.ts` 11 passed; `pnpm mobile -- check` 1437 tests, 1434 passed, 0 failed, 3 skipped; Mobile and API `typecheck` passed; Prettier and ESLint clean on the API files; `openspec validate --all --strict` 220 passed.
 
+The review of `7afff964` reported one Important finding, also fixed in a follow-up commit:
+
+- A Mobile race without a winner left the connector's cache flag cleared, so every backoff retry requested a new `/v1/sync/token` and briefly dropped the cached sync keys, contrary to design.md ("the next attempt reuses the token"). The flag is now restored when a race has no winner. `endpoint-selection` asserts that two failed attempts and a recovery issue one token request; a runtime case in `runtime-sync-observability` asserts that a retry after a stream failure and a failed race sends no token request. Both fail on the previous code.
+
+Its Nit and the two Nits of the `c0ed22f6` review concern the host on race-failure rows: such a row could carry the host of an earlier selection (Mobile from the second attempt and after an account change; Web in a reporting tab that had selected a host before). Both clients now clear the selected host on a race without a winner, and Mobile also on account revocation; a Web case and the runtime case above assert that the row has no `endpoint_host`, and both fail on the previous code.
+
+Runs after these fixes: `endpoint-selection` and `runtime-sync-observability` 29 passed; Web `local-first`, `plugins` and `utils` 70 files, 924 passed, 2 skipped; `pnpm mobile -- check` 1438 tests, 1434 passed, 3 skipped, 1 failed: `native/share/tests/android-transport.test.cjs`, a deadline test this branch does not touch, which ran alongside the Web suite and passed in two separate runs afterwards. Mobile `typecheck` passed; ESLint clean on the Web plugin.
+
 ## Gaps
 
 - The API's `endpoints` field was exercised by unit tests only; the production runs supplied the list client-side because the API is not deployed yet.

@@ -463,6 +463,15 @@ describe('PowerSync endpoint race in the plugin', () => {
     }
   })
 
+  it('names no endpoint host on a race failure in a tab that selected one earlier', async () => {
+    await start()
+    options().onEndpointSelected?.(B)
+    logger().log({ level: 50, message: 'Sync error', error: { name: 'PowerSyncEndpointRaceError', message: '[powersync] no sync endpoint answered (failure, failure)' } })
+    const failure = events('powersync_phase').find(event => event.properties.outcome === 'failure')?.properties
+    expect(failure).toMatchObject({ phase: 'connect', stage: 'endpoint_race' })
+    expect(failure).not.toHaveProperty('endpoint_host')
+  })
+
   it('records nothing in the tab that ran the race until the SDK logs it', async () => {
     await start()
     options().onEndpointRaceFailed?.(Object.assign(new Error('[powersync] no sync endpoint answered (failure, failure)'), { name: 'PowerSyncEndpointRaceError', phase: 'connect', stage: 'endpoint_race' }))

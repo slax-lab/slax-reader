@@ -75,6 +75,8 @@ export function createMobileDataRuntime(options: MobileDataRuntimeOptions) {
   let errorLog: MobileErrorLog = noopErrorLog;
   let syncConnectedAt: number | undefined, connectStartedAt: number | undefined, everConnected = false;
   let downloadingSince: number | undefined, downloadStartSyncedAt: number | undefined, apiFailures = 0;
+  // The endpoint host of the last credentials handed to PowerSync; the endpoint itself is never recorded.
+  let syncHost = '';
   let upgradeState: UpgradeState = {status: 'idle'};
   const listeners = new Set<(state: UpgradeState) => void>();
   const emit = (state: UpgradeState) => { upgradeState = state; listeners.forEach(listener => listener(state)); };
@@ -118,6 +120,7 @@ export function createMobileDataRuntime(options: MobileDataRuntimeOptions) {
         syncFailures += 1;
         // An endpoint race without a winner fails the connection, not the token.
         const raced = typeof error === 'object' && error !== null && (error as {stage?: unknown}).stage === 'endpoint_race';
+        if (raced) syncHost = '';
         const info = captureSyncFailure(raced ? 'connector.endpointRace' : 'app.credentials', error, raced ? 'connect' : 'token', raced ? 'endpoint_race' : undefined);
         emitPhase(info.phase, 'failure', {...(raced ? {stage: 'endpoint_race'} : {}), ...(info.fingerprint ? {error_fingerprint: info.fingerprint} : {}), ...(info.ray ? {ray: info.ray} : {})});
         noteSyncFailure(opened, generation);
@@ -146,7 +149,7 @@ export function createMobileDataRuntime(options: MobileDataRuntimeOptions) {
   const revokeAccountScope = () => {
     const wasPresented = libraryPresented; libraryPresented = false; pendingWarmup = undefined;
     if (wasPresented) notifyPresentation();
-    accountGeneration++; cancelWarmup?.(); cancelWarmup = undefined; connecting = undefined; connectionRequested = false; connector.invalidate(); clearSyncRetry(); syncFailures = 0; everConnected = false; downloadingSince = undefined;
+    accountGeneration++; cancelWarmup?.(); cancelWarmup = undefined; connecting = undefined; connectionRequested = false; connector.invalidate(); clearSyncRetry(); syncFailures = 0; everConnected = false; downloadingSince = undefined; syncHost = '';
     const previousBackground = offline; offline = null; previousBackground?.cancel();
     avatars?.dispose(); avatars = null;
     accountLease?.invalidate(); accountLease = null; accountPreferences = null; nativeResourceOwner = null; repositories = null; cache = null;
@@ -283,8 +286,6 @@ export function createMobileDataRuntime(options: MobileDataRuntimeOptions) {
     probe: host => (options.probeNetwork ?? nativeProbeNetwork)(host, diagnosticHosts),
   });
   const hostOf = (value: string | undefined) => {try {return value ? new URL(value).hostname : '';} catch {return '';}};
-  // The endpoint host of the last credentials handed to PowerSync; the endpoint itself is never recorded.
-  let syncHost = '';
   // Only transport outcomes describe the network; account, session, protocol and engine errors do not.
   const transportFailure = (error: unknown, host: string): NetworkDiagnosticFailure | undefined => {
     const diagnostic = getDataErrorDiagnostic(error);

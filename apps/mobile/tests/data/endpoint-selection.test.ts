@@ -104,6 +104,13 @@ test('a race without a winner fails the attempt as connect and keeps the credent
   await assert.rejects(attempt, error => (error as {phase?: string; stage?: string}).phase === 'connect' && (error as {stage?: string}).stage === 'endpoint_race');
   assert.equal(typeof f.storage.values.powersync_token, 'string');
   assert.deepEqual(f.storage.values.powersync_connect_urls, [A, B]);
+  const retry = f.connector.prepareConnection(); await flush();
+  f.probe.fail(A); f.probe.fail(B);
+  await assert.rejects(retry, error => (error as {stage?: string}).stage === 'endpoint_race');
+  const recovered = f.connector.prepareConnection(); await flush();
+  f.probe.win(A);
+  assert.equal((await recovered)?.endpoint, A);
+  assert.equal(f.tokenCalls, 1, 'retries after a race without a winner reuse the cached token');
 });
 
 test('a background race without a winner leaves the attempt that started it alone and keeps no winner', async () => {

@@ -54,6 +54,8 @@ export function createSyncConnector(api: SlaxApi, preferences: PreferenceStore, 
     const result = await startRace(owner, candidates);
     if (result.winner) return result.winner;
     if (result.aborted) throw new SessionChangedError();
+    // No endpoint saw the token, so the next attempt reads it from the cache instead of requesting another.
+    initialCache = true;
     throw endpointRaceFailure(result);
   };
   let flight: {generation: number; promise: Promise<PowerSyncCredentials | null>; request: AbortController} | undefined;
