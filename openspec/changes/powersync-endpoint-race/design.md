@@ -50,7 +50,7 @@ The selection is a winner per account and origin, not persisted across launches:
 
 ### One shared pure function
 
-`packages/frontend-utils/src/endpointRace.ts` exports `raceEndpoints({ candidates, fetch, timeoutMs, signal, now })` and returns `{ winner?: string, results: { endpoint, position, result, durationMs?, status? }[] }`. It never throws for probe outcomes, aborts losers through one `AbortController` per candidate, links them to the caller's `signal`, and uses only `fetch` and `AbortController`, so Web passes the browser `fetch` and Mobile passes `expo/fetch`. It is exported as `@commons/frontend-utils/endpointRace`. Probes use `cache: 'no-store'`, `credentials: 'omit'` and no headers. A plain `GET` with no custom headers is a CORS simple request, so it needs no preflight.
+`packages/frontend-utils/src/endpointRace.ts` exports `raceEndpoints({ candidates, fetch, timeoutMs, signal, now })` and returns `{ id, winner?, probes: { endpoint, position, result, durationMs?, status? }[], aborted? }`, where `aborted` marks a race the caller abandoned, whose probes are not observations. It never throws for probe outcomes, aborts losers through one `AbortController` per candidate, links them to the caller's `signal`, and uses only `fetch` and `AbortController`, so Web passes the browser `fetch` and Mobile passes `expo/fetch`. It is exported as `@commons/frontend-utils/endpointRace`. Probes use `cache: 'no-store'`, `credentials: 'omit'` and no headers. A plain `GET` with no custom headers is a CORS simple request, so it needs no preflight.
 
 ### Parsing and cache
 

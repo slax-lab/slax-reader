@@ -25,9 +25,10 @@ export function createSyncConnector(api: SlaxApi, preferences: PreferenceStore, 
   let generation = 0, paused = false, initialCache = true;
   // The endpoint selection for the current account and API origin. `held` is the latest race winner, `race` the
   // background race whose winner the next attempt uses, and `attempt` the endpoint fixed for the current attempt.
-  let held: {key: string; endpoint: string} | undefined, race: {key: string; promise: Promise<EndpointRace>; request: AbortController} | undefined, attempt: string | undefined;
+  let held: {owner: string; endpoint: string} | undefined, race: {key: string; promise: Promise<EndpointRace>; request: AbortController} | undefined, attempt: string | undefined;
   const cancelRace = () => {race?.request.abort(); race = undefined;};
-  const startRace = (key: string, candidates: string[]) => {
+  const startRace = (owner: string, candidates: string[]) => {
+    const key = JSON.stringify([owner, candidates]);
     if (race?.key === key) return race.promise;
     cancelRace();
     const request = new AbortController(), expected = generation;
@@ -35,8 +36,8 @@ export function createSyncConnector(api: SlaxApi, preferences: PreferenceStore, 
       if (race?.promise === promise) race = undefined;
       if (result.aborted || expected !== generation) return result;
       // A race without a winner keeps no winner, so the next attempt waits for a race instead of reusing a dead endpoint.
-      if (result.winner) held = {key, endpoint: result.winner};
-      else if (held?.key === key) held = undefined;
+      if (result.winner) held = {owner, endpoint: result.winner};
+      else if (held?.owner === owner) held = undefined;
       notify(() => observers.endpointRace?.(result));
       return result;
     });
@@ -47,10 +48,10 @@ export function createSyncConnector(api: SlaxApi, preferences: PreferenceStore, 
   const select = async (credentials: {endpoint: string; endpoints?: string[]}, owner: string): Promise<string> => {
     const candidates = localEndpoint || !probe ? [credentials.endpoint] : endpointCandidates(credentials.endpoint, credentials.endpoints);
     if (candidates.length < 2) return credentials.endpoint;
-    const key = JSON.stringify([owner, candidates]);
-    if (held?.key === key && candidates.includes(held.endpoint)) {void startRace(key, candidates); return held.endpoint;}
+    // A changed candidate list keeps the held winner while it is still listed.
+    if (held?.owner === owner && candidates.includes(held.endpoint)) {void startRace(owner, candidates); return held.endpoint;}
     held = undefined;
-    const result = await startRace(key, candidates);
+    const result = await startRace(owner, candidates);
     if (result.winner) return result.winner;
     if (result.aborted) throw new SessionChangedError();
     throw endpointRaceFailure(result);

@@ -74,6 +74,16 @@ The `REVIEW.md` passes ran on the diff before the rebase. No Important Bugs or S
 
 Nits addressed: `syncHost` is cleared on account reset; a Web race is bound to the sync token's account (`sub`), so a race finishing after an account switch is neither reported nor reused; task 3.2 and the spec scenario for account changes now say what each client verifies. Nits left: a prewarmed race that no attempt uses still reports its probes (documented in design.md), and `POWERSYNC_API_URLS` is validated in top-level `[vars]` only, which is where the private configuration sets it.
 
+## Pull request review
+
+The automated review of `4782ee89` reported no Important findings and three Nits, all addressed in a follow-up commit:
+
+- `POWERSYNC_API_URLS` must be a TOML string. A TOML array passed validation through `String(...)` and would have made every `/v1/sync/token` request fail when `signToken` called `.split`. Covered by a new `deployPaths` case.
+- Mobile holds its winner per account and API origin instead of per candidate list, so a token refresh that changes the list keeps a winner that is still listed and connects without waiting. Covered by a new `endpoint-selection` case, which fails on the previous code.
+- `design.md` names the race result's fields as `endpointRace.ts` does.
+
+Runs after the fixes: `test/script/deployPaths.test.ts` and `test/domain/syncToken.test.ts` 39 passed; `tests/data/endpoint-selection.test.ts` 11 passed; `pnpm mobile -- check` 1437 tests, 1434 passed, 0 failed, 3 skipped; Mobile and API `typecheck` passed; Prettier and ESLint clean on the API files; `openspec validate --all --strict` 220 passed.
+
 ## Gaps
 
 - The API's `endpoints` field was exercised by unit tests only; the production runs supplied the list client-side because the API is not deployed yet.

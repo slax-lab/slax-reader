@@ -91,6 +91,11 @@ describe('single API configuration', () => {
     ;(config.vars as TomlTable).POWERSYNC_API_URLS = value
     expect(() => validateConfig(config, 'api.toml')).toThrow('POWERSYNC_API_URLS must list distinct HTTPS origins')
   })
+  test('rejects a PowerSync candidate list written as a TOML array', () => {
+    const config = readConfig(template)
+    ;(config.vars as TomlTable).POWERSYNC_API_URLS = ['https://a.sync.example.test', 'https://b.sync.example.test']
+    expect(() => validateConfig(config, 'api.toml')).toThrow('POWERSYNC_API_URLS must list distinct HTTPS origins')
+  })
   test('fails when the configured file is missing instead of deploying an example', () => {
     expect(() => readConfig(path.join(directory(), 'api.toml'))).toThrow('configuration is missing')
   })

@@ -66,6 +66,18 @@ test('a later attempt connects to the held winner at once and refreshes it in th
   assert.equal(f.tokenCalls, 1);
 });
 
+test('a changed candidate list keeps a held winner that is still listed', async () => {
+  const f = await fixture(), C = 'https://c.sync.example';
+  const first = f.connector.prepareConnection(); await flush(); f.probe.win(B); await first;
+  Object.assign(f.api, {getSyncToken: async () => ({endpoint: A, token: testJwt(userId, 1000 + 86399, 1000), endpoints: [A, B, C]})});
+  await f.preferences.update(values => {delete values.powersync_token;});
+  let endpoint: string | undefined;
+  void f.connector.prepareConnection().then(credentials => {endpoint = credentials?.endpoint;});
+  await flush();
+  assert.equal(endpoint, B, 'the attempt connects without waiting for the new race');
+  assert.deepEqual(f.probe.open(), [`${A}/probes/liveness`, `${B}/probes/liveness`, `${C}/probes/liveness`]);
+});
+
 test('a refresh inside an attempt keeps the attempt endpoint', async () => {
   const f = await fixture();
   const first = f.connector.prepareConnection(); await flush(); f.probe.win(B); await first;
