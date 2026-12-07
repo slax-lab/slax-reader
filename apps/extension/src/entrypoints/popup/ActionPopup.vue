@@ -9,7 +9,7 @@ import { ACTION_POPUP_NOTIFICATIONS_KEY, type ActionPopupBookmark, type ActionPo
 import { $t, getExtensionLocale } from '@/utils/locale'
 import { initializeLocaleClient } from '@/utils/localeClient'
 
-import type { PopupNotification, PopupNotificationResult } from '@commons/frontend-types/frontend'
+import type { PopupNotification, PopupNotificationResult, PopupNotificationTarget } from '@commons/frontend-types/frontend'
 
 const locale = initializeLocaleClient()
 const visible = ref(false)
@@ -118,19 +118,34 @@ const onStorageChanged = (changes: Record<string, Browser.storage.StorageChange>
 }
 
 onMounted(async () => {
+  let toolbarCandidates: PopupNotificationTarget[] | undefined
   try {
-    const response = (await browser.runtime.sendMessage({ target: 'action-popup', method: 'open' })) as { redirected?: boolean; accountKey?: string | null } | undefined
+    const response = (await browser.runtime.sendMessage({ target: 'action-popup', method: 'open' })) as {
+      redirected?: boolean
+      accountKey?: string | null
+      toolbarCandidates?: PopupNotificationTarget[]
+    } | undefined
     if (response?.redirected) {
       window.close()
       return
     }
     accountKey = response?.accountKey ?? null
+    toolbarCandidates = response?.toolbarCandidates
   } catch {
     // The actions can still check the session if the worker restarted during opening.
   }
   if (disposed) return
   visible.value = true
-  void nextTick(() => { if (!disposed) track('view') })
+  const openedAccountKey = accountKey
+  void nextTick(() => {
+    if (disposed) return
+    if (openedAccountKey && toolbarCandidates) {
+      void browser.runtime.sendMessage({
+        target: 'action-popup', method: 'acknowledge-toolbar-dot', accountKey: openedAccountKey, candidates: toolbarCandidates
+      }).catch(() => {})
+    }
+    track('view')
+  })
   browser.storage.onChanged.addListener(onStorageChanged)
   void browser.storage.session.get(ACTION_POPUP_NOTIFICATIONS_KEY).then(stored => {
     const snapshot = stored[ACTION_POPUP_NOTIFICATIONS_KEY] as ActionPopupNotificationsSnapshot | undefined

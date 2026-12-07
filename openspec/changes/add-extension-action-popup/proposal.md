@@ -58,3 +58,5 @@ The requester reported a brief Save current page button before Already Collected
 On 2026-12-04, the requester asked to use the signed-in Web home route for Popup links to Inbox ahead of retiring the legacy `/bookmarks` path.
 
 On 2026-12-07, Yaojunchang approved implementing the [Q8 tracking plan](https://github.com/slax-lab/slax-reader-event-tracking/pull/4) in a follow-up. Measure signed-in Popup views and clicks on its four registered controls with the first-party product events. Use existing server-side save receipts for the version comparison.
+
+The requester approved clearing the toolbar dot when the Popup actually opens. New subscription content and newly readable saves still light it, including reminders beyond the two visible slots.

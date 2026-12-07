@@ -40,9 +40,10 @@ export interface PopupSubscriptionNotification {
 }
 
 export type PopupNotification = PopupSaveNotification | PopupSubscriptionNotification
+export type PopupNotificationTarget = Pick<PopupSaveNotification, 'kind' | 'id'> | Pick<PopupSubscriptionNotification, 'kind' | 'id' | 'throughAt'>
 
 export type PopupNotificationResult =
-  | { state: 'ready'; items: PopupNotification[] }
+  | { state: 'ready'; items: PopupNotification[]; candidates?: PopupNotificationTarget[] }
   | { state: 'loading' | 'signed-out' | 'unavailable' }
 
 export const POPUP_INBOX_CHECKPOINT = 'slax-reader:popup-inbox-checkpoint'

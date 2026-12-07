@@ -1,5 +1,12 @@
 # Verification
 
+## Acknowledge the toolbar dot on opening the Popup in Extension `1.17.5`
+
+- In the native Chromium extension, opening the Popup cleared the toolbar dot and retained its two reminder rows. A repeated refresh and the promotion of an already acknowledged reminder did not light the dot. A previously pending save becoming readable outside the display slots and a later unread item in the same subscription both lit the dot. Clicking the updated subscription still used the existing read and navigation flow.
+- The Chromium run used a loopback account and bridge. The Web query was exercised separately against SQLite to verify that eligible identities include hidden subscriptions and saves and omit processing or dismissed saves. Production PowerSync and the hosted bridge were outside the run.
+- The two independent reviews reproduced an opening acknowledgement that could consume a newly published reminder. The opening now captures the prior snapshot and the background evaluates the dot against the latest one. The regression publishes a new reminder before the acknowledgement and verifies that the dot stays lit. Both reviewers verified the fix.
+- The requester approved the Extension version increase to `1.17.5`. All 160 Extension tests, 18 Extension release-tooling tests, the SQLite regression, both application type checks, targeted ESLint, the Chromium WXT build, and 219 strict OpenSpec checks passed.
+
 ## Toolbar Popup product events for Q8 in Extension `1.17.4`
 
 - In the native Chromium Popup with a loopback account, bridge, and HTTP collector, each opening produced one view and each registered control produced its click event. A notification arriving while the Popup was open produced a standard click with only the registered properties. Inbox opened while the analytics response was held. Automated coverage rejects stale or signed-out account contexts.

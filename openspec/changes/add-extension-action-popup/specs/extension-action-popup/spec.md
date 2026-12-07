@@ -158,9 +158,18 @@ The popup SHALL derive at most two current-account notifications from the existi
 
 ### Requirement: Toolbar unread dot
 
-The Extension SHALL show one red dot on the toolbar icon when the current account has any unread popup notification. The dot SHALL update while the popup is closed. A tab with a saved page SHALL show a brown outline check, including when the red dot is visible.
+The Extension SHALL show one red dot on the toolbar icon when the current account has an eligible reminder that has not been acknowledged by opening the Popup. The dot SHALL update through the existing local sync watch. A tab with a saved page SHALL show a brown outline check, including when the red dot is visible.
 
 #### Scenario: Unread reminders arrive or are cleared
 
-- **WHEN** PowerSync exposes the first eligible reminder while the popup is closed
-- **THEN** a red dot appears, stays visible when the popup is simply opened, and clears when the last eligible reminder is cleared or the account is signed out
+- **WHEN** PowerSync exposes a newly readable save or a followed collection with newer unread content
+- **THEN** the red dot appears, including when the reminder is outside the display slots
+- **AND** the dot clears when no eligible unacknowledged reminders remain or the account signs out
+
+#### Scenario: Open the native Popup
+
+- **WHEN** the signed-in Popup becomes visible
+- **THEN** the current reminder snapshot is acknowledged locally for that account and the dot clears
+- **AND** the Popup keeps its reminders and existing dismissal and read rules
+- **AND** repeating the same snapshot or moving an already acknowledged reminder into a visible slot keeps the dot off
+- **AND** a later notification update can light the dot again
