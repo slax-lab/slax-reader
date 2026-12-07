@@ -8,6 +8,7 @@ import { createConsoleLogger, LogLevels } from '@powersync/common';
 import { createMobileApi } from './api.ts';
 import { noopErrorLog, type MobileErrorLog } from '../domain/error-log.ts';
 import { powerSyncLogError } from '@commons/frontend-utils/errorLog';
+import { endpointProbeRows, type ProbeFetch } from '@commons/frontend-utils/endpointRace';
 import type { MobileApiOptions } from './api.ts';
 import { ArticleFileCache } from './cache.ts';
 import { clearAccountData } from './account-cleanup.ts';
@@ -106,7 +107,7 @@ export function createMobileDataRuntime(options: MobileDataRuntimeOptions) {
         clearSyncRetry(); connectionRequested = true; connectStartedAt = Date.now();
         void opened.connect(connector, {params: SYNC_PARAMETERS}).catch(error => {
           if (generation !== accountGeneration) return;
-          connectionRequested = false; syncFailures += 1;
+          connectionRequested = false; syncFailures += 1; connector.rejectEndpoint();
           const info = captureSyncFailure('app.connect', error, 'connect');
           emitPhase(info.phase, 'failure', {...(info.fingerprint ? {error_fingerprint: info.fingerprint} : {}), ...(info.ray ? {ray: info.ray} : {})});
           noteSyncFailure(opened, generation);
@@ -115,8 +116,10 @@ export function createMobileDataRuntime(options: MobileDataRuntimeOptions) {
     }).catch(error => {
       if (current() && readiness.getSnapshot().status === 'ready') {
         syncFailures += 1;
-        const info = captureSyncFailure('app.credentials', error, 'token');
-        emitPhase('token', 'failure', {...(info.fingerprint ? {error_fingerprint: info.fingerprint} : {}), ...(info.ray ? {ray: info.ray} : {})});
+        // An endpoint race without a winner fails the connection, not the token.
+        const raced = typeof error === 'object' && error !== null && (error as {stage?: unknown}).stage === 'endpoint_race';
+        const info = captureSyncFailure(raced ? 'connector.endpointRace' : 'app.credentials', error, raced ? 'connect' : 'token', raced ? 'endpoint_race' : undefined);
+        emitPhase(info.phase, 'failure', {...(raced ? {stage: 'endpoint_race'} : {}), ...(info.fingerprint ? {error_fingerprint: info.fingerprint} : {}), ...(info.ray ? {ray: info.ray} : {})});
         noteSyncFailure(opened, generation);
       }
     }).finally(() => {if (connecting === attempt) connecting = undefined;});
@@ -292,15 +295,18 @@ export function createMobileDataRuntime(options: MobileDataRuntimeOptions) {
   const observationId = `${Date.now().toString(16)}${Math.random().toString(16).slice(2, 10)}`;
   // Observations belong to the signed-in account that produced them; a retired account sends nothing.
   // They go to the client error lake as `telemetry` rows, bound to the account when recorded.
-  const sendSyncEvent = (event_name: 'powersync_phase' | 'powersync_connection_lost', properties: Record<string, string | number | boolean>, label: string) => {
+  const sendSyncEvent = (event_name: 'powersync_phase' | 'powersync_connection_lost' | 'powersync_endpoint_probe', properties: Record<string, string | number | boolean>, label: string) => {
     try {
       if (stopping || !accountLease || sessions.getSnapshot().status !== 'authenticated') return;
       errorLog.telemetry(event_name, {observation_id: observationId, ...properties}, label);
     } catch {}
   };
-  const emitPhase = (phase: 'token' | 'connect' | 'stream' | 'upload', outcome: 'success' | 'failure', properties: Record<string, string | number | boolean> = {}) => sendSyncEvent('powersync_phase', {phase, outcome, ...properties}, `${phase} ${outcome}`);
+  // Connection-scoped observations name the endpoint host handed to the SDK, never the endpoint itself.
+  const endpointHost = (phase: string): Record<string, string> => syncHost && (phase === 'connect' || phase === 'stream') ? {endpoint_host: syncHost} : {};
+  const emitPhase = (phase: 'token' | 'connect' | 'stream' | 'upload', outcome: 'success' | 'failure', properties: Record<string, string | number | boolean> = {}) => sendSyncEvent('powersync_phase', {phase, outcome, ...endpointHost(phase), ...properties}, `${phase} ${outcome}`);
   const captureSyncFailure = (source: string, error: unknown, phase: 'token' | 'connect' | 'stream' | 'upload', stage?: string, extra: Record<string, unknown> = {}) => {
-    const phaseProperty = typeof error === 'object' && error !== null && (error as {phase?: unknown}).phase === 'token' ? 'token' : phase;
+    const tagged = typeof error === 'object' && error !== null ? (error as {phase?: unknown}).phase : undefined;
+    const phaseProperty = tagged === 'token' || tagged === 'connect' ? tagged : phase;
     const ray = typeof error === 'object' && error !== null && typeof (error as {ray?: unknown}).ray === 'string' ? (error as {ray: string}).ray : undefined;
     const fingerprint = errorLog.capture('powersync', error ?? {name: 'PowerSyncError', message: source}, {source, phase: phaseProperty, ...(stage ? {stage} : {}), ...(ray ? {ray} : {}), ...extra});
     if (phaseProperty === 'connect' || phaseProperty === 'stream') {
@@ -323,7 +329,7 @@ export function createMobileDataRuntime(options: MobileDataRuntimeOptions) {
   const stopForStreamFailure = () => {
     const opened = database, generation = accountGeneration;
     if (!opened || stopping) return;
-    connectionRequested = false; syncConnectedAt = undefined;
+    connectionRequested = false; syncConnectedAt = undefined; connector.rejectEndpoint();
     void opened.disconnect().catch(() => undefined);
     noteSyncFailure(opened, generation);
   };
@@ -346,21 +352,28 @@ export function createMobileDataRuntime(options: MobileDataRuntimeOptions) {
           // Other error logs (watch, checkpoint, upload loop) have no phase and do not drive the backoff.
           if (!streamFailure) {errorLog.capture('powersync', captured, {source: 'sdk.logger'}); return;}
           syncFailures += 1;
-          // The SDK fetches credentials inside its sync loop; the connector tags that failure as a token failure.
-          const tokenFailure = typeof record.error === 'object' && record.error !== null && (record.error as {phase?: unknown}).phase === 'token';
+          // The SDK fetches credentials inside its sync loop; the connector tags a token failure and an endpoint race
+          // without a winner, and that tag decides the phase.
+          const tag = typeof record.error === 'object' && record.error !== null ? record.error as {phase?: unknown; stage?: unknown} : undefined;
+          const credentialFailure = tag?.phase === 'token' || tag?.stage === 'endpoint_race';
           // A failure before any stream connected for this account cannot be a dropped stream.
-          const info = captureSyncFailure('sdk.logger', tokenFailure ? record.error : captured, tokenFailure ? 'token' : everConnected ? 'stream' : 'connect');
-          emitPhase(info.phase, 'failure', {...(info.fingerprint ? {error_fingerprint: info.fingerprint} : {}), ...(info.ray ? {ray: info.ray} : {})});
+          const info = captureSyncFailure('sdk.logger', credentialFailure ? record.error : captured, everConnected ? 'stream' : 'connect', tag?.stage === 'endpoint_race' ? 'endpoint_race' : undefined);
+          emitPhase(info.phase, 'failure', {...(tag?.stage === 'endpoint_race' ? {stage: 'endpoint_race'} : {}), ...(info.fingerprint ? {error_fingerprint: info.fingerprint} : {}), ...(info.ray ? {ray: info.ray} : {})});
           stopForStreamFailure();
         } catch {}
       }
     };
   };
+  // The runtime owns the HTTP client for the sync stream; the endpoint race probes through the same native client so
+  // the winner's connection is the one the stream reuses.
+  const syncFetch = options.fetch ?? expoFetch;
+  const probeEndpoint: ProbeFetch = (url, init) => syncFetch(url, init);
   const connector = createSyncConnector(api, preferences, sessions, options.localSyncEndpoint, Date.now, {
     credentials: (source, durationMs) => emitPhase('token', 'success', {credential_source: source, duration_ms: durationMs}),
     submitted: (batchSize, durationMs) => emitPhase('upload', 'success', {step: 'submit', batch_size: batchSize, duration_ms: durationMs}),
     acknowledged: (batchSize, durationMs) => emitPhase('upload', 'success', {step: 'acknowledge', batch_size: batchSize, duration_ms: durationMs}),
-  });
+    endpointRace: race => {for (const row of endpointProbeRows(race)) sendSyncEvent('powersync_endpoint_probe', row.properties, row.label);},
+  }, probeEndpoint);
   const fetchCredentials = connector.fetchCredentials;
   connector.fetchCredentials = () => fetchCredentials().then(credentials => {if (credentials?.endpoint) syncHost = hostOf(credentials.endpoint); return credentials;});
   // Wrap the upload to record a rejected submission; a connector without uploads (test doubles) is left as is.
@@ -435,7 +448,8 @@ export function createMobileDataRuntime(options: MobileDataRuntimeOptions) {
       const [{PowerSyncDatabase}, schema] = await sdkReady;
       if (stopping) throw new AccountInactiveError();
       database = await activity.whileActive(async () => {
-        const opened = new PowerSyncDatabase({schema, database: {dbFilename: 'powersync.db', dbLocation: inventory.newDatabaseDirectory}, logger: createSyncLogger()});
+        const opened = new PowerSyncDatabase({schema, database: {dbFilename: 'powersync.db', dbLocation: inventory.newDatabaseDirectory}, logger: createSyncLogger(),
+          remote: {fetchImplementation: {supportsStreams: true, run: ({resource, request}) => syncFetch(resource, request)}}});
         try {await opened.init();} catch (error) {await opened.close(); throw error;}
         // Connection status only drives backoff resets and uptime; a missing listener must not fail startup.
         try {
@@ -457,7 +471,7 @@ export function createMobileDataRuntime(options: MobileDataRuntimeOptions) {
               syncFailures = 0; clearSyncRetry();
             } else if (syncConnectedAt !== undefined && !status.connecting) {
               syncConnectedAt = undefined; downloadingSince = undefined;
-              if (connectionRequested && !stopping && network.getSnapshot() !== 'offline' && activity.isForeground()) sendSyncEvent('powersync_connection_lost', {reason: 'stream_lost'}, 'stream_lost');
+              if (connectionRequested && !stopping && network.getSnapshot() !== 'offline' && activity.isForeground()) sendSyncEvent('powersync_connection_lost', {reason: 'stream_lost', ...(syncHost ? {endpoint_host: syncHost} : {})}, 'stream_lost');
             }
           }});
         } catch {}

@@ -40,7 +40,7 @@ export interface LoginRequest { code: string; redirect_uri: string; platform: st
 export interface LoginResponse { token: string; user_id: string }
 export interface SendEmailCode {email: string; locale?: string}
 export type NativeProvider = {type: LoginRequest['type']; platform: 'ios' | 'android'};
-export interface SyncCredentials { endpoint: string; token: string }
+export interface SyncCredentials { endpoint: string; token: string; endpoints?: string[] }
 export interface MarkCommentProfile { uuid: string; nick_name: string; avatar: string }
 export type DeleteAccountReason = 'active_subscription' | 'stripe_connect_exists' | 'collection_has_subscribers' | 'active_collection_subscription' | 'has_free_subscription_history';
 export interface SyncChange { table: string; id: string; op: string; data: Record<string, string | null> | null; preData: Record<string, string | null> | null }

@@ -1,8 +1,10 @@
 // PowerSync 后端连接器 —— 移植 slax-reader-client 的 PowerSync.kt（Connector）。
-// fetchCredentials → POST /v1/sync/token；uploadData → getCrudBatch → diffChanges → POST /v1/sync/changes。
+// fetchCredentials → POST /v1/sync/token，并在多个候选端点间竞速选出本次连接的 endpoint；
+// uploadData → getCrudBatch → diffChanges → POST /v1/sync/changes。
 // 与后端 SyncChangeItem 1:1（table/id/op/data/preData）。后端把 data 当 Record<string,string>，
 // metadata 的嵌套变更要拆成点路径（metadata.tags / metadata.share.is_enable）才命中后端解析分支。
 import { type AbstractPowerSyncDatabase, type CrudEntry, type PowerSyncBackendConnector, type PowerSyncCredentials, UpdateType } from '@powersync/web'
+import { endpointCandidates, type EndpointRace, type ProbeFetch, raceEndpoints } from '@commons/frontend-utils/endpointRace'
 
 interface ShareSettings {
   is_enable?: boolean
@@ -76,9 +78,15 @@ interface SyncChangeItem {
   preData?: ChangeMap | null
 }
 
+export interface SyncCredentialsResponse {
+  token: string
+  endpoint: string
+  endpoints?: string[]
+}
+
 export interface CreateConnectorOptions {
-  // 调 /v1/sync/token，返回后端的 { token, endpoint }
-  fetchToken: () => Promise<{ token: string; endpoint: string }>
+  // 调 /v1/sync/token，返回后端的 { token, endpoint, endpoints }
+  fetchToken: () => Promise<SyncCredentialsResponse>
   // POST /v1/sync/changes
   uploadChanges: (changes: SyncChangeItem[]) => Promise<void>
   onError?: (e: unknown) => void
@@ -89,13 +97,21 @@ export interface CreateConnectorOptions {
   onCredentialsFailed?: (error: unknown) => void
   // Called after a submitted batch has been completed locally.
   onAcknowledged?: (batchSize: number, durationMs: number) => void
+  // Probes the candidate endpoints; defaults to the global fetch, which shares the sync worker's connection pool.
+  probe?: ProbeFetch
+  // One call per race over two or more candidates, in the tab that ran it.
+  onEndpointRace?: (race: EndpointRace) => void
+  // Called once per race without a winner, before the connection attempt fails as `connect`.
+  onEndpointRaceFailed?: (error: unknown) => void
+  // The endpoint handed to the SDK for this attempt.
+  onEndpointSelected?: (endpoint: string) => void
 }
 
 export async function fetchSyncCredentials(options: {
   baseUrl: string
   authToken?: string | null
   onUnauthorized: () => Promise<void> | void
-}): Promise<{ token: string; endpoint: string }> {
+}): Promise<SyncCredentialsResponse> {
   if (!options.authToken) return { token: '', endpoint: '' }
   const expMs = getJwtExpMs(options.authToken)
   if (expMs !== null && Date.now() >= expMs) {
@@ -113,33 +129,48 @@ export async function fetchSyncCredentials(options: {
   }
   if (!response.ok) throw Object.assign(new Error(`[powersync] sync token failed: ${response.status}`), { phase: 'token', ray: response.headers.get('cf-ray') ?? undefined })
 
-  const result = (await response.json()) as { data?: { token?: string; endpoint?: string } }
-  return { token: result.data?.token ?? '', endpoint: result.data?.endpoint ?? '' }
+  const result = (await response.json()) as { data?: { token?: string; endpoint?: string; endpoints?: unknown } }
+  const endpoint = result.data?.endpoint ?? ''
+  return { token: result.data?.token ?? '', endpoint, ...(endpoint ? { endpoints: endpointCandidates(endpoint, result.data?.endpoints) } : {}) }
 }
 
 type RefreshablePowerSyncBackendConnector = PowerSyncBackendConnector & {
   invalidateCredentials: () => void
+  // Starts a race from the cached candidate list, so it runs while the local database initializes.
+  prewarm: () => void
 }
 
 const CREDS_STORAGE_KEY = 'slax:powersync:creds'
 const REFRESH_MARGIN = 5 * 60 * 1000 // 提前 5 分钟刷新
+const PREWARM_MAX_AGE_MS = 30_000
 
-function getJwtExpMs(token: string): number | null {
+function jwtPayload(token: string): { exp?: unknown; sub?: unknown } | null {
   try {
     const payload = token.split('.')[1]
     if (!payload) return null
     const base64 = payload.replace(/-/g, '+').replace(/_/g, '/')
-    const json = atob(base64 + '='.repeat((4 - (base64.length % 4)) % 4))
-    const exp = (JSON.parse(json) as { exp?: number }).exp
-    return typeof exp === 'number' ? exp * 1000 : null
+    return JSON.parse(atob(base64 + '='.repeat((4 - (base64.length % 4)) % 4))) as { exp?: unknown; sub?: unknown }
   } catch {
     return null
   }
 }
 
+function getJwtExpMs(token: string): number | null {
+  const exp = jwtPayload(token)?.exp
+  return typeof exp === 'number' ? exp * 1000 : null
+}
+
+// The account a sync token belongs to; a race serves and reports only for that account.
+const tokenOwner = (token: string) => {
+  const sub = jwtPayload(token)?.sub
+  return typeof sub === 'string' ? sub : ''
+}
+
 interface StoredCreds {
   token: string
   endpoint: string
+  // Absent in entries written before the endpoint list existed; treated as `[endpoint]`.
+  endpoints?: string[]
   expMs: number
 }
 
@@ -150,7 +181,7 @@ function loadStoredCreds(): StoredCreds | null {
     if (!raw) return null
     const o = JSON.parse(raw) as Partial<StoredCreds>
     if (!o.token || !o.endpoint || !o.expMs) return null
-    return { token: o.token, endpoint: o.endpoint, expMs: o.expMs }
+    return { token: o.token, endpoint: o.endpoint, endpoints: endpointCandidates(o.endpoint, o.endpoints), expMs: o.expMs }
   } catch {
     return null
   }
@@ -184,21 +215,66 @@ const notify = (observe: () => void) => {
   }
 }
 
+const endpointRaceFailure = (race: EndpointRace) =>
+  Object.assign(new Error(`[powersync] no sync endpoint answered (${race.probes.map(probe => probe.result).join(', ')})`), { name: 'PowerSyncEndpointRaceError', phase: 'connect', stage: 'endpoint_race' })
+
 export function createConnector(opts: CreateConnectorOptions): RefreshablePowerSyncBackendConnector {
   let inflight: Promise<PowerSyncCredentials | null> | null = null
+  // A race started from the cached list before the SDK asked; it serves exactly one connection attempt. With several
+  // tabs the shared sync worker asks only one of them, so another tab's race is used only while it is recent.
+  let prewarmed: { key: string; owner: string; startedAt: number; race: Promise<EndpointRace> } | null = null
+  const probe: ProbeFetch = opts.probe ?? ((url, init) => fetch(url, init))
+  // A race finishing after sign-out or an account switch is not reported under the next account.
+  const startRace = (candidates: string[], owner: string) => {
+    const race = raceEndpoints({ candidates, fetch: probe })
+    void race.then(result => {
+      const current = loadStoredCreds()
+      if (current && tokenOwner(current.token) === owner) notify(() => opts.onEndpointRace?.(result))
+    })
+    return race
+  }
+  // The selected endpoint for one attempt; a race without a winner fails the attempt as `connect`.
+  const select = async (credentials: { endpoint: string; token: string; endpoints?: string[] }, pending?: Promise<EndpointRace>) => {
+    const candidates = endpointCandidates(credentials.endpoint, credentials.endpoints)
+    const race = candidates.length < 2 ? undefined : await (pending ?? startRace(candidates, tokenOwner(credentials.token)))
+    const winner = race ? race.winner : credentials.endpoint
+    if (winner) {
+      notify(() => opts.onEndpointSelected?.(winner))
+      return winner
+    }
+    const error = endpointRaceFailure(race!)
+    notify(() => opts.onEndpointRaceFailed?.(error))
+    throw error
+  }
+  const takePrewarmed = (candidates: string[], owner: string) => {
+    const taken = prewarmed
+    prewarmed = null
+    return taken && taken.key === candidates.join(',') && taken.owner === owner && Date.now() - taken.startedAt < PREWARM_MAX_AGE_MS ? taken.race : undefined
+  }
 
   return {
-    async fetchCredentials(): Promise<PowerSyncCredentials | null> {
-      // token 24h 有效：持久化到 localStorage，刷新页面也复用，临近过期才重新拉
+    prewarm() {
       const cached = loadStoredCreds()
-      if (cached && Date.now() < cached.expMs - REFRESH_MARGIN) {
-        notify(() => opts.onCredentials?.('cache', 0))
-        return { endpoint: cached.endpoint, token: cached.token }
-      }
-      // 并发去重：PowerSync 建连时会并发调用多次，合并成一次 /v1/sync/token
+      const candidates = cached ? endpointCandidates(cached.endpoint, cached.endpoints) : []
+      if (!cached || candidates.length < 2 || (prewarmed && Date.now() - prewarmed.startedAt < PREWARM_MAX_AGE_MS)) return
+      const owner = tokenOwner(cached.token)
+      prewarmed = { key: candidates.join(','), owner, startedAt: Date.now(), race: startRace(candidates, owner) }
+    },
+
+    async fetchCredentials(): Promise<PowerSyncCredentials | null> {
+      // 并发去重：PowerSync 建连时会并发调用多次，合并成一次 /v1/sync/token 与一次竞速
       if (inflight) return inflight
       inflight = (async () => {
         try {
+          // token 24h 有效：持久化到 localStorage，刷新页面也复用，临近过期才重新拉
+          const cached = loadStoredCreds()
+          const cachedCandidates = cached ? endpointCandidates(cached.endpoint, cached.endpoints) : []
+          const cachedOwner = cached ? tokenOwner(cached.token) : ''
+          const pending = cachedCandidates.length > 1 ? (takePrewarmed(cachedCandidates, cachedOwner) ?? startRace(cachedCandidates, cachedOwner)) : undefined
+          if (cached && Date.now() < cached.expMs - REFRESH_MARGIN) {
+            notify(() => opts.onCredentials?.('cache', 0))
+            return { endpoint: await select(cached, pending), token: cached.token }
+          }
           const startedAt = Date.now()
           let fetched: Awaited<ReturnType<typeof opts.fetchToken>>
           try {
@@ -210,10 +286,14 @@ export function createConnector(opts: CreateConnectorOptions): RefreshablePowerS
           }
           const { token, endpoint } = fetched
           if (!token || !endpoint) return null
+          const endpoints = endpointCandidates(endpoint, fetched.endpoints)
           const expMs = getJwtExpMs(token) ?? Date.now() + 24 * 60 * 60 * 1000
-          saveStoredCreds({ token, endpoint, expMs })
+          saveStoredCreds({ token, endpoint, endpoints, expMs })
           notify(() => opts.onCredentials?.('api', Math.max(0, Date.now() - startedAt)))
-          return { endpoint, token }
+          // The race started from the cached list keeps running during the token request; a changed list or another
+          // account races anew.
+          const reuse = pending && cachedCandidates.join(',') === endpoints.join(',') && cachedOwner === tokenOwner(token) ? pending : undefined
+          return { endpoint: await select({ endpoint, token, endpoints }, reuse), token }
         } finally {
           inflight = null
         }

@@ -104,7 +104,8 @@ describe('PowerSync login credentials', () => {
 
     await expect(fetchSyncCredentials({ baseUrl: 'https://api.test/', authToken: validToken, onUnauthorized })).resolves.toEqual({
       token: 'sync-token',
-      endpoint: 'https://powersync.test'
+      endpoint: 'https://powersync.test',
+      endpoints: ['https://powersync.test']
     })
     expect(fetchMock).toHaveBeenCalledOnce()
     expect(onUnauthorized).not.toHaveBeenCalled()
@@ -221,5 +222,144 @@ describe('PowerSync login credentials', () => {
     await connector.fetchCredentials()
 
     expect(fetchMock).toHaveBeenCalledOnce()
+  })
+})
+
+describe('PowerSync endpoint race', () => {
+  const A = 'https://a.powersync.test'
+  const B = 'https://b.powersync.test'
+  const syncJwt = (sub: string, expMs: number) => `header.${btoa(JSON.stringify({ sub, exp: Math.floor(expMs / 1000) }))}.signature`
+  const cache = (endpoints?: string[], expMs = Date.now() + 60 * 60_000, sub = 'user-a') =>
+    localStorage.setItem(CREDS_STORAGE_KEY, JSON.stringify({ token: syncJwt(sub, expMs), endpoint: A, ...(endpoints ? { endpoints } : {}), expMs }))
+  const probes = (answers: Record<string, number | 'fail'>) => {
+    const calls: string[] = []
+    const probe = vi.fn(async (url: string, init: { signal: AbortSignal }) => {
+      calls.push(url)
+      const answer = answers[url.replace('/probes/liveness', '')]
+      if (answer === 'fail') throw new TypeError('network')
+      await new Promise((resolve, reject) => {
+        const timer = setTimeout(resolve, answer ?? 60_000)
+        init.signal.addEventListener('abort', () => {
+          clearTimeout(timer)
+          reject(Object.assign(new Error('aborted'), { name: 'AbortError' }))
+        })
+      })
+      return { ok: true, status: 200, text: async () => '' }
+    })
+    return { probe, calls }
+  }
+
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+  })
+  afterEach(() => {
+    vi.useRealTimers()
+  })
+
+  it('hands the SDK the fastest endpoint and probes without a token', async () => {
+    cache([A, B])
+    const { probe, calls } = probes({ [A]: 300, [B]: 100 })
+    const onEndpointRace = vi.fn()
+    const connector = createConnector({ fetchToken: vi.fn(), uploadChanges: vi.fn(), probe, onEndpointRace })
+    const credentials = connector.fetchCredentials()
+    await vi.advanceTimersByTimeAsync(100)
+    await expect(credentials).resolves.toMatchObject({ endpoint: B })
+    expect(calls).toEqual([`${A}/probes/liveness`, `${B}/probes/liveness`])
+    expect(JSON.stringify(probe.mock.calls)).not.toContain('Token')
+    expect(onEndpointRace).toHaveBeenCalledOnce()
+  })
+
+  it('reuses a prewarmed race for the first attempt only', async () => {
+    cache([A, B])
+    const { probe } = probes({ [A]: 50, [B]: 200 })
+    const connector = createConnector({ fetchToken: vi.fn(), uploadChanges: vi.fn(), probe })
+    connector.prewarm()
+    expect(probe).toHaveBeenCalledTimes(2)
+    await vi.advanceTimersByTimeAsync(50)
+    await expect(connector.fetchCredentials()).resolves.toMatchObject({ endpoint: A })
+    expect(probe).toHaveBeenCalledTimes(2)
+    const second = connector.fetchCredentials()
+    await vi.advanceTimersByTimeAsync(50)
+    await second
+    expect(probe).toHaveBeenCalledTimes(4)
+  })
+
+  it('shares one race between concurrent SDK callers', async () => {
+    cache([A, B])
+    const { probe } = probes({ [A]: 50, [B]: 200 })
+    const onEndpointRace = vi.fn()
+    const connector = createConnector({ fetchToken: vi.fn(), uploadChanges: vi.fn(), probe, onEndpointRace })
+    const both = Promise.all([connector.fetchCredentials(), connector.fetchCredentials()])
+    await vi.advanceTimersByTimeAsync(50)
+    await both
+    expect(probe).toHaveBeenCalledTimes(2)
+    expect(onEndpointRace).toHaveBeenCalledOnce()
+  })
+
+  it('races the cached list while a new token is fetched', async () => {
+    cache([A, B], Date.now() + 60_000)
+    const { probe } = probes({ [A]: 400, [B]: 100 })
+    const fetchToken = vi.fn(async () => {
+      expect(probe).toHaveBeenCalledTimes(2)
+      await new Promise(resolve => setTimeout(resolve, 50))
+      return { token: syncJwt('user-a', Date.now() + 86_400_000), endpoint: A, endpoints: [A, B] }
+    })
+    const connector = createConnector({ fetchToken, uploadChanges: vi.fn(), probe })
+    const credentials = connector.fetchCredentials()
+    await vi.advanceTimersByTimeAsync(100)
+    expect(fetchToken).toHaveBeenCalledOnce()
+    await expect(credentials).resolves.toMatchObject({ endpoint: B })
+    expect(probe).toHaveBeenCalledTimes(2)
+    expect(JSON.parse(localStorage.getItem(CREDS_STORAGE_KEY)!).endpoints).toEqual([A, B])
+  })
+
+  it('treats a cache entry written before the endpoint list as a single endpoint', async () => {
+    cache()
+    const { probe } = probes({})
+    const connector = createConnector({ fetchToken: vi.fn(), uploadChanges: vi.fn(), probe })
+    connector.prewarm()
+    await expect(connector.fetchCredentials()).resolves.toMatchObject({ endpoint: A })
+    expect(probe).not.toHaveBeenCalled()
+  })
+
+  it('fails the attempt as connect, not token, when no endpoint answers, and keeps the credentials', async () => {
+    cache([A, B])
+    const { probe } = probes({ [A]: 'fail', [B]: 'fail' })
+    const onCredentialsFailed = vi.fn()
+    const onEndpointRaceFailed = vi.fn()
+    const connector = createConnector({ fetchToken: vi.fn(), uploadChanges: vi.fn(), probe, onCredentialsFailed, onEndpointRaceFailed })
+    await expect(connector.fetchCredentials()).rejects.toMatchObject({ name: 'PowerSyncEndpointRaceError', phase: 'connect', stage: 'endpoint_race' })
+    expect(onEndpointRaceFailed).toHaveBeenCalledOnce()
+    expect(onCredentialsFailed).not.toHaveBeenCalled()
+    expect(localStorage.getItem(CREDS_STORAGE_KEY)).not.toBeNull()
+  })
+
+  it('fails after ten seconds when no endpoint answers', async () => {
+    cache([A, B])
+    const { probe } = probes({})
+    const connector = createConnector({ fetchToken: vi.fn(), uploadChanges: vi.fn(), probe })
+    const credentials = connector.fetchCredentials()
+    const settled = vi.fn()
+    credentials.catch(settled)
+    await vi.advanceTimersByTimeAsync(9_999)
+    expect(settled).not.toHaveBeenCalled()
+    await vi.advanceTimersByTimeAsync(1)
+    await expect(credentials).rejects.toMatchObject({ stage: 'endpoint_race' })
+  })
+
+  it('does not report or reuse a prewarmed race after an account switch', async () => {
+    cache([A, B], Date.now() + 60 * 60_000, 'user-a')
+    const { probe } = probes({ [A]: 300, [B]: 100 })
+    const onEndpointRace = vi.fn()
+    const connector = createConnector({ fetchToken: vi.fn(), uploadChanges: vi.fn(), probe, onEndpointRace })
+    connector.prewarm()
+    cache([A, B], Date.now() + 60 * 60_000, 'user-b')
+    await vi.advanceTimersByTimeAsync(100)
+    expect(onEndpointRace).not.toHaveBeenCalled()
+    const credentials = connector.fetchCredentials()
+    await vi.advanceTimersByTimeAsync(100)
+    await expect(credentials).resolves.toMatchObject({ endpoint: B })
+    expect(probe).toHaveBeenCalledTimes(4)
+    expect(onEndpointRace).toHaveBeenCalledOnce()
   })
 })

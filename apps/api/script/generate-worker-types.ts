@@ -35,6 +35,7 @@ export function environmentTypes(source: string): string {
     )
   for (const [name, type] of [
     ['PASSKEY_ANDROID_ORIGINS', 'string'],
+    ['POWERSYNC_API_URLS', 'string'],
     ['EMAIL_AUTH_FROM', 'string'],
     ['EMAIL_AUTH_WEB_CALLBACK', 'string'],
     ['RESEND_API_KEY', 'string'],

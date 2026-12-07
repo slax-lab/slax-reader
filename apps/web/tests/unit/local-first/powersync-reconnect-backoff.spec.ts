@@ -401,3 +401,72 @@ describe('PowerSync reconnect backoff', () => {
     expect(state.events).not.toHaveBeenCalled()
   })
 })
+
+describe('PowerSync endpoint race in the plugin', () => {
+  const A = 'https://a.powersync.test'
+  const B = 'https://b.powersync.test'
+  type Options = { onEndpointRace?: (race: unknown) => void; onEndpointRaceFailed?: (error: unknown) => void; onEndpointSelected?: (endpoint: string) => void }
+  const options = () => state.connectorOptions.at(-1) as Options
+  const events = (name: string) => state.events.mock.calls.map(([event]) => event as { event_name: string; properties: Record<string, unknown> }).filter(event => event.event_name === name)
+
+  it('starts the race from the cached list while the local database initializes', async () => {
+    localStorage.setItem('slax:powersync:creds', JSON.stringify({ token: token('user-a'), endpoint: A, endpoints: [A, B], expMs: Date.now() + 3_600_000 }))
+    const probe = vi.fn((url: string) => new Promise<Response>(() => void url))
+    vi.stubGlobal('fetch', probe)
+    await start()
+    expect(probe.mock.calls.map(([url]) => url)).toEqual([`${A}/probes/liveness`, `${B}/probes/liveness`])
+    expect(probe.mock.invocationCallOrder[0]).toBeLessThan(state.construct.mock.invocationCallOrder[0]!)
+  })
+
+  it('records one probe row per candidate and tags connect and stream with the selected host', async () => {
+    await start()
+    options().onEndpointSelected?.(B)
+    options().onEndpointRace?.({
+      id: 'race-1',
+      winner: B,
+      probes: [
+        { endpoint: A, position: 0, result: 'cancelled' },
+        { endpoint: B, position: 1, result: 'win', durationMs: 120 }
+      ]
+    })
+    connectedStatus()
+    expect(events('powersync_endpoint_probe').map(event => event.properties)).toEqual([
+      expect.objectContaining({ race_id: 'race-1', endpoint_host: 'a.powersync.test', result: 'cancelled', candidate_count: 2, position: 0 }),
+      expect.objectContaining({ race_id: 'race-1', endpoint_host: 'b.powersync.test', result: 'win', duration_ms: 120 })
+    ])
+    expect(JSON.stringify(events('powersync_endpoint_probe'))).not.toContain('https://')
+    expect(events('powersync_phase').find(event => event.properties.phase === 'connect')?.properties).toMatchObject({ outcome: 'success', endpoint_host: 'b.powersync.test' })
+  })
+
+  it('does not record an abandoned race', async () => {
+    await start()
+    options().onEndpointRace?.({ id: 'race-2', aborted: true, probes: [{ endpoint: A, position: 0, result: 'cancelled' }, { endpoint: B, position: 1, result: 'cancelled' }] })
+    expect(events('powersync_endpoint_probe')).toEqual([])
+  })
+
+  it('records a race without a winner once as a connect failure from the SDK log, whichever tab ran it', async () => {
+    await start()
+    // The race ran in another tab: this tab sees only the relayed log, which keeps the error name.
+    const relayed = { name: 'PowerSyncEndpointRaceError', message: '[powersync] no sync endpoint answered (failure, timeout)', relay: { origin: 'shared-sync-worker' } }
+    logger().log({ level: 50, message: 'Sync error', error: relayed })
+    expect(state.capture).toHaveBeenCalledTimes(1)
+    expect(state.capture.mock.calls[0]![2]).toMatchObject({ source: 'connector.endpointRace', phase: 'connect', stage: 'endpoint_race' })
+    const failures = events('powersync_phase').filter(event => event.properties.outcome === 'failure').map(event => event.properties)
+    expect(failures).toEqual([expect.objectContaining({ phase: 'connect', stage: 'endpoint_race' })])
+    for (const expected of [5, 10]) {
+      const before = state.connect.mock.calls.length
+      await vi.advanceTimersByTimeAsync(expected * 1000 - 1)
+      expect(state.connect.mock.calls.length).toBe(before)
+      await vi.advanceTimersByTimeAsync(1)
+      expect(state.connect.mock.calls.length).toBe(before + 1)
+      if (expected === 5) logger().log({ level: 50, message: 'Sync error', error: { ...relayed, message: `${relayed.message} 2` } })
+    }
+  })
+
+  it('records nothing in the tab that ran the race until the SDK logs it', async () => {
+    await start()
+    options().onEndpointRaceFailed?.(Object.assign(new Error('[powersync] no sync endpoint answered (failure, failure)'), { name: 'PowerSyncEndpointRaceError', phase: 'connect', stage: 'endpoint_race' }))
+    expect(state.capture).not.toHaveBeenCalled()
+    expect(events('powersync_phase')).toEqual([])
+  })
+})

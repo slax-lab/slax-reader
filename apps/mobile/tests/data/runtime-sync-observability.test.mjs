@@ -18,11 +18,11 @@ import {MemoryPreferences, testJwt} from './helpers.ts';
 async function until(check) {for (let i = 0; i < 200; i++) {if (check()) return; await setImmediate();} assert(check());}
 const sdkError = Object.assign(new Error('HTTP Bad Gateway: upstream'), {status: 502});
 
-async function fixture({status = 500} = {}) {
-  const events = [], captured = [], sent = [], databases = [], flushed = [], probes = [];
+async function fixture({status = 500, endpoints, liveness = {}} = {}) {
+  const events = [], captured = [], sent = [], databases = [], flushed = [], probes = [], liveCalls = [], databaseOptions = [];
   let networkListener = () => {}, onSessionChange;
   class Database {
-    constructor(options) {this.logger = options.logger; this.listeners = []; databases.push(this);}
+    constructor(options) {this.logger = options.logger; this.listeners = []; databases.push(this); databaseOptions.push(options);}
     async init() {} async close() {}
     async connect(connector) {events.push('connect'); await connector.fetchCredentials();}
     async disconnect() {events.push('disconnect');}
@@ -40,7 +40,13 @@ async function fixture({status = 500} = {}) {
   const storage = new MemoryPreferences({auth_token: 'token', user_id: '42', last_refresh_time: String(Math.floor(Date.now() / 1000)), analytics_device_id: 'device-1'});
   const fetch = async (url, request) => {
     const path = new URL(url).pathname;
-    if (path === '/v1/sync/token') return Response.json({code: 200, data: {endpoint: 'https://sync.example', token: testJwt('42', Math.floor(Date.now() / 1000) + 86400, Math.floor(Date.now() / 1000))}});
+    if (path === '/v1/sync/token') return Response.json({code: 200, data: {endpoint: 'https://sync.example', ...(endpoints ? {endpoints} : {}), token: testJwt('42', Math.floor(Date.now() / 1000) + 86400, Math.floor(Date.now() / 1000))}});
+    if (path === '/probes/liveness') {
+      const origin = new URL(url).origin; liveCalls.push({origin, request});
+      const answer = liveness[origin];
+      if (answer === 'fail') throw Object.assign(new TypeError('Network request failed'), {name: 'TypeError'});
+      return new Response('{}', {status: typeof answer === 'number' ? answer : 200});
+    }
     if (path === '/events') {sent.push(JSON.parse(request.body).events); return new Response(null, {status: 204});}
     if (path === '/v1/broken') return new Response('bad gateway', {status, headers: {'cf-ray': 'ray-1-SIN'}});
     if (path === '/v1/offline') throw Object.assign(new Error('The Internet connection appears to be offline.'), {name: 'FetchError'});
@@ -64,7 +70,8 @@ async function fixture({status = 500} = {}) {
     probeNetwork: async (host, allowed) => {probes.push({host, allowed}); return {dns: {system: {ms: 1, v4: 1, v6: 0}}, network: {transport: 'wifi'}};},
     errorLog: () => ({capture: (kind, error, properties) => {captured.push({kind, message: error?.message, properties}); return `fp-${captured.length}`;}, telemetry: (event_name, properties, label) => {sent.push([{event_name, properties, label}]);}, flush: async hiding => {flushed.push(hiding);}})});
   const phases = () => sent.flat().filter(event => event.event_name === 'powersync_phase').map(event => event.properties);
-  return {runtime, events, captured, sent, phases, probes, flushed: () => flushed, changeSessionOnNextRequest: change => {onSessionChange = () => {onSessionChange = undefined; change();};}, database: () => databases.at(-1), network: value => networkListener(value)};
+  const probeRows = () => sent.flat().filter(event => event.event_name === 'powersync_endpoint_probe');
+  return {runtime, events, captured, sent, phases, probeRows, probes, liveCalls, fetch, databaseOptions: () => databaseOptions.at(-1), flushed: () => flushed, changeSessionOnNextRequest: change => {onSessionChange = () => {onSessionChange = undefined; change();};}, database: () => databases.at(-1), network: value => networkListener(value)};
 }
 
 async function connected(context, options) {
@@ -245,4 +252,45 @@ test('token, connect and stream successes carry their source, kind and duration'
   assert.deepEqual(f.phases().filter(item => item.phase === 'connect' && item.outcome === 'success').map(item => item.connection_kind), ['initial', 'reconnect']);
   const stream = f.phases().find(item => item.phase === 'stream' && item.outcome === 'success');
   assert.equal(stream.duration_ms, 250);
+});
+
+test('the runtime owns the SDK stream client, so the probe and the stream share one native fetch', async context => {
+  const f = await connected(context);
+  const remote = f.databaseOptions().remote;
+  assert.equal(remote.fetchImplementation.supportsStreams, true);
+  const response = await remote.fetchImplementation.run({resource: 'https://sync.example/probes/liveness', request: {method: 'GET'}, expectStreamingResponse: true});
+  assert.equal(response.status, 200);
+  assert.deepEqual(f.liveCalls.map(call => call.origin), ['https://sync.example']);
+});
+
+test('a race over two endpoints records one probe row per candidate and tags connect with the winner host', async context => {
+  const f = await connected(context, {endpoints: ['https://sync.example', 'https://sync-b.example'], liveness: {'https://sync.example': 503}});
+  await until(() => f.probeRows().length === 2);
+  const rows = f.probeRows().map(event => event.properties);
+  assert.deepEqual(rows.map(row => [row.endpoint_host, row.result, row.candidate_count, row.position]), [['sync.example', 'failure', 2, 0], ['sync-b.example', 'win', 2, 1]]);
+  assert.equal(rows[0].status, 503);
+  assert.equal(new Set(rows.map(row => row.race_id)).size, 1);
+  assert.doesNotMatch(JSON.stringify(rows), /https?:|token/i);
+  assert.ok(f.liveCalls.every(call => !new Headers(call.request.headers).has('Authorization')));
+  f.database().status({connected: true, connecting: false});
+  await until(() => f.phases().some(item => item.phase === 'connect' && item.outcome === 'success'));
+  assert.equal(f.phases().find(item => item.phase === 'connect' && item.outcome === 'success').endpoint_host, 'sync-b.example');
+});
+
+test('a race without a winner is one connect failure, not a token failure, and backs off from 5 s', async context => {
+  context.mock.timers.enable({apis: ['setTimeout', 'Date'], now: Date.now()});
+  const f = await fixture({endpoints: ['https://sync.example', 'https://sync-b.example'], liveness: {'https://sync.example': 'fail', 'https://sync-b.example': 'fail'}});
+  context.after(() => f.runtime.stop());
+  await f.runtime.start(); f.network({isConnected: true}); f.runtime.markLibraryPresented();
+  await until(() => f.phases().some(item => item.outcome === 'failure'));
+  assert.equal(connects(f), 0, 'no SDK connection is opened without a reachable endpoint');
+  const failures = f.phases().filter(item => item.outcome === 'failure');
+  assert.deepEqual(failures.map(item => [item.phase, item.stage]), [['connect', 'endpoint_race']]);
+  const record = f.captured.find(item => item.properties.source === 'connector.endpointRace');
+  assert.equal(record.properties.phase, 'connect');
+  assert.equal(record.properties.stage, 'endpoint_race');
+  const before = f.liveCalls.length;
+  context.mock.timers.tick(4999); await setImmediate();
+  assert.equal(f.liveCalls.length, before);
+  context.mock.timers.tick(1); await until(() => f.liveCalls.length === before + 2);
 });
