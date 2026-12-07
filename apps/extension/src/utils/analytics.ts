@@ -23,10 +23,10 @@ export const trackEvent = (params: ExtensionAnalyticsEvent): void => {
 }
 
 // Keep the legacy channel (trackEvent, above) separate from registered first-party events (eventLog, below).
-export const eventLog = async (event: { event_name: string; occurred_at?: string; properties?: Record<string, unknown> }): Promise<void> => {
+export const eventLog = async (event: { event_name: string; occurred_at?: string; properties?: Record<string, unknown> }, sessionToken?: string): Promise<void> => {
   const occurredAt = event.occurred_at || new Date().toISOString()
   try {
-    const [token, context] = await Promise.all([getCurrentSessionToken(), getExtensionEventHeaders()])
+    const [token, context] = await Promise.all([sessionToken ?? getCurrentSessionToken(), getExtensionEventHeaders()])
     const base = String(process.env.EXTENSIONS_API_BASE_URL || '').replace(/\/$/, '')
     if (!base.startsWith('http')) return
     await fetch(`${base}/events`, {

@@ -1,5 +1,11 @@
 # Verification
 
+## Toolbar Popup product events for Q8 in Extension `1.17.4`
+
+- In the native Chromium Popup with a loopback account, bridge, and HTTP collector, each opening produced one view and each registered control produced its click event. A notification arriving while the Popup was open produced a standard click with only the registered properties. Inbox opened while the analytics response was held. Automated coverage rejects stale or signed-out account contexts.
+- Yaojunchang approved Extension version `1.17.4` on 2026-12-07. The WXT build reported that manifest version in the Chromium fixture. All 158 Extension tests, 18 release-tooling tests, Extension type checking, targeted ESLint, and 219 strict OpenSpec checks passed.
+- This verifies local behavior and the request contract. The hosted event stream, historical save receipt coverage, and production analytics warehouse verification remain for the Q8 rollout. The existing backend save event is unchanged.
+
 ## Inbox links use the Web home route in Extension `1.17.3`
 
 - On 2026-12-04, the requester specified `/` as the Inbox destination and approved the source version increase to `1.17.3`.

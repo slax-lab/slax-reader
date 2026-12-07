@@ -85,6 +85,22 @@ The Extension SHALL open a native action popup from the toolbar and its action s
 - **AND** the primary slot renders the resolved action or status once the lookup completes
 - **AND** when an initial lookup fails or cannot determine the bookmark state, the empty slot becomes a retry action that can resume the existing sign-in flow if the session has expired
 
+### Requirement: Popup usage observation
+
+The Extension SHALL report signed-in Popup usage through its first-party product event endpoint using `screen_name=toolbar_popup`.
+
+#### Scenario: View the native popup
+
+- **WHEN** the Popup content first becomes visible for a confirmed signed-in account
+- **THEN** the Extension emits one `screen_viewed` per opening
+- **AND** refreshing the bookmark or notifications while it remains open does not emit another view
+
+#### Scenario: Activate a registered control
+
+- **WHEN** the signed-in user activates Save current page, View details, Open Inbox, or a notification row
+- **THEN** the Extension emits `element_clicked` with the registered control ID and the interaction time
+- **AND** the telemetry request does not delay the action or transmit details of the page or notification
+
 ### Requirement: Local account reminders
 
 The popup SHALL derive at most two current-account notifications from the existing PowerSync data. Subscriptions SHALL use the existing unread meaning and omit counts. When both kinds are eligible, the popup SHALL show the highest-ranked subscription first and the highest-ranked readable save second. When only one kind is eligible, the popup SHALL display up to two from that kind in its existing order.
