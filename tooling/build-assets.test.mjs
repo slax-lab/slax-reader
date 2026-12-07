@@ -4,7 +4,7 @@ import { createHash } from 'node:crypto'
 import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, rmSync } from 'node:fs'
 import { join, dirname } from 'node:path'
 import { tmpdir } from 'node:os'
-import { acceptsContentType, BUILD_ASSETS_INDEX_PATH, buildAssetPath, validateBuildAssetsIndex, writeBuildAssetsIndex } from './build-assets.mjs'
+import { acceptsContentType, BUILD_ASSET_NOT_FOUND_PATH, BUILD_ASSETS_INDEX_PATH, buildAssetPath, validateBuildAssetsIndex, writeBuildAssetNotFound, writeBuildAssetsIndex } from './build-assets.mjs'
 
 const hash = bytes => createHash('sha256').update(bytes).digest('hex')
 function publicDir(t, files) {
@@ -67,4 +67,13 @@ test('content types must fit the extension', () => {
   assert.equal(acceptsContentType('/_nuxt/a.png', 'image/png'), true)
   assert.equal(acceptsContentType('/_nuxt/a.svg', 'image/svg+xml'), true)
   assert.equal(acceptsContentType('/_nuxt/a.png', 'text/html'), false)
+})
+
+test('the /_nuxt/ not-found page is written, is not an indexed asset, and is not a valid asset path', async t => {
+  const directory = publicDir(t, { '/_nuxt/a.js': 'a' })
+  await writeBuildAssetNotFound(directory)
+  assert.match(readFileSync(join(directory, BUILD_ASSET_NOT_FOUND_PATH), 'utf8'), /^<!DOCTYPE html>/)
+  const index = await writeBuildAssetsIndex(directory)
+  assert.deepEqual(index.assets.map(asset => asset.path), ['/_nuxt/a.js'])
+  assert.throws(() => buildAssetPath(BUILD_ASSET_NOT_FOUND_PATH), { category: 'invalid-path' })
 })

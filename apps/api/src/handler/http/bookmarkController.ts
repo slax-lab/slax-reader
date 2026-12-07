@@ -1,5 +1,6 @@
 import { isNewsletterTarget } from '@/utils/newsletterTarget'
 import { readerBookmarkUuid } from '@slax-reader/contracts'
+import { SNAPSHOT_BOOKMARK_ID_PATTERN } from '@slax-reader/contracts/events'
 import type {
   AddBookmarkRequest,
   AddUrlBookmarkRequest,
@@ -131,6 +132,22 @@ export class BookmarkController {
     return error instanceof MultiLangError && error.name === ErrorName.BLOCK_TARGET_URL ? 'unsupported_target' : 'bookmark_add'
   }
 
+  private logAddFailure(request: Request, error: unknown) {
+    const category = typeof error === 'string' ? error : error instanceof Error ? error.name : 'unknown'
+    const route = typeof request.url === 'string' && request.url ? new URL(request.url, 'http://localhost').pathname : 'unknown'
+    const method = typeof request.method === 'string' && request.method ? request.method : 'unknown'
+    console.log(`[bookmark/add] save rejected: route=${route} method=${method} error=${category}`)
+  }
+
+  private logAddStart(userId: number, targetUrl: string) {
+    let target = 'invalid'
+    try {
+      const url = new URL(targetUrl)
+      target = `${url.hostname}${url.pathname}`
+    } catch {}
+    console.log(`user ${userId} add ${target} bookmark`)
+  }
+
   private saveFailed(ctx: ContextManager, request: Request, targetUrl = '', sourceBookmarkId?: string, errorClass: 'unsupported_target' | 'bookmark_add' = 'bookmark_add') {
     submitServerEvent(ctx, request, 'bookmark_save_failed', {
       // A rejected request has no persisted bookmark relation yet.
@@ -152,12 +169,16 @@ export class BookmarkController {
 
     const req = await RequestUtils.json<AddBookmarkRequest>(request).catch(() => null)
     if (!req || typeof req.target_url !== 'string' || !req.target_url.trim()) {
+      this.logAddFailure(request, ErrorName.ERROR_PARAM)
       this.saveFailed(ctx, request)
       return Failed(ErrorParam())
     }
-    if (isNewsletterTarget(req.target_url)) return Failed(ErrorParam())
+    if (isNewsletterTarget(req.target_url)) {
+      this.logAddFailure(request, ErrorName.ERROR_PARAM)
+      return Failed(ErrorParam())
+    }
 
-    console.log(`user ${ctx.getUserId()} add ${req.target_url} ${req.target_title} bookmark`)
+    this.logAddStart(ctx.getUserId(), req.target_url)
 
     try {
       const result = await this.bookmarkAddOrchestrator.addByContent(ctx, req)
@@ -175,6 +196,7 @@ export class BookmarkController {
 
       return Successed({ bmId: ctx.hashIds.encodeId(result.bookmarkId) } satisfies AddBookmarkResponse)
     } catch (e) {
+      this.logAddFailure(request, e)
       this.saveFailed(ctx, request, req.target_url, undefined, this.failureClass(e))
       throw e
     }
@@ -185,7 +207,14 @@ export class BookmarkController {
    */
   @Post('/add_url')
   public async handleUserAddUrlBookmarkRequest(ctx: ContextManager, request: Request) {
-    const req = await RequestUtils.json<AddUrlBookmarkRequest>(request).catch(() => null)
+    const req = await RequestUtils.json<AddUrlBookmarkRequest & { retry_bookmark_uid?: unknown }>(request).catch(() => null)
+    if (req?.retry_bookmark_uid !== undefined) {
+      const uid = req.retry_bookmark_uid
+      if (typeof uid !== 'string' || !SNAPSHOT_BOOKMARK_ID_PATTERN.test(uid)) return Failed(ErrorParam())
+      const capture = await this.bookmarkService.retryFailedArticle(ctx, uid)
+      if (capture) ctx.execution.waitUntil(this.bookmarkAddOrchestrator.kickoffWorkflow(ctx, capture))
+      return Successed({ bmId: '' } satisfies AddBookmarkResponse)
+    }
     if (!req || typeof req.target_url !== 'string' || !req.target_url.trim()) {
       this.saveFailed(ctx, request)
       return Failed(ErrorParam())
@@ -193,7 +222,7 @@ export class BookmarkController {
 
     if (isNewsletterTarget(req.target_url)) return Failed(ErrorParam())
 
-    console.log(`user ${ctx.getUserId()} add ${req.target_url} ${req.target_title} bookmark`)
+    this.logAddStart(ctx.getUserId(), req.target_url)
 
     if (!req.target_url.startsWith('https://') && !req.target_url.startsWith('http://')) {
       req.target_url = 'https://' + req.target_url
@@ -212,8 +241,9 @@ export class BookmarkController {
       }
 
       // 按现有客户端约定固定返回空字符串
-      return Successed({ bmId: '' } satisfies AddBookmarkResponse)
+      return Successed({ bmId: '', ...(result.fork_receipt ? { fork_receipt: result.fork_receipt } : {}) } satisfies AddBookmarkResponse)
     } catch (e) {
+      this.logAddFailure(request, e)
       this.saveFailed(ctx, request, req.target_url, sourceBookmarkId, this.failureClass(e))
       // Labs 拦截是预期行为：文案原样透出，前端据 LAB_FEATURE_DISABLED 引导去设置页
       if (LabService.isLabDisabledError(e)) {

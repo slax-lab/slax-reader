@@ -1,12 +1,13 @@
-import React, {useEffect, useRef} from 'react';
+import React, {useEffect, useMemo, useRef} from 'react';
 import * as AppIntents from 'expo-app-intents';
-import {Platform, StatusBar, StyleSheet, Text, View, useWindowDimensions} from 'react-native';
-import {createNavigationContainerRef, StackActions} from '@react-navigation/native';
+import {Platform, StatusBar, StyleSheet, Text, View, useColorScheme, useWindowDimensions} from 'react-native';
+import {createNavigationContainerRef, DefaultTheme, StackActions} from '@react-navigation/native';
 import {createNativeStackNavigator} from '@react-navigation/native-stack';
 import {GestureHandlerRootView} from 'react-native-gesture-handler';
 import {SafeAreaProvider, SafeAreaView} from 'react-native-safe-area-context';
 import {MobileProvider, useMobile} from './runtime';
-import {mobileColors as C} from './theme';
+import {mobileColors, mobilePalette, type MobilePalette} from './theme';
+import {useMobileColors} from './theme/appearance';
 import type {RootStackParams} from './navigation/types';
 import * as telemetryModule from './telemetry';
 const {useTelemetry} = telemetryModule;
@@ -35,6 +36,7 @@ const setObserveNavigationRef = (ref: unknown) => {navigationRef.current = ref a
 
 function SourceHeaderTitle({title}: {title: string}) {
   const {fontScale} = useWindowDimensions();
+  const C = useMobileColors();
   // Center the source 17sp title in its 64dp app bar while retaining the native
   // 56dp Android toolbar and back button. TextPaint preserves fractional sp.
   return <View accessible accessibilityRole="header" accessibilityLabel={title} style={{height: 24 * fontScale, maxWidth: '100%', alignItems: 'center', justifyContent: 'center', transform: [{translateY: 4}]}}>
@@ -47,6 +49,11 @@ const sourceHeaderTitle = Platform.OS === 'android'
 
 export function ApplicationRoutes() {
   const {session, upgrade, retryStart, t, systemEntry, runtime} = useMobile();
+  const C = useMobileColors();
+  const night = C !== mobileColors;
+  const navigationTheme = useMemo(() => ({...DefaultTheme, dark: night, colors: {
+    primary: C.accent, background: C.background, card: C.background, text: C.text, border: C.border, notification: C.danger,
+  }}), [C, night]);
   const telemetry = useTelemetry();
   const reported = useRef(new Set<string>());
   const userId = session.status === 'authenticated' ? session.session.userId : null;
@@ -66,10 +73,11 @@ export function ApplicationRoutes() {
       telemetry.screen(route.name, route.params ?? {});
     }
   }
-  if (session.status === 'loading' && upgrade?.status === 'error') return <AppRecoveryScreen t={t} retryStart={retryStart}/>;
-  if (session.status === 'loading') return <View testID="app-startup-surface" style={{flex: 1, backgroundColor: C.background}} />;
-  return <ObserveNavigationContainer ref={setObserveNavigationRef} onReady={() => {reportRoutes(); systemEntry?.setNavigator(bookmarkId => navigationRef.dispatch(StackActions.push('Reader', {bookmarkId})));}} onStateChange={reportRoutes}>
-    <Stack.Navigator screenOptions={{headerTintColor: C.text, headerStyle: {backgroundColor: C.background}, headerTitleAlign: 'center', headerTitleStyle: {fontSize: 17, fontWeight: '500'}, contentStyle: {backgroundColor: C.background}, headerShadowVisible: false, headerBackButtonDisplayMode: 'minimal'}}>
+  const statusBar = <StatusBar barStyle={night ? 'light-content' : 'dark-content'}/>;
+  if (session.status === 'loading' && upgrade?.status === 'error') return <>{statusBar}<AppRecoveryScreen t={t} retryStart={retryStart}/></>;
+  if (session.status === 'loading') return <>{statusBar}<View testID="app-startup-surface" style={{flex: 1, backgroundColor: C.background}} /></>;
+  return <>{statusBar}<ObserveNavigationContainer ref={setObserveNavigationRef} theme={navigationTheme} onReady={() => {reportRoutes(); systemEntry?.setNavigator(bookmarkId => navigationRef.dispatch(StackActions.push('Reader', {bookmarkId})));}} onStateChange={reportRoutes}>
+    <Stack.Navigator screenOptions={{statusBarStyle: night ? 'light' : 'dark', headerTintColor: C.text, headerStyle: {backgroundColor: C.background}, headerTitleAlign: 'center', headerTitleStyle: {fontSize: 17, fontWeight: '500'}, contentStyle: {backgroundColor: C.background}, headerShadowVisible: false, headerBackButtonDisplayMode: 'minimal'}}>
       {session.status === 'unauthenticated' ? <Stack.Screen name="Login" getComponent={screens.Login} options={{headerShown: false}}/> : <Stack.Group navigationKey={session.session.userId}>
         <Stack.Screen name="Library" getComponent={screens.Library} options={{headerShown: false}}/>
         <Stack.Screen name="Search" getComponent={screens.Search} options={{title: t('search_action'), headerStyle: {backgroundColor: C.readerBackground}}}/>
@@ -83,21 +91,24 @@ export function ApplicationRoutes() {
         <Stack.Screen name="Feedback" getComponent={screens.Feedback} options={{title: t('sidebar_feedback'), headerTitle: sourceHeaderTitle}}/>
       </Stack.Group>}
     </Stack.Navigator>
-  </ObserveNavigationContainer>;
+  </ObserveNavigationContainer></>;
 }
 
-class RuntimeBoundary extends React.Component<{children: React.ReactNode}, {error: Error|null}> {
+class RuntimeBoundary extends React.Component<{children: React.ReactNode; palette: MobilePalette}, {error: Error|null}> {
   state: {error: Error|null} = {error: null};
   static getDerivedStateFromError(error: Error) { return {error}; }
   componentDidCatch(error: Error) { telemetryModule.reportRenderError?.(error); }
   render() {
-    return this.state.error ? <SafeAreaView style={styles.center}><Text style={styles.title}>Unable to start Slax Reader</Text><Text style={styles.message}>{this.state.error.message}</Text></SafeAreaView> : this.props.children;
+    if (!this.state.error) return this.props.children;
+    const C = this.props.palette;
+    return <><StatusBar barStyle={C === mobileColors ? 'dark-content' : 'light-content'}/><SafeAreaView style={[styles.center, {backgroundColor: C.background}]}><Text style={[styles.title, {color: C.text}]}>Unable to start Slax Reader</Text><Text style={[styles.message, {color: C.secondaryText}]}>{this.state.error.message}</Text></SafeAreaView></>;
   }
 }
 function App() {
-  return <GestureHandlerRootView style={{flex: 1}}><SafeAreaProvider><StatusBar barStyle="dark-content"/>
-    <RuntimeBoundary><MobileProvider appIntents={AppIntents}><ApplicationRoutes/></MobileProvider></RuntimeBoundary>
+  const palette = mobilePalette(useColorScheme() === 'dark');
+  return <GestureHandlerRootView style={{flex: 1}}><SafeAreaProvider>
+    <RuntimeBoundary palette={palette}><MobileProvider appIntents={AppIntents}><ApplicationRoutes/></MobileProvider></RuntimeBoundary>
   </SafeAreaProvider></GestureHandlerRootView>;
 }
 export default ObserveRoot.wrap(App);
-const styles = StyleSheet.create({center: {flex: 1, alignItems: 'center', justifyContent: 'center', padding: 24, backgroundColor: C.background}, title: {fontSize: 18, color: C.text, textAlign: 'center'}, message: {fontSize: 14, lineHeight: 21, color: C.secondaryText, textAlign: 'center', marginTop: 16}});
+const styles = StyleSheet.create({center: {flex: 1, alignItems: 'center', justifyContent: 'center', padding: 24}, title: {fontSize: 18, textAlign: 'center'}, message: {fontSize: 14, lineHeight: 21, textAlign: 'center', marginTop: 16}});

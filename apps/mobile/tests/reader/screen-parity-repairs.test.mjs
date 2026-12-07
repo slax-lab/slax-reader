@@ -390,6 +390,12 @@ test('Android preference rejection reports its error without waiting for native 
   assert.equal(fixture.dialogs.get('load_bookmark_content_error').visible, false)
 }, 'android')))
 
+test('Reader appearance precedes feedback and delete in the toolbar', nativeBoundary, async () => withNativeHost(async host => screenFixture(host, 'personal', async fixture => {
+  await fixture.openToolbar()
+  const actions = Array.from(host.window.document.querySelectorAll('[data-testid^="reader-toolbar-"]'), element => element.dataset.testid)
+  assert.deepEqual(actions.slice(-3), ['reader-toolbar-appearance', 'reader-toolbar-feedback', 'reader-toolbar-delete'])
+})))
+
 for (const platform of ['ios', 'android']) for (const action of ['edit', 'delete', 'share']) test(`actual ${platform} toolbar ${action} waits for the correct native dismissal boundary`, nativeBoundary, async () => withNativeHost(async host => screenFixture(host, 'personal', async fixture => {
   await fixture.openToolbar(); const toolbar = fixture.toolbar()
   assert.equal(toolbar.visible, true)

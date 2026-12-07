@@ -17,6 +17,7 @@ vi.mock('@/decorators/route', () => ({
 }))
 
 import { BookmarkAddOrchestrator } from '@/domain/orchestrator/bookmarkAdd'
+import { ErrorParam } from '@/const/err'
 import { processTargetUrl } from '@/utils/urlPolicie'
 import {
   createMockCtx, createMockBookmarkService, createMockCrawlService,
@@ -170,8 +171,18 @@ describe('BookmarkAddOrchestrator.addByUrl 异常处理', () => {
     await waitUntilFn
     expect(cs.pushBookmarkFailureAlert).toHaveBeenCalledWith(
       7, 'pre_workflow.invalid_input',
-      expect.objectContaining({ source: 'add_url', url: 'https://test.com', user_id: 7 })
+      expect.objectContaining({ source: 'add_url', url: 'https://test.com/', user_id: 7 })
     )
+  })
+
+  test('ERROR_PARAM 用户输入错误 → rethrow 且不推送告警', async () => {
+    const { orch, bs, cs } = wire()
+    bs.addUrlBookmark.mockRejectedValue(ErrorParam())
+    const ctx = createMockCtx()
+
+    await expect(orch.addByUrl(ctx, { target_url: 'https://www.youtube.com/watch?token=private', target_title: '', tags: [] })).rejects.toMatchObject({ name: 'ERROR_PARAM' })
+    expect(ctx.execution.waitUntil).not.toHaveBeenCalled()
+    expect(cs.pushBookmarkFailureAlert).not.toHaveBeenCalled()
   })
 })
 

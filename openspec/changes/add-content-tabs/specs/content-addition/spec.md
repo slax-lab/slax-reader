@@ -44,7 +44,21 @@ Only URL mode with confirmed RSS enablement SHALL evaluate a valid HTTP(S) addre
 
 #### Scenario: RSS is disabled
 - **WHEN** an address resembling a feed is entered or supplied by existing clipboard prefill while RSS is disabled or unconfirmed
-- **THEN** no candidate detection or RSS hint occurs and no enable-RSS promotion appears in this surface
+- **THEN** no candidate detection or possible-feed hint occurs
+
+### Requirement: Mobile explains disabled Labs in Add Content
+
+The Mobile acquisition dialog SHALL show compact Settings guidance in URL mode for RSS or PDF Labs with a confirmed disabled state. It SHALL name only the confirmed-disabled capabilities and use the same metadata typography, link color, and accessibility role as View Original in the Reader header. The guidance SHALL be absent from title editing, from modes other than URL, and when no capability is confirmed disabled.
+
+#### Scenario: The current account has disabled experiments
+- **WHEN** Mobile opens Add Content and a Labs response confirms RSS or PDF is disabled
+- **THEN** URL remains available and the guidance names the disabled capabilities with a link to Settings
+- **AND** a pending, failed, or cached-only result does not identify a capability as disabled
+
+#### Scenario: Visit Settings and return
+- **WHEN** the user follows the guidance and returns to the same account's Library
+- **THEN** the existing Settings screen allows explicit changes and Add Content reopens in URL mode with its exact link draft and updated Labs tabs
+- **AND** neither navigation nor restoration submits content or replaces the restored draft from the clipboard
 
 ### Requirement: Mode switching preserves the active session draft
 

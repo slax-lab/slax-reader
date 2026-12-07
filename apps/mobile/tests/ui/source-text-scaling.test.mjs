@@ -43,15 +43,15 @@ test('source font anchors and relative SP line height reproduce the original enl
 test('actual SourceText responds to system font scale once while retaining styles, caller limits and iOS behavior', async () => {
   const theme = await load('../../src/theme/index.ts');
   let fontScale = 1;
-  const flatten = values => Object.assign({}, ...values.flat(Infinity).filter(Boolean));
-  const native = {Platform: {OS: 'android'}, Text: 'Text', View: 'View', StyleSheet: {create: value => value, flatten, absoluteFill: {}}, useWindowDimensions: () => ({fontScale})};
+  const flatten = values => Object.assign({}, ...[values].flat(Infinity).filter(Boolean));
+  const native = {Platform: {OS: 'android'}, Text: 'Text', View: 'View', Image: 'Image', PixelRatio: {roundToNearestPixel: value => value}, StyleSheet: {create: value => value, flatten, absoluteFill: {}}, useWindowDimensions: () => ({fontScale})};
   const {installedMotionHost} = await import('../ui/installed-motion-host.mjs');
   const motion = installedMotionHost(native.View);
   const sheetBody = await load('../../src/components/SheetBody.tsx', {react: React, 'react-native': native, 'react-native-gesture-handler': motion.gestures,
-    'react-native-reanimated': motion.reanimated, 'react-native-safe-area-context': {useSafeAreaInsets: () => ({top: 0, bottom: 0})}, '../theme': theme});
+    'react-native-reanimated': motion.reanimated, 'react-native-safe-area-context': {useSafeAreaInsets: () => ({top: 0, bottom: 0})}, '../theme': theme, '../theme/appearance': {useMobileColors: () => theme.mobileColors}});
   const ui = await load('../../src/components/SourceUI.tsx', {
-    react: React, 'react-native': native, 'react-native-safe-area-context': {}, '../../assets': {mobileAssets: {}}, '../theme': theme, './source-font-scaling': scaling, './SheetBody': sheetBody,
-    './AppImage': {AppImage: () => null}, './SourceSheetModal': await load('../../src/components/SourceSheetModal.tsx', {react: React, 'react-native': native, '../theme': theme}),
+    react: React, 'react-native': native, 'react-native-safe-area-context': {}, '../../assets': {mobileAssets: {}}, '../theme': theme, '../theme/appearance': {useMobileColors: () => theme.mobileColors}, './source-font-scaling': scaling, './SheetBody': sheetBody,
+    './AppImage': {AppImage: () => null}, './SourceSheetModal': await load('../../src/components/SourceSheetModal.tsx', {react: React, 'react-native': native, '../theme': theme, '../theme/appearance': {useMobileColors: () => theme.mobileColors}}),
   });
   const props = {children: 'Synthetic accessible paragraph', accessibilityLabel: 'Synthetic paragraph', testID: 'source-paragraph', style: [{fontSize: 14}, {lineHeight: 20, marginTop: 16}]};
   const actual = override => ui.SourceText({...props, ...override}).props;
@@ -74,4 +74,9 @@ test('actual SourceText responds to system font scale once while retaining style
   assert.equal(value.allowFontScaling, undefined); assert.equal(value.textBreakStrategy, undefined); assert.equal(value.android_hyphenationFrequency, undefined);
   close(flatten(value.style).fontSize, 14); close(flatten(value.style).lineHeight, 20);
   assert.equal(actual({allowFontScaling: false}).allowFontScaling, false);
+  const icon = style => ui.SourceIcon({name: 'ic_xs_inbox_add', style});
+  assert.notEqual(icon(undefined).key, icon({tintColor: '#fff'}).key, 'iOS reloads the original bitmap after clearing template tint');
+  assert.equal(icon({tintColor: '#fff'}).key, icon([{tintColor: '#aaa'}]).key, 'a different tint still uses the template');
+  native.Platform.OS = 'android';
+  assert.equal(icon(undefined).key, icon({tintColor: '#fff'}).key, 'Android updates tint on the same image');
 });

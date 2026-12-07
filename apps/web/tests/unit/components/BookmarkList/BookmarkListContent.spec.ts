@@ -128,6 +128,18 @@ describe('components/BookmarkList/BookmarkListContent', () => {
     })
   })
 
+  it('adds spacing only when the list uses Text view and requests it', async () => {
+    const wrapper = mountContent({ listMode: 'card', spaceBeforeTextList: true })
+    const list = wrapper.get('.bookmarks')
+    expect(list.classes()).not.toContain('bookmarks--spaced-text')
+
+    await wrapper.setProps({ listMode: 'text' })
+    expect(list.classes()).toContain('bookmarks--spaced-text')
+
+    await wrapper.setProps({ spaceBeforeTextList: false })
+    expect(list.classes()).not.toContain('bookmarks--spaced-text')
+  })
+
   describe('local starred count', () => {
     it('passes a locally proven nonzero count to every cell without waiting for server stats', () => {
       const withStar: GroupedItem[] = [

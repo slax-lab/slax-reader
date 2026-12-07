@@ -12,6 +12,8 @@ const harness = () => {
     setBypassServiceWorker: vi.fn().mockResolvedValue(undefined),
     setRequestInterception: vi.fn().mockResolvedValue(undefined),
     setJavaScriptEnabled: vi.fn().mockResolvedValue(undefined),
+    setBypassCSP: vi.fn().mockResolvedValue(undefined),
+    evaluate: vi.fn().mockResolvedValue(0),
     setContent: vi.fn().mockResolvedValue(undefined),
     waitForNetworkIdle: vi.fn().mockResolvedValue(undefined),
     screenshot: vi.fn().mockResolvedValue(new Uint8Array([1])),

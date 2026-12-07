@@ -51,6 +51,8 @@
         <p v-if="isEditingTitle && invalidTitle" :id="titleErrorId" role="alert" class="title-error">{{ $t('component.bookmark_cell.title_required') }}</p>
       </div>
 
+      <BookmarkCaptureRecovery v-if="captureRetryUid" v-model:busy="isRetrying" :bookmark-uid="captureRetryUid" :disabled="isRequesting" />
+
       <!-- meta 行：来源 + 标签 + hover 操作区 -->
       <div class="article-meta">
         <span v-if="isNewsletter || !originalHref" class="article-source">{{ getSiteName() || (isNewsletter ? $t('newsletter.source') : '') }}</span>
@@ -132,15 +134,15 @@
 <script lang="ts" setup>
 import { inject } from 'vue'
 
+import BookmarkCaptureRecovery from './BookmarkCaptureRecovery.vue'
 import BookmarkTags from '~/components/BookmarkTags.vue'
 
 import { getBookmarkSourceDomain, httpOriginalUrl, isNewsletterBookmarkTarget } from '~/utils/bookmarkSource'
 import { bookmarkDisplayTitle, truncateTitle } from '~/utils/string'
 
 import type { BookmarkItem, BookmarkTag } from '@commons/frontend-types/models'
-import { urlHttpString } from '@commons/frontend-utils/string'
 import { RESTMethodPath } from '@slax-reader/contracts/const'
-import { type EmptyBookmarkResp } from '@slax-reader/contracts/interface'
+import { BookmarkParseStatus, type EmptyBookmarkResp } from '@slax-reader/contracts/interface'
 import { vOnClickOutside, vOnKeyStroke } from '@vueuse/components'
 import Toast, { ToastType } from '~/components/Toast'
 import { useBookmarkCellNavigation } from '~/composables/bookmark/useBookmarkCellNavigation'
@@ -207,7 +209,6 @@ const isStroking = ref(false)
 const isRetrying = ref(false)
 const isArchiving = ref(false)
 const isEditingTitle = ref(false)
-const haveRetried = ref(false)
 const input = ref<HTMLInputElement | null>(null)
 const editTitleButton = useTemplateRef('editTitleButton')
 const editingTitle = ref('')
@@ -292,6 +293,10 @@ const getSiteName = () => {
 const isNewsletter = computed(() => isNewsletterBookmarkTarget(bookmark.value.target_url))
 const sourceDomain = computed(() => getBookmarkSourceDomain(bookmark.value))
 const originalHref = computed(() => httpOriginalUrl(bookmark.value.target_url))
+const captureRetryUid = computed(() => {
+  if (props.isSubscribe || isTrashed.value || bookmark.value.type !== 'article' || bookmark.value.status !== BookmarkParseStatus.FAILED || !originalHref.value) return ''
+  return props.dataSource === 'local' ? lfKey() : bookmark.value.bookmark_user_uuid ?? ''
+})
 
 const selectSource = () => {
   if (isRequesting.value) return
@@ -361,32 +366,6 @@ const archiveBookmark = async (archive: boolean) => {
   }
 
   isArchiving.value = false
-}
-
-const retryBookmark = async () => {
-  if (isRequesting.value) {
-    return
-  }
-
-  isRetrying.value = true
-  try {
-    await request().post<{ bookmark_id: number; status: string }>({
-      url: RESTMethodPath.ADD_URL_BOOKMARK,
-      body: {
-        target_url: urlHttpString(bookmark.value.target_url)
-      }
-    })
-    Toast.showToast({
-      text: t('common.tips.refetch_success'),
-      type: ToastType.Success
-    })
-
-    removeCell(false)
-  } catch (err) {
-    console.error(err)
-  }
-
-  isRetrying.value = false
 }
 
 const clickDelete = async (event: MouseEvent) => {

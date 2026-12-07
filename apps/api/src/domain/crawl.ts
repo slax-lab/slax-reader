@@ -6,7 +6,7 @@ import { forkError } from '@/utils/bookmarkForkError'
 import { MediaSnapshotService } from './mediaSnapshot'
 import { BookmarkForkRepo, type MediaSnapshotRef } from '@/infra/repository/dbBookmarkFork'
 import type { MediaSnapshot } from '@/utils/mediaSnapshot'
-import { FetchError, SlaxFetch } from '../infra/external/remoteFetcher'
+import { FetchError, OriginFetchError, SlaxFetch } from '../infra/external/remoteFetcher'
 import { HtmlBuilder, YoutubeCue } from '../utils/htmlBuilder'
 import { extractYoutubeVideoId, isReutersUrl, shouldUseBrowserHtml, shouldUseZyteBrowserHtml } from '../utils/platformDetector'
 import { captionPlainText, captionSourceHash, youtubeCaptionKeys, type YoutubeCaptionDocument } from '../utils/youtubeCaption'
@@ -74,6 +74,8 @@ export type TwitterFetched =
 
 export type ZhihuFetched = { title: string; content: string; author: string }
 
+const providerErrorCategory = (error: unknown) => (error instanceof MultiLangError || error instanceof Error ? error.name : 'unknown')
+
 export interface CrawlResult {
   /** Timestamp returned by this content publication, never a later row lookup. */
   publishedRevision?: string
@@ -108,6 +110,12 @@ export class JavaScriptNoticeError extends Error {
     readonly textLength: number
   ) {
     super(message)
+  }
+}
+
+export class MissingArticleOriginError extends Error {
+  constructor(readonly status: 404 | 410) {
+    super(`article_origin_unavailable:${status}`)
   }
 }
 
@@ -523,27 +531,42 @@ export class CrawlService {
   public async fetchRegular(
     ctx: ContextManager,
     url: string,
-    mode?: 'zyte-browser-only'
+    mode?: 'zyte-browser-only' | 'legacy-weixin'
   ): Promise<fetchResult & { targetErrorStatus?: number; rawFallbackAfterBrowserFailure?: true }> {
     const fetcher = new SlaxFetch(ctx.env)
 
-    if (mode === 'zyte-browser-only') return fetcher.zyte(url, true)
-    const useZyteBrowserHtml = shouldUseZyteBrowserHtml(url)
+    const useZyteBrowserHtml = mode === 'zyte-browser-only' || shouldUseZyteBrowserHtml(url)
     console.log(`using Zyte browser html for ${url}: ${useZyteBrowserHtml}`)
 
+    let zyteFailure: unknown
     try {
       return await fetcher.zyte(url, useZyteBrowserHtml)
     } catch (zyteErr) {
+      if (mode !== 'legacy-weixin' && zyteErr instanceof OriginFetchError && (zyteErr.code === 404 || zyteErr.code === 410)) {
+        throw new MissingArticleOriginError(zyteErr.code)
+      }
+      if (mode === 'zyte-browser-only') throw zyteErr
+      zyteFailure = zyteErr
       console.log(`Zyte fetch failed for ${url}: ${zyteErr}`)
     }
+    let scrapingFailure: unknown
     try {
       const fallbackBrowserHtml = shouldUseBrowserHtml(url)
       const page = await fetcher.scrapingBot(url, fallbackBrowserHtml)
+      if (mode !== 'legacy-weixin' && (page.targetErrorStatus === 404 || page.targetErrorStatus === 410)) {
+        throw new MissingArticleOriginError(page.targetErrorStatus)
+      }
       return useZyteBrowserHtml && !fallbackBrowserHtml ? { ...page, rawFallbackAfterBrowserFailure: true } : page
     } catch (scrapingErr) {
+      if (scrapingErr instanceof MissingArticleOriginError) throw scrapingErr
+      scrapingFailure = scrapingErr
       console.log(`ScrapingBot fetch failed for ${url}: ${scrapingErr}`)
     }
-    throw ZyteTimeoutError()
+    const exhausted = ZyteTimeoutError()
+    if (mode === 'legacy-weixin') {
+      exhausted.message = `Weixin legacy providers exhausted: Zyte=${providerErrorCategory(zyteFailure)}, ScrapingBot=${providerErrorCategory(scrapingFailure)}`
+    }
+    throw exhausted
   }
 
   public async fetchZhihuData(env: Env, url: string): Promise<ZhihuFetched> {
@@ -1064,7 +1087,19 @@ export class CrawlService {
     }
 
     // 普通 tweet
-    const { tweetId, tweetInfo } = await this.fetchTweet(ctx.env, url)
+    let tweetId: string
+    let tweetInfo: TweetInfo
+    try {
+      const fetched = await this.fetchTweet(ctx.env, url)
+      tweetId = fetched.tweetId
+      tweetInfo = fetched.tweetInfo
+    } catch (error) {
+      const emptyTweet = error instanceof MultiLangError && error.name === ErrorName.FETCH_THREE_PRATRY_ERROR && error.message.endsWith('Failed to fetch tweet')
+      if (!emptyTweet) throw error
+      const article = await this.fetchTwitterArticleFromProviders(ctx, url, CrawlService.extractTweetId(url))
+      if (article) return article
+      throw error
+    }
 
     const articleUrl = await this.discoverTwitterArticleUrl(ctx, tweetInfo)
     if (articleUrl) {
@@ -1404,7 +1439,12 @@ export class CrawlService {
         }
       }
       console.log(`tikhub weixin transient failed for ${url}, fallback to legacy: ${tikhubErr}`)
-      return { source: 'legacy', fetchRes: await this.fetchWeixinLegacyRaw(ctx, url) }
+      try {
+        return { source: 'legacy', fetchRes: await this.fetchWeixinLegacyRaw(ctx, url) }
+      } catch (legacyErr) {
+        if (legacyErr instanceof MultiLangError) legacyErr.message = `Weixin capture exhausted: TikHub=${providerErrorCategory(tikhubErr)}; ${legacyErr.message}`
+        throw legacyErr
+      }
     }
   }
 
@@ -1417,10 +1457,15 @@ export class CrawlService {
       } catch (e) {
         if (isWeixinBusinessTerminal(e)) throw e
         console.log(`dajiala fallback failed for ${url}, fallback to zyte: ${e}`)
-        return await this.fetchRegular(ctx, url)
+        try {
+          return await this.fetchRegular(ctx, url, 'legacy-weixin')
+        } catch (legacyErr) {
+          if (legacyErr instanceof MultiLangError) legacyErr.message = `Dajiala=${providerErrorCategory(e)}; ${legacyErr.message}`
+          throw legacyErr
+        }
       }
     }
-    return await this.fetchRegular(ctx, url)
+    return await this.fetchRegular(ctx, url, 'legacy-weixin')
   }
 
   /** parse：legacy 用 HTML；tikhub 合成 swiper/文章页后走 parseAndSaveContent */

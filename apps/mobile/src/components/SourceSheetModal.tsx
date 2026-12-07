@@ -1,13 +1,14 @@
 import React, {useEffect, useRef, useState} from 'react';
 import {Animated, Easing, KeyboardAvoidingView, Modal, Platform, Pressable, StyleSheet, useWindowDimensions, type ViewStyle} from 'react-native';
 import {SafeAreaProvider, SafeAreaView} from 'react-native-safe-area-context';
-import {mobileColors} from '../theme';
+import {useMobileColors} from '../theme/appearance';
 import {motionDuration, motionDurationFor} from '../motion/policy';
 import {useReducedMotion} from '../motion/useReducedMotion';
 
 export function SourceSheetModal({visible, onDismiss, onDidDismiss, dismissible = true, maxHeight, children}: {
   visible: boolean; onDismiss(): void; onDidDismiss?(): void; dismissible?: boolean; maxHeight?: ViewStyle['maxHeight']; children: React.ReactNode;
 }) {
+  const colors = useMobileColors();
   const {height: windowHeight} = useWindowDimensions();
   const [presented, setPresented] = useState(visible), [shown, setShown] = useState(false), [height, setHeight] = useState(0);
   const reducedMotion = useReducedMotion();
@@ -46,7 +47,7 @@ export function SourceSheetModal({visible, onDismiss, onDidDismiss, dismissible 
     onShow={() => setShown(true)} onDismiss={completeDismissal} onRequestClose={() => {if (dismissible) onDismiss();}}>
     <SafeAreaProvider>
     <KeyboardAvoidingView style={styles.root} behavior={Platform.OS === 'ios' ? 'padding' : undefined} pointerEvents={visible ? 'auto' : 'none'}>
-      <Animated.View testID="source-sheet-backdrop" style={[StyleSheet.absoluteFill, {backgroundColor: mobileColors.scrim, opacity: progress}]}>
+      <Animated.View testID="source-sheet-backdrop" style={[StyleSheet.absoluteFill, {backgroundColor: colors.scrim, opacity: progress}]}>
         <Pressable accessible={false} style={StyleSheet.absoluteFill} onPress={() => {if (dismissible) onDismiss();}} />
       </Animated.View>
       <SafeAreaView edges={['left', 'right']} style={{flexShrink: 1, maxHeight}} pointerEvents="box-none">

@@ -10,7 +10,8 @@ import * as Haptics from 'expo-haptics';
 import { bookmarkDisplayTitle, type LibraryBookmark } from '../data/repositories';
 import type {MobileContextValue} from '../runtime';
 import type {MobileTelemetry} from '../telemetry/core';
-import { mobileColors as C, mobileLayout as L } from '../theme';
+import { mobileColors, mobileLayout as L } from '../theme';
+import {useMobileColors} from '../theme/appearance';
 import { mobileTestIds as IDs } from '../theme/testIds';
 import { SourceIcon } from './SourceUI';
 import {SourceLine} from './SourceLine';
@@ -28,6 +29,9 @@ const neverFail = Number.MAX_SAFE_INTEGER, closedFail = 5;
 function thresholdTick() {void Haptics.selectionAsync();}
 type BookmarkRowProps = {item: LibraryBookmark; sort: LibrarySort; owned: boolean; onOpen(item: LibraryBookmark): void; onEdit(item: LibraryBookmark): void; onError(error: unknown): void; t: MobileContextValue['t']; repositories: MobileContextValue['repositories']; telemetry: MobileTelemetry};
 export const BookmarkRow = memo(function BookmarkRow({item, sort, owned, onOpen, onEdit, onError, t, repositories, telemetry}: BookmarkRowProps) {
+  const C = useMobileColors();
+  const night = C !== mobileColors;
+  const pressedBackground = night ? C.pressedOverlay : '#0000000D';
   const reducedMotion = useReducedMotion();
   const offset = useSharedValue(0), dragStart = useSharedValue(0), armed = useSharedValue(false), lift = useSharedValue(0);
   const [flash] = useState(() => new Animated.Value(0)), title = bookmarkDisplayTitle(item), oldTitle = useRef(title), [flashing, setFlashing] = useState(0);
@@ -98,27 +102,27 @@ export const BookmarkRow = memo(function BookmarkRow({item, sort, owned, onOpen,
   // The swipe actions stay reachable by assistive technology while their buttons are not mounted.
   const accessibilityActions = useMemo(() => owned ? [...(sort !== 'archived' ? [{name: 'star', label: starLabel}] : []), ...(sort !== 'starred' ? [{name: 'archive', label: archiveLabel}] : [])] : undefined, [owned, sort, starLabel, archiveLabel]);
   const state = bookmarkDownloadStatus(item.downloadStatus);
-  return <View ref={row} style={styles.container}>
+  return <View ref={row} style={[styles.container, {backgroundColor: C.readerBackground}]}>
     {owned && showActions ? <View style={styles.actions}>
-      {sort !== 'archived' ? <Pressable accessibilityRole="button" accessibilityLabel={starLabel} onPress={() => toggleStar(true)} style={[styles.action, {backgroundColor: '#FFB648'}]}><SourceIcon name={item.isStarred ? 'ic_cell_action_starred' : 'ic_cell_action_star'} size={20} /></Pressable> : null}
-      {sort !== 'starred' ? <Pressable accessibilityRole="button" accessibilityLabel={archiveLabel} onPress={() => toggleArchive(true)} style={[styles.action, {backgroundColor: C.bodyText}]}><SourceIcon name={item.archiveStatus ? 'ic_cell_action_archieved' : 'ic_cell_action_archieve'} size={20} /></Pressable> : null}
+      {sort !== 'archived' ? <Pressable accessibilityRole="button" accessibilityLabel={starLabel} onPress={() => toggleStar(true)} style={[styles.action, {backgroundColor: night ? C.warning : '#FFB648'}]}><SourceIcon name={item.isStarred ? 'ic_cell_action_starred' : 'ic_cell_action_star'} size={20} style={night ? {tintColor: C.background} : undefined} /></Pressable> : null}
+      {sort !== 'starred' ? <Pressable accessibilityRole="button" accessibilityLabel={archiveLabel} onPress={() => toggleArchive(true)} style={[styles.action, {backgroundColor: night ? C.selectionMenu : C.bodyText}]}><SourceIcon name={item.archiveStatus ? 'ic_cell_action_archieved' : 'ic_cell_action_archieve'} size={20} /></Pressable> : null}
     </View> : null}
-    <GestureDetector gesture={pan}><Reanimated.View style={[lifted ? styles.lift : styles.surface, surfaceStyle]}>
+    <GestureDetector gesture={pan}><Reanimated.View style={[{backgroundColor: C.readerBackground}, lifted ? styles.lift : undefined, surfaceStyle]}>
       <Pressable accessibilityRole="button" accessibilityLabel={title} accessibilityActions={accessibilityActions} onAccessibilityAction={event => {if (event.nativeEvent.actionName === 'star') toggleStar(false); else if (event.nativeEvent.actionName === 'archive') toggleArchive(false);}}
         onPress={() => {if (revealed) settle(); else {if (owned && item.status === 'success') telemetry.element('bookmark_list_row', 'bookmarks'); onOpen(item);}}}
         onLongPress={owned ? () => {settle(); void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium); row.current?.measureInWindow((x, y, width) => {setAnchor({x: x + width - 188, y: y + 38}); setMenu(true);});} : undefined}
-        style={({pressed}) => [styles.row, {backgroundColor: pressed ? '#0000000D' : C.readerBackground}]}>
+        style={({pressed}) => [styles.row, {backgroundColor: pressed ? pressedBackground : C.readerBackground}]}>
         <BookmarkStatusIcon status={state} sort={sort} label={`Article · ${state}`} testID={IDs.BookmarkItemStatus} />
         <SourceLine text={title} fontSize={16} lineHeight={24} color={C.text} style={{flex: 1, alignSelf: 'center'}} />
       </Pressable>
-      {flashActive ? <Animated.View testID="bookmark-row-title-flash" pointerEvents="none" style={[StyleSheet.absoluteFill, {backgroundColor: '#000000', opacity: flash}]} /> : null}
+      {flashActive ? <Animated.View testID="bookmark-row-title-flash" pointerEvents="none" style={[StyleSheet.absoluteFill, {backgroundColor: night ? C.text : '#000000', opacity: flash}]} /> : null}
     </Reanimated.View></GestureDetector>
     {owned && menuMounted.current ? <SourceMenu visible={menu} width={180} anchor={anchor} onDismiss={() => setMenu(false)} items={[
-      {label: starLabel, icon: item.isStarred ? 'ic_floating_panel_starred' : 'ic_cell_more_star', onPress: () => toggleStar(false)},
-      {label: archiveLabel, icon: item.archiveStatus ? 'ic_floating_panel_archieved' : 'ic_cell_more_archieve', onPress: () => toggleArchive(false)},
-      {label: t('bookmark_edit_title'), icon: 'ic_cell_more_edittitle', onPress: () => {onEdit(item); telemetry.element('bookmark_edit_title_button', 'bookmarks');}},
+      {label: starLabel, icon: item.isStarred ? 'ic_floating_panel_starred' : 'ic_cell_more_star', nightTint: !item.isStarred, onPress: () => toggleStar(false)},
+      {label: archiveLabel, icon: item.archiveStatus ? 'ic_floating_panel_archieved' : 'ic_cell_more_archieve', nightTint: !item.archiveStatus, onPress: () => toggleArchive(false)},
+      {label: t('bookmark_edit_title'), icon: 'ic_cell_more_edittitle', nightTint: true, onPress: () => {onEdit(item); telemetry.element('bookmark_edit_title_button', 'bookmarks');}},
       {label: t('bookmark_delete'), icon: 'ic_cell_more_delete', color: C.danger, onPress: () => perform(() => repositories?.deleteBookmark(item.id), 'bookmark_delete_button')},
     ]} /> : null}
   </View>;
 });
-const styles = StyleSheet.create({surface: {backgroundColor: C.readerBackground}, lift: {backgroundColor: C.readerBackground, shadowColor: '#000000', shadowOffset: {width: 0, height: 4}}, container: {height: PixelRatio.roundToNearestPixel(L.librarySwipeActionHeight), backgroundColor: C.readerBackground}, row: {height: PixelRatio.roundToNearestPixel(L.librarySwipeActionHeight), flexDirection: 'row', alignItems: 'center', gap: 12, paddingLeft: L.libraryRowStartInset, paddingRight: L.libraryRowEndInset}, actions: {position: 'absolute', right: 18, top: 0, bottom: 0, flexDirection: 'row', gap: 12, alignItems: 'center'}, action: {width: 40, height: 30, borderRadius: 15, justifyContent: 'center', alignItems: 'center'}});
+const styles = StyleSheet.create({lift: {shadowColor: '#000000', shadowOffset: {width: 0, height: 4}}, container: {height: PixelRatio.roundToNearestPixel(L.librarySwipeActionHeight)}, row: {height: PixelRatio.roundToNearestPixel(L.librarySwipeActionHeight), flexDirection: 'row', alignItems: 'center', gap: 12, paddingLeft: L.libraryRowStartInset, paddingRight: L.libraryRowEndInset}, actions: {position: 'absolute', right: 18, top: 0, bottom: 0, flexDirection: 'row', gap: 12, alignItems: 'center'}, action: {width: 40, height: 30, borderRadius: 15, justifyContent: 'center', alignItems: 'center'}});

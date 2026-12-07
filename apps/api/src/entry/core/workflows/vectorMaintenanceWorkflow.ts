@@ -7,6 +7,7 @@ import type { VectorMaintenanceEvent, VectorMaintenanceWorkflowParams } from '@/
 import { articleVectorId, type VectorRefreshResult, type VectorTarget } from '@/utils/vectorMaintenanceTypes'
 
 const retry = { retries: { limit: 5, delay: '10 seconds' as const, backoff: 'exponential' as const }, timeout: '10 minutes' as const }
+const ARTICLE_INDEX_WAIT = '10 minutes' as const
 
 export const validateMaintenanceEvent = (target: VectorMaintenanceEvent): void => {
   const validId = (id: number) => Number.isSafeInteger(id) && id > 0
@@ -74,19 +75,19 @@ export class VectorMaintenanceWorkflow extends WorkflowEntrypoint<Env, VectorMai
           if (results.length !== 1) throw new Error('vector_refresh_missing_result')
           return { result: requireRefreshSuccess(results[0]), previous: previous[articleVectorId(identity)] ?? null }
         })
-        await step.do('article-visible', retry, () => verifyVectorVisibility(service, written.result))
-        const applied = await step.do('preference-write', retry, () => service.applyArticle(identity, written.previous ?? undefined))
+        // Vectorize applies writes in batches minutes apart; owner publication reads the article vector back.
+        await step.sleep('wait-article-indexed', ARTICLE_INDEX_WAIT)
+        // The article check is read-only and owner apply is idempotent by token, so one retryable step holds both.
+        const applied = await step.do('preference-write', retry, async () => {
+          await verifyVectorVisibility(service, written.result)
+          return service.applyArticle(identity, written.previous ?? undefined)
+        })
+        // Nothing later reads the published projections, so they are not re-verified here.
         for (const output of applied) {
-          const name = `preference-${output.target.kind}-${output.target.id}`
-          const published =
-            output.state === 'failed'
-              ? await step.do(`${name}-retry-write`, retry, async () =>
-                  requireRefreshSuccess(
-                    output.target.kind === 'collection' ? await service.applyCollection(output.target.id) : await service.refreshUser(output.target.id, 'article')
-                  )
-                )
-              : output
-          await step.do(`${name}-visible`, retry, () => verifyVectorVisibility(service, published))
+          if (output.state !== 'failed') continue
+          await step.do(`preference-${output.target.kind}-${output.target.id}-retry-write`, retry, async () =>
+            requireRefreshSuccess(output.target.kind === 'collection' ? await service.applyCollection(output.target.id) : await service.refreshUser(output.target.id, 'article'))
+          )
         }
         return
       }

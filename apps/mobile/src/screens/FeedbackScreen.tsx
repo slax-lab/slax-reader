@@ -1,13 +1,17 @@
-import React, {useEffect, useLayoutEffect, useRef, useState} from 'react';
+import React, {useMemo, useEffect, useLayoutEffect, useRef, useState} from 'react';
 import {Keyboard, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, TextInput, View} from 'react-native';
 import {ScreenSurface, SourceDialog, SourceIcon, SourceText, TextAction} from '../components';
 import type {MobileScreenProps} from '../navigation/types';
 import {useFeedback} from '../feedback/useFeedback';
-import {mobileColors as C, mobileTypography as T} from '../theme';
+import {mobileColors, type MobilePalette, mobileTypography as T} from '../theme';
+import {useMobileColors} from '../theme/appearance';
 import {mobileTestIds as IDs} from '../theme/testIds';
 import {fixtureActions} from '../components/fixture-actions';
 
 export function FeedbackScreen({navigation, route}: MobileScreenProps<'Feedback'>) {
+  const C = useMobileColors();
+  const styles = useMemo(() => createStyles(C), [C]);
+  const night = C !== mobileColors;
   const form = useFeedback(route.params);
   const {t, fixtureOnly, content, setContent, followUp, setFollowUp, attachLogs, setAttachLogs, busy, ownerChanged, user, title, result, setResult, submit} = form;
   const submitDisabled = !content.trim() || busy || ownerChanged;
@@ -43,7 +47,7 @@ export function FeedbackScreen({navigation, route}: MobileScreenProps<'Feedback'
         <Pressable testID="feedback-form" accessible={false} onPress={Keyboard.dismiss} style={styles.form}>
           <ScrollView testID="feedback-scroll" style={styles.fill} bounces={false} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag" contentContainerStyle={styles.editorContent}>
             {title ? <View style={styles.article}><SourceText numberOfLines={1} style={styles.title}>{title}</SourceText>{route.params?.targetUrl ? <SourceText numberOfLines={1} style={[T.metadata, {color: C.link, marginTop: 4}]}>{route.params.targetUrl}</SourceText> : null}</View> : null}
-            <View style={styles.editor}><TextInput selectionColor={C.accent} cursorColor={C.accent} ref={input} testID={IDs.FeedbackInput} accessibilityLabel={t('feedback_placeholder')} value={content} onChangeText={setContent} multiline submitBehavior="newline" scrollEnabled editable={!busy && !ownerChanged} placeholder={t('feedback_placeholder')} placeholderTextColor="#0000004D" style={styles.input} textAlignVertical="top" /></View>
+            <View style={styles.editor}><TextInput selectionColor={C.accent} cursorColor={C.accent} ref={input} testID={IDs.FeedbackInput} accessibilityLabel={t('feedback_placeholder')} value={content} onChangeText={setContent} multiline submitBehavior="newline" scrollEnabled editable={!busy && !ownerChanged} placeholder={t('feedback_placeholder')} placeholderTextColor={night ? C.mutedText : '#0000004D'} keyboardAppearance={night ? 'dark' : undefined} style={styles.input} textAlignVertical="top" /></View>
           </ScrollView>
           <View style={styles.options}>
             <Pressable testID="feedback-follow-up" accessibilityRole="checkbox" accessibilityLabel={t('feedback_follow_up', {email: String(user.email ?? '')})} accessibilityState={{checked: followUp, disabled: busy || ownerChanged}} disabled={busy || ownerChanged} onPress={() => setFollowUp(value => !value)} style={styles.checkbox}>
@@ -60,10 +64,10 @@ export function FeedbackScreen({navigation, route}: MobileScreenProps<'Feedback'
     <SourceDialog visible={result !== null} onDismiss={dismiss} title={t(result?.ok ? 'feedback_success_title' : 'feedback_error_title')} actions={<TextAction label={t('btn_ok')} onPress={dismiss}/>}><SourceText>{result?.ok ? t('feedback_success_message') : `${t('feedback_error_message')} ${result?.message ?? ''}`}</SourceText></SourceDialog>
   </ScreenSurface>;
 }
-const styles = StyleSheet.create({
+const createStyles = (C: MobilePalette) => StyleSheet.create({
   fill: {flex: 1}, form: {flex: 1, padding: 16, gap: 12}, article: {paddingVertical: 8}, title: {fontSize: 16, lineHeight: 22, fontWeight: '500'},
   editorContent: {flexGrow: 1, gap: 12},
-  editor: {flex: 1, minHeight: 96, overflow: 'hidden', borderRadius: 16, backgroundColor: C.readerBackground, borderWidth: 1, borderColor: '#0F14190F'},
+  editor: {flex: 1, minHeight: 96, overflow: 'hidden', borderRadius: 16, backgroundColor: C.readerBackground, borderWidth: 1, borderColor: C === mobileColors ? '#0F14190F' : C.buttonBorder},
   input: {position: 'absolute', top: 0, bottom: 0, left: 0, right: 0, padding: 14, fontSize: 15, lineHeight: 22.5, color: C.bodyText, includeFontPadding: false},
   options: {flexShrink: 0},
   checkbox: {minHeight: 48, paddingVertical: 8, flexDirection: 'row', alignItems: 'center', gap: 10}, checkboxText: {flex: 1},

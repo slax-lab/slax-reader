@@ -51,6 +51,9 @@ const isUrlBlocked = ref(false)
 const labBlocked = ref(false)
 const labsUrl = `${process.env.PUBLIC_BASE_URL}/user#labs`
 let keepPopupOpen = false
+let resumedCollection = false
+const lastResumeKey = Symbol.for('slax-reader.collection-resume')
+const collectorWorld = globalThis as typeof globalThis & { [lastResumeKey]?: string }
 const bookmarkId = ref(0)
 const isLoading = computed(() => {
   return loading.value
@@ -115,33 +118,48 @@ watch(
   }
 )
 
-props.browser.runtime.onMessage.addListener(
-  (message: unknown, sender: Browser.runtime.MessageSender, sendResponse: (response?: 'string' | Record<string, string | number>) => void) => {
-    console.log('receive message', message, sender)
-
-    const action = (message as MessageType).action
-    switch (action) {
-      case MessageTypeAction.ShowCollectPopup: {
-        showPopup.value = true
-        break
+const handleRuntimeMessage = (message: unknown, sender: Browser.runtime.MessageSender, sendResponse: (response?: string | Record<string, string | number | boolean>) => void) => {
+  const data = message as MessageType
+  switch (data.action) {
+    case MessageTypeAction.ShowCollectPopup: {
+      if (showPopup.value) break
+      if (data.resume) {
+        if (data.resume.url !== window.location.href || collectorWorld[lastResumeKey] === data.resume.id) break
+        // Multiple injected collectors in the same isolated world receive the same message.
+        collectorWorld[lastResumeKey] = data.resume.id
       }
-      case MessageTypeAction.OpenWelcome:
-        props.browser.tabs.create({
-          url: `${process.env.PUBLIC_BASE_URL}/login?from=extension`
-        })
-        break
-
-      case MessageTypeAction.QueryHTMLContent:
-        sendResponse({
-          resp: document.body.innerHTML
-        })
-
-        return true
+      resumedCollection = Boolean(data.resume)
+      showPopup.value = true
+      break
     }
+    case MessageTypeAction.SaveFromActionPopup: {
+      if (sender.id !== props.browser.runtime.id || sender.tab || data.url !== location.href) return false
+      void submitBookmark().then(
+        response => sendResponse({ accepted: Boolean(response?.bmId) }),
+        error => {
+          if (error instanceof RequestError && error.name === 'LAB_FEATURE_DISABLED') {
+            sendResponse({ accepted: false, labMessage: error.message })
+          } else sendResponse({ accepted: false })
+        }
+      )
+      return true
+    }
+    case MessageTypeAction.OpenWelcome:
+      props.browser.tabs.create({
+        url: `${process.env.PUBLIC_BASE_URL}/login?from=extension`
+      })
+      break
 
-    return false
+    case MessageTypeAction.QueryHTMLContent:
+      sendResponse({
+        resp: document.body.innerHTML
+      })
+
+      return true
   }
-)
+
+  return false
+}
 
 watch(
   () => showPopup.value,
@@ -154,43 +172,49 @@ watch(
   }
 )
 
-onMounted(async () => {
+onMounted(() => {
+  props.browser.runtime.onMessage.addListener(handleRuntimeMessage)
   updateTitle()
 })
 
 onUnmounted(() => {
   clearInterval(loadingInterval.value)
+  props.browser.runtime.onMessage.removeListener(handleRuntimeMessage)
+  document.removeEventListener('visibilitychange', closeResumedFeedbackWhenVisible)
 })
 
 const updateTitle = () => {
   title.value = document.title || document.querySelector('meta[property="og:title"]')?.getAttribute('content') || `${location.href}${location.pathname}`
 }
 
-let addBookmarkInFlight = false
+let submission: Promise<AddBookmarkResp | undefined> | undefined
+const submitBookmark = () => {
+  if (submission) return submission
+  const params = getRequestParams()
+  submission = request.post<AddBookmarkResp>({ url: RESTMethodPath.ADD_BOOKMARK, body: params })
+    .then(response => {
+      if (response?.bmId) void props.browser.runtime.sendMessage({
+        action: MessageTypeAction.RecordBookmark,
+        url: params.target_url,
+        actionType: BookmarkActionType.ADD,
+        bookmarkId: response.bmId
+      }).catch(() => {})
+      return response
+    }).finally(() => { submission = undefined })
+  return submission
+}
+
 const addBookmark = async () => {
-  if (loading.value || addBookmarkInFlight) return
-  addBookmarkInFlight = true
+  if (loading.value || submission) return
   labBlocked.value = false
   keepPopupOpen = false
   showLoading('collection_in_progress')
   try {
-    const resp = await request.post<AddBookmarkResp>({
-      url: RESTMethodPath.ADD_BOOKMARK,
-      body: {
-        ...getRequestParams()
-      }
-    })
+    const resp = await submitBookmark()
 
-    if (resp) {
+    if (resp?.bmId) {
       bookmarkId.value = resp.bmId
       bookmarkExists.value = true
-      props.browser.runtime.sendMessage({
-        action: MessageTypeAction.RecordBookmark,
-        url: window.location.href,
-        actionType: BookmarkActionType.ADD,
-        bookmarkId: resp.bmId
-      })
-
       showTips({ kind: 'message', key: 'collection_successful' })
     } else {
       showTips({ kind: 'message', key: 'collection_failed' })
@@ -212,13 +236,9 @@ const addBookmark = async () => {
 
     showTips({ kind: 'message', key: 'collection_failed' })
   } finally {
-    addBookmarkInFlight = false
     // 实验室拦截时留着弹窗，用户要点链接去打开
-    if (!keepPopupOpen) {
-      setTimeout(() => {
-        closePopup()
-      }, 2000)
-    }
+    if (!keepPopupOpen && resumedCollection && document.hidden) document.addEventListener('visibilitychange', closeResumedFeedbackWhenVisible)
+    else if (!keepPopupOpen) setTimeout(closePopup, 2000)
   }
 }
 
@@ -278,7 +298,14 @@ const closePopup = () => {
     return
   }
 
+  document.removeEventListener('visibilitychange', closeResumedFeedbackWhenVisible)
   showPopup.value = false
+}
+
+const closeResumedFeedbackWhenVisible = () => {
+  if (document.hidden) return
+  document.removeEventListener('visibilitychange', closeResumedFeedbackWhenVisible)
+  setTimeout(closePopup, 2000)
 }
 </script>
 

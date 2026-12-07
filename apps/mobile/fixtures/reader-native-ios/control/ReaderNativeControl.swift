@@ -519,7 +519,7 @@ import UIKit
         return back
     }
     private func requireLibrary(_ target: XCUIApplication) throws {
-        for label in ["Switch List", "Menu", "Add Link"] {
+        for label in ["Switch List", "Menu", "Add content"] {
             _ = try unique(target.buttons.matching(NSPredicate(format: "label == %@", label)), in: target, name: "library-\(label)")
         }
         XCTAssertEqual(target.navigationBars.buttons.matching(identifier: "BackButton").count, 0)

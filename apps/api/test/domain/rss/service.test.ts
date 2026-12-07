@@ -401,6 +401,34 @@ describe('RSS shared cache service', () => {
     error.mockRestore()
     fetch.mockRestore()
   })
+  test('scheduled refresh handles one feed at a time and leaves due feeds after its budget to the next run', async () => {
+    const { service, repo, ctx } = wire()
+    const rows = ['one', 'two', 'three'].map(id => ({ id, feed_url: `https://example.com/${id}`, site_url: null, history_checked_at: null, lease_token: 'lease' }))
+    const claimDue = vi.fn()
+    rows.forEach(row => claimDue.mockResolvedValueOnce(row))
+    claimDue.mockResolvedValue(null)
+    Object.assign(repo, { claimDue, prune: vi.fn(), referencedContent: vi.fn().mockResolvedValue([]) })
+    vi.useFakeTimers({ toFake: ['Date'] })
+    let active = 0
+    let peak = 0
+    const fetch = vi.spyOn(feedApi, 'fetchFeed').mockImplementation(async () => {
+      peak = Math.max(peak, ++active)
+      await Promise.resolve()
+      vi.setSystemTime(Date.now() + 3 * 60_000)
+      active -= 1
+      return { unchanged: true }
+    })
+    try {
+      await service.tick(ctx)
+      expect(peak).toBe(1)
+      expect(claimDue).toHaveBeenCalledTimes(2)
+      expect(repo.finish.mock.calls.map(([row]) => row.id)).toEqual(['one', 'two'])
+      expect(repo.prune).toHaveBeenCalled()
+    } finally {
+      fetch.mockRestore()
+      vi.useRealTimers()
+    }
+  })
   test('stored HTML is returned unchanged without image reparsing or writes', async () => {
     const { service, repo, ctx, bucket } = wire()
     bucket.objects.set('rss-content/feed/body', { body: '<p>One</p><p>Two</p>', uploaded: new Date() })

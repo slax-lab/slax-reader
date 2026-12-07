@@ -1,3 +1,4 @@
+import type { AddBookmarkResponse } from '@slax-reader/contracts'
 import { assertExternalNewsletterTarget } from '@/utils/newsletterTarget'
 import { inject, injectable } from '../../decorators/di'
 import { ContextManager } from '@/utils/context'
@@ -7,8 +8,22 @@ import { callbackType } from '../../infra/queue/queueClient'
 import type { addBookmarkReq, addUrlBookmarkReq } from '@/domain/bookmark'
 import { needsResolve } from '../../utils/platformDetector'
 import { LabService } from '../lab'
+import { MultiLangError } from '@/utils/multiLangError'
+import { ErrorName } from '@/const/err'
 
-export interface PreWorkflowResult {
+const alertTargetUrl = (value?: string) => {
+  if (!value) return ''
+  try {
+    const url = new URL(value)
+    return `${url.origin}${url.pathname}`
+  } catch {
+    return 'invalid'
+  }
+}
+
+const isUserInputError = (error: unknown) => error instanceof MultiLangError && error.name === ErrorName.ERROR_PARAM
+
+export interface PreWorkflowResult extends Pick<AddBookmarkResponse, 'fork_receipt'> {
   bookmarkId: number
   isShortcut: boolean
   workflowParams: {
@@ -41,7 +56,7 @@ export class BookmarkAddOrchestrator {
         return { bookmarkId: res, isShortcut: true, workflowParams: null }
       }
       if ('kind' in res) {
-        return { bookmarkId: res.bookmark_id, isShortcut: false, workflowParams: null }
+        return { bookmarkId: res.bookmark_id, isShortcut: false, workflowParams: null, fork_receipt: res.fork_receipt }
       }
 
       // 普通类型：需要触发 workflow
@@ -59,11 +74,13 @@ export class BookmarkAddOrchestrator {
     } catch (e) {
       // Labs 拦截是预期行为，告警只留给故障
       if (LabService.isLabDisabledError(e)) throw e
+      // Invalid user input is a client error, not a system fault worth alerting on.
+      if (isUserInputError(e)) throw e
       const errMsg = e instanceof Error ? e.message : String(e)
       ctx.execution.waitUntil(
         this.crawlService.pushBookmarkFailureAlert(ctx.getUserId(), 'pre_workflow.invalid_input', {
           source: 'add_url',
-          url: req.target_url,
+          url: alertTargetUrl(req.target_url),
           user_id: ctx.getUserId(),
           error: errMsg
         })
@@ -99,11 +116,12 @@ export class BookmarkAddOrchestrator {
       }
     } catch (e) {
       if (LabService.isLabDisabledError(e)) throw e
+      if (isUserInputError(e)) throw e
       const errMsg = e instanceof Error ? e.message : String(e)
       ctx.execution.waitUntil(
         this.crawlService.pushBookmarkFailureAlert(ctx.getUserId(), 'pre_workflow.invalid_input', {
           source: 'add',
-          url: req.target_url,
+          url: alertTargetUrl(req.target_url),
           user_id: ctx.getUserId(),
           error: errMsg
         })
@@ -162,7 +180,7 @@ export class BookmarkAddOrchestrator {
       console.error(`resolveFinalUrl failed for ${req.target_url}, falling back to original: ${errMsg}`)
       ctx.execution.waitUntil(
         this.crawlService.pushBookmarkFailureAlert(ctx.getUserId(), 'pre_workflow.resolve_short_link_failed', {
-          url: req.target_url,
+          url: alertTargetUrl(req.target_url),
           user_id: ctx.getUserId(),
           error: errMsg
         })

@@ -8,6 +8,7 @@ import ts from 'typescript';
 import React, {act} from 'react';
 import {observeRelativeBoundaries} from '../reader/observe-mock.mjs';
 import * as sourceUrls from '../../src/utils/source-url.ts';
+import * as theme from '../../src/theme/index.ts';
 
 const require = createRequire(import.meta.url);
 const domPath = require.resolve('happy-dom', {paths: [new URL('../../../../node_modules/.pnpm/node_modules/', import.meta.url).pathname]});
@@ -23,6 +24,8 @@ async function load(file, boundaries, globals = {}) {
   vm.runInNewContext(code, {exports, __DEV__: false, setInterval, clearInterval, ...globals, require: name => {assert.ok(Object.hasOwn(boundaries, name), name); return boundaries[name];}});
   return exports;
 }
+const appearance = await load('../../src/theme/appearance.tsx', {react: React, './index': theme});
+
 /** The production FeedList over a test FlatList; the clock steps past the scroll sampling window per event. */
 async function feedList(FlatList, {platform = 'ios', step = 1000, timers = {setTimeout, clearTimeout}} = {}) {
   let now = 0;
@@ -101,6 +104,7 @@ test('mounted RSS uses its retained source identity rather than resetting each t
     listProps = {...props, instance: React.useRef(Symbol('native-rss-list')).current}; React.useImperativeHandle(ref, () => ({scrollToOffset: value => commands.push(value)}), []); return null;
   });
   const {RssFeed} = await load('../../src/components/RssFeed.tsx', {
+    '../theme/appearance': appearance,
     react: React, 'react-native': {FlatList, View: primitive, Pressable: primitive, ScrollView: primitive, Image: nil, TextInput: nil, ActivityIndicator: nil, StyleSheet: {create: value => value}, useWindowDimensions: () => ({width: 400, height: 800, fontScale: 1})},
     '../runtime': {useMobile: () => ({t: value => value})}, '../rss/controller': {rssDisplayName: () => 'Feed'}, '../theme': {mobileColors: {}, mobileTypography: {rssSourceLabel: {lineHeight: 14}}},
     './SourceUI': {SourceButton: nil, SourceDialog: nil, SourceIcon: nil, SourceSheet: nil, SourceText: primitive, SourceProgress: nil, TextAction: nil, Divider: nil}, './SourceMenu': {SourceMenu: nil},
@@ -149,6 +153,7 @@ test('mounted RSS uses its retained source identity rather than resetting each t
 test('RSS rail offers All first and returns to the combined timeline from a source', async () => mounted(async root => {
   const tabs = [], primitive = ({children}) => React.createElement('div', null, children);
   const {RssFeedSwitcher} = await load('../../src/components/RssFeed.tsx', {
+    '../theme/appearance': appearance,
     react: React, 'react-native': {FlatList: () => null, View: primitive, Pressable: props => {if (props.accessibilityRole === 'tab') tabs.push(props); return primitive(props);}, ScrollView: primitive, Image: () => null, TextInput: null, ActivityIndicator: null, StyleSheet: {create: value => value}, useWindowDimensions: () => ({width: 400, height: 800, fontScale: 1})},
     '../runtime': {useMobile: () => ({t: value => value})}, '../rss/controller': {rssDisplayName: () => 'Feed'}, '../theme': {mobileColors: {}, mobileTypography: {rssSourceLabel: {lineHeight: 14}}},
     './SourceUI': {SourceButton: () => null, SourceDialog: () => null, SourceIcon: () => null, SourceText: primitive, SourceProgress: () => null, TextAction: () => null, Divider: () => null}, './SourceMenu': {SourceMenu: () => null},
@@ -194,6 +199,7 @@ test('actual Library preserves both modes through toggles and gives a new native
   const selection = await load('../../src/screens/collection-selection.ts', {});
   const commands = [], lists = {}, menus = [], tabs = [], markedRead = []; let owner = 'account-a', rssPosition, inboxPosition, inboxReset, inboxWatch;
   const views = new Map();
+  let setAppearance, openDrawer, closeDrawer;
   const primitive = props => {if (props.testID) views.set(props.testID, props); return React.createElement('div', null, props.children);}, nil = () => null;
   const FlatList = React.forwardRef((props, ref) => {lists.inbox = {...props, instance: React.useRef(Symbol('native-inbox-list')).current}; React.useImperativeHandle(ref, () => ({scrollToOffset: value => commands.push(['inbox', value.offset])}), []); return props.ListHeaderComponent;});
   const busy = [];
@@ -210,15 +216,22 @@ test('actual Library preserves both modes through toggles and gives a new native
   const context = {t: value => value, repositories, preferences, runtime, api, sessions: {}, config: {platform: 'android'}, upgrade: {status: 'ready'}};
   const components = Object.fromEntries(['BookmarkRow', 'Divider', 'LinkInputDialog', 'RssFeedSwitcher', 'SourceAvatar', 'SourceButton', 'SourceDialog', 'SourceIcon', 'SourceProgress', 'TextAction'].map(name => [name, nil]));
   const {LibraryScreen} = await load('../../src/screens/LibraryScreen.tsx', {
-    react: React, 'react-native': {View: primitive, Pressable: props => {if (props.accessibilityRole === 'tab') tabs.push(props); return primitive(props);}, ScrollView: primitive, FlatList, ActivityIndicator: nil, Animated: {}, AppState: {currentState: 'active', addEventListener: () => ({remove() {}})}, Linking: {}, PixelRatio: {roundToNearestPixel: value => value}, Platform: {OS: 'android', select: values => values.android}, StyleSheet: {create: value => value, absoluteFill: {}}, useWindowDimensions: () => ({width: 400, height: 800, fontScale: 1})},
+    react: React, 'react-native': {View: primitive, Pressable: props => {if (props.accessibilityRole === 'tab') tabs.push(props); if (props.accessibilityLabel === 'Menu') openDrawer = props.onPress; if (props.accessibilityLabel === 'sidebar_close') closeDrawer = props.onPress; return primitive(props);}, ScrollView: primitive, FlatList, ActivityIndicator: nil, Animated: {}, AppState: {currentState: 'active', addEventListener: () => ({remove() {}})}, Linking: {}, PixelRatio: {roundToNearestPixel: value => value}, Platform: {OS: 'android', select: values => values.android}, StyleSheet: {create: value => value, absoluteFill: {}}, useWindowDimensions: () => ({width: 400, height: 800, fontScale: 1})},
     '@react-navigation/native': {useFocusEffect: callback => React.useEffect(callback, [callback])}, 'react-native-safe-area-context': {useSafeAreaInsets: () => ({top: 0, bottom: 0})}, 'expo-network': {useNetworkState: () => ({isConnected: true})},
     '../telemetry': {useTelemetry: () => telemetry}, '../components/LibrarySyncAvatar': {LibrarySyncAvatar: nil}, '../components/LibrarySyncStatus': {LibrarySyncStatus: nil}, '../components/SourceSyncAvatar': {SourceSyncAvatar: nil}, '../components/SourceLine': {SourceLine: nil}, '../components/SourceRing': {SourceCircle: nil}, '../components/SourceShape': {SourceShape: primitive}, '../components/sync-state': {sourceSyncState: () => ({kind: 'idle'})}, '../components/fixture-actions': {},
     './LibraryDataStatus': {LibraryDataStatus: nil}, '../pdf/usePdfLab': {usePdfLab: () => ({ready: true, enabled: false})},
     '../components': {...components, RssFeed, ScreenSurface: primitive, SourceText: primitive, SourceMenu: props => {menus.push(props); return null;}}, '../components/useVisibleSnapshot': await load('../../src/components/useVisibleSnapshot.ts', {react: React}), '../data': {readContinueReading: async () => null}, '../rss/controller': {RssController}, '../runtime': {useMobile: () => ({...context, nativeResourceOwner: owner})},
-    '../theme': {mobileColors: {}, mobileLayout: {drawerMaximumWidth: 320, librarySwipeActionHeight: 53}, mobileTypography: {rssSourceLabel: {lineHeight: 14}}}, '../theme/testIds': {mobileTestIds: {}}, './collection-selection': selection, '../utils/source-time': await load('../../src/utils/source-time.ts', {}), '../components/feed-scroll': {...scrolling, useFeedScrollPosition: (...args) => {const value = scrolling.useFeedScrollPosition(...args); inboxPosition = args[0]; inboxReset = value.reset; return value;}}, '../components/SourceDrawer': {SourceDrawer: primitive},
+    '../theme': theme, '../theme/appearance': appearance, '../theme/testIds': {mobileTestIds: {}}, './collection-selection': selection, '../utils/source-time': await load('../../src/utils/source-time.ts', {}), '../components/feed-scroll': {...scrolling, useFeedScrollPosition: (...args) => {const value = scrolling.useFeedScrollPosition(...args); inboxPosition = args[0]; inboxReset = value.reset; return value;}}, '../components/SourceDrawer': {SourceDrawer: ({children, drawer, open}) => React.createElement(React.Fragment, null, children, open ? drawer : null)},
     '../components/FeedList': await feedList(FlatList), '../components/useAppForeground': {useAppForeground: () => true},
   });
-  const render = () => React.createElement(LibraryScreen, {navigation: {navigate() {}}, route: {params: {}}});
+  const navigation = {navigate() {}, setOptions() {}};
+  function Harness() {
+    const [night, setNight] = React.useState(false);
+    setAppearance = setNight;
+    return React.createElement(appearance.MobileAppearanceScope, {night},
+      React.createElement(LibraryScreen, {navigation, route: {params: {}}}));
+  }
+  const render = () => React.createElement(Harness);
   const observe = (mode, y) => lists[mode].onScroll({nativeEvent: {contentOffset: {y}}});
   const restore = mode => {lists[mode].onLayout({nativeEvent: {layout: {height: 500}}}); lists[mode].onContentSizeChange(300, 1600);};
   const select = label => act(async () => menus.at(-1).items.find(item => item.label === label).onPress());
@@ -253,6 +266,17 @@ test('actual Library preserves both modes through toggles and gives a new native
   assert.deepEqual({...lists.inbox.maintainVisibleContentPosition}, {minIndexForVisible: 0, autoscrollToTopThreshold: 1});
   assert.deepEqual(Array.from(lists.inbox.data, value => lists.inbox.keyExtractor(value)), ['prepended-bookmark', 'existing-bookmark']);
   assert.equal(inboxPosition.offset, 420);
+  const beforePalette = commands.length;
+  await act(async () => openDrawer());
+  await act(async () => setAppearance(true));
+  assert.equal(views.get('library-feed-viewport').fillColor, theme.mobileNightColors.readerBackground);
+  assert.equal(lists.inbox.instance, firstInbox, 'Changing the palette retains the mounted native list');
+  assert.equal(inboxPosition.offset, 420);
+  assert.equal(commands.length, beforePalette, 'Changing the palette issues no scroll command');
+  await act(async () => setAppearance(false));
+  assert.equal(views.get('library-feed-viewport').fillColor, theme.mobileColors.readerBackground);
+  await act(async () => setAppearance(true));
+  await act(async () => closeDrawer());
   assert.equal(lists.inbox.scrollEnabled, undefined, 'The drawer never toggles list scrolling');
   assert.equal(lists.inbox.scrollsToTop, true, 'The visible closed-drawer feed owns status-bar scroll-to-top');
   await act(async () => {
@@ -262,6 +286,7 @@ test('actual Library preserves both modes through toggles and gives a new native
   assert.deepEqual(busy, [[true, 'library-scroll'], [false, 'library-scroll']], 'List scroll begin and momentum end report interaction busy state to the runtime');
   views.delete('library-source-backdrop');
   await select('rss_feeds'); observe('rss', 195); const firstRss = lists.rss;
+  assert.equal(views.get('library-feed-viewport').fillColor, theme.mobileNightColors.readerBackground, 'The RSS tab uses the same global palette');
   assert.equal(backdrop().style.height, 480, 'RSS receives the same measured upward coverage');
   await select('inbox_title'); observe('inbox', 0); restore('inbox'); assert.deepEqual(commands.at(-1), ['inbox', 420]); observe('inbox', 420);
   await select('rss_feeds'); observe('rss', 0); restore('rss'); assert.deepEqual(commands.at(-1), ['rss', 195]); observe('rss', 195);
@@ -319,10 +344,10 @@ test('actual Library holds row publications while the feed scrolls, flushes the 
     '../telemetry': {useTelemetry: () => telemetry}, '../components/LibrarySyncAvatar': {LibrarySyncAvatar: nil}, '../components/LibrarySyncStatus': {LibrarySyncStatus: nil}, '../components/SourceLine': {SourceLine: nil}, '../components/SourceRing': {SourceCircle: () => {headerRenders++; return null;}}, '../components/SourceShape': {SourceShape: primitive}, '../components/fixture-actions': {},
     './LibraryDataStatus': {LibraryDataStatus: nil}, '../pdf/usePdfLab': {usePdfLab: () => ({ready: true, enabled: false})},
     '../components': {...components, ScreenSurface: primitive, SourceText: primitive, SourceMenu: props => {menus.push(props); return null;}}, '../components/useVisibleSnapshot': await load('../../src/components/useVisibleSnapshot.ts', {react: React}), '../data': {readContinueReading: async () => null}, '../rss/controller': {RssController}, '../runtime': {useMobile: () => context},
-    '../theme': {mobileColors: {}, mobileLayout: {drawerMaximumWidth: 320, librarySwipeActionHeight: 53}, mobileTypography: {rssSourceLabel: {lineHeight: 14}}}, '../theme/testIds': {mobileTestIds: {}}, './collection-selection': selection, '../utils/source-time': await load('../../src/utils/source-time.ts', {}), '../components/feed-scroll': scrolling, '../components/SourceDrawer': {SourceDrawer: primitive},
+    '../theme': theme, '../theme/appearance': appearance, '../theme/testIds': {mobileTestIds: {}}, './collection-selection': selection, '../utils/source-time': await load('../../src/utils/source-time.ts', {}), '../components/feed-scroll': scrolling, '../components/SourceDrawer': {SourceDrawer: primitive},
     '../components/FeedList': await feedList(FlatList), '../components/useAppForeground': {useAppForeground: () => true},
   });
-  const navigation = {navigate() {}, setParams() {}}, render = () => act(async () => root.render(React.createElement(LibraryScreen, {navigation, route: {params: {}}})));
+  const navigation = {navigate() {}, setParams() {}, setOptions() {}}, render = () => act(async () => root.render(React.createElement(LibraryScreen, {navigation, route: {params: {}}})));
   const keys = () => Array.from(list.data, value => list.keyExtractor(value));
   const rest = {nativeEvent: {contentOffset: {x: 0, y: 300}, contentSize: {width: 400, height: 2000}, layoutMeasurement: {width: 400, height: 800}}};
   await render();

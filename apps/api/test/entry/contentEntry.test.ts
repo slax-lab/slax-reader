@@ -37,6 +37,20 @@ describe('ContentEntry edge adapter', () => {
     info.mockRestore()
   })
 
+  test('preserves the document Ray when the metadata binding also has its own Ray', async () => {
+    const info = vi.spyOn(console, 'info').mockImplementation(() => {})
+    const fetch = vi.fn().mockResolvedValue(Response.json({}))
+    const entry = new ContentEntry(execution, { CORE: { fetch }, RUN_TYPE: 'prod' } as unknown as Env)
+    const documentRay = '0123456789abcdef-HKG'
+
+    await entry.fetch(new Request('https://content.internal/content/meta?uuid=bookmark-1', {
+      headers: { 'CF-Ray': 'fedcba9876543210-NRT', [EDGE_RAY_ID_HEADER]: documentRay }
+    }))
+
+    expect((fetch.mock.calls[0][0] as Request).headers.get(EDGE_RAY_ID_HEADER)).toBe(documentRay)
+    expect(info.mock.calls.map(([, payload]) => payload.ray_id)).toEqual([documentRay, documentRay])
+  })
+
   test('logs a binding failure and propagates the original error', async () => {
     const info = vi.spyOn(console, 'info').mockImplementation(() => {})
     const error = new Error('binding failed')
