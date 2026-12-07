@@ -214,7 +214,9 @@ export function validateConfig(config: ApiConfig, filename: string): ApiConfig {
     throw new Error('BACKEND_API_PREFIX must be an HTTP(S) origin without credentials or a path')
   for (const key of Object.keys(vars ?? {})) if (/^(STRIPE_CONNECT|NOTE_STRIPE|SES_)/.test(key)) throw new Error(`${key} is retired and must be removed from Reader configuration`)
   if (vars?.POWERSYNC_API_URLS !== undefined) {
-    const origins = String(vars.POWERSYNC_API_URLS).split(',').map(origin => origin.trim())
+    const origins = String(vars.POWERSYNC_API_URLS)
+      .split(',')
+      .map(origin => origin.trim())
     if (!origins.length || origins.some(origin => !isHttpsOrigin(origin)) || new Set(origins).size !== origins.length)
       throw new Error(`${filename}: POWERSYNC_API_URLS must list distinct HTTPS origins without credentials, a path, a query or a fragment`)
   }

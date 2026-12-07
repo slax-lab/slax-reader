@@ -14,7 +14,9 @@ test('issues a signed PowerSync credential valid for 24 hours minus one second a
   Object.assign(orchestrator, { userService: { getUserInfo: vi.fn().mockResolvedValue({ uuid: 'user-uuid' }) } })
 
   const now = Date.UTC(2026, 9, 16, 0, 0, 0)
-  vi.spyOn(Date, 'now').mockReturnValueOnce(now).mockReturnValue(now + 1000)
+  vi.spyOn(Date, 'now')
+    .mockReturnValueOnce(now)
+    .mockReturnValue(now + 1000)
   const { token, endpoint, endpoints } = await orchestrator.signToken(ctx)
   const issuedAt = now / 1000
   const expiresAt = issuedAt + 86399
