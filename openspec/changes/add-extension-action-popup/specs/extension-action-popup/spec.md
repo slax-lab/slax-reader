@@ -33,8 +33,9 @@ The Extension SHALL open a native action popup from the toolbar and its action s
 #### Scenario: Save an ordinary webpage from the popup
 
 - **WHEN** the user saves an ordinary unsaved webpage
-- **THEN** the button shows three loading dots in the same muted color as the disabled saving label while the request is pending
-- **AND** after the server acknowledges the save, the completion icon and disabled saved label use the primary accent color
+- **THEN** the button shows three loading dots in the same muted color as the disabled saving label while the request is pending, using Saving in English
+- **AND** the dots stay visible and still when the user prefers reduced motion
+- **AND** after the server acknowledges the save, the completion icon and disabled saved label use the primary accent color, with Saved as the English label
 - **AND** both disabled states sit directly on the paper background, and clickable actions use the filled primary style
 - **AND** after the current bookmark becomes readable in local sync, the button becomes an action that opens its reader detail page
 - **AND** the saving-to-saved and saved-to-readable transitions fade the primary content out and in unless the user prefers reduced motion
@@ -48,7 +49,13 @@ The Extension SHALL open a native action popup from the toolbar and its action s
 
 - **WHEN** the save request fails without an acknowledgement
 - **THEN** the popup shows actionable feedback and enables retry, or uses the sign-in handoff on authorization failure
+- **AND** an ordinary save failure identifies saving the current page as the action to retry
 - **AND** a Labs rejection shows the existing localized reason and a link to the Labs settings
+
+#### Scenario: Save a page blocked by the save policy
+
+- **WHEN** the save service rejects the page URL as unsupported
+- **THEN** the popup states that the page cannot be saved
 
 #### Scenario: Processing ends in failure after acknowledgement
 
@@ -73,7 +80,7 @@ The Extension SHALL open a native action popup from the toolbar and its action s
 #### Scenario: The current tab already displays the saved reader
 
 - **WHEN** the current Slax Reader page identifies the same readable bookmark as the View details destination
-- **THEN** the primary area displays a disabled Already Collected label in the Collected state style, with its divider and the toolbar saved check still visible
+- **THEN** the primary area displays a disabled Already saved label in English using the saved state style, with its divider and the toolbar saved check still visible
 - **AND** the notification and Inbox surface stays below the divider, with Inbox available when there are no notifications
 - **AND** a different reader destination remains available through View details
 
@@ -83,7 +90,7 @@ The Extension SHALL open a native action popup from the toolbar and its action s
 - **THEN** the popup reserves the 52 CSS pixel primary slot without showing a provisional action
 - **AND** notification and Inbox actions remain available during the lookup
 - **AND** the primary slot renders the resolved action or status once the lookup completes
-- **AND** when an initial lookup fails or cannot determine the bookmark state, the empty slot becomes a retry action that can resume the existing sign-in flow if the session has expired
+- **AND** when an initial lookup fails or cannot determine the bookmark state, the empty slot becomes a retry action labelled Check save status again in English that can resume the existing sign-in flow if the session has expired
 
 ### Requirement: Popup usage observation
 
@@ -158,25 +165,31 @@ The popup SHALL derive at most two current-account notifications from the existi
 
 ### Requirement: Toolbar unread dot
 
-The Extension SHALL show one red dot on the toolbar icon when the current account has an eligible reminder that has not been acknowledged by opening the Popup. The dot SHALL update through the existing local sync watch. A tab with a saved page SHALL show a brown outline check, including when the red dot is visible.
+The Extension SHALL show one red dot on the toolbar icon when the current account has unread content in a subscribed collection that has not been acknowledged by opening the Popup. The dot SHALL update through the existing local sync watch. A tab with a saved page SHALL show a brown outline check, including when the red dot is visible.
 
-#### Scenario: Unread reminders arrive or are cleared
+#### Scenario: A subscribed collection has unread content
 
-- **WHEN** PowerSync exposes a newly readable save or a followed collection with newer unread content
-- **THEN** the red dot appears, including when the reminder is outside the display slots
-- **AND** the dot clears when no eligible unacknowledged reminders remain or the account signs out
+- **WHEN** PowerSync exposes a followed collection with unacknowledged unread content
+- **THEN** the red dot appears, including when the subscription is outside the display slots
+- **AND** the dot clears when no eligible unacknowledged subscriptions remain or the account signs out
+
+#### Scenario: A save becomes readable
+
+- **WHEN** PowerSync exposes a newly readable save
+- **THEN** the save remains eligible for the Popup notification list under its existing rules
+- **AND** the save does not affect the toolbar dot
 
 #### Scenario: Open the native Popup
 
 - **WHEN** the signed-in Popup becomes visible
-- **THEN** the current reminder snapshot is acknowledged locally for that account and the dot clears
+- **THEN** the eligible subscriptions in the current snapshot are acknowledged locally for that account and the dot clears
 - **AND** the Popup keeps its reminders and existing dismissal and read rules
 - **AND** repeating the same snapshot or moving an already acknowledged reminder into a visible slot keeps the dot off
-- **AND** a later notification update can light the dot again
+- **AND** a later subscription update can light the dot again
 
 #### Scenario: Open before the first notification snapshot
 
 - **WHEN** the signed-in Popup opens without a ready candidate list
 - **THEN** the Popup acknowledges the first available candidate list for the opening account while it remains open
-- **AND** if the Popup closes before receiving that list, the first available reminders can light the dot
-- **AND** subsequent notification updates can light the dot again
+- **AND** if the Popup closes before receiving that list, the first available subscription reminders can light the dot
+- **AND** subsequent subscription updates can light the dot again

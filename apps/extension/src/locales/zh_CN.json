@@ -219,9 +219,11 @@
   "open_labs_in_settings": "去网页设置打开 ↗",
   "action_popup": {
     "save": "收藏当前网页",
+    "saving": "收藏中",
+    "save_accepted": "收藏成功",
     "open_bookmark": "查看详情",
-    "already_collected": "已收藏",
-    "retry_bookmark_lookup": "重试检查收藏状态",
+    "already_saved": "已收藏",
+    "retry_bookmark_lookup": "重新检查收藏状态",
     "inbox": "打开 Inbox",
     "notifications": "通知",
     "empty": "暂无通知",
@@ -230,6 +232,8 @@
     "unavailable": "暂时无法获取通知",
     "saved": "已存好",
     "new_content": "有更新",
+    "unsupported_page": "此页面不支持收藏。",
+    "save_failed": "暂时无法收藏此页面，请重试。",
     "failed": "操作未完成，请重试。"
   }
 }
