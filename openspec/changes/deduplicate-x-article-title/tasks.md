@@ -14,4 +14,4 @@
 
 - [x] 3.1 Make the desktop Saved state passive and remove its destination tooltip. Update DESIGN.md §7.5 and run the focused component tests for fresh saves, saved revisits, email receipts and mobile focus.
 - [x] 3.2 Exercise the production component in a local preview with fixture responses. Verify click, keyboard, hover and receipt behavior in the desktop header, and check the 768px transition and 320px mobile behavior.
-- [ ] 3.3 Record the change requester's hands-on acceptance and the local review before opening the combined draft PR.
+- [x] 3.3 Record the change requester's hands-on acceptance and the local review before opening the combined PR.

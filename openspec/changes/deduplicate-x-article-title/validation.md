@@ -22,7 +22,7 @@ The direct X guest activation request succeeded, and the article query returned 
 
 - Bugs: The matcher compares only the lead heading and preserves different or later headings. The title-only regression exercises the existing fallback. The saved source, title, byline, cover and article ending passed the runtime check.
 - Security: The change removes an existing node before storage without adding network calls, permissions or HTML interpolation.
-- Compliance: The diff is scoped to the approved X Article capture delta. No Important findings in the local implementation review.
+- Compliance: The title change follows the approved X Article capture delta. No Important findings in the local implementation review.
 - The change requester exercised the local reader preview on 2026-12-08 and confirmed that the test result was acceptable. They separately asked to remove the standalone author byline, which was implemented in FxEmbed PR #1. The Slax title change remained scoped to the matching lead heading.
 
 ## Desktop Saved state
@@ -31,4 +31,4 @@ The direct X guest activation request succeeded, and the article query returned 
 - The baseline browser preview reproduced the destination tooltip and navigation. The revised preview mounted the production Web component and composable with simulated save admission, copy status and receipt responses. The desktop article stayed in place after a pointer click. Focus and reverse tab navigation skipped Saved. The destination tooltip was absent on hover, after the receipt timed out, and on revisit. A save without a receipt marker showed no email notice.
 - Chromium exercised the desktop states at 1120px and 769px in light, dark and e-ink, using the English and Simplified Chinese labels. At 768px and 320px the mobile confirmation retained its receipt line and disappeared on schedule. The isolated preview sends no mail.
 - The focused Fork composable and attribution suites passed all 22 tests. The runnable workspace used a local-only Vitest filesystem allow list for its linked dependencies. Web application type checking passed. ESLint reported zero errors and two existing explicit-any warnings in the test fixture. Strict OpenSpec validation passed all 221 items.
-- The local Bugs, Security and Compliance review verified the native desktop disabled state, the mobile focus target, and the existing receipt state and timing. Human hands-on acceptance of the revised desktop state remains pending before opening the combined draft PR. The local acceptance page is available at `http://127.0.0.1:4203/`.
+- The local Bugs, Security and Compliance review verified the native desktop disabled state, the mobile focus target, and the existing receipt state and timing. On 2026-12-08, the change requester accepted the local desktop preview and authorized opening the combined PR for review. The accepted adjustment disables the Saved control, removes the saved-articles tooltip and retains the email notice.
