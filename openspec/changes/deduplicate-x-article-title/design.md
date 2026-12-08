@@ -23,3 +23,7 @@ Normalize the current FxEmbed article representation at the Slax capture boundar
 ## Migration Plan
 
 The API capture path can ship through the normal task PR. No database migration is needed. The new delta is sequenced after the existing X Article deltas already merged into the base branch, including archive ordering.
+
+## Desktop Saved state
+
+Apply native disabled behavior to the desktop toolbar button when the viewer's copy is saved. Handle the successful state through the existing activation guard and remove the saved navigation action. Keep the toolbar's text, icon and visual footprint. The mobile header Saved state remains a programmatic focus target after the confirmation leaves. Remove the old tooltip markup, hover treatment, state and translations. Preserve the receipt marker, toast timing, dismissal and screen reader announcement. Exercise both a fresh save and an already-saved revisit.

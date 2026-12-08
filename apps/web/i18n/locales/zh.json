@@ -92,7 +92,6 @@
     "saved_copy": "文章已保存",
     "email_sent": "阅读入口已发至邮箱",
     "email_sent_to": "阅读入口已发至 {email}",
-    "view_saved_articles": "查看已存文章",
     "failed_title": "未能保存这篇文章",
     "retry": "重试",
     "checking": "正在读取…",

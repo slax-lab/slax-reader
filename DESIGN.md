@@ -255,16 +255,16 @@ The common reference sizes are 12, 14, 15, 16, 17, 18, 20, 24, and 32 pixels. Fi
 ### 7.5 Public-reader save-state icons
 
 The public reader uses a folded page for the ready desktop action and an inbox
-checkmark for the saved button. Loading and failure use distinct marks. The
+checkmark for the Saved state. Loading and failure use distinct marks. The
 localized action supplies the accessible name, and the artwork stays decorative.
 The mobile bottom card uses text throughout and removes its action on success.
 The compact success card automatically slides down and fades out after a brief
 confirmation period.
 
-The desktop header uses an accent-filled action and a compact saved button. That
-button opens saved articles and reveals a short tooltip on hover or focus. A brief
-email toast may occupy the same position below the header. At the 768px transition,
-a non-modal bottom card provides the action without obstructing reading controls.
+The desktop header uses an accent-filled action and a compact, passive Saved
+state. A brief email toast may appear below Saved after a confirmed save with a
+scheduled receipt. At the 768px transition, a non-modal bottom card provides the
+action without obstructing reading controls.
 Respect safe areas and fit full translated labels. Use a 44px minimum hit area,
 visible keyboard focus, a brief confirmation transition, and a static e-ink and
 reduced-motion presentation.
