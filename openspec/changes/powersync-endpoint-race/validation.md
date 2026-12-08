@@ -94,6 +94,10 @@ Runs after these fixes: `endpoint-selection` and `runtime-sync-observability` 29
 
 The review of `37cf7db5` reported no Important findings and two Nits, fixed in a follow-up commit: the Mobile SDK-log path now also clears the selected host when it records a race without a winner (new `runtime-sync-observability` case with an SDK-relayed race error, which fails on the previous code), and design.md now states that the first Mobile attempt after a cold launch waits for a race, as the code and the Android run do. After the fix: `pnpm mobile -- check` 1439 tests, 1436 passed, 0 failed, 3 skipped; Mobile `typecheck` passed.
 
+## Mobile version
+
+On 2026-12-08 the change requester approved the Mobile version increment: `apps/mobile/package.json` is `1.0.38 (813)` with `previousBuildNumber: 812` (the build on `dev`). `pnpm mobile -- prebuild` regenerated the Android, iOS main/share and runtime metadata; the native diff contains only the version lines, as in the 1.0.37 (812) bump. The run used the operator's iOS Firebase configuration by path, matching the committed iOS project, and no Android Firebase configuration, matching the committed Android project. The copied configuration files are gitignored and were deleted afterwards.
+
 ## Gaps
 
 - The API's `endpoints` field was exercised by unit tests only; the production runs supplied the list client-side because the API is not deployed yet.
