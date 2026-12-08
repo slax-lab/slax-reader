@@ -86,8 +86,8 @@ const feedItems = computed(() => {
     displayTitle: truncateTitle(bookmarkDisplayTitle(bookmark), 48) || bookmark.target_url,
     // 所划线引用的内容
     previewText: markText(bookmark.first_mark?.content),
-    // 展示时间用 starred_at
-    date: (bookmark.starred_at || '').slice(0, 10)
+    // 展示时间用原文发布时间，缺失时退回入栏时间
+    date: (bookmark.published_at || bookmark.starred_at || '').slice(0, 10)
   }))
 })
 </script>

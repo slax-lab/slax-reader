@@ -99,7 +99,7 @@ const BOOKMARK_COLS = `
 `
 
 // 我订阅（未删除）的专栏，JOIN 专栏信息 + 该专栏最新入栏时间（算未读）。关闭的专栏也保留（status 交给 UI）
-// 入栏时间取 starred_at
+// 入栏时间取 starred_at；排序按专栏里最新一篇的原文发布时间，空专栏排最后
 export const SUBSCRIBED_SQL = `
   SELECT
     c.id                       AS id,
@@ -118,7 +118,11 @@ export const SUBSCRIBED_SQL = `
     c.updated_at               AS updated_at
   FROM sr_user_collection_subscriber s
   JOIN sr_user_collection c ON c.id = s.collection_id
-  ORDER BY s.updated_at DESC
+  ORDER BY
+    (SELECT MAX(JSON_EXTRACT(cb.metadata, '$.bookmark.published_at')) FROM sr_collection_bookmark cb WHERE cb.owner_id = c.owner_id) IS NULL,
+    (SELECT MAX(JSON_EXTRACT(cb.metadata, '$.bookmark.published_at')) FROM sr_collection_bookmark cb WHERE cb.owner_id = c.owner_id) DESC,
+    s.created_at DESC,
+    c.id DESC
 `
 
 // 同一份未读语义的单专栏版本，供 setLastRead 写前判断
@@ -222,7 +226,7 @@ export const useLocalCollections = () => {
            FROM sr_collection_bookmark cb
            LEFT JOIN sr_user_bookmark_stats stats ON stats.bookmark_uuid = cb.id
            WHERE cb.owner_id IN (SELECT owner_id FROM sr_user_collection WHERE collection_code = ?)
-           ORDER BY cb.starred_at DESC`
+           ORDER BY JSON_EXTRACT(cb.metadata, '$.bookmark.published_at') DESC, cb.id DESC`
         : `SELECT ${BOOKMARK_COLS}
            FROM sr_collection_bookmark cb
            LEFT JOIN sr_user_bookmark_stats stats ON stats.bookmark_uuid = cb.id

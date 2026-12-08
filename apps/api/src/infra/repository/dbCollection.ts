@@ -288,8 +288,18 @@ export class CollectionRepo {
 
   public async getUserCollectionSubscribeList(userId: number, page: number, pageSize: number): Promise<subscribedCollectionItem[]> {
     const offset = (page - 1) * pageSize
-    const query = Prisma.sql`SELECT ucs.subscription_end_time, ucs.created_at AS subscribed_at, ucs.last_read_at, oc.type, oc.id, oc.owner_id, oc.display_name, oc.description, oc.status, oc.updated_at, oc.collection_code, ucs.is_cancelled FROM sr_user_collection oc
-INNER JOIN (SELECT * FROM sr_user_collection_subscriber where user_id = ${userId} AND is_deleted = false limit ${pageSize} offset ${offset}) ucs on oc.id = ucs.collection_id`
+    // Newest original publication time among the collection's starred articles first; empty collections last.
+    const query = Prisma.sql`SELECT ucs.subscription_end_time, ucs.created_at AS subscribed_at, ucs.last_read_at, oc.type, oc.id, oc.owner_id, oc.display_name, oc.description, oc.status, oc.updated_at, oc.collection_code, ucs.is_cancelled
+FROM sr_user_collection_subscriber ucs
+INNER JOIN sr_user_collection oc ON oc.id = ucs.collection_id
+LEFT JOIN LATERAL (
+  SELECT MAX(b.published_at) AS latest_published_at
+  FROM sr_user_bookmark ub INNER JOIN sr_bookmark b ON b.id = ub.bookmark_id
+  WHERE ub.user_id = oc.owner_id AND ub.deleted_at IS NULL AND ub.is_starred = true
+) latest ON true
+WHERE ucs.user_id = ${userId} AND ucs.is_deleted = false
+ORDER BY latest.latest_published_at DESC NULLS LAST, ucs.created_at DESC, oc.id DESC
+LIMIT ${pageSize} OFFSET ${offset}`
     const list = await this.prismaPg().$queryRaw<subscribedCollectionItem[]>(query)
     return list.map(item => ({
       id: item.id,

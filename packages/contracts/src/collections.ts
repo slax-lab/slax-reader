@@ -21,6 +21,7 @@ export interface ShareCollectionItem {
   host_url: string
   mark_count: number
   starred_at: string
+  published_at: string
   created_at: string
   // 首条 mark 原始数据
   first_mark: { content: string; comment: string; source: string } | null
