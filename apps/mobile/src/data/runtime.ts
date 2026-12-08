@@ -310,7 +310,8 @@ export function createMobileDataRuntime(options: MobileDataRuntimeOptions) {
     const phaseProperty = tagged === 'token' || tagged === 'connect' ? tagged : phase;
     const ray = typeof error === 'object' && error !== null && typeof (error as {ray?: unknown}).ray === 'string' ? (error as {ray: string}).ray : undefined;
     const fingerprint = errorLog.capture('powersync', error ?? {name: 'PowerSyncError', message: source}, {source, phase: phaseProperty, ...(stage ? {stage} : {}), ...(ray ? {ray} : {}), ...extra});
-    if (phaseProperty === 'connect' || phaseProperty === 'stream') {
+    // A race without a winner selected no sync host, and the API host did not fail, so it has nothing to diagnose.
+    if ((phaseProperty === 'connect' || phaseProperty === 'stream') && !(stage === 'endpoint_race' && !syncHost)) {
       const status = typeof error === 'object' && error !== null && typeof (error as {status?: unknown}).status === 'number' ? (error as {status: number}).status : undefined;
       networkDiagnostics.report('powersync', {host: syncHost || hostOf(api.options.baseUrl),
         ...(status ? {status} : {}), ...(error instanceof Error ? {errorClass: error.name} : {})});

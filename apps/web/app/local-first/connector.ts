@@ -236,13 +236,17 @@ export function createConnector(opts: CreateConnectorOptions): RefreshablePowerS
   // The selected endpoint for one attempt; a race without a winner fails the attempt as `connect`.
   const select = async (credentials: { endpoint: string; token: string; endpoints?: string[] }, pending?: Promise<EndpointRace>) => {
     const candidates = endpointCandidates(credentials.endpoint, credentials.endpoints)
-    const race = candidates.length < 2 ? undefined : await (pending ?? startRace(candidates, tokenOwner(credentials.token)))
-    const winner = race ? race.winner : credentials.endpoint
-    if (winner) {
+    if (candidates.length < 2) {
+      notify(() => opts.onEndpointSelected?.(credentials.endpoint))
+      return credentials.endpoint
+    }
+    const race = await (pending ?? startRace(candidates, tokenOwner(credentials.token)))
+    if (race.winner) {
+      const winner = race.winner
       notify(() => opts.onEndpointSelected?.(winner))
       return winner
     }
-    const error = endpointRaceFailure(race!)
+    const error = endpointRaceFailure(race)
     notify(() => opts.onEndpointRaceFailed?.(error))
     throw error
   }

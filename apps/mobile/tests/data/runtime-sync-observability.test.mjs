@@ -312,6 +312,21 @@ test('a race without a winner after a connection names no endpoint host and retr
   assert.equal(f.tokenRequests(), tokens, 'the retry reuses the cached token');
 });
 
+test('races without a winner record no network diagnostic for the API host', async context => {
+  context.mock.timers.enable({apis: ['setTimeout', 'Date'], now: Date.now()});
+  const f = await fixture({endpoints: ['https://sync.example', 'https://sync-b.example'], liveness: {'https://sync.example': 'fail', 'https://sync-b.example': 'fail'}});
+  context.after(() => f.runtime.stop());
+  await f.runtime.start(); f.network({isConnected: true}); f.runtime.markLibraryPresented();
+  for (const [index, delay] of [5000, 10000, 20000].entries()) {
+    await until(() => f.phases().filter(item => item.stage === 'endpoint_race').length === index + 1);
+    context.mock.timers.tick(delay);
+  }
+  await until(() => f.phases().filter(item => item.stage === 'endpoint_race').length === 4);
+  await setImmediate(); await setImmediate();
+  assert.deepEqual(f.captured.filter(record => record.properties.source === 'network_diagnostic'), []);
+  assert.deepEqual(f.probes, []);
+});
+
 test('a race without a winner relayed by the SDK sync loop names no endpoint host', async context => {
   const f = await connected(context, {endpoints: ['https://sync.example', 'https://sync-b.example']});
   await until(() => f.probeRows().length === 2);

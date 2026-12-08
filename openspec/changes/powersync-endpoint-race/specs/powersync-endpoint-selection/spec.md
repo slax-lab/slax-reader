@@ -10,7 +10,7 @@ Let Web and Mobile clients pick the fastest reachable of several equivalent Powe
 
 An authenticated Web or Mobile client SHALL derive its candidate list from the credential response's `endpoints`, keeping only origins (absolute URLs without a path, query or fragment) whose scheme matches `endpoint`'s, in order, without duplicates. When the list is absent or nothing valid remains, the candidates SHALL be `[endpoint]`. With two or more candidates, a race SHALL send one unauthenticated `GET <candidate>/probes/liveness` request to every candidate at the same time, without cookies, credentials or cached responses, through the same HTTP client that carries the PowerSync stream. The first candidate to answer with a 2xx status SHALL win and every request still pending SHALL be aborted at that moment. A candidate that answers with a non-2xx status or fails at the network level SHALL drop out while the others continue. Only the endpoint handed to the PowerSync SDK SHALL receive synchronization requests; every other candidate SHALL receive only liveness requests. The token SHALL NOT be sent to any probe, and token acquisition, caching and refresh SHALL keep their existing behavior.
 
-Web SHALL start a race from a candidate list cached from an earlier credential response as soon as the PowerSync plugin creates its connector, in parallel with local database initialization and any token request. The next connection attempt SHALL use that race instead of starting another, and each race result SHALL serve one connection attempt. Without a cached list the race SHALL start once the credential response arrives.
+Web SHALL start a race from a candidate list cached from an earlier credential response as soon as the PowerSync plugin creates its connector, in parallel with local database initialization and any token request. The next connection attempt SHALL use that race instead of starting another when the race started less than 30 seconds earlier and the attempt's candidate list and account match it; otherwise the attempt SHALL start a new race. Each race result SHALL serve one connection attempt. Without a cached list the race SHALL start once the credential response arrives.
 
 Mobile SHALL keep the winner of its latest race, scoped to the account and API origin, and SHALL connect to that endpoint without waiting. Each connection attempt SHALL start a background race whose winner is used by the next attempt. Only when no winner is held, after sign-in, an account or origin change, or an attempt whose held endpoint failed, SHALL the attempt wait for a race. A held endpoint whose connection attempt fails SHALL be discarded, so the next attempt races before connecting.
 
@@ -27,7 +27,7 @@ Mobile SHALL keep the winner of its latest race, scoped to the account and API o
 #### Scenario: Web races during local startup
 - **WHEN** a Web client starts with a candidate list cached from an earlier credential response
 - **THEN** the race starts before the local database finishes initializing and before any token request completes
-- **AND** the SDK's first credential request receives the selected endpoint without a second race
+- **AND** the SDK's first credential request, made within 30 seconds of the race start, receives the selected endpoint without a second race
 
 #### Scenario: First Web sign-in
 - **WHEN** a Web client has no cached candidate list
