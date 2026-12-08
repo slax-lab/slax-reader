@@ -139,6 +139,8 @@ const handleRuntimeMessage = (message: unknown, sender: Browser.runtime.MessageS
         error => {
           if (error instanceof RequestError && error.name === 'LAB_FEATURE_DISABLED') {
             sendResponse({ accepted: false, labMessage: error.message })
+          } else if (error instanceof RequestError && error.name === 'BLOCK_TARGET_URL') {
+            sendResponse({ accepted: false, blockedUrl: true })
           } else sendResponse({ accepted: false })
         }
       )
