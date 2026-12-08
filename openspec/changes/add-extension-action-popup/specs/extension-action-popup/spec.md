@@ -165,25 +165,31 @@ The popup SHALL derive at most two current-account notifications from the existi
 
 ### Requirement: Toolbar unread dot
 
-The Extension SHALL show one red dot on the toolbar icon when the current account has an eligible reminder that has not been acknowledged by opening the Popup. The dot SHALL update through the existing local sync watch. A tab with a saved page SHALL show a brown outline check, including when the red dot is visible.
+The Extension SHALL show one red dot on the toolbar icon when the current account has unread content in a subscribed collection that has not been acknowledged by opening the Popup. The dot SHALL update through the existing local sync watch. A tab with a saved page SHALL show a brown outline check, including when the red dot is visible.
 
-#### Scenario: Unread reminders arrive or are cleared
+#### Scenario: A subscribed collection has unread content
 
-- **WHEN** PowerSync exposes a newly readable save or a followed collection with newer unread content
-- **THEN** the red dot appears, including when the reminder is outside the display slots
-- **AND** the dot clears when no eligible unacknowledged reminders remain or the account signs out
+- **WHEN** PowerSync exposes a followed collection with unacknowledged unread content
+- **THEN** the red dot appears, including when the subscription is outside the display slots
+- **AND** the dot clears when no eligible unacknowledged subscriptions remain or the account signs out
+
+#### Scenario: A save becomes readable
+
+- **WHEN** PowerSync exposes a newly readable save
+- **THEN** the save remains eligible for the Popup notification list under its existing rules
+- **AND** the save does not affect the toolbar dot
 
 #### Scenario: Open the native Popup
 
 - **WHEN** the signed-in Popup becomes visible
-- **THEN** the current reminder snapshot is acknowledged locally for that account and the dot clears
+- **THEN** the eligible subscriptions in the current snapshot are acknowledged locally for that account and the dot clears
 - **AND** the Popup keeps its reminders and existing dismissal and read rules
 - **AND** repeating the same snapshot or moving an already acknowledged reminder into a visible slot keeps the dot off
-- **AND** a later notification update can light the dot again
+- **AND** a later subscription update can light the dot again
 
 #### Scenario: Open before the first notification snapshot
 
 - **WHEN** the signed-in Popup opens without a ready candidate list
 - **THEN** the Popup acknowledges the first available candidate list for the opening account while it remains open
-- **AND** if the Popup closes before receiving that list, the first available reminders can light the dot
-- **AND** subsequent notification updates can light the dot again
+- **AND** if the Popup closes before receiving that list, the first available subscription reminders can light the dot
+- **AND** subsequent subscription updates can light the dot again

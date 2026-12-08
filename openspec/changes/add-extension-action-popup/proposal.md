@@ -66,3 +66,5 @@ On 2026-12-07, the requester asked to use Saving after Save current page in Engl
 The requester approved using Saved and Already saved in the toolbar Popup, simplifying the lookup retry label, and giving an ordinary save failure its own prompt. Notification wording and the loading dots retain their existing behavior.
 
 The requester noted that blocked pages such as the Reader homepage may have no underlying article. Use a short unsupported-page message for all policy rejections.
+
+On 2026-12-08, the requester limited the toolbar dot to unread updates from subscribed collections. Completed saves continue to appear in the Popup.

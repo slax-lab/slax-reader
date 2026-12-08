@@ -133,15 +133,14 @@ export class PopupNotifications {
 
   private async hasUnacknowledgedNotifications(account: PopupAccount | null, result: PopupNotificationResult): Promise<boolean> {
     if (result.state !== 'ready') return false
-    if (!account || !result.candidates) return result.items.length > 0
-    if (!result.candidates.length) return false
+    if (!account || !result.candidates) return result.items.some(item => item.kind === 'subscription')
+    const subscriptions = result.candidates.filter(item => item.kind === 'subscription')
+    if (!subscriptions.length) return false
 
     const key = toolbarAcknowledgementKey(account.storageKey)
     const stored = (await browser.storage.local.get(key).catch(() => ({}))) as Record<string, PopupNotificationTarget[] | undefined>
-    const version = (item: PopupNotificationTarget) => item.kind === 'subscription' ? Date.parse(item.throughAt) : 0
-    const identity = (item: PopupNotificationTarget) => `${item.kind}:${item.id}`
-    const acknowledged = new Map(stored[key]?.map(item => [identity(item), version(item)]))
-    return result.candidates.some(item => version(item) > (acknowledged.get(identity(item)) ?? -1))
+    const acknowledged = new Map(stored[key]?.filter(item => item.kind === 'subscription').map(item => [item.id, Date.parse(item.throughAt)]))
+    return subscriptions.some(item => Date.parse(item.throughAt) > (acknowledged.get(item.id) ?? -1))
   }
 
   private publish(result: PopupNotificationResult | ((previous?: ActionPopupNotificationsSnapshot) => PopupNotificationResult | undefined), account: PopupAccount | null = null) {
@@ -246,7 +245,7 @@ export class PopupNotifications {
     this.publication = this.publication.then(async () => {
       const account = await this.account()
       if (!account || account.storageKey !== accountKey || generation !== this.generation) return
-      await browser.storage.local.set({ [toolbarAcknowledgementKey(accountKey)]: candidates })
+      await browser.storage.local.set({ [toolbarAcknowledgementKey(accountKey)]: candidates.filter(item => item.kind === 'subscription') })
       const snapshot = await this.snapshot()
       if (snapshot?.accountKey !== accountKey) return
       const showDot = await this.hasUnacknowledgedNotifications(account, snapshot.result)
