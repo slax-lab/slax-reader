@@ -22,8 +22,8 @@ export class SyncController {
   public async handleSignRequest(ctx: ContextManager, request: Request) {
     await this.userDeletionService.ensureUserNotDeleted(ctx.getUserId())
 
-    const { token, endpoint } = await this.syncOrchestrator.signToken(ctx)
-    return Successed({ token, endpoint })
+    const { token, endpoint, endpoints } = await this.syncOrchestrator.signToken(ctx)
+    return Successed({ token, endpoint, endpoints })
   }
 
   @Post('/changes')

@@ -43,6 +43,8 @@ BACKEND_API_PREFIX = "http://localhost:8787"
 IMAGE_PREFIX = "http://localhost:8787/"
 PROXY_IMAGE_PREFIX = "http://localhost:8787/"
 POWERSYNC_SG_API_URL = "http://localhost:18080"
+# Optional: comma-separated HTTPS PowerSync origins that clients race; /v1/sync/token returns them as endpoints.
+# POWERSYNC_API_URLS = "https://sync-a.example.com,https://sync-b.example.com"
 STRIPE_SUBSCRIPTION_HOME = "http://localhost:3000"
 GEMINI_BATCH_API_URL = "https://generativelanguage.googleapis.com"
 # Provision JINA_API_KEY as a secret, never in this template.

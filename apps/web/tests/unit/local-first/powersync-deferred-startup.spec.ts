@@ -30,7 +30,7 @@ mockNuxtImport('useCookie', () => () => ({ value: undefined }))
 mockNuxtImport('navigateTo', () => state.navigate)
 vi.mock('~/utils/request', () => ({ getUserToken: state.token, getClientEventHeaders: () => ({}) }))
 vi.mock('~/local-first/schema', () => ({ AppSchema: {} }))
-vi.mock('~/local-first/connector', () => ({ createConnector: () => ({}), clearSyncCredsCache: vi.fn(), fetchSyncCredentials: vi.fn() }))
+vi.mock('~/local-first/connector', () => ({ createConnector: () => ({ prewarm: vi.fn() }), clearSyncCredsCache: vi.fn(), fetchSyncCredentials: vi.fn() }))
 vi.mock('@powersync/vue', () => ({ createPowerSyncPlugin: () => ({}) }))
 vi.mock('@powersync/web', () => ({
   SyncStreamConnectionMethod: { HTTP: 'http' },

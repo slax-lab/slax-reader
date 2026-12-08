@@ -56,7 +56,7 @@ beforeEach(() => {
   state.connect.mockResolvedValue(undefined)
   state.close.mockResolvedValue(undefined)
   state.batch.mockResolvedValue(null)
-  state.connector.mockReturnValue({})
+  state.connector.mockReturnValue({ prewarm: vi.fn() })
   window.history.replaceState(null, '', '/login')
   localStorage.clear()
   localStorage.setItem('slax:powersync:lastUser', 'old-account')

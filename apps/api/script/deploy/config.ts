@@ -174,6 +174,15 @@ export function workerNames(config: ApiConfig): Record<Target, string> {
   }
 }
 
+const isHttpsOrigin = (value: string) => {
+  try {
+    const url = new URL(value)
+    return url.protocol === 'https:' && url.origin === value && !url.username && !url.password
+  } catch {
+    return false
+  }
+}
+
 export function validateConfig(config: ApiConfig, filename: string): ApiConfig {
   if (config.workers) throw new Error(`${filename}: use native Wrangler name/services/[env.*] configuration; [workers.*] is not supported`)
   if (config.placement !== undefined)
@@ -204,6 +213,11 @@ export function validateConfig(config: ApiConfig, filename: string): ApiConfig {
   if (!['http:', 'https:'].includes(origin.protocol) || origin.username || origin.password || origin.search || origin.hash || origin.pathname !== '/')
     throw new Error('BACKEND_API_PREFIX must be an HTTP(S) origin without credentials or a path')
   for (const key of Object.keys(vars ?? {})) if (/^(STRIPE_CONNECT|NOTE_STRIPE|SES_)/.test(key)) throw new Error(`${key} is retired and must be removed from Reader configuration`)
+  if (vars?.POWERSYNC_API_URLS !== undefined) {
+    const origins = typeof vars.POWERSYNC_API_URLS === 'string' ? vars.POWERSYNC_API_URLS.split(',').map(origin => origin.trim()) : []
+    if (!origins.length || origins.some(origin => !isHttpsOrigin(origin)) || new Set(origins).size !== origins.length)
+      throw new Error(`${filename}: POWERSYNC_API_URLS must list distinct HTTPS origins without credentials, a path, a query or a fragment`)
+  }
   for (const workflow of rows(config.workflows)) {
     const retention = workflow.default_retention
     if (retention === undefined) continue

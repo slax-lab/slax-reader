@@ -171,7 +171,11 @@ export class SyncOrchestrator {
       .setExpirationTime(issuedAt + 24 * 60 * 60 - 1)
       .sign(await crypto.subtle.importKey('jwk', privateJwk, { name: 'RSASSA-PKCS1-v1_5', hash: 'SHA-256' }, false, ['sign']))
 
-    return { token: jwt, endpoint: ctx.env.POWERSYNC_SG_API_URL }
+    const endpoint = ctx.env.POWERSYNC_SG_API_URL
+    const endpoints = ctx.env.POWERSYNC_API_URLS?.split(',')
+      .map(origin => origin.trim())
+      .filter(Boolean)
+    return { token: jwt, endpoint, endpoints: endpoints?.length ? endpoints : [endpoint] }
   }
 
   private async commitBookmarkChanges(ctx: ContextManager, changes: SyncChangeItem[]) {
