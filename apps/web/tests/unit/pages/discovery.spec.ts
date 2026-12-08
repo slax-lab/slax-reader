@@ -8,14 +8,14 @@ import { enableAutoUnmount, flushPromises } from '@vue/test-utils'
 import { mountWithApp } from '~~/tests/setup/mount'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-const { eventLog } = vi.hoisted(() => ({ eventLog: vi.fn() }))
+const { eventLog, showFeedbackModal, showLoginModal } = vi.hoisted(() => ({ eventLog: vi.fn(), showFeedbackModal: vi.fn(), showLoginModal: vi.fn() }))
 const data = ref<CollectionDiscovery | null>(null)
 const error = ref<Error | null>(null)
 mockNuxtImport('useAsyncData', () => async () => ({ data, error }))
 mockNuxtImport('useSchemaOrg', () => vi.fn())
 mockNuxtImport('useRequestURL', () => () => new URL('https://fixture.test/discovery'))
 vi.mock('@/utils/analytics', () => ({ eventLog }))
-vi.mock('~/components/Modal', () => ({ showLoginModal: vi.fn() }))
+vi.mock('~/components/Modal', () => ({ showFeedbackModal, showLoginModal }))
 
 const SubscribeStub = defineComponent({
   name: 'SubscribeCollectionButton',
@@ -83,12 +83,13 @@ describe('Discover page', () => {
     const wrapper = await open()
     expect(wrapper.get('.dp-title').text()).toBe("Today's Front Page")
     expect(wrapper.get('.dp-dateline').text()).toContain('12 new articles this week')
+    expect(wrapper.get('.dp-dateline').text()).not.toContain('collections')
     expect(wrapper.get('.dp-lead-title a').attributes('href')).toBe('/b/lead')
     // Secondary stories need a cover and come from Collections other than the lead's
     expect(wrapper.findAll('.dp-secondary .dp-story-title').map(title => title.text())).toEqual(['Story b1', 'Story d1', 'Story e1'])
     expect(wrapper.findAll('.dp-strip-title').map(title => title.text())).toEqual(['Story a2', 'Story c1', 'Story f1'])
     expect(wrapper.findAll('.dp-wall .discovery-cover')).toHaveLength(6)
-    expect(wrapper.find('.dp-top-action.is-primary').exists()).toBe(true)
+    expect(wrapper.find('.dp-topbar .dp-button.is-primary').exists()).toBe(true)
     expect(eventLog).toHaveBeenCalledWith({ event_name: 'screen_viewed', properties: { screen_name: 'discovery', signed_in: false, personalized: false } })
   })
 
@@ -124,11 +125,28 @@ describe('Discover page', () => {
       articles: [{ ...article('lead', 'A'), reason: 'interest' }]
     })
     const wrapper = await open()
-    expect(wrapper.get('.dp-lede').text()).toContain('match the articles you have saved')
+    expect(wrapper.get('#dp-wall-heading + p').text()).toContain('sorted by your saves')
     expect(wrapper.get('.dp-lead .dp-match').text()).toBe('Similar to your saves')
     expect(wrapper.findAll('.dp-wall .dc-badge').map(badge => badge.text())).toEqual(['For you', 'For you', '+2 this week'])
     expect(wrapper.get('.dp-wall .subscribe-stub[data-code="C"]').attributes('data-subscribed')).toBe('true')
-    expect(wrapper.find('.dp-top-action.is-primary').exists()).toBe(false)
+    expect(wrapper.find('.dp-topbar .dp-button.is-primary').exists()).toBe(false)
+  })
+
+  it('asks an anonymous visitor to sign in before suggesting a topic, and keeps the email link', async () => {
+    const wrapper = await open()
+    const section = wrapper.get('.dp-suggest')
+    expect(section.get('a').attributes('href')).toBe(`mailto:reader@slax.com?subject=${encodeURIComponent('Slax Reader collection topic suggestion')}`)
+    await section.get('button').trigger('click')
+    expect(showLoginModal).toHaveBeenCalledWith({ redirect: window.location.href })
+    expect(showFeedbackModal).not.toHaveBeenCalled()
+  })
+
+  it('opens the feedback form for a signed-in reader suggesting a topic', async () => {
+    data.value = fixture({ signed_in: true })
+    const wrapper = await open()
+    await wrapper.get('.dp-suggest button').trigger('click')
+    expect(showLoginModal).not.toHaveBeenCalled()
+    expect(showFeedbackModal).toHaveBeenCalledWith({ reportType: 'parse_error', title: 'Suggest a collection topic', email: '', params: { entry_point: 'inbox' } })
   })
 
   it('filters the wall and restores it when cleared', async () => {

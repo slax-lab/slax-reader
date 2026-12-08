@@ -130,7 +130,7 @@ Reader Web SHALL show a Discover entry in the library sidebar for every signed-i
 
 ### Requirement: Front page and Collection wall
 
-Discover SHALL open with a front page: a masthead with the date, the number of Collections and the number of articles published this week, a lead article with a cover, up to three further articles with covers from Collections other than the lead's, and the remaining stream articles. Below it, Discover SHALL show every eligible Collection as a cover that displays an image from its newest covered article or its mark, its name, its newest article title, its article count, and a badge with the recommendation, the week's count or its last update. Each Collection SHALL keep one color from a fixed palette.
+Discover SHALL open with a front page: a masthead with the date and the number of articles published in the last seven days, summed over the eligible Collections' week counts, a lead article with a cover, up to three further articles with covers from Collections other than the lead's, and the remaining stream articles. Below it, Discover SHALL show every eligible Collection as a cover that displays an image from its newest covered article or its mark, its name, its newest article title, its article count, and a badge with the recommendation, the week's count or its last update. Each Collection SHALL keep one color from a fixed palette.
 
 Selecting a Collection's cover or chip SHALL open a dialog with its description, counts, subscribe action, up to six newest articles and a link to its public page, without leaving Discover. Escape or the backdrop SHALL close the dialog and return focus to the control that opened it.
 
@@ -155,6 +155,20 @@ A visitor SHALL be able to filter the wall by text matched against Collection na
 
 - **WHEN** Discover is opened at a 320px viewport in dark theme
 - **THEN** stories stack in one column, the wall uses two columns, text and controls remain readable, and nothing overflows horizontally
+
+### Requirement: Topic suggestions
+
+Discover SHALL end with a section inviting visitors to suggest Collection topics. It SHALL offer an email link to the Slax Reader contact address and the existing feedback form. A signed-in visitor SHALL open the feedback form on the page; an anonymous visitor SHALL be asked to sign in first and returned to Discover.
+
+#### Scenario: Signed-in reader suggests a topic
+
+- **WHEN** a signed-in reader selects the feedback action in the suggestion section
+- **THEN** the existing feedback form opens on Discover and a submitted suggestion is stored as general feedback
+
+#### Scenario: Anonymous visitor suggests a topic
+
+- **WHEN** an anonymous visitor selects the feedback action
+- **THEN** the sign-in modal opens, while the email link remains available without signing in
 
 ### Requirement: Article display data
 

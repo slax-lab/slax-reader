@@ -14,6 +14,7 @@ Slax Reader now publishes several dozen editorially curated Collections, but nob
 - For a signed-in reader with a preference vector, blend their similarity to each Collection into that score, label the top unsubscribed Collections as recommended, and rank articles by similarity to their saved articles. Subscribed Collections are marked and moved after the others. The page still works when vectors are unavailable.
 - Reuse the existing subscribe action. An anonymous visitor who subscribes signs in through the existing modal and returns to `/discovery`, where the subscription completes automatically. Subscribing on Discover keeps the reader on the page instead of opening the Inbox.
 - Add a Discover entry to the Web library sidebar for every signed-in reader, with no Labs flag. List `/discovery` in the sitemap.
+- End the page with an invitation to suggest Collection topics, by email or through the existing feedback form. The form requires sign-in, so an anonymous visitor signs in first.
 - Pull request #675 is superseded. Its Labs flag, topic word list and card-dedup layout are not carried forward.
 
 ## Capabilities
@@ -29,7 +30,7 @@ Slax Reader now publishes several dozen editorially curated Collections, but nob
 ## Impact
 
 - API: a read-only, anonymously accessible `GET /v1/recommendations/discovery` route on the AI Worker's existing recommendation controller, a new ranking method on the existing recommendation service, two read queries and shared response types. No schema change, migration or new configuration variable.
-- Web: the new page, a Nitro proxy route, route, auth and sitemap rules, the sidebar entry, optional Discover props on the existing subscribe button, and English and Chinese strings.
+- Web: the new page, a Nitro proxy route, route, auth and sitemap rules, the sidebar entry, optional Discover props on the existing subscribe button, a topic-suggestion section that reuses the existing feedback form, and English and Chinese strings.
 - The existing subscribe button now loads the reader's profile before resuming a pending subscription. Email and passkey sign-in return without a loaded profile, so the documented resumption after sign-in previously did not run for them, on `/c/<code>` as well as on Discover.
 - Mobile, Extension and CLI are not affected. No Labs entry is added.
 

@@ -9,8 +9,8 @@
           </NuxtLink>
           <ClientOnly><ThemeSwitcher /></ClientOnly>
         </div>
-        <NuxtLink v-if="signedIn" class="dp-top-action" to="/bookmarks">{{ $t('page.discovery.library') }}</NuxtLink>
-        <button v-else class="dp-top-action is-primary" type="button" @click="signIn">{{ $t('page.discovery.sign_in') }}</button>
+        <NuxtLink v-if="signedIn" class="dp-button" to="/bookmarks">{{ $t('page.discovery.library') }}</NuxtLink>
+        <button v-else class="dp-button is-primary" type="button" @click="signIn">{{ $t('page.discovery.sign_in') }}</button>
       </div>
     </header>
 
@@ -18,10 +18,8 @@
       <section class="dp-mast">
         <p class="dp-kicker">{{ $t('page.discovery.kicker') }}</p>
         <h1 class="dp-title">{{ $t('page.discovery.masthead') }}</h1>
-        <p class="dp-lede">{{ personalized ? $t('page.discovery.lede_personalized', { count: collections.length }) : $t('page.discovery.lede', { count: collections.length }) }}</p>
         <p class="dp-dateline">
           <span>{{ dateline }}</span>
-          <span class="dp-dateline-mid">{{ $t('page.discovery.dateline_collections', { count: collections.length }) }}</span>
           <span>{{ $t('page.discovery.dateline_week', { count: weekTotal }) }}</span>
         </p>
       </section>
@@ -130,6 +128,15 @@
           </div>
         </section>
       </template>
+
+      <section class="dp-suggest" aria-labelledby="dp-suggest-heading">
+        <h2 id="dp-suggest-heading">{{ $t('page.discovery.suggest_title') }}</h2>
+        <p>{{ $t('page.discovery.suggest_desc') }}</p>
+        <div class="dp-suggest-actions">
+          <button class="dp-button is-primary" type="button" @click="suggestTopic">{{ $t('page.discovery.suggest_feedback') }}</button>
+          <a class="dp-button" :href="suggestMailto">{{ $t('page.discovery.suggest_email', { email: CONTACT_EMAIL }) }}</a>
+        </div>
+      </section>
     </main>
 
     <DiscoveryDrawer
@@ -161,7 +168,8 @@ import {
 
 import type { CollectionDiscovery, DiscoveryArticle } from '@slax-reader/contracts/collections'
 import { ClientOnly } from '#components'
-import { showLoginModal } from '~/components/Modal'
+import { showFeedbackModal, showLoginModal } from '~/components/Modal'
+import { useUserStore } from '~/stores/user'
 
 const { t, locale } = useI18n()
 
@@ -213,6 +221,19 @@ const closeCollection = () => {
 }
 
 const signIn = () => showLoginModal({ redirect: window.location.href })
+
+// The address the settings page lists; suggestions through the form need a session
+const CONTACT_EMAIL = 'reader@slax.com'
+const suggestMailto = `mailto:${CONTACT_EMAIL}?subject=${encodeURIComponent(t('page.discovery.suggest_mail_subject'))}`
+const suggestTopic = () => {
+  if (!signedIn.value) return signIn()
+  showFeedbackModal({
+    reportType: 'parse_error',
+    title: t('page.discovery.suggest_form_title'),
+    email: useUserStore().userInfo?.email || '',
+    params: { entry_point: 'inbox' }
+  })
+}
 
 const requestUrl = useRequestURL()
 const canonical = `${requestUrl.origin}/discovery`
@@ -294,31 +315,35 @@ onMounted(() => {
   }
 }
 
-.dp-top-action {
+.dp-button {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  min-height: 36px;
+  min-height: 40px;
   padding: 0 16px;
   border: 1px solid var(--slax-border-strong);
   border-radius: var(--slax-radius-sm);
   background: transparent;
   color: var(--slax-text-muted);
   cursor: pointer;
-  font-size: var(--slax-fs-meta);
+  font-size: 14px;
+  line-height: 1;
   text-decoration: none;
   white-space: nowrap;
+  transition: opacity var(--slax-dur-fast) ease;
 
   &:hover {
     color: var(--slax-text);
   }
 
+  // The app's primary button, as on the Collection subscribe action
   &.is-primary {
-    border-color: var(--slax-text);
-    background: var(--slax-text);
-    color: var(--slax-bg);
+    border-color: var(--slax-accent);
+    background: var(--slax-accent);
+    color: var(--slax-btn-text);
 
     &:hover {
+      color: var(--slax-btn-text);
       opacity: 0.9;
     }
   }
@@ -370,14 +395,6 @@ onMounted(() => {
   }
 }
 
-.dp-lede {
-  max-width: 560px;
-  margin: 0 auto;
-  color: var(--slax-text-muted);
-  font-size: var(--slax-fs-meta);
-  line-height: 1.75;
-}
-
 .dp-dateline {
   display: flex;
   justify-content: space-between;
@@ -389,12 +406,6 @@ onMounted(() => {
   color: var(--slax-text-muted);
   font-size: var(--slax-fs-tag);
   letter-spacing: 0.04em;
-
-  @media (max-width: 768px) {
-    .dp-dateline-mid {
-      display: none;
-    }
-  }
 }
 
 .dp-story-meta {
@@ -735,6 +746,49 @@ onMounted(() => {
       outline: 2px solid var(--slax-accent);
       outline-offset: 2px;
     }
+  }
+}
+
+// Topic suggestions
+.dp-suggest {
+  margin-top: 56px;
+  padding: 36px 32px;
+  border: 1px solid var(--slax-border);
+  border-radius: var(--slax-radius);
+  background: var(--slax-surface-solid);
+  text-align: center;
+
+  h2 {
+    margin: 0;
+    font-family: var(--slax-font-serif);
+    font-size: 24px;
+    font-weight: 600;
+  }
+
+  p {
+    max-width: 520px;
+    margin: 10px auto 0;
+    color: var(--slax-text-muted);
+    font-size: var(--slax-fs-meta);
+    line-height: 1.75;
+  }
+
+  @media (max-width: 768px) {
+    margin-top: 40px;
+    padding: 28px 18px;
+  }
+}
+
+.dp-suggest-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 12px;
+  margin-top: 20px;
+
+  .dp-button {
+    white-space: normal;
+    text-align: center;
   }
 }
 </style>

@@ -96,4 +96,38 @@ Screenshots of these states are attached to the pull request.
 
 ## Hands-on acceptance
 
-Pending. The change requester asked for the pull request before trying the implemented page, so it opens as a draft. The local environment above stays available. The pull request leaves draft after the change requester's hands-on acceptance (`DESIGN.md` §10.2) is recorded here.
+The change requester asked for the pull request before trying the implemented page, so it opened as a draft.
+
+### Round 1: December 8, 2026
+
+The change requester reviewed the page in the local environment and asked for five adjustments:
+
+1. Widen the Collection panel. It is now 560px wide on wide screens, up from 460px.
+2. Use the system button style for sign-in. The top-bar sign-in action now uses the app's primary button: accent fill, `--slax-btn-text` label, 40px high, as on the Collection subscribe action. The library link stays outlined.
+3. Remove the masthead description and 44 个合集持续更新. The dateline now shows only the date and 本周新收录 N 篇.
+4. Explain how the week counts are computed. See "Week counts" below.
+5. Add a topic-suggestion section at the bottom. It offers 提交建议, which opens the existing feedback form, and an email link to reader@slax.com with a prefilled subject.
+
+Checked in the local environment with the same imported data:
+
+- 1280px, light, anonymous: the masthead shows 2026年12月8日星期二 and 本周新收录 419 篇, with no description or Collection count. The sign-in button is accent-filled (`rgb(180, 88, 55)` with a `rgb(250, 248, 242)` label) and 40px high. The Collection panel measures 560px. The suggestion section renders below the wall. 提交建议 opens the sign-in modal, and the email link is `mailto:reader@slax.com?subject=Slax%20Reader%20%E5%90%88%E9%9B%86%E4%B8%BB%E9%A2%98%E5%BB%BA%E8%AE%AE`.
+- 390px, light: no horizontal overflow; the two suggestion buttons are 40px high and fit on one row.
+- 1280px, signed in as user `100000007`: 提交建议 opened the feedback form titled 建议一个合集主题, with follow-up through the reader's email. Submitting a test suggestion stored one `sr_user_report` row for user `100000007` with type `parse_error`.
+- `tests/unit/pages/discovery.spec.ts` covers both suggestion paths and the removed masthead text (8 tests). After these changes `pnpm web -- typecheck` passed, eslint on the changed files reported no errors, and `pnpm web -- test` passed 3,570 tests with 3 skipped. One test, `useSlaxRoutes.spec.ts`, timed out importing `#imports` while an unrelated Xcode build held the machine at a load average near 700. It passed alone twice; it also timed out under load in the earlier runs.
+
+Not changed: the feedback form keeps its generic placeholder (请描述你遇到的问题), and suggestions arrive as general feedback with `entry_point: inbox`, because `/v1/user/report` accepts only fixed entry points.
+
+#### Week counts
+
+A Collection's 本周 +N badge is `week_count`: its readable members whose stored `published_at` is within the last seven days and not in the future. The dateline total is the sum of `week_count` over the eligible Collections, so an article in two publishers' Collections counts twice. Both count publication time, not the time the publisher added the article.
+
+The stored publication time of many WeChat articles is the capture time. The panel and the stream already display the original minute that the snapshot kept in its description, which is why a Collection marked 本周 +20 can list articles from November. In the local data on December 8, 2026:
+
+- 419 members have a stored publication time in the last seven days; this is the dateline figure.
+- 308 remain when the WeChat original minute is used, as the page does for display; 111 WeChat articles are counted as new only because of their capture time.
+- 623 members were added in the last seven days.
+- The largest gaps: 它凭什么进博物馆 20 against 4, 新规落地清单, 县城来信 and 下班后学点啥 20 against 7, 专辑背后 and 早点地图 20 against 8.
+
+The counts were left as specified pending the change requester's decision on whether to count the original minute and whether to relabel 本周新收录, which reads as "added this week".
+
+Final acceptance is pending. The pull request leaves draft after the change requester confirms the page (`DESIGN.md` §10.2).

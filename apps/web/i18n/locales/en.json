@@ -1505,9 +1505,6 @@
       "nav": "Discover",
       "kicker": "SLAX READER · DISCOVER",
       "masthead": "Today's Front Page",
-      "lede": "The editors picked today's best reads from {count} collections. When a story catches your eye, subscribe to the collection it came from and stop searching.",
-      "lede_personalized": "Picked from {count} collections to match the articles you have saved. When a story catches your eye, subscribe to the collection it came from.",
-      "dateline_collections": "{count} collections, updated continuously",
       "dateline_week": "{count} new articles this week",
       "front_label": "Front page",
       "match": "Similar to your saves",
@@ -1536,7 +1533,13 @@
       "empty_title": "No collections to browse yet",
       "empty_desc": "Check back soon.",
       "seo_title": "Discover collections",
-      "seo_desc": "Browse topic collections and recent articles curated by Slax Reader. Subscribe and new articles arrive in your Inbox."
+      "seo_desc": "Browse topic collections and recent articles curated by Slax Reader. Subscribe and new articles arrive in your Inbox.",
+      "suggest_title": "What should we collect next?",
+      "suggest_desc": "Tell us the topics you want to read about, or the writers, publications and podcasts worth following. Good suggestions become new collections.",
+      "suggest_feedback": "Send a suggestion",
+      "suggest_email": "Email {email}",
+      "suggest_mail_subject": "Slax Reader collection topic suggestion",
+      "suggest_form_title": "Suggest a collection topic"
     }
   },
   "util": {

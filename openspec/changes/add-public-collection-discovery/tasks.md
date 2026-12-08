@@ -27,3 +27,11 @@
 - [x] 4.1 Run the API and Web type checks, lint, tests and `openspec validate --all --strict`.
 - [x] 4.2 Exercise anonymous browsing, anonymous subscribe with sign-in and return, signed-in personalized order and subscribed state, the filter, and light, dark and e-ink at 320px, 390px, 768px and desktop in the local environment. Record the evidence in `validation.md`.
 - [ ] 4.3 Prepare the running environment for the change requester's hands-on acceptance and record it before opening the pull request.
+
+## 5. Hands-on acceptance feedback, round 1
+
+- [x] 5.1 Widen the Collection panel on wide screens.
+- [x] 5.2 Give the sign-in action the app's primary button treatment.
+- [x] 5.3 Remove the masthead description and the Collection count from the dateline.
+- [x] 5.4 Add the topic-suggestion section with the email link and the feedback form, with tests.
+- [x] 5.5 Exercise the changes in the local environment at desktop and mobile widths and record them in `validation.md`.
