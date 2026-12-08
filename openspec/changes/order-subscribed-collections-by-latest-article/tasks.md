@@ -10,6 +10,6 @@ A separate design document is intentionally omitted: the change replaces orderin
 
 ## 2. Verification
 
-- [ ] 2.1 Run the affected web and API tests, the layer architecture test, typecheck and lint.
+- [x] 2.1 Run the affected web and API tests, the layer architecture test, typecheck and lint.
 - [ ] 2.2 In a running environment, back-fill an older article into a collection and confirm it sorts by its publication month on the collection page, and that a collection receiving a newer article moves to the front of the feed switcher without being opened; record the result in `validation.md`.
 - [ ] 2.3 Human hands-on acceptance of the collection page and feed switcher order before the pull request opens.
