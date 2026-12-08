@@ -8,6 +8,7 @@ import { getClientEventHeaders, getUserToken } from '~/utils/request'
 import { getTokenUserId } from '~/utils/sessionOwner'
 import { isVersionSkewError } from '~/utils/versionSkew'
 
+import { endpointProbeRows } from '@commons/frontend-utils/endpointRace'
 import { normalizeError, powerSyncLogError } from '@commons/frontend-utils/errorLog'
 import { createPowerSyncPlugin } from '@powersync/vue'
 import { createConsoleLogger, LogLevels, PowerSyncDatabase, type PowerSyncLogger, SyncStreamConnectionMethod } from '@powersync/web'
@@ -64,10 +65,13 @@ const syncContext = (host?: string) => ({
 // Observations must be attributable to a signed-in account; the plugin installs its session check.
 let hasObservableSession: () => boolean = () => false
 
+// Connection-scoped observations name the endpoint host the SDK was handed, never the endpoint itself.
+const endpointHost = (phase: string) => (syncHost && (phase === 'connect' || phase === 'stream') ? { endpoint_host: syncHost } : {})
+
 const emitPhase = (phase: 'token' | 'connect' | 'stream' | 'upload', outcome: 'success' | 'failure', properties: Record<string, unknown> = {}) => {
   try {
     if (!hasObservableSession()) return
-    useClientErrorLog().telemetry('powersync_phase', { observation_id: OBSERVATION_ID, phase, outcome, ...properties }, `${phase} ${outcome}`)
+    useClientErrorLog().telemetry('powersync_phase', { observation_id: OBSERVATION_ID, phase, outcome, ...endpointHost(phase), ...properties }, `${phase} ${outcome}`)
   } catch {
     // Telemetry is best effort.
   }
@@ -116,6 +120,7 @@ const claimWorkerLogReporter = () => {
 // failure, so a failure repeating faster than the window is still counted once per window.
 const SDK_DUPLICATE_WINDOW_MS = 1000
 const isStreamFailureLog = (message: string) => message === 'Sync error' || message.startsWith('Could not POST streaming')
+const isEndpointRaceFailure = (error: unknown) => typeof error === 'object' && error !== null && (error as { name?: unknown }).name === 'PowerSyncEndpointRaceError'
 
 // A token failure recorded by the tab claims the SDK's following "Sync error" for this long.
 const TOKEN_CLAIM_WINDOW_MS = 5000
@@ -161,10 +166,17 @@ const createPowerSyncLogger = (mode: PowerSyncWorkerMode): PowerSyncLogger => {
           return
         }
         syncFailureCount += 1
-        // The SDK fetches credentials inside its sync loop, so a failed token request also ends as "Sync error".
-        // That failure was already recorded as `token` where it happened (its tag does not survive the shared
-        // worker), so the log only drives the backoff.
-        if (!consumeClaimedTokenFailure()) {
+        // An endpoint race without a winner reaches the SDK as "Sync error"; its name survives the shared worker's
+        // relay, so the reporting tab records it here once, whichever tab ran the race.
+        if (isEndpointRaceFailure(error)) {
+          // The shared connection has no endpoint now, whichever tab last selected one.
+          syncHost = undefined
+          const capturedInfo = capturePowerSyncError('connector.endpointRace', captured, { worker_mode: mode, phase: 'connect', stage: 'endpoint_race' })
+          emitPhase('connect', 'failure', { stage: 'endpoint_race', ...(capturedInfo.fingerprint ? { error_fingerprint: capturedInfo.fingerprint } : {}) })
+        } else if (!consumeClaimedTokenFailure()) {
+          // The SDK fetches credentials inside its sync loop, so a failed token request also ends as "Sync error".
+          // That failure was already recorded as `token` where it happened (its tag does not survive the shared
+          // worker), so the log only drives the backoff.
           // A failure before any stream was established in this session cannot be a dropped stream.
           const phase = syncConnectedAt === undefined && !streamEstablished ? 'connect' : 'stream'
           const capturedInfo = capturePowerSyncError('sdk.logger', captured, { worker_mode: mode, phase }, syncHost)
@@ -394,17 +406,11 @@ export default defineNuxtPlugin({
     }
     const fetchToken = async () => {
       const authToken = await refreshPowerSyncUserToken()
-      const credentials = await fetchSyncCredentials({
+      return fetchSyncCredentials({
         baseUrl: cfg.DWEB_API_BASE_URL as string,
         authToken,
         onUnauthorized: () => recoverRejectedSession(authToken, false)
       })
-      try {
-        syncHost = new URL(credentials.endpoint).hostname
-      } catch {
-        syncHost = apiHostname()
-      }
-      return credentials
     }
     const connector = createConnector({
       fetchToken,
@@ -432,6 +438,26 @@ export default defineNuxtPlugin({
         emitPhase('token', 'failure', { ...(info.fingerprint ? { error_fingerprint: info.fingerprint } : {}), ...(info.ray ? { ray: info.ray } : {}) })
         claimTokenFailure()
       },
+      onEndpointSelected: endpoint => {
+        try {
+          syncHost = new URL(endpoint).hostname
+        } catch {
+          syncHost = apiHostname()
+        }
+      },
+      onEndpointRace: race => {
+        try {
+          if (race.aborted || !hasObservableSession()) return
+          const log = useClientErrorLog()
+          for (const row of endpointProbeRows(race)) log.telemetry('powersync_endpoint_probe', { observation_id: OBSERVATION_ID, ...row.properties }, row.label)
+        } catch {
+          // Telemetry is best effort.
+        }
+      },
+      // Recorded by the SDK logger when the following "Sync error" arrives, in the tab that reports worker logs.
+      onEndpointRaceFailed: () => {
+        syncHost = undefined
+      },
       onAcknowledged: (batchSize, durationMs) => emitPhase('upload', 'success', { step: 'acknowledge', batch_size: batchSize, duration_ms: durationMs }),
       onError: e => {
         const step = typeof e === 'object' && e !== null && (e as { step?: unknown }).step === 'acknowledge' ? 'acknowledge' : 'submit'
@@ -440,6 +466,13 @@ export default defineNuxtPlugin({
         powerSyncConsole.error('[powersync] uploadData failed:', e)
       }
     })
+    // Probes need no token: racing the cached candidates now overlaps the local database initialization below.
+    // An unreadable token skips the prewarm; startup keeps its normal fallback and the first attempt races itself.
+    try {
+      if (havePowerSyncUserToken()) connector.prewarm()
+    } catch {
+      // Startup decides what an unreadable token means.
+    }
 
     const createDatabase = (mode: PowerSyncWorkerMode) =>
       new PowerSyncDatabase({
@@ -632,7 +665,7 @@ export default defineNuxtPlugin({
               const hidden = typeof document !== 'undefined' && document.visibilityState === 'hidden'
               if (wasStreaming && !intentionalStop && !offlinePaused && !offline && !hidden) {
                 try {
-                  if (hasObservableSession()) useClientErrorLog().telemetry('powersync_connection_lost', { observation_id: OBSERVATION_ID, reason: 'stream_lost' }, 'stream_lost')
+                  if (hasObservableSession()) useClientErrorLog().telemetry('powersync_connection_lost', { observation_id: OBSERVATION_ID, reason: 'stream_lost', ...(syncHost ? { endpoint_host: syncHost } : {}) }, 'stream_lost')
                 } catch {}
               }
             }
@@ -687,6 +720,7 @@ export default defineNuxtPlugin({
         streamEstablished = false
         syncConnectedAt = undefined
         powerSyncConsole.info('[powersync] clearing local database for logout/account transition')
+        syncHost = undefined
         clearSyncCredsCache()
         try {
           await db.disconnectAndClear()

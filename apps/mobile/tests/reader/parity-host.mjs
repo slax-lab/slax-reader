@@ -7,6 +7,7 @@ import ts from 'typescript'
 import React, {act} from 'react'
 import * as contractConstants from '@slax-reader/contracts/const'
 import * as frontendErrorLog from '@commons/frontend-utils/errorLog'
+import * as frontendEndpointRace from '@commons/frontend-utils/endpointRace'
 import * as powersyncCommon from '@powersync/common'
 import * as emailAuthContracts from '@slax-reader/contracts/email-auth'
 import * as passkeyContracts from '@slax-reader/contracts/passkey'
@@ -44,6 +45,7 @@ export async function loadComponent(path, boundaries, globals = {}) {
     'react-native-logs': require('react-native-logs'),
     '@slax-reader/contracts/const': contractConstants,
     '@commons/frontend-utils/errorLog': frontendErrorLog,
+    '@commons/frontend-utils/endpointRace': frontendEndpointRace,
     '@powersync/common': powersyncCommon,
     '@slax-reader/contracts/pdf': {PDF_MAX_BYTES: 50 * 1024 * 1024},
     '@slax-reader/contracts/email-auth': emailAuthContracts,
