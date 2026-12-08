@@ -37,7 +37,7 @@ for (const startup of ['presented', 'interrupted-before-presentation', 'admitted
     './native-network.ts': {nativeNetwork: {read: async () => ({}), subscribe: () => () => {}}},
     '../native/reader-image': {loadReaderImage: async () => assert.fail('No image request expected in lifecycle fixture')},
     '../native/platform': {activateReaderResources: async () => {events.push('activate'); await resourcesReady;}, revokeReaderResources: async () => {events.push('revoke');}},
-    './connector.ts': {createSyncConnector: () => ({pause() {}, resume() {}, invalidate() {}, async prepareConnection() {return {endpoint: 'https://sync.example', token: 'synthetic'};}})},
+    './connector.ts': {createSyncConnector: () => ({pause() {}, resume() {}, invalidate() {}, rejectEndpoint() {}, async prepareConnection() {return {endpoint: 'https://sync.example', token: 'synthetic'};}})},
     './legacy-preferences.ts': {migrateLegacyPreferences: async () => {}}, './native-storage.ts': {loadLegacyBridge: () => bridge, nativePreferenceStorage: () => storage},
     './preferences.ts': {PreferenceStore, PREFERENCE_KEYS}, './repositories.ts': {MobileRepositories: class {constructor(lease) {this.lease = lease;}}},
     './schema.ts': {createMobileSchema: async () => ({}), SYNC_PARAMETERS: {}}, '@powersync/react-native': {PowerSyncDatabase: Database},

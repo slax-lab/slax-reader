@@ -44,7 +44,7 @@ function storedSession(values: PreferenceValues): Session | null {
     : null;
 }
 function clearTokens(values: PreferenceValues) {
-  [K.token, K.userId, K.syncToken, K.syncRefresh, K.syncEndpoint, K.syncApiOrigin, K.syncUserId, REAUTHENTICATION, SIGN_OUT_PENDING, '_slax_account_cleanup_required_v1'].forEach(key => delete values[key]);
+  [K.token, K.userId, K.syncToken, K.syncRefresh, K.syncEndpoint, K.syncEndpoints, K.syncApiOrigin, K.syncUserId, REAUTHENTICATION, SIGN_OUT_PENDING, '_slax_account_cleanup_required_v1'].forEach(key => delete values[key]);
 }
 
 export class SessionController implements SessionAuthority {
@@ -174,7 +174,7 @@ export class SessionController implements SessionAuthority {
         current();
         throwIfAborted(signal);
         if (expectedUserId !== undefined && (values[K.userId] !== expectedUserId || values[SIGN_OUT_PENDING] === true || values._slax_account_cleanup_required_v1 === true)) throw new SessionAccountMismatchError();
-        delete values[K.syncToken]; delete values[K.syncRefresh]; delete values[K.syncEndpoint]; delete values[K.syncApiOrigin]; delete values[K.syncUserId]; delete values[REAUTHENTICATION];
+        delete values[K.syncToken]; delete values[K.syncRefresh]; delete values[K.syncEndpoint]; delete values[K.syncEndpoints]; delete values[K.syncApiOrigin]; delete values[K.syncUserId]; delete values[REAUTHENTICATION];
         if (clear) values._slax_account_cleanup_required_v1 = true;
         values[K.token] = token; values[K.userId] = userId; values[K.lastRefresh] = String(refreshedAt);
         values._slax_session_revision_v1 = Number(values._slax_session_revision_v1 ?? 0) + 1;
@@ -207,7 +207,7 @@ export class SessionController implements SessionAuthority {
       if (values[K.token] !== token) return;
       alreadyRejected = values[REAUTHENTICATION] === true;
       values[REAUTHENTICATION] = true;
-      delete values[K.syncToken]; delete values[K.syncRefresh]; delete values[K.syncEndpoint]; delete values[K.syncApiOrigin]; delete values[K.syncUserId];
+      delete values[K.syncToken]; delete values[K.syncRefresh]; delete values[K.syncEndpoint]; delete values[K.syncEndpoints]; delete values[K.syncApiOrigin]; delete values[K.syncUserId];
       rejected = true;
     });
     if (!rejected || epoch !== this.requestEpoch) return false;
@@ -274,7 +274,7 @@ export class SessionController implements SessionAuthority {
           if (next[REAUTHENTICATION] === true) throw new ReauthenticationRequiredError();
           if (next[K.token] !== prior.token || next[K.userId] !== prior.userId) return;
           next[K.token] = token; next[K.lastRefresh] = String(Math.floor(this.now()));
-          delete next[K.syncToken]; delete next[K.syncRefresh]; delete next[K.syncEndpoint]; delete next[K.syncApiOrigin]; delete next[K.syncUserId];
+          delete next[K.syncToken]; delete next[K.syncRefresh]; delete next[K.syncEndpoint]; delete next[K.syncEndpoints]; delete next[K.syncApiOrigin]; delete next[K.syncUserId];
           accepted = true;
         });
         const session = storedSession(values);

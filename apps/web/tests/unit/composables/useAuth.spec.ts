@@ -448,7 +448,7 @@ describe('useAuth', () => {
 
       seed('.slax.dev', 'token', 'fresh-login-token')
       fetchMock.mockResolvedValue(new Response(JSON.stringify({ data: { token: 'sync-token', endpoint: 'https://sync.test' } }), { status: 200 }))
-      await expect(credentials()).resolves.toEqual({ token: 'sync-token', endpoint: 'https://sync.test' })
+      await expect(credentials()).resolves.toEqual({ token: 'sync-token', endpoint: 'https://sync.test', endpoints: ['https://sync.test'] })
       expect(fetchMock).toHaveBeenLastCalledWith('https://api.test/v1/sync/token', expect.objectContaining({
         headers: expect.objectContaining({ Authorization: 'Bearer fresh-login-token' })
       }))
