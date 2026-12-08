@@ -1,5 +1,24 @@
 # Verification
 
+## Subscription-only toolbar dot in Extension `1.17.7`
+
+- Yaojunchang exercised the subscription-only dot in the native Chromium demo on 2026-12-08 and confirmed the behavior.
+- The requester approved Extension version `1.17.7` on 2026-12-08.
+- The native Chromium extension displayed a completed save in the Popup with the toolbar dot off. A subscription update lit the dot with the Popup closed. Opening the Popup acknowledged the subscription, and a second completed save updated its visible row without changing the dot. New unread content in the same collection lit it again while the Popup was still open. The browser used a loopback account and bridge.
+- The regression tests failed against the previous save-triggered behavior and passed after the change. They cover save-only and mixed snapshots, an unread subscription outside the displayed slots, and a new subscription update racing the opening acknowledgement. All 165 Extension tests, Extension type checking, targeted ESLint, WXT Chromium build, and 219 strict OpenSpec checks passed.
+- After combining the toolbar change with PR #799, reran the native toolbar scenarios and the English and Chinese Popup save-feedback scenarios from the same `1.17.7` build. All passed with the loopback account, bridge, and save API.
+
+## Popup save feedback in Extension `1.17.6`
+
+- On 2026-12-07, Yaojunchang accepted the updated Chromium demo and approved opening the pull request after the saving states, retry and failure labels, and short unsupported-page message were finalized.
+- The requester approved the version increase to `1.17.6` on 2026-12-07.
+- Reproduced Collecting and the generic error in the native Chromium Popup by holding a bookmark save, then returning the API's `BLOCK_TARGET_URL` response from a loopback fixture. The English and Chinese runs showed their localized saving labels and specific unsupported-page guidance after the fix. Labs failures kept the reason and settings link.
+- The follow-up reproduced the old confirmation, lookup retry, and generic failure labels and verified the approved replacements in the same native popup in English and Chinese. The acceptance and current-reader labels remained disabled, the lookup retry remained actionable, and an acknowledged ordinary save still became View details after processing.
+- Verified the shortened unsupported-page message in the native Popup in both locales using a loopback `BLOCK_TARGET_URL` response.
+- Yaojunchang confirmed the English copy “Saving isn’t supported on this page.” in the PR follow-up. Rebuilt the extension, verified the exact copy in the native English Popup with a loopback policy rejection, and refreshed the PR capture.
+- While the same save was held, the browser's default motion setting produced three moving dots in the label color. Emulating reduced motion stopped the dot animation while keeping all three dots visible and retaining the saving label. The fixture used a local account, bridge, and bookmark API.
+- All 164 Extension tests, Extension type checking, the Chromium WXT build, and 219 strict OpenSpec checks passed. Targeted ESLint produced zero errors and one existing unused selector warning in Collect.
+
 ## Acknowledge the toolbar dot on opening the Popup in Extension `1.17.5`
 
 - Yaojunchang exercised the implemented `1.17.5` behavior in the native Chromium demo on 2026-12-07 and approved opening the pull request.

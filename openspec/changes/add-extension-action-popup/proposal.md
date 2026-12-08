@@ -60,3 +60,11 @@ On 2026-12-04, the requester asked to use the signed-in Web home route for Popup
 On 2026-12-07, Yaojunchang approved implementing the [Q8 tracking plan](https://github.com/slax-lab/slax-reader-event-tracking/pull/4) in a follow-up. Measure signed-in Popup views and clicks on its four registered controls with the first-party product events. Use existing server-side save receipts for the version comparison.
 
 The requester approved clearing the toolbar dot when the Popup actually opens. New subscription content and newly readable saves still light it, including reminders beyond the two visible slots.
+
+On 2026-12-07, the requester asked to use Saving after Save current page in English, improve feedback for pages rejected by the save policy, and investigate reports of stationary loading dots.
+
+The requester approved using Saved and Already saved in the toolbar Popup, simplifying the lookup retry label, and giving an ordinary save failure its own prompt. Notification wording and the loading dots retain their existing behavior.
+
+The requester noted that blocked pages such as the Reader homepage may have no underlying article. Use a short unsupported-page message for all policy rejections.
+
+On 2026-12-08, the requester limited the toolbar dot to unread updates from subscribed collections. Completed saves continue to appear in the Popup.

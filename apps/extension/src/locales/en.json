@@ -219,9 +219,11 @@
   "open_labs_in_settings": "Turn on in web settings ↗",
   "action_popup": {
     "save": "Save current page",
+    "saving": "Saving",
+    "save_accepted": "Saved",
     "open_bookmark": "View details",
-    "already_collected": "Already Collected",
-    "retry_bookmark_lookup": "Retry checking save status",
+    "already_saved": "Already saved",
+    "retry_bookmark_lookup": "Check save status again",
     "inbox": "Open Inbox",
     "notifications": "Notifications",
     "empty": "No notifications",
@@ -230,6 +232,8 @@
     "unavailable": "Notifications are unavailable",
     "saved": "saved",
     "new_content": "has updates",
+    "unsupported_page": "Saving isn’t supported on this page.",
+    "save_failed": "Couldn’t save this page. Try again.",
     "failed": "Could not complete this action. Try again."
   }
 }

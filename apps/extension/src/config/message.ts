@@ -150,4 +150,13 @@ export type ActionPopupBookmark =
   | { state: 'unsaved' | 'saving' | 'saved' | 'current-reader' }
   | { state: 'readable'; id: string }
 
-export type ActionPopupSubmission = { accepted: boolean; labMessage?: string }
+export type ActionPopupSubmission = { accepted: boolean; labMessage?: string; blockedUrl?: true }
+
+export type ActionPopupActionResponse = {
+  ok: boolean
+  redirected?: boolean
+  operation?: string
+  bookmark?: ActionPopupBookmark
+  labMessage?: string
+  blockedUrl?: true
+}
