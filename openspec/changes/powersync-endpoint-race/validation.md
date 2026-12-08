@@ -7,7 +7,7 @@
 | `/v1/sync/token` adds an endpoint list; released clients keep `endpoint` | verified (unit) | Not deployed: production returned `{token, endpoint}` on 2026-12-07, so the production runs below supplied `endpoints` client-side |
 | Both CDN front doors serve the same PowerSync service and hold a stream | verified (production) | One account, one location (Taipei edge POPs) |
 | Web races the CDN endpoints, uses the first to answer, cancels the rest, backs off when none answers | verified (production build, production API and sync service, real account) | Served by a local static server, not Cloudflare Pages |
-| Mobile owns the sync client, connects to the held winner and refreshes it in the background | verified on Android (Pixel 9 Pro Fold, Android 17, production) | No iOS run; on the device, reuse of the probe's connection by the stream could not be observed because the phone's traffic goes through an HTTP proxy |
+| Mobile owns the sync client, connects to the held winner and refreshes it in the background | verified on Android (Pixel 9 Pro Fold, Android 17, production) and an iOS 27.2 simulator (Release build 1.0.38 (813), production) | On the Android device, reuse of the probe's connection by the stream could not be observed because the phone's traffic goes through an HTTP proxy; on iOS the stream reused the winning probe's connection in every launch |
 | Each race is reported and shown in the monitor | verified (production lake) | Web rows were re-sent as probe rows; the Android device's rows reached the live card through the production Mobile ingest path |
 | Configuration in `slax-reader-config` | verified (the deploy loader `readConfig` accepts `prod`, `beta`, `main` with both CDN hosts and `dev` without the variable) | Local branch `chore/powersync-cdn-endpoints` (087f821), not pushed |
 
@@ -46,6 +46,23 @@ A local page bundled the real `apps/web/app/local-first/connector.ts` and `packa
 - Both down: `fetchCredentials` rejected with `PowerSyncEndpointRaceError`, `phase = connect`, `stage = endpoint_race`; only `onEndpointRaceFailed` fired (not `onCredentialsFailed`), and the cached credentials stayed.
 
 Earlier exploration on the same machine (single samples, design.md): the page and its SharedWorker share the connection pool; Mobile's native stacks reuse the probe's connection (iOS `URLSession` `isReusedConnection = true`; OkHttp 4.9.2 same connection id).
+
+## iOS simulator run (2026-12-08, account 18233)
+
+Release simulator build of `0e53da21`, 1.0.38 (813), on a dedicated iPhone 17 Pro simulator (iOS 27.2) created for the run and deleted afterwards. Substituted states, none committed:
+
+- The two test-only lines used for the Android device supplied `endpoints = [aws, cf]`, because production does not return the list yet.
+- The unsigned build was re-signed ad hoc with only the App Group entitlement, because the app keeps its preferences in the App Group container. The full app entitlements (Sign in with Apple, associated domains) make the simulator refuse an ad hoc signature (`OS_REASON_EXEC`).
+- The session was seeded into the App Group preferences with the production login token the change requester supplied. Simulator traffic went through the Mac's HTTP proxy.
+
+Every outcome below was read back from the production lake (`client_errors.errors`, `app = 'ios'`):
+
+- First launch after sign-in, no cached sync credentials: token from the API (491 ms); race won by cf at 760 ms with aws `cancelled`; the SDK's credential call took the cache; `connect success` (906 ms, `initial`) and `stream success` on cf; the Library synced.
+- Return to the foreground: the attempt connected to the held winner while the background race ran (cf won at 367 ms, aws cancelled); `connect success` on cf (390 ms, `reconnect`).
+- Cold relaunch with cached credentials and list: the attempt waited for a race (aws won at 581 ms), then `connect success` on aws (236 ms, `initial`).
+- One endpoint down (`https://127.0.0.1:9` and cf in the cached list): the first probe ended as `failure` after 145 ms, cf won at 851 ms, `connect success` on cf.
+- Both endpoints down (`127.0.0.1:9` and `:10`): each attempt recorded two `failure` probes and one `connect failure` with `stage = endpoint_race` and no `endpoint_host`, at +5 s, +10 s and +20 s. Every retry read the sync token from the cache (`credential_source = cache`) and requested none from the API; the cached token and list were unchanged afterwards, and the Library stayed readable. Restoring `[aws, cf]` reconnected on the next launch (cf won at 1463 ms, `connect success` on cf).
+- Connection reuse, from CFNetwork task logs (`CFNETWORK_DIAGNOSTICS=3`): in all five launches the `POST /sync/stream` task logged `now using Connection N` with the same `N` as the winning probe (Connection 4 for cf, Connection 3 for aws). On the first launch that connection was opened by the probe (connect 401 ms, TLS 305 ms); on the foreground return, the probe and the stream both reused the still-open connection.
 
 ## Automated checks
 
@@ -101,6 +118,6 @@ On 2026-12-08 the change requester approved the Mobile version increment: `apps/
 ## Gaps
 
 - The API's `endpoints` field was exercised by unit tests only; the production runs supplied the list client-side because the API is not deployed yet.
-- iOS (task 6.3): not run; no iPhone simulator is available on this machine.
+- iOS: run on a simulator, not on a physical iPhone; iOS 16/17 devices and cellular networks were not tested.
 - Android connection reuse: the phone routes through an HTTP proxy on this Mac whose connection list needs root, so whether the stream reused the probe's TLS connection was not observed on the device; the same OkHttp pattern reused the connection in the desktop check above. Cellular networks were not tested.
 - The two CDN hosts expose neither `cf-ray` nor `Timing-Allow-Origin`; Web failures on them carry no Ray ID or Resource Timing breakdown. Operator follow-up.
