@@ -6,6 +6,7 @@
 - The requester approved Extension version `1.17.7` on 2026-12-08.
 - The native Chromium extension displayed a completed save in the Popup with the toolbar dot off. A subscription update lit the dot with the Popup closed. Opening the Popup acknowledged the subscription, and a second completed save updated its visible row without changing the dot. New unread content in the same collection lit it again while the Popup was still open. The browser used a loopback account and bridge.
 - The regression tests failed against the previous save-triggered behavior and passed after the change. They cover save-only and mixed snapshots, an unread subscription outside the displayed slots, and a new subscription update racing the opening acknowledgement. All 165 Extension tests, Extension type checking, targeted ESLint, WXT Chromium build, and 219 strict OpenSpec checks passed.
+- After combining the toolbar change with PR #799, reran the native toolbar scenarios and the English and Chinese Popup save-feedback scenarios from the same `1.17.7` build. All passed with the loopback account, bridge, and save API.
 
 ## Popup save feedback in Extension `1.17.6`
 
