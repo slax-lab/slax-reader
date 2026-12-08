@@ -1,10 +1,10 @@
 // PowerSync 后端连接器 —— 移植 slax-reader-client 的 PowerSync.kt（Connector）。
-// fetchCredentials → POST /v1/sync/token，并在多个候选端点间竞速选出本次连接的 endpoint；
+// fetchCredentials → POST /v1/sync/token, then races the candidate endpoints to choose this connection's endpoint;
 // uploadData → getCrudBatch → diffChanges → POST /v1/sync/changes。
 // 与后端 SyncChangeItem 1:1（table/id/op/data/preData）。后端把 data 当 Record<string,string>，
 // metadata 的嵌套变更要拆成点路径（metadata.tags / metadata.share.is_enable）才命中后端解析分支。
-import { type AbstractPowerSyncDatabase, type CrudEntry, type PowerSyncBackendConnector, type PowerSyncCredentials, UpdateType } from '@powersync/web'
 import { endpointCandidates, type EndpointRace, type ProbeFetch, raceEndpoints } from '@commons/frontend-utils/endpointRace'
+import { type AbstractPowerSyncDatabase, type CrudEntry, type PowerSyncBackendConnector, type PowerSyncCredentials, UpdateType } from '@powersync/web'
 
 interface ShareSettings {
   is_enable?: boolean
@@ -85,7 +85,7 @@ export interface SyncCredentialsResponse {
 }
 
 export interface CreateConnectorOptions {
-  // 调 /v1/sync/token，返回后端的 { token, endpoint, endpoints }
+  // Calls /v1/sync/token and returns the backend's { token, endpoint, endpoints }.
   fetchToken: () => Promise<SyncCredentialsResponse>
   // POST /v1/sync/changes
   uploadChanges: (changes: SyncChangeItem[]) => Promise<void>
@@ -262,11 +262,11 @@ export function createConnector(opts: CreateConnectorOptions): RefreshablePowerS
     },
 
     async fetchCredentials(): Promise<PowerSyncCredentials | null> {
-      // 并发去重：PowerSync 建连时会并发调用多次，合并成一次 /v1/sync/token 与一次竞速
+      // PowerSync calls this several times concurrently while connecting; the calls share one /v1/sync/token request and one race.
       if (inflight) return inflight
       inflight = (async () => {
         try {
-          // token 24h 有效：持久化到 localStorage，刷新页面也复用，临近过期才重新拉
+          // The token is valid for 24 h: it is kept in localStorage, reused across reloads and fetched again only near expiry.
           const cached = loadStoredCreds()
           const cachedCandidates = cached ? endpointCandidates(cached.endpoint, cached.endpoints) : []
           const cachedOwner = cached ? tokenOwner(cached.token) : ''

@@ -1,4 +1,4 @@
-import { endpointCandidates, endpointProbeRows, raceEndpoints, type ProbeFetch } from '@commons/frontend-utils/endpointRace'
+import { endpointCandidates, endpointProbeRows, type ProbeFetch, raceEndpoints } from '@commons/frontend-utils/endpointRace'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 const A = 'https://a.sync.test'
@@ -36,8 +36,11 @@ afterEach(() => {
 })
 
 describe('endpoint candidates', () => {
-  it('keeps absolute URLs with the endpoint scheme, in order and without duplicates', () => {
+  it('keeps origins with the endpoint scheme, in order and without duplicates', () => {
     expect(endpointCandidates(A, [B, 'http://c.sync.test', 'not a url', B, 7, A])).toEqual([B, A])
+  })
+  it('keeps only origins, so an entry with a path, query or trailing slash is dropped', () => {
+    expect(endpointCandidates(A, [`${B}/sync`, `${B}?x=1`, `${B}/`, B])).toEqual([B])
   })
   it('falls back to the endpoint when the list is absent or nothing valid remains', () => {
     expect(endpointCandidates(A)).toEqual([A])

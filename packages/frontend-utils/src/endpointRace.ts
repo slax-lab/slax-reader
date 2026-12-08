@@ -30,7 +30,7 @@ export type ProbeFetch = (url: string, init: { method: 'GET'; cache: 'no-store';
 
 export const ENDPOINT_RACE_TIMEOUT_MS = 10_000
 
-/** Absolute URLs sharing `endpoint`'s scheme, in order and without duplicates; `[endpoint]` when none remain. */
+/** Origins (no path, query or fragment) sharing `endpoint`'s scheme, in order and without duplicates; `[endpoint]` when none remain. */
 export function endpointCandidates(endpoint: string, endpoints?: unknown): string[] {
   let protocol: string | undefined
   try {
@@ -43,7 +43,8 @@ export function endpointCandidates(endpoint: string, endpoints?: unknown): strin
     for (const value of endpoints) {
       if (typeof value !== 'string' || candidates.includes(value)) continue
       try {
-        if (new URL(value).protocol === protocol) candidates.push(value)
+        const url = new URL(value)
+        if (url.protocol === protocol && url.origin === value) candidates.push(value)
       } catch {
         // Not an absolute URL.
       }

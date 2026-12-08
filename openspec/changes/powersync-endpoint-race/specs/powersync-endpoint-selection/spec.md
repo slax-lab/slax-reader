@@ -8,7 +8,7 @@ Let Web and Mobile clients pick the fastest reachable of several equivalent Powe
 
 ### Requirement: Clients choose one candidate endpoint per connection
 
-An authenticated Web or Mobile client SHALL derive its candidate list from the credential response's `endpoints`, keeping only absolute URLs whose scheme matches `endpoint`'s, in order, without duplicates. When the list is absent or nothing valid remains, the candidates SHALL be `[endpoint]`. With two or more candidates, a race SHALL send one unauthenticated `GET <candidate>/probes/liveness` request to every candidate at the same time, without cookies, credentials or cached responses, through the same HTTP client that carries the PowerSync stream. The first candidate to answer with a 2xx status SHALL win and every request still pending SHALL be aborted at that moment. A candidate that answers with a non-2xx status or fails at the network level SHALL drop out while the others continue. Only the endpoint handed to the PowerSync SDK SHALL receive synchronization requests; every other candidate SHALL receive only liveness requests. The token SHALL NOT be sent to any probe, and token acquisition, caching and refresh SHALL keep their existing behavior.
+An authenticated Web or Mobile client SHALL derive its candidate list from the credential response's `endpoints`, keeping only origins (absolute URLs without a path, query or fragment) whose scheme matches `endpoint`'s, in order, without duplicates. When the list is absent or nothing valid remains, the candidates SHALL be `[endpoint]`. With two or more candidates, a race SHALL send one unauthenticated `GET <candidate>/probes/liveness` request to every candidate at the same time, without cookies, credentials or cached responses, through the same HTTP client that carries the PowerSync stream. The first candidate to answer with a 2xx status SHALL win and every request still pending SHALL be aborted at that moment. A candidate that answers with a non-2xx status or fails at the network level SHALL drop out while the others continue. Only the endpoint handed to the PowerSync SDK SHALL receive synchronization requests; every other candidate SHALL receive only liveness requests. The token SHALL NOT be sent to any probe, and token acquisition, caching and refresh SHALL keep their existing behavior.
 
 Web SHALL start a race from a candidate list cached from an earlier credential response as soon as the PowerSync plugin creates its connector, in parallel with local database initialization and any token request. The next connection attempt SHALL use that race instead of starting another, and each race result SHALL serve one connection attempt. Without a cached list the race SHALL start once the credential response arrives.
 
@@ -51,7 +51,7 @@ Mobile SHALL keep the winner of its latest race, scoped to the account and API o
 - **THEN** no liveness request is sent and the SDK connects to that endpoint exactly as before this change
 
 #### Scenario: Malformed entries
-- **WHEN** `endpoints` contains an entry that is not an absolute URL with `endpoint`'s scheme, or repeats an entry
+- **WHEN** `endpoints` contains an entry that is not an origin with `endpoint`'s scheme, or repeats an entry
 - **THEN** that entry is not raced and the remaining candidates are
 
 #### Scenario: Mobile local development endpoint
@@ -88,7 +88,7 @@ When an attempt waits for a race and no candidate answers with a 2xx status with
 
 ### Requirement: Every race measurement is reported
 
-For each race with two or more candidates, an authenticated top-level Web session or Mobile app session SHALL record one `powersync_endpoint_probe` telemetry row per candidate in `client_errors.errors`, with `message` starting `powersync_endpoint_probe ` followed by the result. Each row SHALL carry a `race_id` shared by the rows of that race, `endpoint_host`, `candidate_count`, `position` (the candidate's zero-based index in the list), and `result`: `win` for the selected candidate, `cancelled` for a request aborted because another candidate won, `failure` for a non-2xx status or network failure, and `timeout` for a request still pending at the deadline. `win` and `failure` rows SHALL carry `duration_ms`, the elapsed milliseconds from the race start to the response or failure; a `failure` row with a response SHALL carry its `status`. `cancelled` and `timeout` rows SHALL omit `duration_ms`. Every `powersync_phase` row for `connect` or `stream` and every `powersync_connection_lost` row on a connection to a raced endpoint SHALL carry that endpoint's `endpoint_host`. Rows SHALL contain only the host, never the full URL, token or response body, and SHALL follow the attribution, bounds and best-effort delivery of the other PowerSync telemetry rows.
+For each race with two or more candidates, an authenticated top-level Web session or Mobile app session SHALL record one `powersync_endpoint_probe` telemetry row per candidate in `client_errors.errors`, with `message` starting `powersync_endpoint_probe ` followed by the result. Each row SHALL carry a `race_id` shared by the rows of that race, `endpoint_host`, `candidate_count`, `position` (the candidate's zero-based index in the list), and `result`: `win` for the selected candidate, `cancelled` for a request aborted because another candidate won, `failure` for a non-2xx status or network failure, and `timeout` for a request still pending at the deadline. `win` and `failure` rows SHALL carry `duration_ms`, the elapsed milliseconds from the race start to the response or failure; a `failure` row with a response SHALL carry its `status`. `cancelled` and `timeout` rows SHALL omit `duration_ms`. Every `powersync_phase` row for `connect` or `stream` and every `powersync_connection_lost` row that a client records on a connection to an endpoint it selected SHALL carry that endpoint's `endpoint_host`. On Web, when several tabs share one sync worker, only the tab whose connector the worker asked selects the endpoint; the other tabs' rows MAY omit `endpoint_host` or carry the endpoint that tab selected for its own last attempt. Rows SHALL contain only the host, never the full URL, token or response body, and SHALL follow the attribution, bounds and best-effort delivery of the other PowerSync telemetry rows.
 
 #### Scenario: A race with a winner
 - **WHEN** a race over two candidates selects the second after 420 ms
@@ -100,7 +100,7 @@ For each race with two or more candidates, an authenticated top-level Web sessio
 
 #### Scenario: A connection on the selected endpoint
 - **WHEN** the stream on the selected endpoint connects, applies a download cycle, or is lost
-- **THEN** its `connect`, `stream` and `powersync_connection_lost` rows carry the selected `endpoint_host`
+- **THEN** the `connect`, `stream` and `powersync_connection_lost` rows of the client that selected the endpoint carry the selected `endpoint_host`
 
 #### Scenario: No race was run
 - **WHEN** a client connects with a single candidate
