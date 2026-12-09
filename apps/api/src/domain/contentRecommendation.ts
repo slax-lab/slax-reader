@@ -7,14 +7,16 @@ import { cosineSimilarity, MMR_CANDIDATES, MMR_LAMBDA, mmrSelect, NATIVE_TOP_K, 
 import {
   daysBefore,
   decodeEntities,
+  discoveryCover,
   discoveryExcerpt,
+  discoveryWeekStart,
   discoveryPublishedAt,
-  DISCOVERY_PREVIEWS,
+  DISCOVERY_LATEST,
   DISCOVERY_PUBLISHED_DAYS,
   DISCOVERY_RECENT_DAYS,
   DISCOVERY_RECOMMENDED,
-  DISCOVERY_STREAM_CANDIDATES,
-  DISCOVERY_WEEK_DAYS,
+  DISCOVERY_SCAN,
+  DISCOVERY_STREAM_PER_COLLECTION,
   discoveryBaseScores,
   isDiscoveryEligible,
   orderDiscoveryCollections,
@@ -22,7 +24,7 @@ import {
   rankDiscoveryArticles
 } from '../utils/discoveryRanking'
 import type { CollectionDiscovery, DiscoveryArticlePreview } from '@slax-reader/contracts/collections'
-import type { DiscoveryMemberRow } from '../infra/repository/dbContentRecommendation'
+import type { DiscoveryRow } from '../infra/repository/dbContentRecommendation'
 
 export interface ArticleRecommendationPreview {
   id: number
@@ -52,13 +54,17 @@ export interface RecommendationResult<T> {
   reason?: 'cold_start' | 'no_public_candidates'
 }
 
-function discoveryArticle(member: DiscoveryMemberRow): DiscoveryArticlePreview {
+// The time the Collection page shows; a republished member keeps its original star
+const addedAt = (member: DiscoveryRow) => member.starred_at ?? member.created_at
+
+function discoveryArticle(member: DiscoveryRow): DiscoveryArticlePreview {
   return {
     bookmark_uuid: member.uuid,
-    title: decodeEntities(member.title),
+    title: decodeEntities(member.alias_title || member.title),
     site_name: member.site_name,
     url: member.target_url,
-    cover: /^https?:\/\//i.test(member.cover ?? '') ? member.cover : '',
+    added_at: new Date(addedAt(member)).toISOString(),
+    cover: discoveryCover(member.cover),
     excerpt: discoveryExcerpt(member.excerpt),
     published_at: discoveryPublishedAt(member.excerpt, member.published_at).toISOString()
   }
@@ -86,26 +92,64 @@ export class ContentRecommendationService {
     @inject(VectorMaintenanceService) private vectors: VectorMaintenanceService
   ) {}
 
-  /** The public Discover page over publisher Collections; viewer 0 is anonymous. */
+  /**
+   * The public Discover page over publisher Collections; viewer 0 is anonymous. One read gets every Collection's stored
+   * counts and its newest members; a signed-in viewer adds one read of their subscriptions.
+   */
   async discovery(viewerId: number, publisherIds: number[], now = Date.now()): Promise<CollectionDiscovery> {
     const signedIn = viewerId > 0
     const result: CollectionDiscovery = { signed_in: signedIn, personalized: false, generated_at: new Date(now).toISOString(), collections: [], articles: [] }
-    const pool = (
-      await this.repo.getDiscoveryCollections(publisherIds, viewerId, { recentSince: daysBefore(now, DISCOVERY_RECENT_DAYS), weekSince: daysBefore(now, DISCOVERY_WEEK_DAYS) })
-    ).filter(row => isDiscoveryEligible(row, now))
-    if (!pool.length) return result
-    const ids = pool.map(row => row.id)
-    const streamIds = pool.filter(row => !row.followed).map(row => row.id)
-    const window = { addedSince: daysBefore(now, DISCOVERY_RECENT_DAYS), publishedSince: daysBefore(now, DISCOVERY_PUBLISHED_DAYS) }
-    const [previews, candidates, collectionVectors, preference] = await Promise.all([
-      this.repo.getDiscoveryMembers(ids, DISCOVERY_PREVIEWS),
-      this.repo.getDiscoveryMembers(streamIds, DISCOVERY_STREAM_CANDIDATES, { viewerId: signedIn ? viewerId : undefined, window }),
-      this.vectors.readCollections(ids).catch(error => {
-        console.error('[discovery] collection vectors unavailable', error)
-        return null
-      }),
+    const [rows, followedIds, preference] = await Promise.all([
+      this.repo.getDiscovery(publisherIds, DISCOVERY_SCAN),
+      signedIn ? this.repo.getFollowedCollectionIds(viewerId) : Promise.resolve([]),
       signedIn ? this.discoveryPreference(viewerId) : Promise.resolve({ vector: null, failed: false })
     ])
+    const followed = new Set(followedIds)
+    // Every row carries its Collection's statistics; members are ordered by added time, newest first
+    const latest = new Map<number, DiscoveryRow[]>()
+    for (const row of rows) latest.set(row.collection_id, [...(latest.get(row.collection_id) ?? []), row])
+    const time = (value: Date | string) => new Date(value).getTime()
+    const weekStart = discoveryWeekStart(now)
+    const pool = [...latest.values()]
+      .map(unordered => {
+        const members = unordered.sort((a, b) => time(addedAt(b)) - time(addedAt(a)))
+        const newest = members.slice(0, DISCOVERY_LATEST)
+        const stats = members[0]
+        return {
+          ...stats,
+          id: stats.collection_id,
+          member_count: stats.member_count ?? 0,
+          subscriber_count: stats.subscriber_count ?? 0,
+          // A count kept from an earlier week is stale; the next addition restarts it
+          week_count: stats.last_weekly_at && time(stats.last_weekly_at) >= weekStart ? (stats.last_weekly_count ?? 0) : 0,
+          followed: followed.has(stats.collection_id),
+          last_added_at: addedAt(stats),
+          newest_published_at: newest.reduce((latest, member) => (time(member.published_at) > time(latest) ? member.published_at : latest), newest[0].published_at),
+          newest,
+          members
+        }
+      })
+      .filter(row => isDiscoveryEligible(row, now))
+    if (!pool.length) return result
+    const ids = pool.map(row => row.id)
+    const addedSince = daysBefore(now, DISCOVERY_RECENT_DAYS).getTime()
+    const publishedSince = daysBefore(now, DISCOVERY_PUBLISHED_DAYS).getTime()
+    const recent = (member: DiscoveryRow) => {
+      const published = discoveryPublishedAt(member.excerpt, member.published_at).getTime()
+      return time(addedAt(member)) >= addedSince && published >= publishedSince && published <= now
+    }
+    // Each Collection offers its newest recent members, those with a cover first, so the front page has pictures
+    const candidates = pool
+      .filter(row => !row.followed)
+      .flatMap(row => {
+        const members = row.members.filter(recent)
+        const covered = members.filter(member => discoveryCover(member.cover))
+        return [...covered, ...members.filter(member => !covered.includes(member))].slice(0, DISCOVERY_STREAM_PER_COLLECTION)
+      })
+    const collectionVectors = await this.vectors.readCollections(ids).catch(error => {
+      console.error('[discovery] collection vectors unavailable', error)
+      return null
+    })
 
     const base = discoveryBaseScores(pool, now)
     // Affinity is min-max normalized, so it carries a signal only across at least two Collection vectors
@@ -126,14 +170,13 @@ export class ContentRecommendationService {
       code: row.collection_code,
       name: row.display_name,
       description: row.description,
+      avatar: row.avatar && /^https?:\/\//i.test(row.avatar) ? row.avatar : '',
       article_count: row.member_count,
-      recent_count: row.recent_count,
       week_count: row.week_count,
       subscriber_count: row.subscriber_count,
-      last_added_at: row.last_added_at ? new Date(row.last_added_at).toISOString() : '',
       followed: row.followed,
       recommended: recommended.has(row.id),
-      previews: previews.filter(member => member.collection_id === row.id).map(discoveryArticle)
+      previews: row.newest.map(discoveryArticle)
     }))
 
     const articleVectors =

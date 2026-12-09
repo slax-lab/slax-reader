@@ -1505,8 +1505,7 @@
     },
     "discovery": {
       "nav": "发现",
-      "kicker": "SLAX READER · 发现",
-      "masthead": "今日头版",
+      "masthead": "Daily Reader",
       "dateline_week": "本周新收录 {count} 篇",
       "front_label": "头条",
       "match": "和你的收藏相近",
@@ -1531,17 +1530,18 @@
       "close": "关闭",
       "toast_subscribed": "已订阅，新文章会出现在 Inbox",
       "sign_in": "登录",
-      "library": "我的书库",
+      "library": "My Inbox",
       "empty_title": "暂时没有可以浏览的合集",
       "empty_desc": "稍后再来看看。",
       "seo_title": "发现合集",
       "seo_desc": "浏览 Slax Reader 编辑持续更新的主题合集和最新文章，订阅后新文章会自动进入你的 Inbox。",
       "suggest_title": "想看什么主题的合集？",
-      "suggest_desc": "告诉我们你想读的主题，或者值得收录的作者、媒体和播客。合适的建议会被做成新的合集。",
       "suggest_feedback": "提交建议",
       "suggest_email": "发邮件到 {email}",
       "suggest_mail_subject": "Slax Reader 合集主题建议",
-      "suggest_form_title": "建议一个合集主题"
+      "suggest_form_title": "建议一个合集主题",
+      "drawer_loading": "正在加载文章…",
+      "drawer_failed": "文章暂时加载不出来，可以打开合集页查看。"
     }
   },
   "util": {

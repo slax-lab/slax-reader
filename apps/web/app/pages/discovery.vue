@@ -16,7 +16,6 @@
 
     <main class="dp-shell">
       <section class="dp-mast">
-        <p class="dp-kicker">{{ $t('page.discovery.kicker') }}</p>
         <h1 class="dp-title">{{ $t('page.discovery.masthead') }}</h1>
         <p class="dp-dateline">
           <span>{{ dateline }}</span>
@@ -30,9 +29,16 @@
       </section>
 
       <template v-else>
-        <section v-if="front.lead" class="dp-lead" :aria-label="$t('page.discovery.front_label')">
-          <a class="dp-lead-art" :href="articleHref(front.lead)" target="_blank" rel="noopener noreferrer" tabindex="-1" aria-hidden="true">
-            <DiscoveryArt :src="front.lead.cover" :color="coverColor(front.lead.collection_code)" :mark="markOf(front.lead)" eager />
+        <section v-if="front.lead" class="dp-lead" :class="{ 'is-text': !leadPictured }" :aria-label="$t('page.discovery.front_label')">
+          <a v-if="leadPictured" class="dp-lead-art" :href="articleHref(front.lead)" target="_blank" rel="noopener noreferrer" tabindex="-1" aria-hidden="true">
+            <DiscoveryArt
+              :src="front.lead.cover"
+              :color="coverColor(front.lead.collection_code)"
+              :avatar="collectionOf(front.lead)?.avatar"
+              :mark="markOf(front.lead)"
+              eager
+              @unusable="failCover(front.lead!.cover)"
+            />
           </a>
           <div class="dp-lead-text">
             <DiscoveryCollectionChip
@@ -55,7 +61,13 @@
         <section v-if="front.secondary.length" class="dp-secondary">
           <article v-for="article in front.secondary" :key="article.bookmark_uuid" class="dp-story">
             <a class="dp-story-art" :href="articleHref(article)" target="_blank" rel="noopener noreferrer" tabindex="-1" aria-hidden="true">
-              <DiscoveryArt :src="article.cover" :color="coverColor(article.collection_code)" :mark="markOf(article)" />
+              <DiscoveryArt
+                :src="article.cover"
+                :color="coverColor(article.collection_code)"
+                :avatar="collectionOf(article)?.avatar"
+                :mark="markOf(article)"
+                @unusable="failCover(article.cover)"
+              />
             </a>
             <DiscoveryCollectionChip
               v-if="collectionOf(article)"
@@ -80,9 +92,13 @@
           </div>
           <ul class="dp-strip">
             <li v-for="article in front.rest" :key="article.bookmark_uuid" class="dp-strip-item">
-              <a class="dp-strip-art" :href="articleHref(article)" target="_blank" rel="noopener noreferrer" tabindex="-1" aria-hidden="true">
-                <DiscoveryArt :src="article.cover" :color="coverColor(article.collection_code)" :mark="markOf(article)" />
+              <a v-if="hasCover(article)" class="dp-strip-art" :href="articleHref(article)" target="_blank" rel="noopener noreferrer" tabindex="-1" aria-hidden="true">
+                <DiscoveryArt :src="article.cover" @unusable="failCover(article.cover)" />
               </a>
+              <!-- Without a picture the title takes the frame, so the row keeps its rhythm -->
+              <h3 v-else class="dp-strip-card" :style="{ '--card-color': coverColor(article.collection_code) }">
+                <a :href="articleHref(article)" target="_blank" rel="noopener noreferrer">{{ article.title || article.url }}</a>
+              </h3>
               <DiscoveryCollectionChip
                 v-if="collectionOf(article)"
                 :collection="collectionOf(article)!"
@@ -91,7 +107,7 @@
                 placement="strip"
                 @open="openCollection(article.collection_code, $event)"
               />
-              <h3 class="dp-strip-title"><a :href="articleHref(article)" target="_blank" rel="noopener noreferrer">{{ article.title || article.url }}</a></h3>
+              <h3 v-if="hasCover(article)" class="dp-strip-title"><a :href="articleHref(article)" target="_blank" rel="noopener noreferrer">{{ article.title || article.url }}</a></h3>
               <p class="dp-story-meta">
                 <span v-if="article.reason === 'interest'" class="dp-match">{{ $t('page.discovery.match') }}</span>
                 <span>{{ articleMeta(article) }}</span>
@@ -117,7 +133,7 @@
               :key="collection.code"
               :collection="collection"
               :subscribed="isFollowed(collection.code)"
-              :now="now"
+              :now="clientNow"
               @open="openCollection(collection.code, $event)"
               @update="value => setFollowed(collection.code, value)"
             />
@@ -131,7 +147,6 @@
 
       <section class="dp-suggest" aria-labelledby="dp-suggest-heading">
         <h2 id="dp-suggest-heading">{{ $t('page.discovery.suggest_title') }}</h2>
-        <p>{{ $t('page.discovery.suggest_desc') }}</p>
         <div class="dp-suggest-actions">
           <button class="dp-button is-primary" type="button" @click="suggestTopic">{{ $t('page.discovery.suggest_feedback') }}</button>
           <a class="dp-button" :href="suggestMailto">{{ $t('page.discovery.suggest_email', { email: CONTACT_EMAIL }) }}</a>
@@ -142,7 +157,7 @@
     <DiscoveryDrawer
       :collection="openCode ? byCode.get(openCode) ?? null : null"
       :subscribed="openCode ? isFollowed(openCode) : false"
-      :now="now"
+      :now="clientNow"
       @close="closeCollection"
       @update="value => openCode && setFollowed(openCode, value)"
     />
@@ -181,9 +196,21 @@ const now = computed(() => Date.parse(discovery.value.generated_at) || Date.now(
 const signedIn = computed(() => discovery.value.signed_in)
 const personalized = computed(() => discovery.value.personalized)
 const collections = computed(() => discovery.value.collections)
-const front = computed(() => discoveryFrontPage(discovery.value.articles))
+
+// A cover's size is known only once the browser loads it; one that fails gives its slot to the next article with a cover
+const failedCovers = ref(new Set<string>())
+const failCover = (url: string) => {
+  failedCovers.value = new Set(failedCovers.value).add(url)
+}
+const hasCover = (article: DiscoveryArticle) => !!article.cover && !failedCovers.value.has(article.cover)
+const front = computed(() => discoveryFrontPage(discovery.value.articles, failedCovers.value))
+const leadPictured = computed(() => !!front.value.lead && hasCover(front.value.lead))
+
 const weekTotal = computed(() => collections.value.reduce((sum, collection) => sum + collection.week_count, 0))
-const dateline = computed(() => new Intl.DateTimeFormat(locale.value === 'zh' ? 'zh-CN' : 'en-US', { dateStyle: 'full' }).format(new Date(now.value)))
+// The week count runs from Monday in Asia/Shanghai, so the dateline uses that zone on the server and in the browser
+const dateline = computed(() => new Intl.DateTimeFormat(locale.value === 'zh' ? 'zh-CN' : 'en-US', { dateStyle: 'full', timeZone: 'Asia/Shanghai' }).format(new Date(now.value)))
+// Relative day labels use the reader's time zone, so they appear once the page runs in the browser
+const clientNow = ref(0)
 
 const query = ref('')
 const wall = computed(() => collections.value.filter(collection => matchesDiscoveryQuery(collection, query.value)))
@@ -204,7 +231,7 @@ const setFollowed = (code: string, value: boolean) => {
 }
 
 const articleHref = (article: DiscoveryArticle) => `/b/${article.bookmark_uuid}`
-const articleMeta = (article: DiscoveryArticle) => [discoveryArticleSource(article), discoveryUpdatedLabel(t, article.published_at, now.value)].filter(Boolean).join(' · ')
+const articleMeta = (article: DiscoveryArticle) => [discoveryArticleSource(article), discoveryUpdatedLabel(t, article.published_at, clientNow.value)].filter(Boolean).join(' · ')
 
 // The panel returns focus to the control that opened it
 const openCode = ref('')
@@ -249,11 +276,15 @@ useSchemaOrg([
 ])
 
 onMounted(() => {
+  clientNow.value = Date.now()
   eventLog({ event_name: 'screen_viewed', properties: { screen_name: 'discovery', signed_in: signedIn.value, personalized: personalized.value } })
 })
 </script>
 
 <style lang="scss" scoped>
+// Wider than the app shell, so large windows show more of the wall and the strip
+$page-width: 1440px;
+
 .discovery-page {
   min-height: 100vh;
   background: var(--slax-bg);
@@ -277,7 +308,7 @@ onMounted(() => {
   align-items: center;
   justify-content: space-between;
   gap: 16px;
-  max-width: 1200px;
+  max-width: $page-width;
   height: 100%;
   margin: 0 auto;
   padding: 0 32px;
@@ -355,7 +386,7 @@ onMounted(() => {
 }
 
 .dp-shell {
-  max-width: 1200px;
+  max-width: $page-width;
   margin: 0 auto;
   padding: 56px 32px 96px;
 
@@ -374,16 +405,8 @@ onMounted(() => {
   }
 }
 
-.dp-kicker {
-  margin: 0;
-  color: var(--slax-accent);
-  font-size: var(--slax-fs-tag);
-  font-weight: 600;
-  letter-spacing: 0.3em;
-}
-
 .dp-title {
-  margin: 10px 0 12px;
+  margin: 0 0 12px;
   font-family: var(--slax-font-serif);
   font-size: 64px;
   font-weight: 700;
@@ -434,6 +457,28 @@ onMounted(() => {
     gap: 18px;
     padding: 20px 0 24px;
   }
+
+  // Without a picture the lead is set in type alone
+  &.is-text {
+    grid-template-columns: minmax(0, 1fr);
+    padding: 40px 0 36px;
+
+    .dp-lead-text {
+      max-width: 820px;
+    }
+
+    .dp-lead-title {
+      font-size: 42px;
+
+      @media (max-width: 768px) {
+        font-size: 28px;
+      }
+    }
+
+    @media (max-width: 768px) {
+      padding: 24px 0;
+    }
+  }
 }
 
 .dp-lead-art {
@@ -445,6 +490,7 @@ onMounted(() => {
   overflow: hidden;
   border: 1px solid var(--slax-discovery-cover-border);
   border-radius: var(--slax-radius-sm);
+  background: var(--slax-surface-solid);
 
   @media (max-width: 768px) {
     --discovery-art-mark-size: 112px;
@@ -485,7 +531,8 @@ onMounted(() => {
 
 .dp-lead-title a,
 .dp-story-title a,
-.dp-strip-title a {
+.dp-strip-title a,
+.dp-strip-card a {
   color: inherit;
   text-decoration: none;
 
@@ -543,6 +590,7 @@ onMounted(() => {
   overflow: hidden;
   border: 1px solid var(--slax-discovery-cover-border);
   border-radius: var(--slax-radius-sm);
+  background: var(--slax-surface-solid);
 
   @media (max-width: 768px) {
     --discovery-art-mark-size: 40px;
@@ -606,13 +654,10 @@ onMounted(() => {
   scroll-snap-type: x mandatory;
   scrollbar-width: thin;
 
+  // Narrow screens keep cards at a readable size and show the start of the next one
   @media (max-width: 768px) {
-    grid-auto-columns: 44%;
+    grid-auto-columns: min(240px, 72%);
     gap: 14px;
-  }
-
-  @media (max-width: 600px) {
-    grid-auto-columns: 72%;
   }
 }
 
@@ -631,6 +676,34 @@ onMounted(() => {
   overflow: hidden;
   border: 1px solid var(--slax-discovery-cover-border);
   border-radius: var(--slax-radius-sm);
+  background: var(--slax-surface-solid);
+}
+
+.dp-strip-card {
+  display: flex;
+  // Grows into the room a pictured neighbor's title takes, so every item in the row ends on the same line
+  flex: 1 0 auto;
+  align-items: flex-end;
+  aspect-ratio: 16 / 10;
+  margin: 0;
+  padding: 16px 18px;
+  overflow: hidden;
+  border: 1px solid var(--slax-border);
+  border-top: 3px solid var(--card-color);
+  border-radius: var(--slax-radius-sm);
+  background: var(--slax-surface-solid);
+  font-family: var(--slax-font-serif);
+  font-size: 19px;
+  font-weight: 700;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+
+  a {
+    display: -webkit-box;
+    overflow: hidden;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 4;
+  }
 }
 
 .dp-strip-title {
@@ -694,14 +767,12 @@ onMounted(() => {
 
 .dp-wall {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  // As many columns as fit, so the wall follows the window instead of fixed breakpoints
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
   gap: 20px;
 
-  @media (max-width: 1100px) {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-  }
-
   @media (max-width: 768px) {
+    grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
     gap: 14px;
   }
 
@@ -763,14 +834,6 @@ onMounted(() => {
     font-family: var(--slax-font-serif);
     font-size: 24px;
     font-weight: 600;
-  }
-
-  p {
-    max-width: 520px;
-    margin: 10px auto 0;
-    color: var(--slax-text-muted);
-    font-size: var(--slax-fs-meta);
-    line-height: 1.75;
   }
 
   @media (max-width: 768px) {

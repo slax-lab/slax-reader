@@ -16,6 +16,8 @@ mockNuxtImport('useSchemaOrg', () => vi.fn())
 mockNuxtImport('useRequestURL', () => () => new URL('https://fixture.test/discovery'))
 vi.mock('@/utils/analytics', () => ({ eventLog }))
 vi.mock('~/components/Modal', () => ({ showFeedbackModal, showLoginModal }))
+const collectionPage = vi.fn()
+mockNuxtImport('useRequestFetch', () => () => collectionPage)
 
 const SubscribeStub = defineComponent({
   name: 'SubscribeCollectionButton',
@@ -34,6 +36,7 @@ const article = (uuid: string, code: string, cover = `https://img.test/${uuid}.j
   cover,
   excerpt: `Excerpt ${uuid}`,
   published_at: '2026-12-06T00:00:00.000Z',
+  added_at: '2026-12-07T00:00:00.000Z',
   collection_code: code
 })
 
@@ -41,11 +44,10 @@ const collection = (code: string, patch: Partial<DiscoveryCollection> = {}): Dis
   code,
   name: `Name ${code}`,
   description: `About ${code}`,
+  avatar: `https://img.test/avatar-${code}.jpg`,
   article_count: 10,
-  recent_count: 3,
   week_count: 2,
   subscriber_count: 0,
-  last_added_at: '2026-12-07T00:00:00.000Z',
   followed: false,
   recommended: false,
   previews: [{ ...article(`${code}-p`, code), title: `Preview ${code}` }],
@@ -77,20 +79,46 @@ describe('Discover page', () => {
     vi.clearAllMocks()
     data.value = fixture()
     error.value = null
+    // The test DOM reports every image as complete at mount; a browser image is still loading then
+    vi.spyOn(HTMLImageElement.prototype, 'complete', 'get').mockReturnValue(false)
+  })
+  afterEach(() => {
+    vi.restoreAllMocks()
   })
 
   it('shows the front page, the article strip and every Collection cover for an anonymous visitor', async () => {
     const wrapper = await open()
-    expect(wrapper.get('.dp-title').text()).toBe("Today's Front Page")
+    expect(wrapper.get('.dp-title').text()).toBe('Daily Reader')
+    expect(wrapper.get('.dp-mast').text()).not.toContain('SLAX READER')
     expect(wrapper.get('.dp-dateline').text()).toContain('12 new articles this week')
     expect(wrapper.get('.dp-dateline').text()).not.toContain('collections')
     expect(wrapper.get('.dp-lead-title a').attributes('href')).toBe('/b/lead')
     // Secondary stories need a cover and come from Collections other than the lead's
     expect(wrapper.findAll('.dp-secondary .dp-story-title').map(title => title.text())).toEqual(['Story b1', 'Story d1', 'Story e1'])
-    expect(wrapper.findAll('.dp-strip-title').map(title => title.text())).toEqual(['Story a2', 'Story c1', 'Story f1'])
+    expect(wrapper.findAll('.dp-strip-item h3').map(title => title.text())).toEqual(['Story a2', 'Story c1', 'Story f1'])
+    // An article without a cover sets its title in the frame
+    expect(wrapper.get('.dp-strip-card').text()).toBe('Story c1')
     expect(wrapper.findAll('.dp-wall .discovery-cover')).toHaveLength(6)
     expect(wrapper.find('.dp-topbar .dp-button.is-primary').exists()).toBe(true)
     expect(eventLog).toHaveBeenCalledWith({ event_name: 'screen_viewed', properties: { screen_name: 'discovery', signed_in: false, personalized: false } })
+  })
+
+  it('gives the slot of a cover that fails to the next article with a cover, and sets the failed article as a title card', async () => {
+    const wrapper = await open()
+    await wrapper.get('.dp-lead-art img').trigger('error')
+    expect(wrapper.get('.dp-lead-title a').attributes('href')).toBe('/b/a2')
+    expect(wrapper.findAll('.dp-secondary .dp-story-title').map(title => title.text())).toEqual(['Story b1', 'Story d1', 'Story e1'])
+    expect(wrapper.findAll('.dp-strip-card').map(card => card.text())).toEqual(['Story lead', 'Story c1'])
+    expect(wrapper.findAll('.dp-strip-title').map(title => title.text())).toEqual(['Story f1'])
+  })
+
+  it('sets the lead in type when no article has a cover', async () => {
+    data.value = fixture({ articles: ['lead', 'b1', 'd1'].map(uuid => article(uuid, uuid === 'lead' ? 'A' : uuid[0]!.toUpperCase(), '')) })
+    const wrapper = await open()
+    expect(wrapper.get('.dp-lead').classes()).toContain('is-text')
+    expect(wrapper.find('.dp-lead-art').exists()).toBe(false)
+    expect(wrapper.get('.dp-lead-title a').attributes('href')).toBe('/b/lead')
+    expect(wrapper.find('.dp-secondary').exists()).toBe(false)
   })
 
   it('shares one subscription state across every control for a Collection', async () => {
@@ -101,14 +129,18 @@ describe('Discover page', () => {
     expect(controls.every(control => control.attributes('data-subscribed') === 'true')).toBe(true)
   })
 
-  it('opens a Collection panel from a cover, subscribes from it and returns focus on close', async () => {
+  it('opens a Collection panel from a cover, loads its articles, subscribes from it and returns focus on close', async () => {
+    collectionPage.mockResolvedValue({ list: [{ title: 'Panel B', alias_title: '', bookmark_uuid: 'pb', site_name: 'Source', created_at: '2026-12-07T00:00:00.000Z' }] })
     const wrapper = await open()
     const opener = wrapper.findAll('.dp-wall .dc-open')[1]!
     await opener.trigger('click')
     const panel = wrapper.get('.dd-panel')
     expect(panel.attributes('role')).toBe('dialog')
     expect(panel.get('.dd-title').text()).toBe('Name B')
-    expect(panel.findAll('.dd-item-title').map(title => title.text())).toEqual(['Preview B'])
+    await flushPromises()
+    expect(collectionPage).toHaveBeenCalledWith('/api/collection/B')
+    expect(panel.findAll('.dd-item-title').map(title => title.text())).toEqual(['Panel B'])
+    expect(panel.get('.dd-item').attributes('href')).toBe('/b/pb')
     expect(eventLog).toHaveBeenCalledWith({ event_name: 'element_clicked', properties: { screen_name: 'discovery', element_id: 'discovery_collection_open', collection_id: 'B' } })
     await panel.get('.subscribe-stub[data-code="B"]').trigger('click')
     expect(wrapper.get('.dp-wall .subscribe-stub[data-code="B"]').attributes('data-subscribed')).toBe('true')
@@ -130,6 +162,7 @@ describe('Discover page', () => {
     expect(wrapper.findAll('.dp-wall .dc-badge').map(badge => badge.text())).toEqual(['For you', 'For you', '+2 this week'])
     expect(wrapper.get('.dp-wall .subscribe-stub[data-code="C"]').attributes('data-subscribed')).toBe('true')
     expect(wrapper.find('.dp-topbar .dp-button.is-primary').exists()).toBe(false)
+    expect(wrapper.get('.dp-topbar .dp-button').text()).toBe('My Inbox')
   })
 
   it('asks an anonymous visitor to sign in before suggesting a topic, and keeps the email link', async () => {

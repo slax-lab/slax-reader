@@ -6,9 +6,11 @@ export const DISCOVERY_MIN_MEMBERS = 5
 export const DISCOVERY_DORMANT_DAYS = 90
 export const DISCOVERY_RECENT_DAYS = 30
 export const DISCOVERY_PUBLISHED_DAYS = 180
-export const DISCOVERY_PREVIEWS = 6
+/** Newest readable members shown per Collection: the newest title and the cover card's previews. */
+export const DISCOVERY_LATEST = 2
+/** Newest members read per Collection, so its stream articles can come with a cover when the newest have none. */
+export const DISCOVERY_SCAN = 20
 export const DISCOVERY_RECOMMENDED = 4
-export const DISCOVERY_STREAM_CANDIDATES = 4
 export const DISCOVERY_STREAM_LIMIT = 24
 export const DISCOVERY_STREAM_PER_COLLECTION = 2
 
@@ -33,10 +35,18 @@ function timeOf(value: Date | string | null | undefined): number {
 
 export const DISCOVERY_WEEK_DAYS = WEEK_DAYS
 
+const SHANGHAI_OFFSET_MS = 8 * 3_600_000
+
+/** Monday 00:00 in Asia/Shanghai, when the weekly count restarts, as the triggers' `sr_collection_week_start()` computes it. */
+export function discoveryWeekStart(now: number): number {
+  const local = new Date(now + SHANGHAI_OFFSET_MS)
+  return Date.UTC(local.getUTCFullYear(), local.getUTCMonth(), local.getUTCDate() - ((local.getUTCDay() + 6) % 7)) - SHANGHAI_OFFSET_MS
+}
+
 export interface DiscoveryPoolEntry {
   id: number
   member_count: number
-  recent_count: number
+  week_count: number
   subscriber_count: number
   last_added_at: Date | string | null
   newest_published_at: Date | string | null
@@ -52,14 +62,14 @@ const logScale = (value: number, max: number) => (max > 0 ? Math.log1p(Math.max(
 
 /** Activity, freshness and subscribers on bounded scales; see the change design. */
 export function discoveryBaseScores(entries: DiscoveryPoolEntry[], now: number): Map<number, number> {
-  const maxRecent = Math.max(0, ...entries.map(entry => entry.recent_count))
+  const maxWeek = Math.max(0, ...entries.map(entry => entry.week_count))
   const maxSubscribers = Math.max(POPULARITY_FLOOR, ...entries.map(entry => entry.subscriber_count))
   return new Map(
     entries.map(entry => {
       const ageDays = Math.max(0, (now - timeOf(entry.newest_published_at)) / DAY_MS)
       const freshness = Number.isFinite(ageDays) ? Math.exp(-ageDays / FRESHNESS_DAYS) : 0
       const score =
-        BASE_WEIGHTS.activity * logScale(entry.recent_count, maxRecent) +
+        BASE_WEIGHTS.activity * logScale(entry.week_count, maxWeek) +
         BASE_WEIGHTS.freshness * freshness +
         BASE_WEIGHTS.popularity * logScale(entry.subscriber_count, maxSubscribers)
       return [entry.id, score]
@@ -113,16 +123,32 @@ export function decodeEntities(text: string): string {
 }
 
 // Some WeChat snapshots store only the original publication minute (China Standard Time) as their description.
+// Sites often put their icon, logo or a badge in og:image; those files say so in their name
+const SITE_CHROME_IMAGE = /(?:^|[^a-z])(?:favicon|logo|icon|badge|avatar)s?(?:[^a-z]|$)|\.(?:svg|ico)$/i
+
+/** The cover to show: an `http(s)` image whose file name does not mark it as a site icon, logo or badge; otherwise ''. */
+export function discoveryCover(url: string | null | undefined): string {
+  if (!url || !/^https?:\/\//i.test(url)) return ''
+  try {
+    return SITE_CHROME_IMAGE.test(decodeURIComponent(new URL(url).pathname.split('/').pop() ?? '')) ? '' : url
+  } catch {
+    return ''
+  }
+}
+
 const WECHAT_MINUTE = /^(\d{4}-\d\d-\d\d) (\d\d:\d\d)$/
 
 // Some feed snapshots begin with "author · 2026-12-07 22:00 北京时间 · site.org " before the summary itself
 const FEED_BYLINE = /^[^·\n]{0,60}·\s*\d{4}-\d\d-\d\d \d\d:\d\d 北京时间\s*·\s*\S+\s+/
 
+// The page shows a few lines; a longer description would only grow the response and the anonymous copy
+const EXCERPT_CHARS = 400
+
 // Stored descriptions are often cut mid-word; mark the cut instead of ending on a fragment
 const SENTENCE_END = /[。！？.!?…」』”"）)]$/
 
 export function discoveryExcerpt(description: string): string {
-  const text = decodeEntities(description ?? '').trim()
+  const text = decodeEntities((description ?? '').slice(0, EXCERPT_CHARS)).trim()
   if (WECHAT_MINUTE.test(text)) return ''
   const summary = text.replace(FEED_BYLINE, '').trim()
   return summary && !SENTENCE_END.test(summary) ? `${summary}…` : summary

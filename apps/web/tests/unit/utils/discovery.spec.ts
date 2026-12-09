@@ -7,14 +7,13 @@ const collection: DiscoveryCollection = {
   code: 'SlaxCountyLetters',
   name: '县城来信',
   description: 'Life outside the big cities',
+  avatar: '',
   article_count: 28,
-  recent_count: 12,
   week_count: 4,
   subscriber_count: 0,
-  last_added_at: '2026-12-06T08:00:00.000Z',
   followed: false,
   recommended: false,
-  previews: [{ bookmark_uuid: 'a', title: '一家县城早餐店的十年', site_name: '', url: 'https://example.com/a', cover: '', excerpt: '', published_at: '2026-12-06T08:00:00.000Z' }]
+  previews: [{ bookmark_uuid: 'a', title: '一家县城早餐店的十年', site_name: '', url: 'https://example.com/a', cover: '', excerpt: '', published_at: '2026-12-06T08:00:00.000Z', added_at: '2026-12-06T08:00:00.000Z' }]
 }
 
 const t = (key: string, params?: Record<string, unknown>) => (params ? `${key}:${JSON.stringify(params)}` : key)
@@ -28,12 +27,14 @@ describe('Discover utilities', () => {
     expect(matchesDiscoveryQuery(collection, '早餐 机器人')).toBe(false)
   })
 
-  it('describes the newest article as today, yesterday or a number of days ago', () => {
-    const now = Date.parse('2026-12-07T12:00:00.000Z')
-    expect(discoveryUpdatedLabel(t, '2026-12-07T01:00:00.000Z', now)).toBe('page.discovery.updated_today')
-    expect(discoveryUpdatedLabel(t, '2026-12-06T08:00:00.000Z', now)).toBe('page.discovery.updated_yesterday')
-    expect(discoveryUpdatedLabel(t, '2026-12-01T08:00:00.000Z', now)).toBe('page.discovery.updated_days:{"days":6}')
+  it('labels the newest article by calendar day in the reader\'s time zone, and only once the page has a clock', () => {
+    const local = (day: number, hour: number, minute = 30) => new Date(2026, 11, day, hour, minute).getTime()
+    const now = local(7, 0, 5)
+    expect(discoveryUpdatedLabel(t, new Date(now - 10 * 60_000).toISOString(), now)).toBe('page.discovery.updated_yesterday')
+    expect(discoveryUpdatedLabel(t, new Date(local(7, 0)).toISOString(), now)).toBe('page.discovery.updated_today')
+    expect(discoveryUpdatedLabel(t, new Date(local(1, 23)).toISOString(), now)).toBe('page.discovery.updated_days:{"days":6}')
     expect(discoveryUpdatedLabel(t, '', now)).toBe('')
+    expect(discoveryUpdatedLabel(t, new Date(local(7, 0)).toISOString(), 0)).toBe('')
   })
 
   it('falls back to the article host when the site name is empty', () => {
@@ -50,12 +51,15 @@ describe('Discover utilities', () => {
     expect(discoveryMark('uses This')).toBe('U')
   })
 
-  it('rejects covers that failed to load or are too thin to crop into a frame', () => {
+  it('rejects covers that failed to load, are icon-sized or are too thin to crop into a frame', () => {
     expect(isUsableCover({ naturalWidth: 1500, naturalHeight: 750 })).toBe(true)
     expect(isUsableCover({ naturalWidth: 600, naturalHeight: 1200 })).toBe(true)
     expect(isUsableCover({ naturalWidth: 0, naturalHeight: 0 })).toBe(false)
+    expect(isUsableCover({ naturalWidth: 64, naturalHeight: 64 })).toBe(false)
+    expect(isUsableCover({ naturalWidth: 215, naturalHeight: 120 })).toBe(false)
     expect(isUsableCover({ naturalWidth: 1456, naturalHeight: 104 })).toBe(false)
     expect(isUsableCover({ naturalWidth: 100, naturalHeight: 900 })).toBe(false)
+    expect(isUsableCover({ naturalWidth: 500, naturalHeight: 300 })).toBe(true)
   })
 
   it('builds the front page from covered articles of different Collections', () => {
@@ -67,5 +71,14 @@ describe('Discover utilities', () => {
     expect(front.rest.map(item => item.bookmark_uuid)).toEqual(['no-cover', 'same', 'd', 'g'])
     expect(discoveryFrontPage([story('only', 'A', '')]).lead?.bookmark_uuid).toBe('only')
     expect(discoveryFrontPage([]).lead).toBeUndefined()
+  })
+
+  it('gives a failed cover\'s front-page slot to the next article with a cover', () => {
+    const story = (id: string, code: string) => ({ bookmark_uuid: id, title: id, site_name: '', url: '', cover: `https://img/${id}.jpg`, excerpt: '', published_at: '', collection_code: code })
+    const articles = [story('icon', 'A'), story('b', 'B'), story('c', 'C'), story('logo', 'D'), story('e', 'E'), story('f', 'F')]
+    const front = discoveryFrontPage(articles, new Set(['https://img/icon.jpg', 'https://img/logo.jpg']))
+    expect(front.lead?.bookmark_uuid).toBe('b')
+    expect(front.secondary.map(item => item.bookmark_uuid)).toEqual(['c', 'e', 'f'])
+    expect(front.rest.map(item => item.bookmark_uuid)).toEqual(['icon', 'logo'])
   })
 })

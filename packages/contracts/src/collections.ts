@@ -83,23 +83,23 @@ export interface DiscoveryArticlePreview {
   cover: string
   excerpt: string
   published_at: string
+  /** ISO time the article was added to its Collection. */
+  added_at: string
 }
 
 export interface DiscoveryCollection {
   code: string
   name: string
   description: string
+  /** The publisher account's picture, shown as the Collection's avatar as in the Inbox, or empty. */
+  avatar: string
   article_count: number
-  /** Readable members published in the last 30 days. */
-  recent_count: number
-  /** Readable members published in the last 7 days. */
+  /** Members added since Monday 00:00 in Asia/Shanghai. */
   week_count: number
   subscriber_count: number
-  /** ISO time the newest readable member was added. */
-  last_added_at: string
   followed: boolean
   recommended: boolean
-  /** Display only; never affects ranking. */
+  /** The newest readable members, at most two, newest first. The Collection panel loads its full list on opening. */
   previews: DiscoveryArticlePreview[]
 }
 

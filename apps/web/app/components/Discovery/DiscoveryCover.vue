@@ -1,8 +1,8 @@
 <template>
   <article class="discovery-cover" :style="{ '--cover-color': color }">
     <div class="dc-art" aria-hidden="true">
-      <DiscoveryArt :src="cover" :mark="discoveryMark(collection.name)" />
-      <span class="dc-badge">{{ badge }}</span>
+      <DiscoveryArt :src="cover" :mark="discoveryMark(collection.name)" :avatar="collection.avatar" />
+      <span v-if="badge" class="dc-badge">{{ badge }}</span>
     </div>
     <div class="dc-panel">
       <h3 class="dc-name">
@@ -52,7 +52,7 @@ const { t } = useI18n()
 const color = computed(() => discoveryCoverColor(props.collection.code))
 const latest = computed(() => props.collection.previews[0])
 const cover = computed(() => props.collection.previews.find(preview => preview.cover)?.cover ?? '')
-const updatedLabel = computed(() => discoveryUpdatedLabel(t, props.collection.last_added_at, props.now))
+const updatedLabel = computed(() => discoveryUpdatedLabel(t, latest.value?.added_at, props.now))
 const badge = computed(() => {
   if (props.collection.recommended) return t('page.discovery.recommended')
   if (props.collection.week_count) return t('page.discovery.week_badge', { count: props.collection.week_count })

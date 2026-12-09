@@ -6,10 +6,18 @@ const DAY_MS = 86_400_000
 const COVER_COLORS = 8
 const SECONDARY_STORIES = 3
 
-export function discoveryUpdatedLabel(t: Translate, lastAddedAt: string, now: number): string {
-  const time = Date.parse(lastAddedAt)
-  if (!Number.isFinite(time)) return ''
-  const days = Math.max(0, Math.floor((now - time) / DAY_MS))
+/**
+ * 今天 / 昨天 / N 天前 by calendar day in the reader's time zone. That zone is only known in the browser, so callers pass
+ * 0 for `now` until the page has mounted, which renders no label.
+ */
+export function discoveryUpdatedLabel(t: Translate, addedAt: string | undefined, now: number): string {
+  const time = Date.parse(addedAt ?? '')
+  if (!now || !Number.isFinite(time)) return ''
+  const day = (value: number) => {
+    const date = new Date(value)
+    return Date.UTC(date.getFullYear(), date.getMonth(), date.getDate())
+  }
+  const days = Math.max(0, Math.round((day(now) - day(time)) / DAY_MS))
   if (days === 0) return t('page.discovery.updated_today')
   if (days === 1) return t('page.discovery.updated_yesterday')
   return t('page.discovery.updated_days', { days })
@@ -33,11 +41,14 @@ export function discoveryArticleSource(article: Pick<DiscoveryArticle, 'site_nam
 }
 
 const MAX_COVER_RATIO = 3
+// Smaller images are site icons or thumbnails that turn blurry when stretched over a card
+const MIN_COVER_WIDTH = 400
+const MIN_COVER_HEIGHT = 200
 
-/** A cover is usable when it loaded and is not a thin banner or strip that a cropped frame would turn into blank space. */
+/** A cover is usable when it loaded at least 400×200 and is not a thin banner or strip that a cropped frame would turn into blank space. */
 export function isUsableCover(image: Pick<HTMLImageElement, 'naturalWidth' | 'naturalHeight'>): boolean {
   const { naturalWidth: width, naturalHeight: height } = image
-  if (!width || !height) return false
+  if (width < MIN_COVER_WIDTH || height < MIN_COVER_HEIGHT) return false
   const ratio = width / height
   return ratio <= MAX_COVER_RATIO && ratio >= 1 / MAX_COVER_RATIO
 }
@@ -57,16 +68,17 @@ export function discoveryMark(name: string): string {
 
 /**
  * Splits the ranked stream into the front-page lead, up to three secondary stories from other Collections, and the rest.
- * Front-page slots prefer articles with a cover; the stream order is otherwise kept.
+ * Front-page slots take articles with a cover that has not failed in the browser; the stream order is otherwise kept.
  */
-export function discoveryFrontPage(articles: DiscoveryArticle[]) {
-  const lead = articles.find(article => article.cover) ?? articles[0]
+export function discoveryFrontPage(articles: DiscoveryArticle[], failedCovers: ReadonlySet<string> = new Set()) {
+  const pictured = (article: DiscoveryArticle) => !!article.cover && !failedCovers.has(article.cover)
+  const lead = articles.find(pictured) ?? articles[0]
   if (!lead) return { lead: undefined, secondary: [] as DiscoveryArticle[], rest: [] as DiscoveryArticle[] }
   const secondary: DiscoveryArticle[] = []
   const collections = new Set([lead.collection_code])
   for (const article of articles) {
     if (secondary.length === SECONDARY_STORIES) break
-    if (article === lead || !article.cover || collections.has(article.collection_code)) continue
+    if (article === lead || !pictured(article) || collections.has(article.collection_code)) continue
     collections.add(article.collection_code)
     secondary.push(article)
   }

@@ -130,4 +130,94 @@ The stored publication time of many WeChat articles is the capture time. The pan
 
 The counts were left as specified pending the change requester's decision on whether to count the original minute and whether to relabel 本周新收录, which reads as "added this week".
 
+### Round 2: December 8, 2026
+
+The change requester asked how the week count is queried and whether it is cached, and asked to:
+
+1. Remove the masthead kicker SLAX READER · 发现.
+2. Rename the masthead 今日头版 to Daily Reader, in both languages.
+3. Remove the suggestion section's description.
+4. Hold the push and add caching with minimal changes, because the page must not stack several SQL queries per request. After discussing the options, the change requester chose an Upstash Redis copy for anonymous visitors and a live computation for signed-in readers.
+
+The count had no cache: every render ran three SQL reads, `private, no-store` on both the API and the Nitro route.
+
+Changes: the three reads became one query (`getDiscovery`), anonymous requests are served from Redis as described in `design.md`, and the masthead and suggestion section lost the removed text.
+
+Checked in the local environment:
+
+- 390px and 1280px, light, anonymous: the masthead reads Daily Reader above 2026年12月8日星期二 and 本周新收录 416 篇, with no kicker; the suggestion section shows only 想看什么主题的合集？ and its two buttons; no horizontal overflow.
+- The merged query passed the 16 PGlite scenarios in `test/domain/collectionDiscovery.test.ts` unchanged: eligibility, visibility, subscription state, week counts, covers and excerpts, viewer exclusions and the vector fallbacks.
+- Anonymous cache against the local Upstash database: three consecutive `GET /v1/recommendations/discovery` requests took 2.10s (miss, page built and stored), 0.38s and 0.34s, and all three returned the same `generated_at`, so the second and third did not rebuild. The stored page is about 235 KB with 44 Collections and 24 articles.
+- Signed-in, as user `100000007` through email-code sign-in: two requests 1.1 seconds apart returned different `generated_at` values, so each was computed live, with 早点地图 and 大厂宕机与安全事件复盘 subscribed and last.
+- `test/handler/http/contentRecommendationController.test.ts` covers a fresh hit, a miss and a Redis failure, a stale copy with one background rebuild, a lost refresh lock and the signed-in bypass.
+- `workerTopology.test.ts` now requires `UPSTASH_REDIS_REST_URL` and `UPSTASH_REDIS_REST_TOKEN` on Core and AI, and passed with them added to `RUNTIME_KEYS`; `vectorArchitecture.test.ts` checks the orchestrator's new cache dependency. After these changes: `pnpm api -- typecheck` passed, `pnpm api -- lint` reported 0 errors, `pnpm api -- test` passed 4,769 tests with 172 skipped, `pnpm web -- typecheck` passed and `pnpm web -- test` passed 3,571 tests with 3 skipped.
+
+Not verified: the AI Worker's Upstash secrets in a deployed environment, and the refresh lock under concurrent production traffic.
+
+### Round 3: December 8, 2026
+
+The change requester asked to label the signed-in top-bar link My Inbox. Both languages now read My Inbox; the link still opens `/bookmarks`, whose default view is the Inbox. `tests/unit/pages/discovery.spec.ts` checks the label (8 tests pass). The change requester was then reviewing the page signed in with Google as user `100000008`; the API log shows that session's Discover requests answered 200. A scripted check of the signed-in server render with a session cookie returned 502 without reaching the API. Round 4 found the cause: another project's development server also listens on port 3000 over IPv4, while the Nuxt server listens on `[::1]:3000`, and the script resolved `localhost` to IPv4. Requests made explicitly to `[::1]:3000` render the signed-in page.
+
+### Round 4: December 8, 2026
+
+The change requester rejected the merged query as still too heavy, because it scanned every member of every publisher Collection, and asked for the simplest index-bounded read, a weekly count maintained by triggers rather than counted on read, a live computation for signed-in readers, and the Collection panel's articles loaded only when it opens.
+
+Changes:
+
+- Migration `20261208000000_add_collection_weekly_count` adds `last_weekly_count` and `last_weekly_at`, `sr_collection_week_start()`, the weekly logic in the three member-count trigger functions and the current-week backfill. The week is the calendar week from Monday 00:00 in Asia/Shanghai, because a rolling seven-day count would need a scheduled job.
+- `getDiscovery` reads the stored statistics and, per Collection, at most 4 rows of the Collection list index to keep the 2 newest readable members. `getFollowedCollectionIds` reads a signed-in viewer's subscriptions. The stream no longer excludes articles the viewer saved.
+- The response carries 2 previews per Collection with `added_at` and no `recent_count` or `last_added_at`; the anonymous cache key moved to `v2`.
+- The panel loads up to 6 articles from `/api/collection/<code>` on opening, without thumbnails or excerpts. Relative day labels render in the browser; the dateline uses Asia/Shanghai.
+
+Evidence:
+
+- `test/infra/collectionWeeklyCountMigration.test.ts` runs the real migration on PGlite with the production trigger attachments: backfill of this week only and of open Collections only, Monday 00:00 in Asia/Shanghai, inserts, stars, unstars, soft and hard deletes, an owner move, a restart after an earlier week, and members inserted or restored with an earlier added time (6 tests).
+- The local database applied the migration with `prisma migrate deploy` rather than the documented `migration:local`, whose `prisma migrate dev` can offer to reset a drifted database holding the imported data. The backfill gave 35 Collections a count, 468 members in total.
+- `EXPLAIN ANALYZE` on the local database with the 44 publisher IDs as a literal list: an Index Only Scan of `sr_user_bookmark_collection_visible_created_at_idx` returned 2 rows per Collection, followed by 88 `sr_bookmark` and 88 `sr_bookmark_share` key lookups, in 2.7 ms. The subscription read used `sr_user_collection_subscriber_user_id_collection_id_key` in 0.04 ms. With 59 local Collections, the planner read the Collection and stats tables through their primary and `collection_id` indexes instead of `owner_id`; the plan on the production tables was not checked.
+- Anonymous API: 44 Collections, 24 stream articles, 2 previews each, 103 KB instead of 235 KB; the first request built the page in 1.7 s and the next two returned the cached `generated_at` in 0.30 s and 0.24 s.
+- Signed-in API, as a new local user: two requests returned different `generated_at` values. The signed-in server render through `[::1]:3000` showed My Inbox.
+- Browser, 1280px light, anonymous: dateline 本周新收录 468 篇; the 早点地图 panel was 560 px wide and listed its 6 newest articles after loading; relative labels appeared after mounting with no hydration warning. The first panel attempt returned 502 because the restarted Web server had lost its local `BACKEND` service binding; restarting the Web server fixed it.
+- Browser, 390px light: no horizontal overflow; the 心理学讲人话 panel opened as a bottom sheet and listed 6 articles.
+- `pnpm api -- gen:all`, `typecheck`, `lint` (0 errors) and `test` (4,774 passed, 172 skipped), and `pnpm web -- typecheck` and `test` (3,571 passed, 3 skipped).
+
+Not verified: the query plan and the backfill duration on production-sized tables, and the migration on the shared production database through beta.
+
+### Round 5: December 8, 2026
+
+The change requester pointed out that the Collections already have avatars. The page still showed the first-character mark, because the response carried no avatar and the local data dated from before the avatars were set.
+
+- The production avatars are the publisher accounts' pictures, `https://reader-img.slax.com/image/collection-icons/v2/<code>.jpg`, served as `publisher_avatar` by the public Collection route. A read-only fetch of that route for all 44 codes copied them into the local `sr_user.picture` rows; all 44 have one.
+- The response now carries `avatar` from `sr_user.picture`, keeping only `http(s)` addresses; the anonymous cache key moved to `v3`. The chip, the panel header and the cover fallback show it.
+- In the browser the avatars first failed: the image host answered 403 to the `localhost` referer, 200 without a referer and 200 with `https://r.slax.com/`. With `referrerpolicy="no-referrer"`, at 1280px all 24 chip avatars and 15 of 16 fallback avatars loaded, the 早点地图 panel header showed its 512 px avatar at 50 px, and nothing overflowed.
+- Tests: `test/domain/collectionDiscovery.test.ts` checks the avatar and the rejected `javascript:` address; `DiscoveryAvatar.spec.ts` and `DiscoveryArt.spec.ts` check the avatar and its fallback. Afterwards `pnpm api -- typecheck`, `lint` (0 errors) and `test` (4,774 passed, 172 skipped), and `pnpm web -- typecheck` and `test` (3,573 passed, 3 skipped) passed.
+
+### Round 6: December 8, 2026
+
+The change requester asked why every Collection read 昨天更新 and required the reader's browser time zone. The labels already used the browser's zone; the local data was the December 7 import, whose newest additions were at most 22:36 on December 7 in Beijing, viewed on December 8. Production then showed additions on December 8 for 县城来信 (15:44) and 心理学讲人话 (07:51 Beijing).
+
+- The response's `added_at` used `created_at`, while the Collection page shows `starred_at`. Production 早点地图's newest member was starred on December 5 and recreated on December 7 by a republication. `added_at` is now `COALESCE(starred_at, created_at)`, in the Collection page's `created_at` order; `test/domain/collectionDiscovery.test.ts` checks a republished member.
+- The local data was refreshed from the public Collection routes: the 20 newest members of each of the 44 Collections, the publisher pictures, the production member counts in `starred_count`, and article metadata for 113 new members. The insert triggers recomputed the weekly counts.
+- The refreshed anonymous page, after the 10-minute window: 43 eligible Collections, 本周新收录 142 篇. In a browser whose zone is Asia/Shanghai, 18 Collections read 今天更新, 3 昨天更新 and the rest 2 to 81 天前更新; the lead and secondary stories read 今天更新.
+- `tests/unit/utils/discovery.spec.ts` passed with `TZ` set to America/Los_Angeles, Asia/Shanghai and Europe/London. Afterwards `pnpm api -- typecheck`, `lint` (0 errors) and `test` (4,774 passed, 172 skipped), and `pnpm web -- typecheck` and `test` (3,573 passed, 3 skipped) passed.
+
+The local weekly counts only cover the 20 imported members per Collection, so a Collection with more additions this week reads lower than in production.
+
+### Round 7: December 8, 2026
+
+The change requester found the refreshed front page ugly. With the December 8 data the lead was V2EX's 64×64 `diamond-blue.png` stretched over the lead frame, a secondary story showed gcores' 1024×1024 `app-logo`, and the strip was a row of Collection colors with avatars, because most Collections' two newest members have no cover. In that render 29 covers were usable, 24 frames showed the avatar fallback and 14 had not loaded.
+
+A first fix measured the leading covers in the browser and held the front page for up to 1.5 seconds; the change requester rejected it as too heavy and asked the query to read 20 members per Collection instead. The result:
+
+- `getDiscovery` reads the 20 newest members per Collection by `created_at` and returns them as stored; the service sorts them by added time, picks the newest 2 for each card and, for the stream, at most 2 recent members per Collection, those with a cover first, and reads stale week counts as 0. A first version filtered the rows in SQL with window functions; the change requester asked to keep the SQL minimal, without expressions. A later version ordered by `starred_at`; on a temporary copy with 1,000,000 rows in `sr_user_bookmark` and `sr_bookmark` and 2,000 members per publisher, that read all 2,000 members per Collection and took 166 to 200 ms, because the `starred_at` index cannot order under `deleted_at IS NULL`. The final `created_at` order reads 20 index rows and 20 `sr_bookmark` key lookups per Collection, 880 rows in 2.0 to 3.8 ms on that copy. On the local data it returns 843 rows, about 610 KB. The anonymous page then had all 44 local Collections, 本周新收录 143 篇, the sum stored in `sr_user_collection_stats`, and 24 articles, 22 with a cover.
+- The service drops covers whose file name names a favicon, logo, icon, badge or avatar, or ends in `.svg` or `.ico`; the gcores logo no longer appears.
+- An intermediate version took the newest member by `created_at` as the last addition, so Collections whose newest member by that order kept an old star time, such as SlaxHackerTube (starred in 2018), SlaxJobsLayoffs and SlaxSmallShops, read as dormant: 41 Collections and 本周新收录 137 篇. Sorting by added time in the service lists all 44. `test/domain/collectionDiscovery.test.ts` covers a republished member with an old star.
+- In the browser, covers stay hidden until they load at least 400×200 within 1:3 to 3:1. At 1280px the server render led with the V2EX article; its icon failed the check, and the lead moved to 微软 365 全球宕机 10 小时 (1280×544) with secondary stories at 1035×440, 1500×750 and 1080×1080. No icon or logo was shown.
+- Strip articles without a usable cover show their title in a card with a rule in the Collection's color, and the cards grow so the row ends on one line; at 390px the first four items measured 279 px each. The wall keeps its color and avatar fallback.
+- At 320, 390, 700, 820, 1024 and 1280px nothing overflowed horizontally; the lead stacked below 900px and the secondary stories became rows with right-hand thumbnails below 768px.
+- Checks: `pnpm api -- typecheck`, `lint` (0 errors, 317 existing warnings) and `test` (4,779 passed, 172 skipped); `pnpm --filter @apps/slax-reader-dweb typecheck` and `pnpm web -- test` (3,576 passed, 3 skipped). `eslint .` in `apps/web` reports 80 existing errors in files this change does not touch, none in the Discover files.
+
+The change requester then asked for responsive checks by resizing the browser window rather than emulating devices. Resizing one tab from 1920 to 500px without reloading showed that the wall stayed at 4 columns in a 1200px column on a 1920px window, and that below 600px a strip title card took 72% of the width, about 410 by 280 px and mostly empty. The page is now up to 1440px wide, the wall fits columns to the width, and strip cards are 240px wide. Resized again, without reloading: at 1920px the content is 1440px with 5 wall columns of 259px; at 1200px 4 of 269px; at 880px 3 and a stacked lead; at 700px 3 of 213px and secondary rows; at 500px, the narrowest Chrome window on macOS, 2 of 228px. Nothing overflowed horizontally at any size, and strip cards measured 240 by 268px throughout.
+
+The lead excerpt can still be page chrome when a site's description is its navigation, as V2EX's `Home Sign Up Sign In …` was; that article no longer leads, and the excerpt is unfiltered.
+
 Final acceptance is pending. The pull request leaves draft after the change requester confirms the page (`DESIGN.md` §10.2).

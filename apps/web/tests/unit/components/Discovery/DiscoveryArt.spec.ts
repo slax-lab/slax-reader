@@ -18,27 +18,33 @@ describe('DiscoveryArt', () => {
     vi.restoreAllMocks()
   })
 
-  it('shows the cover over the Collection mark when the image loads in a usable shape', async () => {
+  it('reveals the cover only once it loads in a usable size and shape', async () => {
     const wrapper = mountWithApp(DiscoveryArt, { props: { src: 'https://img.test/a.jpg', color: 'var(--slax-discovery-cover-1)', mark: '县' } })
-    const image = wrapper.find('img')
-    await loadAs(image.element, 1500, 750)
+    expect(wrapper.get('img').classes()).not.toContain('is-ready')
+    expect(wrapper.find('.da-mark').exists()).toBe(false)
+    await loadAs(wrapper.get('img').element, 1500, 750)
     await wrapper.vm.$nextTick()
 
-    expect(wrapper.find('img').exists()).toBe(true)
-    expect(wrapper.find('.da-mark').text()).toBe('县')
-    expect(wrapper.attributes('style')).toContain('--slax-discovery-cover-1')
+    expect(wrapper.get('img').classes()).toContain('is-ready')
+    expect(wrapper.attributes('style')).toBeUndefined()
+    expect(wrapper.emitted('unusable')).toBeUndefined()
   })
 
-  it('falls back to the mark when the image fails or is a thin banner', async () => {
-    const failed = mountWithApp(DiscoveryArt, { props: { src: 'https://img.test/broken.jpg', mark: 'L' } })
+  it('falls back to the mark on its color and reports it when the image fails, is icon-sized or is a thin banner', async () => {
+    const failed = mountWithApp(DiscoveryArt, { props: { src: 'https://img.test/broken.jpg', color: 'var(--slax-discovery-cover-1)', mark: 'L' } })
     await failed.find('img').trigger('error')
     expect(failed.find('img').exists()).toBe(false)
     expect(failed.find('.da-mark').text()).toBe('L')
+    expect(failed.attributes('style')).toContain('--slax-discovery-cover-1')
+    expect(failed.emitted('unusable')).toHaveLength(1)
 
-    const banner = mountWithApp(DiscoveryArt, { props: { src: 'https://img.test/banner.jpg', mark: 'L' } })
-    await loadAs(banner.find('img').element, 1456, 104)
-    await banner.vm.$nextTick()
-    expect(banner.find('img').exists()).toBe(false)
+    for (const [width, height] of [[64, 64], [1456, 104]] as const) {
+      const small = mountWithApp(DiscoveryArt, { props: { src: 'https://img.test/small.png', mark: 'L' } })
+      await loadAs(small.get('img').element, width, height)
+      await small.vm.$nextTick()
+      expect(small.find('img').exists()).toBe(false)
+      expect(small.emitted('unusable')).toHaveLength(1)
+    }
   })
 
   it('drops a server-rendered image that already failed before mount', async () => {
@@ -47,6 +53,19 @@ describe('DiscoveryArt', () => {
     await wrapper.vm.$nextTick()
 
     expect(wrapper.find('img').exists()).toBe(false)
+  })
+
+  it('shows the Collection avatar instead of its mark when the article has no usable cover', async () => {
+    const plain = mountWithApp(DiscoveryArt, { props: { mark: '县', avatar: 'https://img.test/avatar.jpg' } })
+    expect(plain.get('.da-avatar').attributes('src')).toBe('https://img.test/avatar.jpg')
+    await plain.get('.da-avatar').trigger('error')
+    expect(plain.find('.da-avatar').exists()).toBe(false)
+    expect(plain.get('.da-mark').text()).toBe('县')
+
+    const covered = mountWithApp(DiscoveryArt, { props: { src: 'https://img.test/cover.jpg', mark: '县', avatar: 'https://img.test/avatar.jpg' } })
+    expect(covered.find('.da-avatar').exists()).toBe(false)
+    await covered.get('img').trigger('error')
+    expect(covered.get('.da-avatar').attributes('src')).toBe('https://img.test/avatar.jpg')
   })
 
   it('tries again when the cover changes', async () => {

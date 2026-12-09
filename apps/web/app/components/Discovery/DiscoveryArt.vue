@@ -1,7 +1,8 @@
 <template>
-  <span class="discovery-art" :style="color ? { background: color } : undefined" aria-hidden="true">
-    <span v-if="mark" class="da-mark">{{ mark }}</span>
-    <img v-if="src && usable" ref="image" :src="src" alt="" :loading="eager ? 'eager' : 'lazy'" decoding="async" @load="check" @error="usable = false" />
+  <span class="discovery-art" :style="color && !showCover ? { background: color } : undefined" aria-hidden="true">
+    <span v-if="!showCover && avatarUsable && avatar" class="da-mark"><img class="da-avatar" :src="avatar" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer" @error="avatarUsable = false" /></span>
+    <span v-else-if="!showCover && mark" class="da-mark">{{ mark }}</span>
+    <img v-if="showCover" ref="image" :class="{ 'is-ready': ready }" :src="src" alt="" :loading="eager ? 'eager' : 'lazy'" decoding="async" @load="check" @error="fail" />
   </span>
 </template>
 
@@ -12,14 +13,29 @@ const props = defineProps<{
   src?: string
   color?: string
   mark?: string
+  /** The Collection's avatar, shown on its color when the article has no usable cover. */
+  avatar?: string
   eager?: boolean
 }>()
 
-// The colored mark stays underneath, so a failed or banner-shaped image falls back to it
+/** Reports a cover that failed to load or is not usable, so the page can lay the article out without it. */
+const emit = defineEmits<{ unusable: [] }>()
+
+// The cover stays hidden until it loads in a usable size and shape, so a site icon or banner never flashes up stretched
 const usable = ref(true)
+const ready = ref(false)
+const avatarUsable = ref(true)
 const image = ref<HTMLImageElement>()
+const showCover = computed(() => !!props.src && usable.value)
+
+const fail = () => {
+  usable.value = false
+  emit('unusable')
+}
 const check = () => {
-  if (image.value && !isUsableCover(image.value)) usable.value = false
+  if (!image.value) return
+  if (isUsableCover(image.value)) ready.value = true
+  else fail()
 }
 
 // A server-rendered image can finish loading or fail before its listeners are attached
@@ -31,6 +47,7 @@ watch(
   () => props.src,
   () => {
     usable.value = true
+    ready.value = false
   }
 )
 </script>
@@ -55,12 +72,26 @@ watch(
   line-height: 1;
 }
 
-img {
+.da-avatar {
+  width: var(--discovery-art-mark-size, 64px);
+  height: var(--discovery-art-mark-size, 64px);
+  border-radius: 22%;
+  object-fit: cover;
+  box-shadow: var(--slax-shadow-sm);
+}
+
+img:not(.da-avatar) {
   position: absolute;
   inset: 0;
   display: block;
   width: 100%;
   height: 100%;
   object-fit: cover;
+  opacity: 0;
+  transition: opacity var(--slax-dur-normal) ease;
+
+  &.is-ready {
+    opacity: 1;
+  }
 }
 </style>

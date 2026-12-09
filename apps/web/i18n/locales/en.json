@@ -1503,8 +1503,7 @@
     },
     "discovery": {
       "nav": "Discover",
-      "kicker": "SLAX READER · DISCOVER",
-      "masthead": "Today's Front Page",
+      "masthead": "Daily Reader",
       "dateline_week": "{count} new articles this week",
       "front_label": "Front page",
       "match": "Similar to your saves",
@@ -1529,17 +1528,18 @@
       "close": "Close",
       "toast_subscribed": "Subscribed. New articles will appear in your Inbox.",
       "sign_in": "Sign in",
-      "library": "My library",
+      "library": "My Inbox",
       "empty_title": "No collections to browse yet",
       "empty_desc": "Check back soon.",
       "seo_title": "Discover collections",
       "seo_desc": "Browse topic collections and recent articles curated by Slax Reader. Subscribe and new articles arrive in your Inbox.",
       "suggest_title": "What should we collect next?",
-      "suggest_desc": "Tell us the topics you want to read about, or the writers, publications and podcasts worth following. Good suggestions become new collections.",
       "suggest_feedback": "Send a suggestion",
       "suggest_email": "Email {email}",
       "suggest_mail_subject": "Slax Reader collection topic suggestion",
-      "suggest_form_title": "Suggest a collection topic"
+      "suggest_form_title": "Suggest a collection topic",
+      "drawer_loading": "Loading articles…",
+      "drawer_failed": "Articles could not load. Open the collection page to read them."
     }
   },
   "util": {

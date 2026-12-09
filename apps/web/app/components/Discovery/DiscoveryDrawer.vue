@@ -6,7 +6,7 @@
         <aside ref="panel" class="dd-panel" role="dialog" aria-modal="true" :aria-labelledby="titleId" tabindex="-1">
           <header class="dd-head">
             <button ref="closeButton" class="dd-close" type="button" :aria-label="$t('page.discovery.close')" @click="emit('close')">×</button>
-            <span class="dd-mark" :style="{ background: discoveryCoverColor(collection.code) }" aria-hidden="true">{{ discoveryMark(collection.name) }}</span>
+            <DiscoveryAvatar class="dd-mark" :collection="collection" />
             <h2 :id="titleId" class="dd-title">{{ collection.name }}</h2>
             <p v-if="collection.description" class="dd-desc">{{ collection.description }}</p>
             <p class="dd-stats">
@@ -24,15 +24,13 @@
               @update="value => emit('update', value)"
             />
           </header>
-          <ol class="dd-list">
-            <li v-for="article in collection.previews" :key="article.bookmark_uuid">
+          <p v-if="loading" class="dd-status" role="status">{{ $t('page.discovery.drawer_loading') }}</p>
+          <p v-else-if="failed" class="dd-status" role="status">{{ $t('page.discovery.drawer_failed') }}</p>
+          <ol v-else class="dd-list">
+            <li v-for="article in articles" :key="article.bookmark_uuid">
               <a class="dd-item" :href="`/b/${article.bookmark_uuid}`" target="_blank" rel="noopener noreferrer">
-                <span class="dd-item-text">
-                  <span class="dd-item-title">{{ article.title || article.url }}</span>
-                  <span v-if="article.excerpt" class="dd-item-excerpt">{{ article.excerpt }}</span>
-                  <span class="dd-item-meta">{{ [discoveryArticleSource(article), formatDay(article.published_at)].filter(Boolean).join(' · ') }}</span>
-                </span>
-                <span v-if="article.cover" class="dd-item-cover"><DiscoveryArt :src="article.cover" :color="discoveryCoverColor(collection.code)" :mark="discoveryMark(collection.name)" /></span>
+                <span class="dd-item-title">{{ article.alias_title || article.title || article.target_url }}</span>
+                <span class="dd-item-meta">{{ [article.site_name || article.host_url, formatDay(article.starred_at || article.created_at)].filter(Boolean).join(' · ') }}</span>
               </a>
             </li>
           </ol>
@@ -45,12 +43,13 @@
 
 <script setup lang="ts">
 import SubscribeCollectionButton from '@/components/Collection/SubscribeCollectionButton.vue'
-import DiscoveryArt from '@/components/Discovery/DiscoveryArt.vue'
+import DiscoveryAvatar from '@/components/Discovery/DiscoveryAvatar.vue'
 
-import { discoveryArticleSource, discoveryCoverColor, discoveryMark, discoveryUpdatedLabel } from '~/utils/discovery'
+import { discoveryUpdatedLabel } from '~/utils/discovery'
 
 import { formatDate } from '@commons/frontend-utils/date'
 import type { DiscoveryCollection } from '@slax-reader/contracts/collections'
+import type { UserShareCollectInfoResp, UserShareCollectListItem } from '@slax-reader/contracts/interface'
 
 const props = defineProps<{
   collection: DiscoveryCollection | null
@@ -63,9 +62,36 @@ const emit = defineEmits<{ close: []; update: [subscribed: boolean] }>()
 const { t } = useI18n()
 const titleId = useId()
 const closeButton = ref<HTMLButtonElement>()
-const updatedLabel = computed(() => (props.collection ? discoveryUpdatedLabel(t, props.collection.last_added_at, props.now) : ''))
+const updatedLabel = computed(() => (props.collection ? discoveryUpdatedLabel(t, props.collection.previews[0]?.added_at, props.now) : ''))
 
-const formatDay = (value: string) => {
+// The page only carries each Collection's two newest articles; the panel reads the public Collection page when it opens
+const PANEL_ARTICLES = 6
+const requestFetch = useRequestFetch()
+const articles = ref<UserShareCollectListItem[]>([])
+const loading = ref(false)
+const failed = ref(false)
+watch(
+  () => props.collection?.code,
+  async code => {
+    articles.value = []
+    failed.value = false
+    loading.value = false
+    if (!code || !import.meta.client) return
+    loading.value = true
+    try {
+      const info = await requestFetch<UserShareCollectInfoResp>(`/api/collection/${encodeURIComponent(code)}`)
+      if (props.collection?.code === code) articles.value = (info?.list ?? []).slice(0, PANEL_ARTICLES)
+    } catch {
+      if (props.collection?.code === code) failed.value = true
+    } finally {
+      if (props.collection?.code === code) loading.value = false
+    }
+  },
+  { immediate: true }
+)
+
+const formatDay = (value: string | undefined) => {
+  if (!value) return ''
   const date = new Date(value)
   return Number.isNaN(date.getTime()) ? '' : formatDate(date, 'YYYY-MM-DD')
 }
@@ -209,9 +235,9 @@ onBeforeUnmount(() => {
 }
 
 .dd-item {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  gap: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
   padding: 16px 0;
   border-bottom: 1px solid var(--slax-border);
   color: var(--slax-text);
@@ -227,13 +253,6 @@ onBeforeUnmount(() => {
   }
 }
 
-.dd-item-text {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  min-width: 0;
-}
-
 .dd-item-title {
   font-size: var(--slax-fs-body);
   font-weight: 600;
@@ -241,29 +260,16 @@ onBeforeUnmount(() => {
   overflow-wrap: anywhere;
 }
 
-.dd-item-excerpt {
-  display: -webkit-box;
-  overflow: hidden;
-  color: var(--slax-text-muted);
-  font-size: var(--slax-fs-aux);
-  line-height: 1.6;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
-}
-
 .dd-item-meta {
   color: var(--slax-text-light);
   font-size: var(--slax-fs-tag);
 }
 
-.dd-item-cover {
-  --discovery-art-mark-size: 32px;
-
-  position: relative;
-  width: 84px;
-  height: 64px;
-  overflow: hidden;
-  border-radius: 8px;
+.dd-status {
+  margin: 0;
+  padding: 24px;
+  color: var(--slax-text-light);
+  font-size: var(--slax-fs-meta);
 }
 
 .dd-all {

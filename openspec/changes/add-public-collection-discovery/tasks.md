@@ -35,3 +35,26 @@
 - [x] 5.3 Remove the masthead description and the Collection count from the dateline.
 - [x] 5.4 Add the topic-suggestion section with the email link and the feedback form, with tests.
 - [x] 5.5 Exercise the changes in the local environment at desktop and mobile widths and record them in `validation.md`.
+
+## 6. Hands-on acceptance feedback, round 2, and request cost
+
+- [x] 6.1 Remove the masthead kicker, rename the masthead to Daily Reader and remove the suggestion description.
+- [x] 6.2 Merge the three Discover reads into one query.
+- [x] 6.3 Serve anonymous visitors from an Upstash Redis copy rebuilt about every 10 minutes, and compute signed-in pages per request.
+- [x] 6.4 Run the checks, exercise both paths locally and record them in `validation.md`.
+- [x] 6.5 Label the signed-in top-bar link My Inbox.
+
+## 7. Index-bounded reads and a trigger-maintained weekly count
+
+- [x] 7.1 Add `last_weekly_count` and `last_weekly_at` to `sr_user_collection_stats`, maintain them in the three member-count trigger functions and backfill the current week, with PGlite tests over the real migration.
+- [x] 7.2 Replace the Discover read with one query over the stored statistics and each Collection's newest members through the Collection list index, and read signed-in subscriptions separately.
+- [x] 7.3 Load the Collection panel's articles from the public Collection route when it opens, and render relative day labels in the browser.
+- [x] 7.4 Exercise anonymous, signed-in and panel paths locally at desktop and mobile widths, with query plans, and record them in `validation.md`.
+- [x] 7.5 Show each Collection's avatar in its chip, panel and cover fallback, with the first character when it is missing.
+
+## 8. Hands-on acceptance feedback, round 3: cover quality
+
+- [x] 8.1 Treat icon-sized covers, and covers whose file name names a favicon, logo, icon, badge or avatar, as unusable, and keep every cover hidden until it passes.
+- [x] 8.2 Read each Collection's 20 newest members and prefer members with a cover for its stream articles, with tests.
+- [x] 8.3 Give a front-page slot whose cover fails to the next article with a cover, set the lead in type when none has one, and show strip articles without a cover as title cards, with tests.
+- [x] 8.4 Exercise the front page with production data at desktop and mobile widths and record it in `validation.md`.

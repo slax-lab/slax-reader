@@ -1,7 +1,7 @@
 <template>
   <div class="discovery-chip">
     <button type="button" class="dch-open" :aria-label="$t('page.discovery.open_collection', { name: collection.name })" @click="emit('open', $event)">
-      <span class="dch-mark" :style="{ background: discoveryCoverColor(collection.code) }" aria-hidden="true">{{ discoveryMark(collection.name) }}</span>
+      <DiscoveryAvatar class="dch-mark" :collection="collection" />
       <span class="dch-name">{{ collection.name }}</span>
     </button>
     <SubscribeCollectionButton
@@ -21,8 +21,7 @@
 
 <script setup lang="ts">
 import SubscribeCollectionButton from '@/components/Collection/SubscribeCollectionButton.vue'
-
-import { discoveryCoverColor, discoveryMark } from '~/utils/discovery'
+import DiscoveryAvatar from '@/components/Discovery/DiscoveryAvatar.vue'
 
 import type { DiscoveryCollection } from '@slax-reader/contracts/collections'
 
@@ -76,10 +75,10 @@ const emit = defineEmits<{ open: [event: MouseEvent]; update: [subscribed: boole
   flex: none;
   align-items: center;
   justify-content: center;
-  width: 20px;
-  height: 20px;
+  width: 22px;
+  height: 22px;
   border: 1px solid var(--slax-discovery-cover-border);
-  border-radius: 5px;
+  border-radius: 6px;
   color: var(--slax-discovery-cover-text);
   font-family: var(--slax-font-serif);
   font-size: 12px;
