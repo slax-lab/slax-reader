@@ -28,6 +28,17 @@ The repository design contract SHALL define a Mobile profile preserving the sour
 - **WHEN** a reader opens Search on iPhone with an empty keyword field
 - **THEN** the iPhone keyword placeholder is vertically centered in its field
 
+#### Scenario: A reader edits a single-line iPhone text field
+
+- **WHEN** a reader focuses an Add Content, email, RSS, tag, search or editor-title text field on iPhone
+- **THEN** the text and placeholder are vertically centered inside the existing field height
+- **AND** the field size and horizontal insets are unchanged.
+
+#### Scenario: A reader edits a multiline iPhone editor
+
+- **WHEN** a reader focuses the comment or Feedback multiline editor on iPhone
+- **THEN** the first line and placeholder stay top-aligned with their existing insets
+
 #### Scenario: A reader opens the Reader menu
 
 - **WHEN** a reader opens the Reader menu and Reading appearance is available
