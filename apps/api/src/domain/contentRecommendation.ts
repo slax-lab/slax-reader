@@ -124,7 +124,8 @@ export class ContentRecommendationService {
           week_count: stats.last_weekly_at && time(stats.last_weekly_at) >= weekStart ? (stats.last_weekly_count ?? 0) : 0,
           followed: followed.has(stats.collection_id),
           last_added_at: addedAt(stats),
-          newest_published_at: newest.reduce((latest, member) => (time(member.published_at) > time(latest) ? member.published_at : latest), newest[0].published_at),
+          // The original WeChat minute, as shown on the page, so an old article captured today does not look fresh
+          newest_published_at: new Date(Math.max(...newest.map(member => discoveryPublishedAt(member.excerpt, member.published_at).getTime()))),
           newest,
           members
         }

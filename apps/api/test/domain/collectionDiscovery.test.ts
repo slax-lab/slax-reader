@@ -148,6 +148,12 @@ describe('Discover pool', () => {
     expect(covers('Shops')[0]).toBe('https://mmbiz.qpic.cn/mmbiz_jpg/abc/0?wx_fmt=jpeg')
   })
 
+  test('judges freshness by the original WeChat minute, so an old article captured today does not look fresh', async () => {
+    await pg.exec(`UPDATE sr_bookmark SET description = '2026-01-05 10:00' WHERE id BETWEEN 200 AND 207`)
+    const result = await new ContentRecommendationService(db, vectors()).discovery(0, PUBLISHERS)
+    expect(result.collections[0].code).toBe('Health')
+  })
+
   test('drops a Collection whose stored count falls below five members', async () => {
     await pg.exec(`UPDATE sr_user_collection_stats SET starred_count = 4 WHERE collection_id = 40`)
     const result = await new ContentRecommendationService(db, vectors()).discovery(0, PUBLISHERS)

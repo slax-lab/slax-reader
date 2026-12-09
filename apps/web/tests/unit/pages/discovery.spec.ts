@@ -125,7 +125,9 @@ describe('Discover page', () => {
     const wrapper = await open()
     await wrapper.get('.dp-lead .subscribe-stub[data-code="A"]').trigger('click')
     const controls = wrapper.findAll('.subscribe-stub[data-code="A"]')
-    expect(controls.length).toBe(2)
+    // The lead, the strip article a2 and the wall cover
+    expect(controls.length).toBe(3)
+    expect(wrapper.get('.dp-strip .subscribe-stub[data-code="A"]').attributes('data-placement')).toBe('strip')
     expect(controls.every(control => control.attributes('data-subscribed') === 'true')).toBe(true)
   })
 

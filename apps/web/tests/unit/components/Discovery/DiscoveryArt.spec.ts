@@ -75,4 +75,12 @@ describe('DiscoveryArt', () => {
 
     expect(wrapper.find('img').attributes('src')).toBe('https://img.test/next.jpg')
   })
+
+  it('tries the avatar again when the Collection changes', async () => {
+    const wrapper = mountWithApp(DiscoveryArt, { props: { mark: 'A', avatar: 'https://img.test/a.jpg' } })
+    await wrapper.get('.da-avatar').trigger('error')
+    await wrapper.setProps({ mark: 'B', avatar: 'https://img.test/b.jpg' })
+
+    expect(wrapper.get('.da-avatar').attributes('src')).toBe('https://img.test/b.jpg')
+  })
 })

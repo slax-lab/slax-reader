@@ -98,7 +98,7 @@ Screenshots of these states are attached to the pull request.
 
 ## Hands-on acceptance
 
-The change requester asked for the pull request before trying the implemented page, so it opened as a draft.
+The change requester asked for the pull request before trying the implemented page, so it opened as a draft. The change requester reviewed the running page in the seven rounds below and accepted it on December 9, 2026 by asking for the pull request to be updated; Round 8 records the automated-review fixes made afterwards.
 
 ### Round 1: December 8, 2026
 
@@ -224,4 +224,17 @@ The change requester then asked for responsive checks by resizing the browser wi
 
 The lead excerpt can still be page chrome when a site's description is its navigation, as V2EX's `Home Sign Up Sign In …` was; that article no longer leads, and the excerpt is unfiltered.
 
-Final acceptance is pending. The pull request leaves draft after the change requester confirms the page (`DESIGN.md` §10.2).
+### Acceptance: December 9, 2026
+
+The change requester, the product owner who requested the page, accepted Discover after the seven rounds above and asked for the pull request (`DESIGN.md` §10.2). Adjusted across the rounds: a wider Collection panel, the system button for sign-in, the masthead renamed Daily Reader without its description, My Inbox, the topic-suggestion section, Collection avatars, day labels in the reader's time zone, one query with trigger-maintained weekly counts and an anonymous Redis copy, the cover checks with title cards, and the window-fitted wall.
+
+### Round 8: December 9, 2026, automated review
+
+The pull request review reported two Important Compliance findings and nits:
+
+- Strip articles offered no subscribe action, which the delta spec requires for every article. The strip chip now shows the compact subscribe button and shares the Collection's subscription state; `tests/unit/pages/discovery.spec.ts` checks three controls for Collection A, including the strip's. In the browser at 1440px and 500px windows the button fits the 240px card next to the truncated Collection name, and nothing overflows. This visible change came after the acceptance above.
+- The acceptance was not recorded; it is recorded above.
+- Freshness now uses the original WeChat minute, as the page displays, so an old article captured today does not look fresh; `test/domain/collectionDiscovery.test.ts` failed before the fix and passes after it.
+- `DiscoveryArt` retries the avatar when the Collection changes, which happens when a failed lead cover passes its slot to another Collection; `DiscoveryArt.spec.ts` covers it.
+- Not changed: paid Collections still return through the payment page, because publisher Collections are free; a Collection created with members starred this week starts its weekly count at 0 until its next addition, because the Collection-insert trigger is not touched.
+

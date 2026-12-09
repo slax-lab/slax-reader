@@ -5,7 +5,6 @@
       <span class="dch-name">{{ collection.name }}</span>
     </button>
     <SubscribeCollectionButton
-      v-if="withSubscribe"
       class="dch-follow"
       :collection-code="collection.code"
       :subscribed="subscribed"
@@ -25,15 +24,11 @@ import DiscoveryAvatar from '@/components/Discovery/DiscoveryAvatar.vue'
 
 import type { DiscoveryCollection } from '@slax-reader/contracts/collections'
 
-withDefaults(
-  defineProps<{
-    collection: DiscoveryCollection
-    subscribed: boolean
-    placement: string
-    withSubscribe?: boolean
-  }>(),
-  { withSubscribe: true }
-)
+defineProps<{
+  collection: DiscoveryCollection
+  subscribed: boolean
+  placement: string
+}>()
 
 const emit = defineEmits<{ open: [event: MouseEvent]; update: [subscribed: boolean] }>()
 </script>

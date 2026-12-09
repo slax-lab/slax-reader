@@ -50,6 +50,12 @@ watch(
     ready.value = false
   }
 )
+watch(
+  () => props.avatar,
+  () => {
+    avatarUsable.value = true
+  }
+)
 </script>
 
 <style lang="scss" scoped>

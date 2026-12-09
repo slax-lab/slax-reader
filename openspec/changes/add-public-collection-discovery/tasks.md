@@ -26,7 +26,7 @@
 
 - [x] 4.1 Run the API and Web type checks, lint, tests and `openspec validate --all --strict`.
 - [x] 4.2 Exercise anonymous browsing, anonymous subscribe with sign-in and return, signed-in personalized order and subscribed state, the filter, and light, dark and e-ink at 320px, 390px, 768px and desktop in the local environment. Record the evidence in `validation.md`.
-- [ ] 4.3 Prepare the running environment for the change requester's hands-on acceptance and record it before opening the pull request.
+- [x] 4.3 Prepare the running environment for the change requester's hands-on acceptance and record it before opening the pull request.
 
 ## 5. Hands-on acceptance feedback, round 1
 
@@ -58,3 +58,8 @@
 - [x] 8.2 Read each Collection's 20 newest members and prefer members with a cover for its stream articles, with tests.
 - [x] 8.3 Give a front-page slot whose cover fails to the next article with a cover, set the lead in type when none has one, and show strip articles without a cover as title cards, with tests.
 - [x] 8.4 Exercise the front page with production data at desktop and mobile widths and record it in `validation.md`.
+
+## 9. Automated review fixes
+
+- [x] 9.1 Offer the subscribe action on strip articles, judge freshness by the original WeChat minute and retry the avatar when the Collection changes, with tests.
+- [x] 9.2 Record the change requester's acceptance and the review fixes in `validation.md`.

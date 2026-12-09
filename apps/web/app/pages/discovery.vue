@@ -103,9 +103,9 @@
                 v-if="collectionOf(article)"
                 :collection="collectionOf(article)!"
                 :subscribed="isFollowed(article.collection_code)"
-                :with-subscribe="false"
                 placement="strip"
                 @open="openCollection(article.collection_code, $event)"
+                @update="value => setFollowed(article.collection_code, value)"
               />
               <h3 v-if="hasCover(article)" class="dp-strip-title"><a :href="articleHref(article)" target="_blank" rel="noopener noreferrer">{{ article.title || article.url }}</a></h3>
               <p class="dp-story-meta">
