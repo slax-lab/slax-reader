@@ -68,7 +68,7 @@ const createStyles = (C: MobilePalette) => StyleSheet.create({
   fill: {flex: 1}, form: {flex: 1, padding: 16, gap: 12}, article: {paddingVertical: 8}, title: {fontSize: 16, lineHeight: 22, fontWeight: '500'},
   editorContent: {flexGrow: 1, gap: 12},
   editor: {flex: 1, minHeight: 96, overflow: 'hidden', borderRadius: 16, backgroundColor: C.readerBackground, borderWidth: 1, borderColor: C === mobileColors ? '#0F14190F' : C.buttonBorder},
-  input: {position: 'absolute', top: 0, bottom: 0, left: 0, right: 0, padding: 14, fontSize: 15, lineHeight: 22.5, color: C.bodyText, includeFontPadding: false},
+  input: {position: 'absolute', top: 0, bottom: 0, left: 0, right: 0, padding: 14, fontSize: 15, lineHeight: Platform.OS === 'ios' ? undefined : 22.5, color: C.bodyText, includeFontPadding: false},
   options: {flexShrink: 0},
   checkbox: {minHeight: 48, paddingVertical: 8, flexDirection: 'row', alignItems: 'center', gap: 10}, checkboxText: {flex: 1},
   divider: {height: StyleSheet.hairlineWidth, backgroundColor: C.border},

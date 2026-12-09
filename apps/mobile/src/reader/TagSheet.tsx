@@ -1,5 +1,5 @@
 import React, {useEffect, useRef, useState} from 'react'
-import {Pressable, ScrollView, StyleSheet, TextInput, View, useWindowDimensions} from 'react-native'
+import {Platform, Pressable, ScrollView, StyleSheet, TextInput, View, useWindowDimensions} from 'react-native'
 import {SourceIcon, SourceText, TextAction} from '../components'
 import type {TagRecord} from '../data'
 import type {createTranslator} from '../i18n'
@@ -53,7 +53,7 @@ export function ReaderTagSheet({visible, tags, remoteIds, t, onDismiss, onConfir
       </View><View style={{height: 0.5, backgroundColor: C.divider, marginHorizontal: 24}} />
       <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{paddingHorizontal: 24, paddingVertical: 20}}>
         {creating ? <>
-          <TextInput selectionColor={C.accent} cursorColor={C.accent} autoFocus value={query} onChangeText={setQuery} placeholder={t('tags_input_placeholder')} placeholderTextColor={placeholder} returnKeyType="done" onSubmitEditing={() => {void create()}} style={[inputStyle, {color: C.text, fontWeight: '400'}]} />
+          <TextInput selectionColor={C.accent} cursorColor={C.accent} autoFocus value={query} onChangeText={setQuery} placeholder={t('tags_input_placeholder')} placeholderTextColor={placeholder} returnKeyType="done" onSubmitEditing={() => {void create()}} style={[inputStyle, {color: C.text, fontWeight: '400', paddingVertical: Platform.OS === 'ios' ? 0 : undefined}]} />
           {query.trim() && !hasMatch ? <Pressable disabled={busy} onPress={() => {void create()}} accessibilityRole="button" style={styles.createRow}><SourceIcon name="ic_cell_tag" size={14} style={tagIcon} /><SourceText style={{fontSize: 15, color: tagColor, marginLeft: 11}}>{t('tags_create_prefix')}{query}</SourceText></Pressable> : null}
           {query.trim() && matches.length && !hasMatch ? <View style={{height: 0.5, backgroundColor: C.divider}} /> : null}
           {matches.map(tag => <Pressable key={tag.id} accessibilityRole="button" onPress={() => add(tag)} style={[styles.createRow, {height: 44}]}><SourceIcon name="ic_cell_tag" size={14} style={tagIcon} /><SourceText style={{fontSize: 15, lineHeight: 21, color: C.mutedText, marginLeft: 11}}>{tag.tag_name}</SourceText></Pressable>)}
