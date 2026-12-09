@@ -90,8 +90,10 @@ Screenshots of these states are attached to the pull request.
 
 - Ranking with real vectors in a deployed environment. Personalization should be checked on dev or beta once the publisher Collections have mean-member vectors.
 - Google and Apple sign-in returning to Discover. Both use the same redirect and pending-subscription marker as email sign-in.
-- Latency and cost of the anonymous endpoint with production traffic. It has no response cache and no dedicated rate limit.
-- The release step for `IMAGER_CHECK_DIGST_SALT` on the AI Worker.
+- Latency and cost with production traffic. Anonymous pages come from the Redis copy (Round 2 onward); signed-in pages run the query per request, and there is no dedicated rate limit.
+- The production query plan. The `created_at` plan was measured on a temporary 1,000,000-row copy with the production indexes (Round 7), not on the production database.
+- The weekly-count backfill in the migration on production data: it updates every open Collection with additions this week, and its duration there is unknown.
+- The release step for `IMAGER_CHECK_DIGST_SALT`, `UPSTASH_REDIS_REST_URL` and `UPSTASH_REDIS_REST_TOKEN` on the AI Worker.
 - Warehouse ingestion of the new `screen_viewed` (`screen_name=discovery`), `element_clicked` (`element_id=discovery_collection_open`) and subscribe events with `screen_name=discovery`.
 
 ## Hands-on acceptance
