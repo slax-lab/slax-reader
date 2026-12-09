@@ -54,7 +54,7 @@ export interface RecommendationResult<T> {
   reason?: 'cold_start' | 'no_public_candidates'
 }
 
-// The time the Collection page shows; a republished member keeps its original star
+// When the member joined the Collection; a republished member keeps its original star
 const addedAt = (member: DiscoveryRow) => member.starred_at ?? member.created_at
 
 function discoveryArticle(member: DiscoveryRow): DiscoveryArticlePreview {

@@ -32,7 +32,7 @@ Pure scoring lives in `apps/api/src/utils/discoveryRanking.ts`; SQL lives in `Co
 
 ### Collection pool
 
-A Collection is eligible when its owner is a publisher account and is not deleted, it is open with a non-empty code, its stored member count (`starred_count`) is at least 5, and its newest readable member was added within 90 days. Readability is the existing `PUBLIC_MEMBER` predicate used by Collection recommendation: starred, not deleted, an article or URL type, publicly readable, successful, unmoderated, and shared. A member's added time is its `starred_at`, or `created_at` when missing, the time the public Collection page shows.
+A Collection is eligible when its owner is a publisher account and is not deleted, it is open with a non-empty code, its stored member count (`starred_count`) is at least 5, and its newest readable member was added within 90 days. Readability is the existing `PUBLIC_MEMBER` predicate used by Collection recommendation: starred, not deleted, an article or URL type, publicly readable, successful, unmoderated, and shared. A member's added time is its `starred_at`, or `created_at` when missing.
 
 A viewer has subscribed when a subscriber row is not deleted, not cancelled and has not expired. This matches the subscribe action's "already subscribed" test.
 
@@ -74,7 +74,7 @@ The stream keeps the first 24 articles in that order, at most 2 per Collection, 
 
 ### Previews and article fields
 
-Each Collection carries its 2 newest readable members as previews: the cover card's image and newest title. The Collection panel loads up to 6 articles from the existing public Collection route `/api/collection/<code>` when it opens; that list has no covers or excerpts, so panel rows show the title, source and date. Previews are display-only and never change ranking, as the existing Collection-ranking requirement states.
+Each Collection carries its 2 newest readable members as previews: the cover card's image and newest title. The Collection panel loads up to 6 articles from the existing public Collection route `/api/collection/<code>` when it opens; that list has no covers or excerpts, so panel rows show the title, source and publication date, in the Collection page's publication order. Previews are display-only and never change ranking, as the existing Collection-ranking requirement states.
 
 Every preview and stream article carries its title, source, URL, excerpt, publication time and cover. Stored titles and excerpts can contain HTML character references such as `&quot;`, sometimes doubly encoded, so they are decoded before they are returned. The cover is the bookmark's `content_cover` when it is an `http(s)` URL whose file name passes the Cover checks. The orchestrator signs it with the existing `buildImageProxyUrl`, using the article URL as the referer, so hotlink-protected sources such as WeChat render and visitors' browsers do not contact the source. A cover that cannot be signed is returned empty, and the page shows the Collection's color and mark instead.
 

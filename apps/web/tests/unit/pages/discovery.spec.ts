@@ -132,7 +132,9 @@ describe('Discover page', () => {
   })
 
   it('opens a Collection panel from a cover, loads its articles, subscribes from it and returns focus on close', async () => {
-    collectionPage.mockResolvedValue({ list: [{ title: 'Panel B', alias_title: '', bookmark_uuid: 'pb', site_name: 'Source', created_at: '2026-12-07T00:00:00.000Z' }] })
+    collectionPage.mockResolvedValue({
+      list: [{ title: 'Panel B', alias_title: '', bookmark_uuid: 'pb', site_name: 'Source', published_at: '2026-11-20T00:00:00.000Z', starred_at: '2026-12-07T00:00:00.000Z', created_at: '2026-12-07T00:00:00.000Z' }]
+    })
     const wrapper = await open()
     const opener = wrapper.findAll('.dp-wall .dc-open')[1]!
     await opener.trigger('click')
@@ -143,6 +145,8 @@ describe('Discover page', () => {
     expect(collectionPage).toHaveBeenCalledWith('/api/collection/B')
     expect(panel.findAll('.dd-item-title').map(title => title.text())).toEqual(['Panel B'])
     expect(panel.get('.dd-item').attributes('href')).toBe('/b/pb')
+    // The publication date, as on the Collection page
+    expect(panel.get('.dd-item-meta').text()).toBe('Source · 2026-11-20')
     expect(eventLog).toHaveBeenCalledWith({ event_name: 'element_clicked', properties: { screen_name: 'discovery', element_id: 'discovery_collection_open', collection_id: 'B' } })
     await panel.get('.subscribe-stub[data-code="B"]').trigger('click')
     expect(wrapper.get('.dp-wall .subscribe-stub[data-code="B"]').attributes('data-subscribed')).toBe('true')

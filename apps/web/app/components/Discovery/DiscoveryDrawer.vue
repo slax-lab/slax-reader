@@ -30,7 +30,7 @@
             <li v-for="article in articles" :key="article.bookmark_uuid">
               <a class="dd-item" :href="`/b/${article.bookmark_uuid}`" target="_blank" rel="noopener noreferrer">
                 <span class="dd-item-title">{{ article.alias_title || article.title || article.target_url }}</span>
-                <span class="dd-item-meta">{{ [article.site_name || article.host_url, formatDay(article.starred_at || article.created_at)].filter(Boolean).join(' · ') }}</span>
+                <span class="dd-item-meta">{{ [article.site_name || article.host_url, formatDay(article.published_at || article.starred_at || article.created_at)].filter(Boolean).join(' · ') }}</span>
               </a>
             </li>
           </ol>
