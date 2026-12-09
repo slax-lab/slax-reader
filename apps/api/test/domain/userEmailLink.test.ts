@@ -8,7 +8,7 @@ function fixture() {
   const emailCodes = { verifyLink: vi.fn().mockResolvedValue(verified), verifyCode: vi.fn().mockResolvedValue(verified) }
   const result = { user: { id: 7 }, isNew: false }
   const loginIdentities = { signInWithEmail: vi.fn().mockResolvedValue(result), signInWithProvider: vi.fn().mockResolvedValue(result) }
-  const completeLogin = vi.fn().mockResolvedValue({ token: 'session', user_id: '7', login_type: 'email' })
+  const completeLogin = vi.fn().mockResolvedValue({ token: 'session', user_id: '7' })
   const service = Object.create(UserService.prototype) as UserService
   Object.assign(service, {
     emailCodes,
@@ -28,7 +28,7 @@ describe('email link login orchestration', () => {
     expect(await service.userLogin(ctx, request())).toMatchObject({ token: 'session', login_type: 'email' })
     expect(emailCodes.verifyLink).toHaveBeenCalledWith({ RUN_TYPE: 'dev' }, proof)
     expect(loginIdentities.signInWithEmail).toHaveBeenCalledWith(proof.email, 'Reader@example.com', expect.objectContaining({ email: 'Reader@example.com' }))
-    expect(completeLogin).toHaveBeenCalledWith(ctx, expect.any(Request), { id: 7 }, false, 'email')
+    expect(completeLogin).toHaveBeenCalledWith(ctx, expect.any(Request), { id: 7 }, false)
   })
   test('a rejected proof cannot enter account lookup or create a session', async () => {
     const { service, ctx, request, emailCodes, loginIdentities, completeLogin } = fixture()

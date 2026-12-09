@@ -53,6 +53,15 @@ describe('Passkey protocol boundary', () => {
     expect(() => passkeyConfiguration({ FRONT_END_URL: origins[0], PASSKEY_ANDROID_ORIGINS: origin })).toThrow()
   })
 
+  test('parses direct proof while preserving the mailbox proof format', () => {
+    const proof = { type: 'passkey', request_id: crypto.randomUUID(), credential: passkeyAuthenticator().assertion(challenge) }
+    expect(parsePasskeyProof({ ...proof, mode: 'discoverable' }, 'login')).toEqual({ ...proof, mode: 'discoverable' })
+    expect(parsePasskeyProof({ ...proof, email: 'Reader@example.test' }, 'login')).toEqual({ ...proof, email: 'Reader@example.test' })
+    for (const target of [{}, { mode: 'other' }, { mode: 'discoverable', email: 'Reader@example.test' }]) {
+      expect(() => parsePasskeyProof({ ...proof, ...target }, 'login')).toThrow()
+    }
+  })
+
   test('validates the new proof once before passing it into the domain', async () => {
     const authenticator = passkeyAuthenticator()
     const response = authenticator.registration(challenge)

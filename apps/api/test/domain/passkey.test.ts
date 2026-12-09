@@ -41,7 +41,7 @@ function fixture() {
     recordLogin: vi.fn().mockResolvedValue(undefined)
   }
   const repo = {
-    credentialExistsForRp: vi.fn().mockResolvedValue(true),
+    findCredentialOwner: vi.fn().mockResolvedValue(owner.id),
     findLoginAccounts: vi.fn().mockResolvedValue([owner]),
     withAccount: vi.fn(async (_id: number, run: (transaction: typeof tx) => Promise<unknown>) => run(tx))
   }
@@ -73,6 +73,84 @@ describe('Passkey account orchestration', () => {
     expect(repo.findLoginAccounts).not.toHaveBeenCalled()
     expect(repo.withAccount).not.toHaveBeenCalled()
     expect(challenges.save).toHaveBeenCalledWith('dev', result.request_id, expect.objectContaining({ purpose: 'login', emailKey: email }), 300)
+  })
+
+  test('discoverable login resolves the credential owner and consumes its challenge once', async () => {
+    const { service, repo, tx, challenges } = fixture()
+    const challenge = await service.challenge(env, { purpose: 'login', mode: 'discoverable' })
+    expect(challenge.options.allowCredentials).toEqual([])
+    expect(challenges.save).toHaveBeenCalledWith(
+      'dev',
+      challenge.request_id,
+      { purpose: 'login', mode: 'discoverable', rpId: 'r.slax.dev', challenge: challenge.options.challenge },
+      300
+    )
+    const proof = {
+      type: 'passkey' as const,
+      mode: 'discoverable' as const,
+      request_id: challenge.request_id,
+      credential: { id: 'credential-id', response: { userHandle: Buffer.from(owner.uuid).toString('base64url') } } as never
+    }
+    await expect(service.authenticate(env, proof)).resolves.toMatchObject({ id: 42 })
+    expect(repo.findLoginAccounts).not.toHaveBeenCalled()
+    expect(tx.recordLogin).toHaveBeenCalledOnce()
+    await expect(service.authenticate(env, proof)).rejects.toMatchObject({ name: 'PASSKEY_VERIFICATION_FAILED' })
+  })
+
+  test('rejects a discoverable assertion without a user handle', async () => {
+    const { service, tx } = fixture()
+    const challenge = await service.challenge(env, { purpose: 'login', mode: 'discoverable' })
+    await expect(
+      service.authenticate(env, {
+        type: 'passkey',
+        mode: 'discoverable',
+        request_id: challenge.request_id,
+        credential: { id: 'credential-id', response: {} } as never
+      })
+    ).rejects.toMatchObject({ name: 'PASSKEY_VERIFICATION_FAILED' })
+    expect(tx.recordLogin).not.toHaveBeenCalled()
+    expect(protocol.authentication).not.toHaveBeenCalled()
+  })
+
+  test.each(['expired', 'deleted account', 'missing mailbox', 'deleted credential'] as const)('rejects direct login for %s', async caseName => {
+    const { service, tx, challenges } = fixture()
+    const challenge = await service.challenge(env, { purpose: 'login', mode: 'discoverable' })
+    if (caseName === 'expired') challenges.consume.mockResolvedValueOnce(null)
+    if (caseName === 'deleted account') tx.account = { ...owner, deleted_at: new Date() } as never
+    if (caseName === 'missing mailbox') tx.findMailbox.mockResolvedValueOnce(null)
+    if (caseName === 'deleted credential') tx.findCredential.mockResolvedValueOnce(null)
+    await expect(
+      service.authenticate(env, {
+        type: 'passkey',
+        mode: 'discoverable',
+        request_id: challenge.request_id,
+        credential: { id: 'credential-id', response: { userHandle: Buffer.from(owner.uuid).toString('base64url') } } as never
+      })
+    ).rejects.toMatchObject({ name: 'PASSKEY_VERIFICATION_FAILED' })
+    expect(tx.recordLogin).not.toHaveBeenCalled()
+  })
+
+  test('mailbox and discoverable challenges cannot be exchanged', async () => {
+    const { service } = fixture()
+    const mailboxChallenge = await service.challenge(env, { purpose: 'login', email: mailbox.platform_id })
+    await expect(
+      service.authenticate(env, {
+        type: 'passkey',
+        mode: 'discoverable',
+        request_id: mailboxChallenge.request_id,
+        credential: {} as never
+      })
+    ).rejects.toMatchObject({ name: 'PASSKEY_VERIFICATION_FAILED' })
+    const directChallenge = await service.challenge(env, { purpose: 'login', mode: 'discoverable' })
+    await expect(
+      service.authenticate(env, {
+        type: 'passkey',
+        email: mailbox.platform_id,
+        request_id: directChallenge.request_id,
+        credential: {} as never
+      })
+    ).rejects.toMatchObject({ name: 'PASSKEY_VERIFICATION_FAILED' })
+    expect(protocol.authentication).not.toHaveBeenCalled()
   })
 
   test('an unknown mailbox still cannot complete login with a generic challenge', async () => {
@@ -143,11 +221,11 @@ describe('Passkey account orchestration', () => {
   test.each(['reader@example.test', 'unknown@example.test'])('an RP-absent credential has the same error for mailbox %s, without an account lookup', async email => {
     const { service, repo } = fixture()
     const challenge = await service.challenge(env, { purpose: 'login', email })
-    repo.credentialExistsForRp.mockResolvedValueOnce(false)
+    repo.findCredentialOwner.mockResolvedValueOnce(null)
     await expect(service.authenticate(env, { type: 'passkey', request_id: challenge.request_id, email, credential: { id: 'other-credential' } as never })).rejects.toMatchObject({
       name: 'PASSKEY_CREDENTIAL_UNKNOWN'
     })
-    expect(repo.credentialExistsForRp).toHaveBeenCalledWith('other-credential', 'r.slax.dev')
+    expect(repo.findCredentialOwner).toHaveBeenCalledWith('other-credential', 'r.slax.dev')
     expect(repo.findLoginAccounts).not.toHaveBeenCalled()
     expect(repo.withAccount).not.toHaveBeenCalled()
     expect(protocol.authentication).not.toHaveBeenCalled()
@@ -221,7 +299,7 @@ describe('Passkey account orchestration', () => {
         credential: { id: 'other-credential' } as never
       })
     ).rejects.toMatchObject({ name: 'PASSKEY_VERIFICATION_FAILED' })
-    expect(repo.credentialExistsForRp).not.toHaveBeenCalled()
+    expect(repo.findCredentialOwner).not.toHaveBeenCalled()
   })
 
   test('a credential ID owned by another account cannot be deleted', async () => {

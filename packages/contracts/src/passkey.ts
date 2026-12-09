@@ -47,7 +47,9 @@ export interface PublicKeyCredentialRequestOptionsJSON {
 
 export const DELETE_PASSKEY_SETTING = 'delete_passkey'
 
-export type PasskeyChallengeRequest = { purpose: 'register' } | { purpose: 'login'; email: string }
+export type PasskeyLoginTarget = { email: string; mode?: never } | { mode: 'discoverable'; email?: never }
+export type PasskeyLoginChallengeRequest = { purpose: 'login' } & PasskeyLoginTarget
+export type PasskeyChallengeRequest = { purpose: 'register' } | PasskeyLoginChallengeRequest
 
 export interface PasskeyRegistrationChallenge {
   purpose: 'register'
@@ -75,6 +77,8 @@ export interface PasskeyLoginRequest {
   credential: AuthenticationResponseJSON
   auth_attribution?: WebAuthAttribution
 }
+
+export type PasskeyLoginProof = Omit<PasskeyLoginRequest, 'email'> & PasskeyLoginTarget
 
 export interface PasskeyInfo {
   id: number

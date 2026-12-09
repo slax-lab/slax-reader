@@ -2,6 +2,7 @@
   "passkey_auth": {
     "title": "Passkeys",
     "sign_in": "Sign in with Passkey",
+    "shortcut": "Passkey",
     "authenticating": "Signing in…",
     "manage": "Manage",
     "add": "Add Passkey",
@@ -27,6 +28,7 @@
     "failed": "Couldn’t save your language. Try again."
   },
   "email_auth": {
+    "shortcut": "Email",
     "continue_with_email": "Continue with email",
     "address_label": "Email address",
     "code_label": "6-digit code",

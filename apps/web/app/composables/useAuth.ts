@@ -7,7 +7,7 @@ import type { FetchOptions } from '@commons/frontend-utils/request'
 import { RESTMethodPath } from '@slax-reader/contracts/const'
 import type { EmailCodeInput, EmailLinkInput } from '@slax-reader/contracts/email-auth'
 import { type AcquisitionAuthAttribution, isAcquisitionAuthAttribution, isSnapshotAuthAttribution, type WebAuthAttribution } from '@slax-reader/contracts/events'
-import type { PasskeyLoginRequest } from '@slax-reader/contracts/passkey'
+import type { PasskeyLoginProof } from '@slax-reader/contracts/passkey'
 import { useCookies } from '@vueuse/integrations/useCookies'
 import { hasInterruptedUpload, interruptedUploadKey } from '~/local-first/interrupted-upload'
 import { useUserStore } from '~/stores/user'
@@ -134,7 +134,7 @@ const useAuth = {
     return completeAuth(response, 'email', config.COOKIE_DOMAIN, options.signal)
   },
   async verifyPasskeyAuth(
-    input: PasskeyLoginRequest,
+    input: PasskeyLoginProof,
     options: Pick<FetchOptions, 'signal' | 'errorInterceptors'> = {}
   ): Promise<string> {
     const config = useRuntimeConfig().public

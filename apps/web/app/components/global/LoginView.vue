@@ -19,9 +19,14 @@
 
       <!-- 登录按钮 -->
       <div v-if="showLoginBtn" class="auth-btns">
-        <GoogleLoginButton ref="googleLoginBtn" :redirect="redirect" :affcode="affcode" :auth-attribution="authAttribution" @click.capture="emailLogin?.cancel()" />
-        <AppleLoginButton v-if="appleLoginEnabled" :redirect="redirect" :affcode="affcode" :auth-attribution="authAttribution" @click.capture="emailLogin?.cancel()" />
-        <EmailLoginForm surface="page" ref="emailLogin" :redirect="redirect" :affcode="affcode" :auth-attribution="authAttribution" />
+        <EmailLoginForm ref="emailLogin" surface="page" :redirect="redirect" :affcode="affcode" :auth-attribution="authAttribution">
+          <template #providers>
+            <div class="login-providers">
+              <GoogleLoginButton ref="googleLoginBtn" :redirect="redirect" :affcode="affcode" :auth-attribution="authAttribution" @click.capture="emailLogin?.cancel()" />
+              <AppleLoginButton v-if="appleLoginEnabled" :redirect="redirect" :affcode="affcode" :auth-attribution="authAttribution" @click.capture="emailLogin?.cancel()" />
+            </div>
+          </template>
+        </EmailLoginForm>
       </div>
 
       <!-- 服务条款 -->
@@ -189,10 +194,12 @@ if (route.query.from === 'homepage') {
 }
 
 .auth-btns {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
   margin-bottom: 20px;
+}
+
+.login-providers {
+  display: grid;
+  gap: 10px;
 }
 
 .auth-tos {

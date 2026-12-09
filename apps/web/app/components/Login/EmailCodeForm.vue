@@ -30,7 +30,8 @@
       </button>
     </div>
     <button v-if="authenticatePasskey && !challenge" class="email-passkey-button" type="button" :disabled="Boolean(pending)" @click="signInWithPasskey">
-      {{ t(pending === 'passkey' ? 'passkey_auth.authenticating' : 'passkey_auth.sign_in') }}
+      <slot name="passkey-icon" />
+      <span>{{ t(pending === 'passkey' ? 'passkey_auth.authenticating' : 'passkey_auth.sign_in') }}</span>
     </button>
     <div v-if="challenge" class="email-code-actions">
       <button type="button" :disabled="Boolean(pending)" @click="editEmail">{{ t('email_auth.change_address') }}</button>
