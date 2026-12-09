@@ -18,7 +18,7 @@ None.
 
 ### Modified Capabilities
 
-- `web-release-cache-purge`: all requirements are removed. Branch-to-Environment selection remains owned by `github-deployment-environment-selection`.
+- `web-release-cache-purge`: all requirements are removed. Branch-to-Environment selection remains owned by `github-deployment-environment-selection`, and the build-profile mapping by `web-pages-release`.
 - `web-local-sync`: the historical-recovery requirement is replaced by an identical one without the purge-failure scenario, renamed to "Historical recovery failures warn without blocking a release". OpenSpec does not let a MODIFIED delta drop a scenario.
 
 ## Impact

@@ -2,7 +2,7 @@
 
 ### Requirement: Web release environments match target branches
 
-**Reason**: Duplicates `github-deployment-environment-selection`, which already requires Web deployments to select GitHub Environment `dev`, `beta`, or `main` from the merged target branch.
+**Reason**: Duplicates existing living specs. `github-deployment-environment-selection` requires Web deployments to select GitHub Environment `dev`, `beta`, or `main` from the merged target branch, and `web-pages-release` maps those branches to build profiles `preview`, `beta`, and `production`.
 **Migration**: None. Environment selection behavior is unchanged.
 
 ### Requirement: Successful publication purges only its hostname
