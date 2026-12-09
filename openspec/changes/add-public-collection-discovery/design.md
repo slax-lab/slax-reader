@@ -14,7 +14,7 @@ Pull request #675 extended `/v1/recommendations/collections` on the AI Worker. T
 
 Goals: a public page that anyone can read, ranking that works without a preference vector, personalization layered on top for signed-in readers, and a subscribe path from both Collections and articles.
 
-Non-goals: Collections from ordinary readers, Mobile or Extension surfaces, a Collection taxonomy, response caching, new tables or configuration, and changes to `/v1/recommendations/*`.
+Non-goals: Collections from ordinary readers, Mobile or Extension surfaces, a Collection taxonomy, caching signed-in pages, new tables or configuration, and changes to `/v1/recommendations/*`.
 
 ## Decisions
 
@@ -65,7 +65,7 @@ When the vector read fails, the ranking falls back to the base score without MMR
 
 ### Article stream
 
-Candidates are the two newest readable members of each eligible Collection, added within 30 days and published within 180 days. Some WeChat snapshots store only the original publication minute (China Standard Time) as their description; when that minute is earlier than the stored time, it is used as the article's publication time and the description is not shown as an excerpt. For a signed-in viewer, candidates exclude subscribed Collections, whose articles already reach the Inbox. Articles the viewer already saved are not excluded; doing so needs a per-viewer lookup across every candidate, which this change leaves out.
+Candidates come from each eligible Collection's 20 newest members: those added within 30 days and published within 180 days, at most two per Collection, members with a cover first. Some WeChat snapshots store only the original publication minute (China Standard Time) as their description; when that minute is earlier than the stored time, it is used as the article's publication time and the description is not shown as an excerpt. For a signed-in viewer, candidates exclude subscribed Collections, whose articles already reach the Inbox. Articles the viewer already saved are not excluded; doing so needs a per-viewer lookup across every candidate, which this change leaves out.
 
 - Anonymous or cold start: descending publication time.
 - Personalized: `0.65 * relevance + 0.35 * exp(-ageDays / 14)`, where `relevance` is the min-max normalized cosine between the preference and the article vector, and `ageDays` is measured from publication. Articles whose normalized relevance is at least 0.6 carry `reason: "interest"`.
@@ -104,7 +104,7 @@ Articles open `/b/<uuid>` in a new tab. Each Collection gets one of eight palett
 
 All subscribe buttons for one Collection share one state. `SubscribeCollectionButton` gains `stay-on-page` to skip the Inbox redirect and `source="discovery"`, which sends `screen_name=discovery` with the click and `/discovery` as the subscription referrer. It omits the Collection-page sign-in attribution, whose contract allows only `source_screen=collection`. The redirect returns to `/discovery`. The post-login resumption now claims the pending marker, loads the profile and then subscribes, because email sign-in returns with a session but no loaded profile; this also fixes the resumption on `/c/<code>`.
 
-The layout uses `--slax-*` tokens, so light, dark and e-ink are inherited. The wall has four columns, three below 1100px and two below 600px, down to 320px.
+The layout uses `--slax-*` tokens, so light, dark and e-ink are inherited. The wall's columns follow the width, as described above, down to 320px.
 
 Opening a Collection records `element_clicked` with `element_id=discovery_collection_open`.
 

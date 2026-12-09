@@ -142,17 +142,14 @@ export class ContentRecommendationRepo {
       JOIN sr_user owner ON owner.id = c.owner_id
       LEFT JOIN sr_user_collection_stats stats ON stats.collection_id = c.id
       JOIN LATERAL (
-        SELECT bookmark_id, uuid, alias_title, type, user_id, created_at, starred_at FROM sr_user_bookmark
+        SELECT bookmark_id, uuid, alias_title, type, user_id, deleted_at, is_starred, created_at, starred_at FROM sr_user_bookmark
         WHERE user_id = c.owner_id AND deleted_at IS NULL AND is_starred = true
         ORDER BY created_at DESC
         LIMIT ${scan}
       ) ub ON true
       JOIN sr_bookmark b ON b.id = ub.bookmark_id
       LEFT JOIN sr_bookmark_share share ON share.user_id = ub.user_id AND share.bookmark_id = b.id
-      WHERE c.owner_id IN (${Prisma.join(ownerIds)}) AND c.status = 1 AND c.collection_code <> '' AND owner.deleted_at IS NULL
-        AND ub.type IN (0, 2) AND (b.private_user = 0 OR b.private_user = ub.user_id)
-        AND b.status = 'success' AND b.moderation_result = 0
-        AND COALESCE(share.is_enable, owner.snapshot_sharing) = true
+      WHERE c.owner_id IN (${Prisma.join(ownerIds)}) AND ${PUBLIC_MEMBER}
     `)
   }
 

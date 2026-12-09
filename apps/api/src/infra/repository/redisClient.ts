@@ -110,7 +110,7 @@ export class RedisClient {
 
   constructor(env: Env) {
     // Read the credentials here rather than in Redis.fromEnv, so the Worker topology checks see that this code needs them
-    this.client = new Redis({ url: env.UPSTASH_REDIS_REST_URL, token: env.UPSTASH_REDIS_REST_TOKEN }, env as unknown as ConstructorParameters<typeof Redis>[1])
+    this.client = new Redis({ url: env.UPSTASH_REDIS_REST_URL, token: env.UPSTASH_REDIS_REST_TOKEN })
   }
 
   key<T>(key: string): RedisOperation<T> {

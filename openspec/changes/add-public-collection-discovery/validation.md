@@ -132,6 +132,8 @@ The stored publication time of many WeChat articles is the capture time. The pan
 
 The counts were left as specified pending the change requester's decision on whether to count the original minute and whether to relabel 本周新收录, which reads as "added this week".
 
+Later rounds replaced this count, so the label now matches it: `week_count` is the trigger-maintained `last_weekly_count`, the members starred since Monday 00:00 in Asia/Shanghai, read as 0 when kept from an earlier week (`design.md`, Weekly count). Publication times no longer affect it.
+
 ### Round 2: December 8, 2026
 
 The change requester asked how the week count is queried and whether it is cached, and asked to:
