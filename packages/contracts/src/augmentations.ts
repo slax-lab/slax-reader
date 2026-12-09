@@ -244,8 +244,10 @@ declare module '@slax-reader/contracts/interface' {
     host_url?: string
     // 全部非回复 mark 数（后端 stats 表 comment_count）
     mark_count?: number
-    // 星标时间；展示/分组统一按 starred_at
+    // 星标时间（入栏时间）
     starred_at?: string
+    // 原文发布时间；排序、分组和展示统一按它
+    published_at?: string
     created_at?: string
     // hashids 编码 id（后端 encodeId 返回 number）
     cb_id?: number

@@ -4,7 +4,7 @@ import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 import NotificationText from './NotificationText.vue'
 import DotLoading from '@/components/DotLoading.vue'
 
-import { ACTION_POPUP_NOTIFICATIONS_KEY, type ActionPopupBookmark, type ActionPopupNotificationsSnapshot } from '@/config/message'
+import { ACTION_POPUP_NOTIFICATIONS_KEY, type ActionPopupActionResponse, type ActionPopupBookmark, type ActionPopupNotificationsSnapshot } from '@/config/message'
 
 import { $t, getExtensionLocale } from '@/utils/locale'
 import { initializeLocaleClient } from '@/utils/localeClient'
@@ -16,7 +16,7 @@ const visible = ref(false)
 const result = ref<PopupNotificationResult>({ state: 'loading' })
 const opening = ref<PopupNotification>()
 const working = ref(false)
-const failed = ref(false)
+const failure = ref<'action_popup.failed' | 'action_popup.save_failed' | 'action_popup.unsupported_page'>()
 const labMessage = ref('')
 const labsUrl = `${process.env.PUBLIC_BASE_URL}/user#labs`
 const bookmark = ref<ActionPopupBookmark | { state: 'checking' | 'lookup-failed' }>({ state: 'checking' })
@@ -27,9 +27,9 @@ watch(() => bookmark.value.state, (state, previous) => {
 const saveDisabled = computed(() => working.value || !['unsaved', 'readable', 'lookup-failed'].includes(bookmark.value.state))
 const saveLabel = computed(() => {
   if (bookmark.value.state === 'lookup-failed') return $t('action_popup.retry_bookmark_lookup')
-  if (bookmark.value.state === 'saving') return $t('collection_in_progress')
-  if (bookmark.value.state === 'saved') return $t('collection_successful')
-  if (bookmark.value.state === 'current-reader') return $t('action_popup.already_collected')
+  if (bookmark.value.state === 'saving') return $t('action_popup.saving')
+  if (bookmark.value.state === 'saved') return $t('action_popup.save_accepted')
+  if (bookmark.value.state === 'current-reader') return $t('action_popup.already_saved')
   return $t(bookmark.value.state === 'readable' ? 'action_popup.open_bookmark' : 'action_popup.save')
 })
 let source: { tabId: number; url: string } | undefined
@@ -124,7 +124,7 @@ const onStorageChanged = (changes: Record<string, Browser.storage.StorageChange>
     ++bookmarkRead
     bookmark.value = { state: snapshot.result.state === 'signed-out' ? 'lookup-failed' : 'checking' }
     working.value = false
-    failed.value = false
+    failure.value = undefined
     labMessage.value = ''
     clearTimeout(feedbackTimer)
     feedbackTimer = undefined
@@ -185,16 +185,17 @@ async function act(method: 'save' | 'open-inbox' | 'open-bookmark') {
   if (working.value) return
   track(method)
   working.value = true
-  failed.value = false
+  failure.value = undefined
   labMessage.value = ''
   const version = ++bookmarkRead
   const actionAccount = accountKey
   const previousBookmark = bookmark.value
+  const actionFailure = method === 'save' ? 'action_popup.save_failed' : 'action_popup.failed'
   if (method === 'save') bookmark.value = { state: 'saving' }
   try {
     const message = { target: 'action-popup', method }
     const tab = method === 'open-inbox' ? undefined : await activeSource()
-    const response = (await browser.runtime.sendMessage({ ...message, ...tab })) as { ok?: boolean; redirected?: boolean; operation?: string; bookmark?: ActionPopupBookmark; labMessage?: string } | undefined
+    const response = (await browser.runtime.sendMessage({ ...message, ...tab })) as ActionPopupActionResponse | undefined
     if (response?.redirected && accountKey === actionAccount) {
       window.close()
       return
@@ -203,7 +204,7 @@ async function act(method: 'save' | 'open-inbox' | 'open-bookmark') {
     if (!response?.ok) {
       bookmark.value = response?.bookmark ?? previousBookmark
       labMessage.value = response?.labMessage ?? ''
-      failed.value = true
+      failure.value = response?.blockedUrl ? 'action_popup.unsupported_page' : actionFailure
       return
     }
     if (response.bookmark) {
@@ -223,11 +224,11 @@ async function act(method: 'save' | 'open-inbox' | 'open-bookmark') {
   } catch {
     if (disposed || version !== bookmarkRead) return
     bookmark.value = previousBookmark
-    failed.value = true
+    failure.value = actionFailure
   } finally {
     if (version === bookmarkRead) {
       working.value = false
-      if (failed.value && bookmark.value.state === 'checking') void refreshBookmark()
+      if (failure.value && bookmark.value.state === 'checking') void refreshBookmark()
     }
   }
 }
@@ -236,7 +237,7 @@ async function open(item: PopupNotification) {
   if (opening.value || !accountKey) return
   track('open-notification')
   const clickedAccount = accountKey
-  failed.value = false
+  failure.value = undefined
   labMessage.value = ''
   opening.value = item
   const opened = await browser.runtime.sendMessage({
@@ -253,7 +254,7 @@ async function open(item: PopupNotification) {
   }
   if (disposed || accountKey !== clickedAccount || !opening.value) return
   opening.value = undefined
-  failed.value = true
+  failure.value = 'action_popup.failed'
 }
 </script>
 
@@ -292,8 +293,8 @@ async function open(item: PopupNotification) {
         <span class="i-solar-inbox-linear icon" aria-hidden="true" />
         <span>{{ $t('action_popup.inbox') }}</span>
       </button>
-      <p v-if="failed" class="status error" role="alert">
-        {{ labMessage || $t('action_popup.failed') }}
+      <p v-if="failure" class="status error" role="alert">
+        {{ labMessage || $t(failure) }}
         <a v-if="labMessage" :href="labsUrl" target="_blank" rel="noopener">{{ $t('open_labs_in_settings') }}</a>
       </p>
     </footer>

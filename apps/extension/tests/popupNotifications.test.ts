@@ -1,7 +1,7 @@
 import { ACTION_POPUP_NOTIFICATIONS_KEY, type ActionPopupNotificationsSnapshot } from '../src/config/message'
 
 import { clearPopupInbox, dismissPopupSave, PopupNotifications, selectPopupNotifications } from '../src/entrypoints/background/popupNotifications'
-import type { PopupSaveState } from '@commons/frontend-types/frontend'
+import type { PopupSaveState, PopupSubscriptionNotification } from '@commons/frontend-types/frontend'
 import { afterEach, expect, test, vi } from 'vitest'
 
 afterEach(() => {
@@ -61,41 +61,41 @@ test('both kinds share the slots, otherwise one kind can fill both', () => {
   expect(selectPopupNotifications([], [])).toEqual([])
 })
 
-test('the toolbar and popup share a session snapshot and one live watch', async () => {
+test.each([true, false])('the toolbar watch leaves save-only notifications in the Popup without a dot (candidates: %s)', async withCandidates => {
   const storage = stubStorage()
   const token = `header.${btoa(JSON.stringify({ id: 'reader' }))}.signature`
   const session = { getToken: async () => token, hasSession: vi.fn(async () => true) }
   const saved = { kind: 'save' as const, id: 'ready', title: 'Ready' }
-  let saves = [saved]
+  const subscription = { kind: 'subscription' as const, id: 'feed', title: 'Feed', throughAt: '2026-11-26T12:00:00Z' }
+  let subscriptions: PopupSubscriptionNotification[] = []
   const startPopupWatch = vi.fn<(id: string) => Promise<boolean>>(async () => true)
   const bridge = {
     startPopupWatch,
     stopPopupWatch: vi.fn(async () => {}),
     readPopupSubscription: vi.fn(async () => true),
-    popupNotifications: async () => ({ userKey: 'reader', hasSynced: true, subscriptions: [], saves })
+    popupNotifications: async () => ({
+      userKey: 'reader', hasSynced: true, subscriptions, saves: [saved],
+      ...(withCandidates && { candidates: [...subscriptions, saved] })
+    })
   }
   const showDot = vi.fn()
   const notifications = new PopupNotifications(session, bridge, showDot)
 
   notifications.refresh()
-  await vi.waitFor(() => expect(showDot).toHaveBeenLastCalledWith(true))
+  await vi.waitFor(() => expect(showDot).toHaveBeenLastCalledWith(false))
 
   const first = storage.snapshot()!
-  expect(first.result).toEqual({ state: 'ready', items: [saved] })
+  expect(first.result).toMatchObject({ state: 'ready', items: [saved] })
   expect((await notifications.openPopup()).accountKey).toBe(first.accountKey)
   await vi.waitFor(() => expect(storage.snapshot()!.revision).toBeGreaterThan(first.revision))
   expect(storage.snapshot()?.result).toEqual(first.result)
   expect(startPopupWatch).toHaveBeenCalledOnce()
 
   const [watchId] = startPopupWatch.mock.calls[0]
-  saves = []
-  notifications.refresh(watchId)
-  await vi.waitFor(() => expect(showDot).toHaveBeenLastCalledWith(false))
-  expect(storage.snapshot()?.result).toEqual({ state: 'ready', items: [] })
-
-  saves = [saved]
+  subscriptions = [subscription]
   notifications.refresh(watchId)
   await vi.waitFor(() => expect(showDot).toHaveBeenLastCalledWith(true))
+  expect(storage.snapshot()?.result).toMatchObject({ state: 'ready', items: [subscription, saved] })
   notifications.bridgeReady()
   await vi.waitFor(() => expect(startPopupWatch).toHaveBeenCalledTimes(2))
   notifications.reset()
@@ -103,7 +103,7 @@ test('the toolbar and popup share a session snapshot and one live watch', async 
   await vi.waitFor(() => expect(storage.snapshot()).toMatchObject({ accountKey: null, result: { state: 'loading' } }))
 })
 
-test('opening confirms visible and hidden reminders, then new content or a newly readable save lights the dot', async () => {
+test('opening acknowledges subscriptions and only a new subscription update can relight the dot', async () => {
   const storage = stubStorage()
   const token = `header.${btoa(JSON.stringify({ id: 'reader' }))}.signature`
   const session = { getToken: async () => token, hasSession: async () => true }
@@ -156,17 +156,22 @@ test('opening confirms visible and hidden reminders, then new content or a newly
   candidates = [...candidates, { kind: 'save', id: 'newly-readable' }]
   await refresh()
   expect(storage.snapshot()?.result).toMatchObject({ state: 'ready', items: [newer, hidden] })
+  expect(showDot).toHaveBeenLastCalledWith(false)
+
+  candidates = [...candidates, { ...subscriptionKey, id: 'off-slot' }]
+  await refresh()
+  expect(storage.snapshot()?.result).toMatchObject({ state: 'ready', items: [newer, hidden] })
   expect(showDot).toHaveBeenLastCalledWith(true)
 })
 
 test('a Popup acknowledgement is bounded by the opening snapshot even when the refresh publishes first', async () => {
   const storage = stubStorage()
   const token = `header.${btoa(JSON.stringify({ id: 'reader' }))}.signature`
-  const original = { kind: 'save' as const, id: 'original', title: 'Original' }
-  const newer = { kind: 'save' as const, id: 'new', title: 'New' }
+  const original = { kind: 'subscription' as const, id: 'feed', title: 'Feed', throughAt: '2026-11-26T12:00:00Z' }
+  const newer = { ...original, throughAt: '2026-11-27T12:00:00Z' }
   const first = {
-    userKey: 'reader', hasSynced: true, subscriptions: [], saves: [original],
-    candidates: [{ kind: original.kind, id: original.id }]
+    userKey: 'reader', hasSynced: true, subscriptions: [original], saves: [],
+    candidates: [original]
   }
   let resolveRead!: (value: typeof first) => void
   const popupNotifications = vi.fn(async () => first)
@@ -186,8 +191,8 @@ test('a Popup acknowledgement is bounded by the opening snapshot even when the r
   popupNotifications.mockImplementationOnce(() => new Promise(resolve => { resolveRead = resolve }))
   notifications.refresh()
   await vi.waitFor(() => expect(resolveRead).toBeDefined())
-  resolveRead({ ...first, saves: [newer, original], candidates: [...first.candidates, { kind: newer.kind, id: newer.id }] })
-  await vi.waitFor(() => expect(storage.snapshot()?.result).toMatchObject({ state: 'ready', items: [newer, original] }))
+  resolveRead({ ...first, subscriptions: [newer], candidates: [newer] })
+  await vi.waitFor(() => expect(storage.snapshot()?.result).toMatchObject({ state: 'ready', items: [newer] }))
   expect(showDot).toHaveBeenLastCalledWith(true)
   await notifications.acknowledgeToolbarDot(accountKey, toolbarCandidates!)
   expect(showDot).toHaveBeenLastCalledWith(true)

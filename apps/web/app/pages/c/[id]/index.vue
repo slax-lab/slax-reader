@@ -321,8 +321,8 @@ const monthLabel = (d: Date | null): string => {
   return new Intl.DateTimeFormat('en', { month: 'long', year: 'numeric' }).format(d)
 }
 
-// 按月份分组（倒序）；统一按 starred_at
-const starTime = (item: UserShareCollectListItem): string => item.starred_at || ''
+// 按月份分组（倒序）；统一按原文发布时间，缺失时退回入栏时间
+const starTime = (item: UserShareCollectListItem): string => item.published_at || item.starred_at || ''
 const timeOf = (item: UserShareCollectListItem): number => {
   const raw = starTime(item)
   const t = raw ? new Date(raw).getTime() : NaN
