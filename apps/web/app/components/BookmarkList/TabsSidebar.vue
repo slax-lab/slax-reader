@@ -17,6 +17,11 @@
       <span>{{ item.title }}</span>
     </button>
 
+    <NuxtLink class="sidebar-item" to="/discovery" :title="$t('page.discovery.nav')" :aria-label="$t('page.discovery.nav')">
+      <AppIcon class="item-icon" name="bookmark.collections" :size="18" />
+      <span>{{ $t('page.discovery.nav') }}</span>
+    </NuxtLink>
+
     <!-- 分隔线 -->
     <div class="sidebar-divider" />
 
@@ -144,6 +149,7 @@ defineExpose({
   cursor: pointer;
   transition: all 0.15s;
   text-align: left;
+  text-decoration: none;
   width: 100%;
   font-family: inherit;
 

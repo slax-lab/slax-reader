@@ -27,3 +27,5 @@
 - [x] 4.1 Run Mobile checks, bundle exports and strict OpenSpec validation. Exercise all three modes, startup, system changes and the expanded surfaces.
 - [x] 4.2 Install and exercise the isolated previews on connected Android and iPhone. Record device evidence and any verification gaps.
 - [x] 4.3 Record the requester's hands-on acceptance before opening a pull request. Keep the approved Mobile version and run the local review before pushing.
+- [x] 4.4 Correct the iOS input metrics, compare native text placement, and update the isolated iPhone Preview package.
+- [ ] 4.5 Verify the subscription appearance on the shared Preview site after the Web change is deployed.

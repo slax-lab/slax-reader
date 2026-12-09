@@ -1196,7 +1196,7 @@ export class BookmarkRepo {
     return map
   }
 
-  // 合集星标列表，按 starred_at 排序，排除违禁
+  // 合集星标列表，按原文发布时间排序，排除违禁
   public readableCollectionBookmarks(userId: number | Prisma.Sql, viewerId: number) {
     return Prisma.sql`
       user_bookmark.user_id = ${userId}
@@ -1268,7 +1268,7 @@ export class BookmarkRepo {
       INNER JOIN sr_bookmark AS bookmark ON bookmark.id = user_bookmark.bookmark_id
       LEFT JOIN sr_user_bookmark_stats AS stats ON stats.bookmark_uuid = user_bookmark.uuid
       WHERE ${this.readableCollectionBookmarks(userId, viewerId)}
-      ORDER BY user_bookmark.starred_at DESC, user_bookmark.id DESC
+      ORDER BY bookmark.published_at DESC, user_bookmark.id DESC
       LIMIT ${limit} OFFSET ${offset}
     `)
   }

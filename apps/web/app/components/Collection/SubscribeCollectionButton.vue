@@ -1,6 +1,6 @@
 <template>
-  <!-- 收起态只占「已订阅」宽度，hover 展开分隔线+退订 -->
-  <button v-if="subscribed" class="collection-action-btn is-subscriber" :class="{ loading: busy }" type="button" :aria-label="$t('page.c_index.unsubscribe')" @click="unsubscribe">
+  <button v-if="subscribed" class="collection-action-btn is-subscriber" :class="{ loading: busy, 'is-compact': compact, 'is-inverse': inverse }" type="button" :aria-label="$t('page.c_index.unsubscribe')" @click="unsubscribe">
+    <!-- 收起态只占「已订阅」宽度，hover 展开分隔线+退订 -->
     <span class="cab-content" :class="{ 'is-hidden': busy }">
       <span class="primary-text">{{ $t('page.c_index.subscribed') }}</span>
       <span class="action-divider" aria-hidden="true"></span>
@@ -8,10 +8,10 @@
     </span>
     <div v-if="busy" class="cab-spinner i-svg-spinners:90-ring text-20px" aria-hidden="true" style="color: var(--slax-accent)"></div>
   </button>
-  <!-- Visitor：订阅合集 -->
-  <button v-else class="collection-action-btn is-visitor" :class="{ loading: busy }" type="button" @click="subscribe">
-    <span v-if="!busy">{{ $t('page.c_index.subscribe') }}</span>
-    <div v-else class="i-svg-spinners:90-ring text-20px" style="color: var(--slax-btn-text)"></div>
+  <button v-else class="collection-action-btn is-visitor" :class="{ loading: busy, 'is-compact': compact, 'is-inverse': inverse }" type="button" :aria-label="label || undefined" @click="subscribe">
+    <!-- Visitor：订阅合集 -->
+    <span v-if="!busy">{{ compact ? $t('page.c_index.subscribe_short') : $t('page.c_index.subscribe') }}</span>
+    <div v-else class="i-svg-spinners:90-ring text-20px" :style="{ color: inverse ? 'var(--slax-discovery-cover-action-text)' : compact ? 'var(--slax-accent)' : 'var(--slax-btn-text)' }"></div>
   </button>
 </template>
 
@@ -29,6 +29,34 @@ const props = defineProps({
   subscribed: {
     type: Boolean,
     required: true
+  },
+  // Discover subscribes several Collections in a row, so it stays on the page
+  stayOnPage: {
+    type: Boolean,
+    default: false
+  },
+  compact: {
+    type: Boolean,
+    default: false
+  },
+  // Light pill for Discover's colored Collection covers
+  inverse: {
+    type: Boolean,
+    default: false
+  },
+  // Analytics surface; Discover omits the collection-only sign-in attribution
+  source: {
+    type: String as PropType<'collection' | 'discovery'>,
+    default: 'collection'
+  },
+  placement: {
+    type: String,
+    default: ''
+  },
+  // Accessible name naming the Collection when the visible text alone is ambiguous
+  label: {
+    type: String,
+    default: ''
   }
 })
 
@@ -74,11 +102,11 @@ const doSubscribe = async (referrer?: string) => {
     // 免费直通（幂等）
     if (res?.subscribe) {
       await settle()
-      Toast.showToast({ text: t('page.c_index.toast_subscribed'), type: ToastType.Success })
+      Toast.showToast({ text: t(props.stayOnPage ? 'page.discovery.toast_subscribed' : 'page.c_index.toast_subscribed'), type: ToastType.Success })
       // 写成功即权威，勿回读缓存
       emits('update', true)
       // 跳 Inbox，nc 标记新订阅供入场动画
-      await navigateTo({ path: '/bookmarks', query: { filter: 'inbox', nc: props.collectionCode } })
+      if (!props.stayOnPage) await navigateTo({ path: '/bookmarks', query: { filter: 'inbox', nc: props.collectionCode } })
     } else if (res?.payment_link) {
       // 付费：整页跳转 Stripe，支付后回跳 /c/{code}?status=success
       window.location.href = res.payment_link
@@ -94,11 +122,15 @@ const doSubscribe = async (referrer?: string) => {
 
 const subscribe = async () => {
   if (busy.value) return
+  const fromDiscovery = props.source === 'discovery'
   eventLog({
     event_name: 'element_clicked',
-    properties: { screen_name: 'collection', element_id: 'collection_subscribe_button', collection_id: props.collectionCode }
+    properties: fromDiscovery
+      ? { screen_name: 'discovery', element_id: 'discovery_subscribe_button', collection_id: props.collectionCode, placement: props.placement }
+      : { screen_name: 'collection', element_id: 'collection_subscribe_button', collection_id: props.collectionCode }
   })
-  const referrer = safeReferrer(document.referrer)
+  // Discover is where the reader found the Collection, so it is the subscription referrer
+  const referrer = safeReferrer(fromDiscovery ? window.location.href : document.referrer)
   // 未登录 getUserInfo 抛错→引导登录
   const user = await userStore.getUserInfo().catch(() => null)
   if (!user) {
@@ -108,15 +140,20 @@ const subscribe = async () => {
       sessionStorage.setItem(PENDING_KEY, JSON.stringify({ code: props.collectionCode, referrer }))
     } catch {}
     const sep = redirectHref.value.includes('?') ? '&' : '?'
-    showLoginModal({
-      redirect: `${redirectHref.value}${sep}subscribe_after_login=1`,
-      authAttribution: {
-        collection_id: props.collectionCode,
-        source_screen: 'collection',
-        presentation: 'modal',
-        trigger_element_id: 'collection_subscribe_button'
-      }
-    })
+    const redirect = `${redirectHref.value}${sep}subscribe_after_login=1`
+    showLoginModal(
+      fromDiscovery
+        ? { redirect }
+        : {
+            redirect,
+            authAttribution: {
+              collection_id: props.collectionCode,
+              source_screen: 'collection',
+              presentation: 'modal',
+              trigger_element_id: 'collection_subscribe_button'
+            }
+          }
+    )
     return
   }
   await doSubscribe(referrer)
@@ -142,7 +179,7 @@ const unsubscribe = async () => {
   }
 }
 
-onMounted(() => {
+onMounted(async () => {
   // 回跳自动订阅一次
   if (props.subscribed) return
   let raw = ''
@@ -169,12 +206,20 @@ onMounted(() => {
     window.history.replaceState(window.history.state, '', url.toString())
   }
   // 仅本人发起（storage 标记命中）才自动订阅
-  if (pending === props.collectionCode && userStore.userInfo) {
-    try {
-      sessionStorage.removeItem(PENDING_KEY)
-    } catch {}
+  if (pending !== props.collectionCode) return
+  // Claim the marker before any await so another button for the same Collection cannot resume it too
+  try {
+    sessionStorage.removeItem(PENDING_KEY)
+  } catch {}
+  // Email and passkey sign-in return with a session but without a loaded profile
+  const user = userStore.userInfo ?? (await userStore.getUserInfo({ refresh: true }).catch(() => null))
+  if (user) {
     doSubscribe(pendingReferrer)
+    return
   }
+  try {
+    sessionStorage.setItem(PENDING_KEY, raw)
+  } catch {}
 })
 
 defineExpose({ subscribe })
@@ -295,6 +340,69 @@ defineExpose({ subscribe })
         opacity: 1;
         transform: translateX(0);
       }
+    }
+  }
+
+  &.is-compact {
+    min-height: 32px;
+    min-width: 0;
+    padding: 0 12px;
+    font-size: 13px;
+
+    @media (max-width: 768px) {
+      min-height: 36px;
+    }
+
+    // Repeated beside many articles, so it stays secondary to the featured buttons
+    &.is-visitor {
+      background: transparent;
+      border-color: var(--slax-accent-soft);
+      color: var(--slax-accent);
+
+      &:hover {
+        background: var(--slax-accent-bg);
+        opacity: 1;
+      }
+    }
+
+    &.is-inverse {
+      border-radius: 999px;
+    }
+  }
+
+  &.is-inverse {
+    &.is-visitor {
+      background: var(--slax-discovery-cover-text);
+      border-color: var(--slax-discovery-cover-text);
+      color: var(--slax-discovery-cover-action-text);
+      font-weight: 600;
+
+      &:hover {
+        background: var(--slax-discovery-cover-text);
+        opacity: 0.92;
+      }
+    }
+
+    &.is-subscriber {
+      background: transparent;
+      border-color: var(--slax-discovery-cover-text);
+
+      .primary-text,
+      .secondary-text {
+        color: var(--slax-discovery-cover-text);
+      }
+
+      &:hover,
+      &:focus-visible {
+        background: transparent;
+        border-color: var(--slax-discovery-cover-text);
+        color: var(--slax-discovery-cover-text);
+      }
+    }
+
+    &:focus-visible {
+      outline: 2px solid var(--slax-discovery-cover-text);
+      outline-offset: 2px;
     }
   }
 }

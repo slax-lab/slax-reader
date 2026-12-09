@@ -36,6 +36,15 @@ export class ContentRecommendationController {
     return this.recommend(ctx, request, 'collection')
   }
 
+  // Public Discover page; a session only adds subscription state and personal ranking
+  @Get('/discovery')
+  public async discovery(ctx: ContextManager, request: Request) {
+    if ([...new URL(request.url).searchParams.keys()].length) return Failed(ErrorParam())
+    const response = Successed(await this.recommendations.discovery(ctx))
+    response.headers.set('Cache-Control', 'private, no-store')
+    return response
+  }
+
   @Post('/feedback')
   public async feedback(ctx: ContextManager, request: Request) {
     const userId = ctx.getUserId()

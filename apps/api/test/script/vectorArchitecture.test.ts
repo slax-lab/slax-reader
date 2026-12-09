@@ -81,7 +81,7 @@ describe('vector feature follows existing application architecture', () => {
     expect(read('src/di/generated/core/dependency.ts')).not.toContain('ContentRecommendation')
     const generated = read('src/di/generated/ai/dependency.ts')
     expect(generated).toContain('new ContentRecommendationController(container.resolve(ContentRecommendationOrchestrator))')
-    expect(generated).toContain('new ContentRecommendationOrchestrator(container.resolve(ContentRecommendationService))')
+    expect(generated).toMatch(/new ContentRecommendationOrchestrator\(\s*container\.resolve\(ContentRecommendationService\),\s*lazy\(\(\) => container\.resolve\(DiscoveryCacheRepo\)\)\s*\)/)
     expect(generated).toContain('new ContentRecommendationService(container.resolve(ContentRecommendationRepo), container.resolve(VectorMaintenanceService))')
     const { ContentRecommendationOrchestrator } = await import('../../src/domain/orchestrator/contentRecommendation')
     const { ContentRecommendationController } = await import('../../src/handler/http/contentRecommendationController')

@@ -9,7 +9,7 @@ import { DOMWrapper, flushPromises, mount } from '@vue/test-utils'
 import { useBookmarkFork } from '~/composables/bookmark/useBookmarkFork'
 import { beforeEach, expect, it, vi } from 'vitest'
 
-const mocks = vi.hoisted(() => ({ post: vi.fn(), login: vi.fn(), toast: vi.fn(), user: null as any }))
+const mocks = vi.hoisted(() => ({ post: vi.fn(), login: vi.fn(), toast: vi.fn(), navigate: vi.fn(), user: null as any }))
 vi.mock('~/stores/user', () => ({ useUserStore: () => mocks.user }))
 vi.mock('~/composables/useAccountContext', () => ({ useAccountContext: () => ({ sync: () => {}, context: computed(() => ({ generation: mocks.user.generation, serverUserId: mocks.user.serverUserId })), token: ref('test-session') }) }))
 const cookies = vi.hoisted(() => new Map<string, string>())
@@ -23,6 +23,7 @@ vi.mock('@vueuse/integrations/useCookies', () => ({
 vi.mock('~/utils/request', () => ({ request: () => ({ post: mocks.post }) }))
 vi.mock('~/components/Modal', () => ({ showLoginModal: mocks.login }))
 vi.mock('~/components/Toast', () => ({ default: { showToast: mocks.toast }, ToastType: { Error: 'error' } }))
+mockNuxtImport('navigateTo', () => mocks.navigate)
 mockNuxtImport('useI18n', () => () => ({ t: (key: string, values?: { email?: string }) => values?.email ? `${key} ${values.email}` : key }))
 
 beforeEach(() => {
@@ -103,8 +104,12 @@ it('uses add_url admission without requiring a destination UUID; shares request 
   expect(a.get('button').attributes('aria-busy')).toBe('true')
   await a.setProps({ viewerForkStatus: 'success' })
   expect(a.get('button').attributes('aria-busy')).toBe('false')
+  expect(a.get('button').element.disabled).toBe(true)
+  await a.get('button').trigger('click')
+  expect(mocks.navigate).not.toHaveBeenCalled()
+  expect(mocks.post).toHaveBeenCalledOnce()
   expect(a.text()).not.toContain('bookmark_fork.email_sent')
-  expect(a.get('[role=tooltip]').text()).toBe('bookmark_fork.view_saved_articles')
+  expect(a.find('[role=tooltip]').exists()).toBe(false)
   a.unmount(); b.unmount()
 })
 
@@ -123,13 +128,13 @@ it.each([
     await flushPromises()
     expect(button.find('.fork-email-toast').exists()).toBe(false)
     await button.setProps({ viewerForkStatus: 'success' })
-    expect(button.find('[role=tooltip]').exists()).toBe(true)
+    expect(button.find('[role=tooltip]').exists()).toBe(false)
     await vi.advanceTimersByTimeAsync(600)
     expect(button.get('.fork-email-toast').text()).toBe(expected)
     expect(button.find('[role=tooltip]').exists()).toBe(false)
     await vi.advanceTimersByTimeAsync(6000)
     expect(button.find('.fork-email-toast').exists()).toBe(false)
-    expect(button.find('[role=tooltip]').exists()).toBe(true)
+    expect(button.find('[role=tooltip]').exists()).toBe(false)
   } finally {
     button.unmount()
     vi.useRealTimers()
@@ -176,7 +181,11 @@ it('presents a text-only mobile confirmation, then dismisses it and restores foc
 
 it.each(['pending', 'success'] as const)('uses persisted %s from page detail and supports deliberate URL refresh', async status => {
   const button = mountButton(status)
-  expect(button.get('button').attributes('aria-disabled')).toBe(String(status === 'pending'))
+  expect(button.get('button').attributes('aria-disabled')).toBe('true')
+  expect(button.get('button').element.disabled).toBe(status === 'success')
+  await button.get('button').trigger('click')
+  expect(mocks.navigate).not.toHaveBeenCalled()
+  expect(mocks.post).not.toHaveBeenCalled()
   mocks.post.mockResolvedValue({ bmId: '' })
   expect(await useBookmarkFork().fork('source')).toEqual({ bmId: '' })
   expect(mocks.post).toHaveBeenCalledOnce()
