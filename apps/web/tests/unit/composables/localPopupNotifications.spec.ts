@@ -12,16 +12,16 @@ test('returns every eligible reminder identity without changing the display limi
       CREATE TABLE sr_user_bookmark (id TEXT, type INTEGER, created_at TEXT, deleted_at TEXT, metadata TEXT, alias_title TEXT);
       CREATE TABLE sr_user_collection (id TEXT, collection_code TEXT, display_name TEXT, avatar TEXT, description TEXT, owner_id TEXT, type INTEGER, status INTEGER, updated_at TEXT);
       CREATE TABLE sr_user_collection_subscriber (collection_id TEXT, subscription_end_time TEXT, created_at TEXT, is_cancelled INTEGER, last_read_at TEXT, updated_at TEXT);
-      CREATE TABLE sr_collection_bookmark (owner_id TEXT, starred_at TEXT);
+      CREATE TABLE sr_collection_bookmark (owner_id TEXT, starred_at TEXT, metadata TEXT);
     `)
     const addCollection = sqlite.prepare('INSERT INTO sr_user_collection VALUES (?, ?, ?, NULL, NULL, ?, 1, 1, NULL)')
     const subscribe = sqlite.prepare('INSERT INTO sr_user_collection_subscriber VALUES (?, NULL, NULL, 0, NULL, NULL)')
-    const addArticle = sqlite.prepare('INSERT INTO sr_collection_bookmark VALUES (?, ?)')
+    const addArticle = sqlite.prepare('INSERT INTO sr_collection_bookmark VALUES (?, ?, ?)')
     for (const day of [1, 2, 3]) {
       const code = `feed-${day}`
       addCollection.run(code, code, code, code)
       subscribe.run(code)
-      addArticle.run(code, `2026-12-0${day} 12:00:00`)
+      addArticle.run(code, `2026-12-0${day} 12:00:00`, JSON.stringify({ bookmark: { published_at: `2026-12-0${day}T12:00:00` } }))
     }
     const addSave = sqlite.prepare('INSERT INTO sr_user_bookmark VALUES (?, 0, ?, NULL, ?, ?)')
     addSave.run('latest', '2026-12-06 12:00:00', '{"bookmark":{"status":"success"}}', 'Latest')

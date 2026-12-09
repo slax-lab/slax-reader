@@ -44,6 +44,16 @@ describe('TabsSidebar', () => {
     })
   })
 
+  describe('Discover entry', () => {
+    it('links every signed-in reader to /discovery without a Labs setting', () => {
+      const wrapper = mountWithApp(TabsSidebar)
+      // The test mount stubs NuxtLink, which keeps its `to` attribute
+      const link = wrapper.get('a.sidebar-item')
+      expect(link.attributes('href') ?? link.attributes('to')).toBe('/discovery')
+      expect(link.attributes('aria-label')).toBeTruthy()
+    })
+  })
+
   describe('交互', () => {
     it('点击废纸篓按钮 → emit changeTab("trashed")', async () => {
       const wrapper = mountWithApp(TabsSidebar)

@@ -107,6 +107,7 @@ export class CollectionService {
       host_url: item.host_url ?? '',
       mark_count: item.mark_count ?? 0,
       starred_at: item.starred_at ? new Date(item.starred_at).toISOString() : '',
+      published_at: item.published_at ? new Date(item.published_at).toISOString() : '',
       created_at: item.created_at ? new Date(item.created_at).toISOString() : '',
       first_mark: item.first_mark
     }))

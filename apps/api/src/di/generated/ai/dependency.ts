@@ -10,6 +10,7 @@ import { provide as providePRISIMA_CLIENT } from '../../providers/PRISIMA_CLIENT
 import { provide as providePRISIMA_FULLTEXT_CLIENT } from '../../providers/PRISIMA_FULLTEXT_CLIENT'
 import { provide as providePRISIMA_HYPERDRIVE_CLIENT } from '../../providers/PRISIMA_HYPERDRIVE_CLIENT'
 import { provide as providePRISMA_LOGS_CLIENT } from '../../providers/PRISMA_LOGS_CLIENT'
+import { provide as provideRedisClient } from '../../providers/RedisClient'
 import { provide as provideVECTORIZE_CLIENTS } from '../../providers/VECTORIZE_CLIENTS'
 import { provide as provideVectorEmbeddingClient } from '../../providers/VectorEmbeddingClient'
 import { provide as provideVectorIndexClient } from '../../providers/VectorIndexClient'
@@ -59,7 +60,9 @@ import { VectorSourceRepo } from '../../../infra/repository/vectorSources'
 import { VectorPreferenceClient } from '../../../infra/repository/vectorPreferenceClient'
 import { BookmarkAiOrchestrator } from '../../../domain/orchestrator/bookmarkAi'
 import { ContentRecommendationOrchestrator } from '../../../domain/orchestrator/contentRecommendation'
+import { DiscoveryCacheRepo } from '../../../infra/repository/redisDiscoveryCache'
 import { HybridSearchOrchestrator } from '../../../domain/orchestrator/hybridSearch'
+import { RedisClient } from '../../../infra/repository/redisClient'
 import { AigcController } from '../../../handler/http/aigcController'
 import { BookmarkAiController } from '../../../handler/http/bookmarkAiController'
 import { CollectionVectorController } from '../../../handler/http/collectionVectorController'
@@ -163,7 +166,11 @@ container.register(BookmarkAiOrchestrator, {
 })
 
 container.register(ContentRecommendationOrchestrator, {
-  useFactory: container => new ContentRecommendationOrchestrator(container.resolve(ContentRecommendationService))
+  useFactory: container =>
+    new ContentRecommendationOrchestrator(
+      container.resolve(ContentRecommendationService),
+      lazy(() => container.resolve(DiscoveryCacheRepo))
+    )
 })
 
 container.register(HybridSearchOrchestrator, {
@@ -262,6 +269,14 @@ container.register(YoutubeArticleRepo, {
   useFactory: container => new YoutubeArticleRepo(lazy(() => container.resolve(PRISIMA_HYPERDRIVE_CLIENT)))
 })
 
+container.register(RedisClient, {
+  useClass: RedisClient
+})
+
+container.register(DiscoveryCacheRepo, {
+  useFactory: container => new DiscoveryCacheRepo(lazy(() => container.resolve(RedisClient)))
+})
+
 container.register(VectorIndexClient, {
   useClass: VectorIndexClient
 })
@@ -304,6 +319,7 @@ const registry = new DatabaseRegistry([
   providePRISIMA_FULLTEXT_CLIENT,
   providePRISIMA_HYPERDRIVE_CLIENT,
   providePRISMA_LOGS_CLIENT,
+  provideRedisClient,
   provideVECTORIZE_CLIENTS,
   provideVectorEmbeddingClient,
   provideVectorIndexClient,

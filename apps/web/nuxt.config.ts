@@ -478,7 +478,9 @@ export default defineNuxtConfig({
       // /c/:id/:cid 一并 SSR，旧链 302 直跳生效
       // 合集页会在异步取数后决定 302/404/502，须保持 buffered renderer。
       '/c/:id': { ssr: true, prerender: false, streaming: false },
-      '/c/:id/:cid': { ssr: true, prerender: false, streaming: false }
+      '/c/:id/:cid': { ssr: true, prerender: false, streaming: false },
+      // Public Discover page: data in the first render; a failed load becomes 502.
+      '/discovery': { ssr: true, prerender: false, streaming: false }
     },
     cloudflare: {
       // Write the selected public bindings to dist/wrangler.toml in the Nitro compiled hook.
@@ -495,8 +497,10 @@ export default defineNuxtConfig({
             '/s/*',
             '/b/*',
             '/c/*',
+            '/discovery',
             '/api/content/*',
             '/api/collection/*',
+            '/api/discovery',
             '/api/auth/session',
             '/*-reader',
             '/dashboard',
@@ -550,7 +554,7 @@ export default defineNuxtConfig({
     sitemaps: {
       home: {
         // 无可靠变更时间，不造 lastmod
-        urls: () => [{ loc: '/' }]
+        urls: () => [{ loc: '/' }, { loc: '/discovery', changefreq: 'daily' as const, priority: 0.8 }]
       },
       collection: {
         sources: ['/api/__sitemap__/collections']

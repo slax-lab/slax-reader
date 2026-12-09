@@ -15,6 +15,11 @@ export function isPublisherUser(env: Pick<Env, 'PUBLISHER_USER_IDS'>, userId: nu
   return !!env.PUBLISHER_USER_IDS?.split(',').some(id => id.trim() === String(userId))
 }
 
+export function publisherUserIds(env: Pick<Env, 'PUBLISHER_USER_IDS'>): number[] {
+  const ids = (env.PUBLISHER_USER_IDS ?? '').split(',').map(id => Number(id.trim()))
+  return [...new Set(ids.filter(id => Number.isSafeInteger(id) && id > 0))]
+}
+
 // A publisher-supplied original time must name its zone, so the same value means the same
 // instant on every Worker, and must not be later than the save itself.
 const ZONED = /(?:Z|[+-]\d{2}:?\d{2})$/i

@@ -22,6 +22,26 @@ export interface CollectionRecommendationRow {
   description: string
 }
 
+/** One of a publisher Collection's newest readable members, carrying its Collection's statistics as stored. */
+export interface DiscoveryRow extends ArticleRecommendationRow {
+  owner_id: number
+  collection_code: string
+  display_name: string
+  description: string
+  /** The publisher account's picture, which the product shows as the Collection's avatar. */
+  avatar: string | null
+  member_count: number | null
+  subscriber_count: number | null
+  last_weekly_count: number | null
+  last_weekly_at: Date | null
+  alias_title: string
+  site_name: string
+  excerpt: string
+  cover: string
+  created_at: Date
+  starred_at: Date | null
+}
+
 const PUBLIC_MEMBER = Prisma.sql`ub.deleted_at IS NULL AND ub.is_starred = true AND ub.type IN (0, 2)
   AND (b.private_user = 0 OR b.private_user = ub.user_id)
   AND b.status = 'success' AND b.moderation_result = 0
@@ -103,6 +123,43 @@ export class ContentRecommendationRepo {
         AND owner.deleted_at IS NULL AND c.owner_id <> ${viewerId}
         AND ${notSubscribed(viewerId)}
     `)
+  }
+
+  /**
+   * Each open publisher Collection with its trigger-maintained statistics and its readable members among the `scan`
+   * newest by `created_at`. That order is the one the partial `sr_user_bookmark_collection_visible_created_at_idx`
+   * index serves, so each Collection costs `scan` index rows, not its size; ordering by `starred_at` would read and
+   * sort every member, because no index orders a user's live starred rows by it. Values come back as stored.
+   */
+  async getDiscovery(ownerIds: number[], scan: number): Promise<DiscoveryRow[]> {
+    if (!ownerIds.length) return []
+    return this.prismaPg().$queryRaw<DiscoveryRow[]>(Prisma.sql`
+      SELECT c.id AS collection_id, c.owner_id, c.collection_code, c.display_name, c.description, owner.picture AS avatar,
+        stats.starred_count AS member_count, stats.subscriber_count, stats.last_weekly_count, stats.last_weekly_at,
+        b.id, ub.user_id, ub.uuid, ub.alias_title, b.title, b.target_url, b.site_name, b.description AS excerpt,
+        b.content_cover AS cover, b.published_at, ub.created_at, ub.starred_at
+      FROM sr_user_collection c
+      JOIN sr_user owner ON owner.id = c.owner_id
+      LEFT JOIN sr_user_collection_stats stats ON stats.collection_id = c.id
+      JOIN LATERAL (
+        SELECT bookmark_id, uuid, alias_title, type, user_id, deleted_at, is_starred, created_at, starred_at FROM sr_user_bookmark
+        WHERE user_id = c.owner_id AND deleted_at IS NULL AND is_starred = true
+        ORDER BY created_at DESC
+        LIMIT ${scan}
+      ) ub ON true
+      JOIN sr_bookmark b ON b.id = ub.bookmark_id
+      LEFT JOIN sr_bookmark_share share ON share.user_id = ub.user_id AND share.bookmark_id = b.id
+      WHERE c.owner_id IN (${Prisma.join(ownerIds)}) AND ${PUBLIC_MEMBER}
+    `)
+  }
+
+  /** The viewer's active subscriptions, through the `(user_id, collection_id)` unique index. */
+  async getFollowedCollectionIds(viewerId: number): Promise<number[]> {
+    const rows = await this.prismaPg().$queryRaw<{ collection_id: number }[]>(Prisma.sql`
+      SELECT collection_id FROM sr_user_collection_subscriber
+      WHERE user_id = ${viewerId} AND NOT is_deleted AND NOT is_cancelled AND subscription_end_time > now()
+    `)
+    return rows.map(row => row.collection_id)
   }
 
   async getRecentMembers(ids: number[], limit: number, viewerId?: number): Promise<ArticleRecommendationRow[]> {

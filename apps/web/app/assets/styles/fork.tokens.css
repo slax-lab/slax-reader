@@ -138,3 +138,49 @@
  */
 /* [data-slax-theme='dark'] { ... } */
 /* [data-slax-theme='eink'] { ... } */
+
+/* === Discover Collection covers === */
+/* A fixed editorial palette, so each Collection keeps one recognizable cover color.
+ * Literal values: light cover text reaches at least 5.4:1 on every swatch. E-ink uses plain black on white. */
+:root {
+  --slax-discovery-cover-0: #9a4a31;
+  --slax-discovery-cover-1: #55623a;
+  --slax-discovery-cover-2: #36506b;
+  --slax-discovery-cover-3: #86602a;
+  --slax-discovery-cover-4: #6d4058;
+  --slax-discovery-cover-5: #335e50;
+  --slax-discovery-cover-6: #73513f;
+  --slax-discovery-cover-7: #4c5570;
+  --slax-discovery-cover-text: #fffbf4;
+  --slax-discovery-cover-action-text: #1a1814;
+  --slax-discovery-cover-border: transparent;
+  /* Labels laid over cover photos */
+  --slax-discovery-badge-bg: rgba(20, 16, 12, 0.6);
+  --slax-discovery-badge-text: #fffbf4;
+}
+[data-slax-theme='dark'] {
+  --slax-discovery-cover-0: #7d3d29;
+  --slax-discovery-cover-1: #45502f;
+  --slax-discovery-cover-2: #2c4258;
+  --slax-discovery-cover-3: #6c4e22;
+  --slax-discovery-cover-4: #583447;
+  --slax-discovery-cover-5: #294c41;
+  --slax-discovery-cover-6: #5d4233;
+  --slax-discovery-cover-7: #3e455b;
+  --slax-discovery-cover-text: #f3ece2;
+}
+[data-slax-theme='eink'] {
+  --slax-discovery-cover-0: var(--slax-surface-solid);
+  --slax-discovery-cover-1: var(--slax-surface-solid);
+  --slax-discovery-cover-2: var(--slax-surface-solid);
+  --slax-discovery-cover-3: var(--slax-surface-solid);
+  --slax-discovery-cover-4: var(--slax-surface-solid);
+  --slax-discovery-cover-5: var(--slax-surface-solid);
+  --slax-discovery-cover-6: var(--slax-surface-solid);
+  --slax-discovery-cover-7: var(--slax-surface-solid);
+  --slax-discovery-cover-text: var(--slax-text);
+  --slax-discovery-cover-action-text: var(--slax-bg);
+  --slax-discovery-cover-border: var(--slax-text);
+  --slax-discovery-badge-bg: var(--slax-bg);
+  --slax-discovery-badge-text: var(--slax-text);
+}

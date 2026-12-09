@@ -36,6 +36,7 @@ export default defineNuxtRouteMiddleware((to, from) => {
     '/s',
     '/b/',
     '/c/',
+    '/discovery',
     '/download',
     '/contact',
     '/pricing',

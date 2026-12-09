@@ -64,6 +64,10 @@ export function getRouter(container: Container) {
     const controller = container.resolve(ContentRecommendationController)
     return await controller.collections(ctx, req)
   })
+  router.get('/v1/recommendations/discovery', async (req: Request, ctx: ContextManager) => {
+    const controller = container.resolve(ContentRecommendationController)
+    return await controller.discovery(ctx, req)
+  })
   router.post('/v1/recommendations/feedback', async (req: Request, ctx: ContextManager) => {
     const controller = container.resolve(ContentRecommendationController)
     return await controller.feedback(ctx, req)
