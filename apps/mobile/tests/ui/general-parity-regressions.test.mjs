@@ -187,7 +187,7 @@ test('mounted RSS editor keeps rename failure, busy state, selectable readonly U
   const controller = {edit: async (...values) => {edits.push(values); return ok;}};
   const {RssFeed} = await load('../../src/components/RssFeed.tsx', {
     '../theme/appearance': appearance,
-    react: React, 'react-native': {...v.primitives, StyleSheet: {create: value => value, absoluteFill: {}}}, '../runtime': {useMobile: () => ({t: value => value})}, '../rss/controller': {rssDisplayName: source => source.remark}, '../theme': theme, './SourceUI': v.ui, './SourceLine': {SourceLine: v.native('SourceLine')}, './SourceMenu': {SourceMenu: v.native('SourceMenu')}, './AppImage': {AppImage: v.native('AppImage')}, './fixture-actions': {}, './feed-scroll': {useFeedScrollPosition: () => ({events: {}, reset() {}})}, './FeedList': {FeedList: props => React.createElement(v.primitives.FlatList, props)},
+    react: React, 'react-native': {...v.primitives, Platform: {OS: 'ios'}, StyleSheet: {create: value => value, absoluteFill: {}}}, '../runtime': {useMobile: () => ({t: value => value})}, '../rss/controller': {rssDisplayName: source => source.remark}, '../theme': theme, './SourceUI': v.ui, './SourceLine': {SourceLine: v.native('SourceLine')}, './SourceMenu': {SourceMenu: v.native('SourceMenu')}, './AppImage': {AppImage: v.native('AppImage')}, './fixture-actions': {}, './feed-scroll': {useFeedScrollPosition: () => ({events: {}, reset() {}})}, './FeedList': {FeedList: props => React.createElement(v.primitives.FlatList, props)},
   });
   const position = {source: 'feed-a', select() {}};
   const render = () => root.render(React.createElement(RssFeed, {state, controller, scrollPosition: position}));

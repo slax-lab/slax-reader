@@ -1,5 +1,5 @@
 import React, {useMemo, useEffect, useState} from 'react';
-import {Keyboard, Pressable, ScrollView, StyleSheet, TextInput, useWindowDimensions, View} from 'react-native';
+import {Keyboard, Platform, Pressable, ScrollView, StyleSheet, TextInput, useWindowDimensions, View} from 'react-native';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import {SourceIcon, SourceText} from '../components/SourceUI';
 import {SourceSheetModal} from '../components/SourceSheetModal';
@@ -77,7 +77,7 @@ const createStyles = (C: MobilePalette) => StyleSheet.create({
   action: {minHeight: 44, minWidth: 44, paddingLeft: 12, alignItems: 'center', justifyContent: 'center'},
   done: {fontSize: 15, lineHeight: 22, fontWeight: '600', color: C.bodyText},
   hint: {fontSize: 14, lineHeight: 20, color: C.searchSecondaryText, marginTop: 2, marginBottom: 16, marginHorizontal: 24},
-  input: {minHeight: 46, paddingHorizontal: 14, paddingVertical: 12, borderRadius: 8, backgroundColor: C === mobileColors ? C.background : C.surface, color: C.bodyText, fontSize: 15, marginBottom: 12, marginHorizontal: 24},
+  input: {minHeight: 46, paddingHorizontal: 14, paddingVertical: Platform.OS === 'ios' ? 0 : 12, borderRadius: 8, backgroundColor: C === mobileColors ? C.background : C.surface, color: C.bodyText, fontSize: 15, marginBottom: 12, marginHorizontal: 24},
   list: {flex: 1, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: C.border},
   listContent: {paddingHorizontal: 24, paddingTop: 20, paddingBottom: 14},
   groupLabel: {fontSize: 14, lineHeight: 20, color: C.searchSecondaryText, marginBottom: 12},

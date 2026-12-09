@@ -1,6 +1,6 @@
 import type {TextInputInstance, TextLayoutEvent} from 'react-native'
 import React, {useEffect, useRef, useState} from 'react'
-import {ActivityIndicator, AppState, Keyboard, Modal, Pressable, StyleSheet, TextInput, View, FlatList} from 'react-native'
+import {ActivityIndicator, AppState, Keyboard, Modal, Platform, Pressable, StyleSheet, TextInput, View, FlatList} from 'react-native'
 import {SafeAreaProvider, useSafeAreaFrame, useSafeAreaInsets} from 'react-native-safe-area-context'
 import type {MobileAssetName} from '../../../assets'
 import {SourceAvatar, SourceIcon, SourceText} from '../../components'
@@ -125,7 +125,7 @@ const createStyles = (C: MobilePalette) => StyleSheet.create({
   commentQuote: {paddingBottom: 3}, commentQuoteText: {fontSize: 15, lineHeight: 24},
   commentQuoteLine: {position: 'absolute', height: 3, borderBottomWidth: 1, borderColor: C.markStroke},
   commentMeta: {fontSize: 12, lineHeight: 16.5, color: C.mutedText}, commentAction: {flexDirection: 'row', alignItems: 'center', gap: 5},
-  commentEditor: {flexDirection: 'row', alignItems: 'flex-start', gap: 8, padding: 8, backgroundColor: C.background}, commentInputContainer: {flex: 1, flexDirection: 'row', gap: 8, minHeight: 38, borderRadius: 8, backgroundColor: C.surface, paddingHorizontal: 8}, commentInput: {paddingVertical: 9, paddingHorizontal: 0, fontSize: 14, lineHeight: 20, minHeight: 38, maxHeight: 100, color: C.bodyText, includeFontPadding: false},
+  commentEditor: {flexDirection: 'row', alignItems: 'flex-start', gap: 8, padding: 8, backgroundColor: C.background}, commentInputContainer: {flex: 1, flexDirection: 'row', gap: 8, minHeight: 38, borderRadius: 8, backgroundColor: C.surface, paddingHorizontal: 8}, commentInput: {paddingVertical: 9, paddingHorizontal: 0, fontSize: 14, lineHeight: Platform.OS === 'ios' ? undefined : 20, minHeight: 38, maxHeight: 100, color: C.bodyText, includeFontPadding: false},
   commentSend: {height: 38, borderRadius: 8, paddingHorizontal: 11.5, alignItems: 'center', justifyContent: 'center'}, commentMenu: {position: 'absolute', flexDirection: 'row', alignItems: 'center', backgroundColor: C.selectionMenu, borderRadius: 12, paddingHorizontal: 6}, commentMenuItem: {height: 32, flexDirection: 'row', alignItems: 'center', gap: 1, paddingLeft: 6, paddingRight: 10, borderRadius: 6}, commentMenuText: {fontSize: 15, lineHeight: 21, fontWeight: '500', color: C.selectionText},
 })
 const lightStyles = createStyles(mobileColors)

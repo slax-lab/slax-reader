@@ -1,5 +1,5 @@
 import React from 'react'
-import {Pressable, StyleSheet, TextInput, View} from 'react-native'
+import {Platform, Pressable, StyleSheet, TextInput, View} from 'react-native'
 import {SourceButton, SourceDialog, SourceIcon, SourceText, TextAction} from '../../components'
 import {mobileColors, mobileTypography as T} from '../../theme'
 import {useMobileColors} from '../../theme/appearance'
@@ -46,5 +46,6 @@ export function ReaderDialogs({active, overlay, t, closeOverlay, title, deleteBo
 }
 const styles = StyleSheet.create({
   header: {flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', minHeight: 25, gap: 12},
-  textInput: {borderWidth: 1, borderRadius: 8, minHeight: 50, maxHeight: 200, paddingHorizontal: 12, paddingVertical: 10, marginTop: 25, ...T.body, includeFontPadding: false},
+  textInput: {borderWidth: 1, borderRadius: 8, minHeight: 50, maxHeight: 200, paddingHorizontal: 12, paddingVertical: 10, marginTop: 25,
+    ...T.body, includeFontPadding: false, ...(Platform.OS === 'ios' && {lineHeight: undefined})},
 })
