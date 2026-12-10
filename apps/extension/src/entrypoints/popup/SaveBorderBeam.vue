@@ -40,7 +40,7 @@ const { width, height } = useElementSize(useTemplateRef<HTMLElement>('clip'))
   pointer-events: none;
 }
 
-/* Draw in the prototype's card proportions so the same angles reach the same edges. */
+/* Draw in the prototype's card proportions. The outer button clips the scaled result. */
 .beam-projection {
   --beam-sweep: conic-gradient(
     from var(--slax-popup-beam-angle, 0deg),
@@ -50,7 +50,6 @@ const { width, height } = useElementSize(useTemplateRef<HTMLElement>('clip'))
   position: absolute;
   inset: 0 auto auto 0;
   overflow: hidden;
-  border-radius: 20px;
   transform-origin: top left;
   animation: beam-sweep 1.96s linear infinite;
 }

@@ -165,3 +165,9 @@
 ## Hands-on acceptance, 2026-12-10
 
 - Yaojunchang, the requester, accepted the updated Chrome Popup in conversation and authorized opening the pull request. The test window was prepared with a readable bookmark for the last revision. The review incorporated the requester's single-reminder limit, the colorful beam on the pending save action, and a white trailing arrow on View details.
+
+## Beam corner follow-up, 2026-12-10
+
+- Yaojunchang approved the synchronized before-and-after demo with four-times corner magnification and asked to update the pull request and its video.
+- In the packaged Chrome popup, confirmed the beam uses the button's 8 px corner clip and no inner radius. At the same 180° sweep phase, the former upper-right seam pixel changed from RGB (29, 28, 29) to RGB (164, 117, 132). The exterior pixel stayed white and the button remained 302 by 40 CSS pixels. Recorded the updated sweep in the native popup with the local save API fixture.
+- Confirmed that the corrected beam and loading dots stop moving with reduced motion and the beam disappears on save acknowledgement. Chrome MV3 build, type check, scoped ESLint, 165 Extension tests and OpenSpec strict validation passed.
