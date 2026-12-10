@@ -21,6 +21,9 @@ pnpm web -- dev --host 127.0.0.1 --port 3218 --extends ./tests/fixtures/reader-s
 Do not run Nuxt prepare/typecheck/Vitest in this worktree concurrently with the dev
 server: they share generated Nuxt files. Restart the server after those checks.
 
+A fresh browser context has no stored token-refresh date, so each first load also runs the
+daily token rotation; the synthetic API answers it with a new token for the same account.
+
 Open [the lab](http://127.0.0.1:3218/reader-fixture) for manual acceptance. Its links
 choose an active, expired, failed-once, or anonymous synthetic account. Scroll while
 startup is delayed, or select Chat/Analysis while the profile is checking. A failed

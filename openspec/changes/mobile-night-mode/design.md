@@ -24,8 +24,10 @@ The first preview used a charcoal palette on sign-in, the saved-article list and
 3. Apply palette changes at the renderer boundary. Recolor a mounted HTML reader and outline through presentation-only updates. Use the palette for app-owned agreement and notice content and for the controls around fixed-layout PDF and media. Preserve the actual article, outline or PDF document identity and native scroll owner.
 4. Validate settings, system appearance changes, both embedded scroll owners, app-owned modal contrast and real-device launch. Install separately identified development previews with synthetic data.
 5. Pass the resolved light or dark appearance when opening supported Slax Web documents. Use distinct prerendered, scriptless agreement URLs and forced Nuxt color mode on the hydrated deletion notice and subscription. Give the deletion notice a separate App route so the existing public route can remain prerendered. Keep browser preferences, purchase messages and the notice reading gate under their existing owners. Apply changes to an already open document in place. Deploy the Web entry points before distributing an App build that uses them.
-6. Place the existing About logo on a dark backplate in Night and preserve the light artwork and layout.
-7. Recreate the iOS image view when an app icon switches between original artwork and a tinted template. Keep the native search field and its existing layout while centering the iOS placeholder. Order Reading appearance before Feedback and Delete whenever the control is available.
+
+6. Use native iOS text metrics for editable fields. Center single-line text and placeholders inside their existing field heights. Keep multiline text and placeholders top-aligned with their existing insets.
+7. Place the existing About logo on a dark backplate in Night and preserve the light artwork and layout.
+8. Recreate the iOS image view when an app icon switches between original artwork and a tinted template. Keep the native search field and its existing layout while centering the iOS placeholder. Order Reading appearance before Feedback and Delete whenever the control is available.
 
 ## Risks / Trade-offs
 

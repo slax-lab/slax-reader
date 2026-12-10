@@ -835,5 +835,19 @@ export const GENERATED_ICON_REGISTRY = {
       "sourcePath": "apps/web/package.json#dependencies/@iconify-json/solar",
       "sourceCommit": "954ea26fc7e2d64dd0b01381459b04d691657df6"
     }
+  },
+  "account.sign-in.passkey": {
+    "kind": "inline",
+    "source": "sign-in/passkey.svg",
+    "viewBox": "0 0 24 24",
+    "defaultSize": 20,
+    "paint": "currentColor",
+    "accessibility": "decorative",
+    "geometry": "<g fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.65\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><circle cx=\"8.5\" cy=\"7\" r=\"3.3\" xmlns=\"http://www.w3.org/2000/svg\"/><path d=\"M2 19c0-3.4 2.8-5.8 6.5-5.8 1.2 0 2.2.2 3.1.7\" xmlns=\"http://www.w3.org/2000/svg\"/><path fill=\"currentColor\" stroke=\"none\" fill-rule=\"evenodd\" d=\"M17.5 6.4a4.3 4.3 0 0 1 1.6 8.29v1.85l1.45 1.36-1.45 1.38v.93l-1.65 1.57-1.45-1.57v-5.46a4.3 4.3 0 0 1 1.5-8.35Zm0 2.15a1.55 1.55 0 1 0 0 3.1 1.55 1.55 0 0 0 0-3.1Z\" xmlns=\"http://www.w3.org/2000/svg\"/></g>",
+    "sourceHash": "70171004e74d972882091be37cebe43792fa1478c9a25d5bb4158ee7f5dbc3c0",
+    "provenance": {
+      "sourcePath": "apps/web/app/assets/icons/sign-in/README.md#account-sign-in-artwork",
+      "sourceCommit": "954ea26fc7e2d64dd0b01381459b04d691657df6"
+    }
   }
 } as const

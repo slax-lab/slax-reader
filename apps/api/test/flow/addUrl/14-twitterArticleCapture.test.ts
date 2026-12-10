@@ -203,6 +203,40 @@ describe('X Article provider fallback', () => {
     expect(document.querySelector('#body')!.textContent).toBe(BODY)
   })
 
+  test.each([
+    { leading: '  Full   X Article ', later: 'Conclusion', headings: ['Writer (@writer)', 'Conclusion'] },
+    { leading: 'Opening section', later: 'Full X Article', headings: ['Opening section', 'Writer (@writer)', 'Full X Article'] }
+  ])('omits only a matching lead title from the current FxEmbed format: $leading', async ({ leading, later, headings }) => {
+    const { service, ctx, embed, api, put, repo } = wire()
+    embed.mockResolvedValue(
+      new Response(`<html><head><meta property="og:title" content="Full X Article"></head><body><article>
+        <h1>${leading}</h1><h2>Writer (@writer)</h2><img src="https://pbs.twimg.com/media/cover.jpg" alt="Cover">
+        <p>${BODY}</p><h2>${later}</h2><p>End of the authored article.</p>
+      </article></body></html>`)
+    )
+    const result = await service.fetchAndSaveTwitter(ctx, STATUS_URL, 42, 'article-test')
+    const { document } = parseHTML(put.mock.calls.find(([key]) => key.endsWith('/body.html'))![1] as string)
+
+    expect(result.title).toBe('Full X Article')
+    expect([...document.querySelectorAll('h1,h2,h3')].map(heading => heading.textContent)).toEqual(headings)
+    expect(document.querySelector('img')?.getAttribute('alt')).toBe('Cover')
+    expect(result.textContent).toContain(BODY)
+    expect(result.textContent).toContain('End of the authored article.')
+    expect(repo.updateBookmark).toHaveBeenCalledWith(42, expect.objectContaining({ title: 'Full X Article', status: 'success' }))
+    expect(repo.updateBookmark.mock.calls[0][1]).not.toHaveProperty('target_url')
+    expect(api).not.toHaveBeenCalled()
+  })
+
+  test('falls back when the FxEmbed article contains only its title', async () => {
+    const { service, ctx, embed, api, article } = wire()
+    embed.mockResolvedValue(
+      new Response('<html><head><meta property="og:title" content="Full X Article"></head><body><article><h1>Full X Article</h1></article></body></html>')
+    )
+
+    expect(await service.fetchTwitterData(ctx, STATUS_URL)).toMatchObject({ fallbackTweetInfo: article, viaFxEmbedHtml: null })
+    expect(api).toHaveBeenCalledExactlyOnceWith(ctx.env, '2100956349601624464')
+  })
+
   test('saves the article title and authored HTML while omitting the matched provider card and thread', async () => {
     const { service, ctx, embed, api, put, repo } = wire()
     embed.mockResolvedValue(new Response(authorPreview(`<p>${BODY}</p><hr><h2>About author</h2><p><b>Authored note</b></p>`)))

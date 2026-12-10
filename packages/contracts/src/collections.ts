@@ -21,6 +21,7 @@ export interface ShareCollectionItem {
   host_url: string
   mark_count: number
   starred_at: string
+  published_at: string
   created_at: string
   // 首条 mark 原始数据
   first_mark: { content: string; comment: string; source: string } | null
@@ -72,4 +73,49 @@ export interface CollectionCodeRequest {
 }
 export interface SubscribeCollectionRequest extends CollectionCodeRequest {
   referrer?: string
+}
+
+export interface DiscoveryArticlePreview {
+  bookmark_uuid: string
+  title: string
+  site_name: string
+  url: string
+  /** Image-proxy URL of the article cover, or empty. */
+  cover: string
+  excerpt: string
+  published_at: string
+  /** ISO time the article was added to its Collection. */
+  added_at: string
+}
+
+export interface DiscoveryCollection {
+  code: string
+  name: string
+  description: string
+  /** The publisher account's picture, shown as the Collection's avatar as in the Inbox, or empty. */
+  avatar: string
+  article_count: number
+  /** Members added since Monday 00:00 in Asia/Shanghai. */
+  week_count: number
+  subscriber_count: number
+  followed: boolean
+  recommended: boolean
+  /** The newest readable members, at most two, newest first. The Collection panel loads its full list on opening. */
+  previews: DiscoveryArticlePreview[]
+}
+
+export interface DiscoveryArticle extends DiscoveryArticlePreview {
+  collection_code: string
+  reason?: 'interest'
+}
+
+/** `GET /v1/recommendations/discovery` on the AI Worker, proxied by Web at `/api/discovery`. */
+export interface CollectionDiscovery {
+  signed_in: boolean
+  personalized: boolean
+  reason?: 'cold_start'
+  generated_at: string
+  /** Ranked; followed Collections come last. */
+  collections: DiscoveryCollection[]
+  articles: DiscoveryArticle[]
 }

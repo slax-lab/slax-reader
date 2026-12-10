@@ -55,8 +55,9 @@ export interface PasskeyTransaction {
 export class PasskeyRepo {
   constructor(@inject(PRISIMA_HYPERDRIVE_CLIENT) private prismaPg: LazyInstance<PrismaClient>) {}
 
-  async credentialExistsForRp(credentialId: string, rpId: string): Promise<boolean> {
-    return (await this.prismaPg().sr_user_passkey.findFirst({ where: { credential_id: credentialId, rp_id: rpId }, select: { id: true } })) !== null
+  async findCredentialOwner(credentialId: string, rpId: string): Promise<number | null> {
+    const credential = await this.prismaPg().sr_user_passkey.findFirst({ where: { credential_id: credentialId, rp_id: rpId }, select: { user_id: true } })
+    return credential?.user_id ?? null
   }
 
   async findLoginAccounts(emailKey: string): Promise<PasskeyAccount[]> {

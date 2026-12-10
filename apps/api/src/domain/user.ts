@@ -1,4 +1,4 @@
-import { DELETE_PASSKEY_SETTING, type PasskeyLoginRequest } from '@slax-reader/contracts/passkey'
+import { DELETE_PASSKEY_SETTING, type PasskeyLoginProof } from '@slax-reader/contracts/passkey'
 import { PasskeyService } from './passkey'
 import {
   UserProfileService,
@@ -128,7 +128,8 @@ export interface userLoginReq {
   siteverify_code?: string
 }
 
-type UserLoginRequest = userLoginReq | EmailLoginRequest | EmailLinkLoginRequest | PasskeyLoginRequest
+type EmailChannelLoginRequest = EmailLoginRequest | EmailLinkLoginRequest | PasskeyLoginProof
+type UserLoginRequest = userLoginReq | EmailChannelLoginRequest
 
 export interface userLoginResp {
   token: string
@@ -188,7 +189,7 @@ export class UserService {
    * @param request
    * @returns
    */
-  private async authenticateUser(ctx: ContextManager, request: Request, req: userLoginReq): Promise<userLoginResp> {
+  private async authenticateUser(ctx: ContextManager, request: Request, req: userLoginReq) {
     const identity = await new SlaxAuth(ctx.env).login(req)
     if ((req.type !== 'apple' && req.type !== 'google') || !identity.sub) throw RegisterUserError()
     const { email, name, picture, given_name, family_name } = identity
@@ -197,23 +198,29 @@ export class UserService {
     const profile = UserService.getUserReuqestInfo(request, { email, name, picture, given_name, family_name, last_login_at: new Date() } as userInfoPO, locale)
     const avatar = await this.bucketClient().putRemoteIfKeyExists(picture, 'image/avartar')
     if (avatar) profile.picture = `${ctx.env.IMAGE_PREFIX}${avatar.key}`
-    const { user, isNew } = await this.loginIdentities.signInWithProvider(req.type, identity.sub, profile)
-    return this.completeLogin(ctx, request, user, isNew, req.type)
+    return this.loginIdentities.signInWithProvider(req.type, identity.sub, profile)
   }
 
-  private async loginByVerifiedEmail(ctx: ContextManager, request: Request, key: string, deliveryEmail: string, registrationLocale?: RegistrationLocale) {
-    const profile = UserService.getUserReuqestInfo(request, { email: deliveryEmail, lang: 'en', last_login_at: new Date() } as userInfoPO, registrationLocale)
-    const { user, isNew } = await this.loginIdentities.signInWithEmail(key, deliveryEmail, profile)
-    return this.completeLogin(ctx, request, user, isNew, 'email')
+  private async authenticateEmailUser(ctx: ContextManager, request: Request, req: EmailChannelLoginRequest) {
+    if (req.type === 'passkey') {
+      const profile = UserService.getUserReuqestInfo(request, { last_login_at: new Date() } as userInfoPO)
+      const user = await this.passkeys.authenticate(ctx.env, parsePasskeyProof(req, 'login'), profile)
+      return { user, isNew: false }
+    }
+
+    const verified = req.type === 'email_link' ? await this.emailCodes.verifyLink(ctx.env, req) : await this.emailCodes.verifyCode(ctx.env, { ...req, purpose: 'login' })
+    // The link callback may run on an unrelated page or device.
+    const locale = verified.registrationLocale ?? (resolvePlatform(request) === 'web' ? (getRegistrationLocale(request, req.type === 'email') ?? 'en') : undefined)
+    const profile = UserService.getUserReuqestInfo(request, { email: verified.delivery, lang: 'en', last_login_at: new Date() } as userInfoPO, locale)
+    return this.loginIdentities.signInWithEmail(verified.key, verified.delivery, profile)
   }
 
   private async completeLogin(
     ctx: ContextManager,
     request: Request,
     user: Pick<userInfoPO, 'id' | 'email' | 'lang' | 'uuid'>,
-    isNew: boolean,
-    method: 'google' | 'apple' | 'email' | 'passkey'
-  ): Promise<userLoginResp> {
+    isNew: boolean
+  ): Promise<Omit<userLoginResp, 'login_type'>> {
     if (!user.id) throw RegisterUserError()
     await this.userRepo.requireActiveUser(user.id)
     try {
@@ -226,7 +233,7 @@ export class UserService {
     const userId = String(new Hashid(ctx.env).encodeId(user.id))
     const token = await new Auth(ctx.env).sign({ id: userId, lang: user.lang, email: user.email })
     this.bindRequestDevice(ctx, request, user.id, isNew ? 'signup' : 'login')
-    return { token, user_id: userId, is_new_user: isNew, email: user.email, uuid: user.uuid, login_type: method }
+    return { token, user_id: userId, is_new_user: isNew, email: user.email, uuid: user.uuid }
   }
 
   public bindRequestDevice(ctx: ContextManager, request: Request, userId: number, source: 'signup' | 'login') {
@@ -578,22 +585,14 @@ export class UserService {
   public async userLogin(ctx: ContextManager, request: Request): Promise<userLoginResp> {
     const req = await RequestUtils.json<UserLoginRequest>(request)
     if (!req) throw ErrorParam()
-    if (req.type === 'passkey') {
-      const profile = UserService.getUserReuqestInfo(request, { last_login_at: new Date() } as userInfoPO)
-      const user = await this.passkeys.authenticate(ctx.env, parsePasskeyProof(req, 'login'), profile)
-      const result = await this.completeLogin(ctx, request, user, false, 'passkey')
-      return this.trackLogin(ctx, request, result, parseWebAuthAttribution(req.auth_attribution))
-    }
-    if (req.type === 'email' || req.type === 'email_link') {
-      const verified = req.type === 'email_link' ? await this.emailCodes.verifyLink(ctx.env, req) : await this.emailCodes.verifyCode(ctx.env, { ...req, purpose: 'login' })
-      // The link callback may run on an unrelated page or device.
-      const locale = verified.registrationLocale ?? (resolvePlatform(request) === 'web' ? (getRegistrationLocale(request, req.type === 'email') ?? 'en') : undefined)
-      const result = await this.loginByVerifiedEmail(ctx, request, verified.key, verified.delivery, locale)
-      return this.trackLogin(ctx, request, result, parseWebAuthAttribution(req.auth_attribution))
-    }
-    const attribution = req.type === 'google' ? parseWebAuthAttribution(req.auth_attribution) : req.type === 'apple' ? parseAppleAuthAttribution(req.auth_attribution) : undefined
-    const result = await this.authenticateUser(ctx, request, req)
-    return this.trackLogin(ctx, request, result, attribution)
+
+    const isEmailChannel = req.type === 'email' || req.type === 'email_link' || req.type === 'passkey'
+    const { user, isNew } = isEmailChannel ? await this.authenticateEmailUser(ctx, request, req) : await this.authenticateUser(ctx, request, req)
+    const session = await this.completeLogin(ctx, request, user, isNew)
+
+    const loginType = req.type === 'email_link' ? 'email' : req.type
+    const attribution = req.type === 'apple' ? parseAppleAuthAttribution(req.auth_attribution) : parseWebAuthAttribution(req.auth_attribution)
+    return this.trackLogin(ctx, request, { ...session, login_type: loginType }, attribution)
   }
 
   private trackLogin(ctx: ContextManager, request: Request, result: userLoginResp, attribution?: WebAuthAttribution) {

@@ -57,7 +57,7 @@ test('only the guarded publish step receives a Cloudflare Secret', () => {
   assert.equal(secretSteps.length, 1)
   assert.equal(secretSteps[0].run, 'node tooling/web-pages-deploy.mjs deploy')
   assert.equal(secretSteps[0].env.CLOUDFLARE_API_TOKEN, '${{ secrets.CLOUDFLARE_API_TOKEN }}')
-  assert.equal(secretSteps[0].env.CF_ZONE_ID, '${{ secrets.CF_ZONE_ID }}')
+  assert.deepEqual(Object.keys(secretSteps[0].env), ['CLOUDFLARE_API_TOKEN'])
   assert.equal(secretSteps[0].if, "steps.release.outputs.current == 'true'")
   assert.ok(job.steps.some(step => step.run === 'pnpm install --frozen-lockfile'))
   assert.ok(job.steps.some(step => step.run === 'node tooling/web-pages-deploy.mjs build'))

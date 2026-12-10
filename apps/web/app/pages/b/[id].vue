@@ -313,7 +313,9 @@ const SnapshotChatPanel = defineAsyncComponent({ loader: () => loadPanelCode('ch
 const { t, locale } = useI18n()
 definePageMeta({ key: route => String(route.params.id), scrollToTop: shouldScrollReaderToTop })
 const account = useAccountContext()
-const accountGeneration = computed(() => account.context.value.generation)
+// Page data belongs to the signed-in account: a token rotation or identity re-check for the same account
+// must not discard the article being read.
+const { accountKey, generation: accountGeneration } = useAccountScopeGeneration(account)
 const route = useRoute()
 const readerPath = route.path
 const uuid = String(route.params.id)
@@ -345,6 +347,7 @@ const {
 } = await useAsyncData(`content-${uuid}`, async () => {
   account.sync()
   const generation = accountGeneration.value
+  const owner = accountKey.value
   const requestTokenVersion = tokenFingerprint(getUserToken())
   rejectedTokenVersion.value = null
   const res = await fetchContent<{
@@ -374,15 +377,18 @@ const {
         event.context.__ownerUid = res.metadata.user_id == null ? '' : String(res.metadata.user_id)
       }
       // Only the title/type placeholder is serialized for PDF hydration.
-      return { metadata: title as SnapshotMetadata, body: null, generation }
+      return { metadata: title as SnapshotMetadata, body: null, generation, accountKey: owner }
     }
   }
 
   if (import.meta.server && !authenticatedSsr && res.metadata) res.metadata = { ...res.metadata, fork: null, viewer_fork_status: res.metadata.viewer_fork_status ?? null }
-  return { ...res, generation }
+  return { ...res, generation, accountKey: owner }
 })
-// A response for an earlier session is never exposed, even before a watcher runs.
-const pageData = computed(() => storedPageData.value?.generation === accountGeneration.value ? storedPageData.value : undefined)
+// A response for another account is never exposed, even before a watcher runs.
+const pageData = computed(() => {
+  const stored = storedPageData.value
+  return stored?.generation === accountGeneration.value && stored.accountKey === accountKey.value ? stored : undefined
+})
 const { pending: recoveringSession } = useSnapshotSessionRecovery(error, rejectedTokenVersion, route.path)
 if (import.meta.server && recoveringSession.value) {
   setResponseStatus(401)

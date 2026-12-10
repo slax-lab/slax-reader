@@ -1,5 +1,5 @@
 import { verifyAuthenticationResponse, verifyRegistrationResponse } from '@simplewebauthn/server'
-import type { AuthenticationResponseJSON, PasskeyLoginRequest, PasskeyRegistrationInput, RegistrationResponseJSON } from '@slax-reader/contracts/passkey'
+import type { AuthenticationResponseJSON, PasskeyLoginProof, PasskeyLoginTarget, PasskeyRegistrationInput, RegistrationResponseJSON } from '@slax-reader/contracts/passkey'
 import { ErrorParam, PasskeyVerificationError } from '@/const/err'
 import { PASSKEY_CONFIG } from '@/const/passkey'
 
@@ -21,9 +21,15 @@ export function parsePasskeyEmail(value: unknown): string {
   return value.trim()
 }
 
+export function parsePasskeyLoginTarget(input: { mode?: unknown; email?: unknown }): PasskeyLoginTarget {
+  if (input.mode === undefined) return { email: parsePasskeyEmail(input.email) }
+  if (input.mode === 'discoverable' && input.email === undefined) return { mode: 'discoverable' }
+  throw ErrorParam()
+}
+
 export function parsePasskeyProof(value: unknown, purpose: 'register'): PasskeyRegistrationInput
-export function parsePasskeyProof(value: unknown, purpose: 'login'): PasskeyLoginRequest
-export function parsePasskeyProof(value: unknown, purpose: 'register' | 'login'): PasskeyRegistrationInput | PasskeyLoginRequest {
+export function parsePasskeyProof(value: unknown, purpose: 'login'): PasskeyLoginProof
+export function parsePasskeyProof(value: unknown, purpose: 'register' | 'login'): PasskeyRegistrationInput | PasskeyLoginProof {
   if (!value || typeof value !== 'object') throw ErrorParam()
   const input = value as Record<string, unknown>
   if (input.type !== 'passkey' || typeof input.request_id !== 'string' || !/^[a-zA-Z0-9_-]{16,128}$/.test(input.request_id)) throw ErrorParam()
@@ -34,7 +40,7 @@ export function parsePasskeyProof(value: unknown, purpose: 'register' | 'login')
     if (typeof input.name !== 'string' || !input.name.trim() || input.name.length > PASSKEY_CONFIG.MAX_NAME_LENGTH) throw ErrorParam()
     return { type: 'passkey', request_id: input.request_id, credential: credential as RegistrationResponseJSON, name: input.name.trim() }
   }
-  return { type: 'passkey', request_id: input.request_id, credential: credential as AuthenticationResponseJSON, email: parsePasskeyEmail(input.email) }
+  return { type: 'passkey', request_id: input.request_id, credential: credential as AuthenticationResponseJSON, ...parsePasskeyLoginTarget(input) }
 }
 
 export async function verifyPasskeyRegistration(response: RegistrationResponseJSON, challenge: string, rpId: string, origins: string[]) {

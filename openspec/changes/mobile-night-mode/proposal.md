@@ -10,6 +10,7 @@ Readers need consistent Mobile appearance across sign-in, browsing, reading and 
 - Apply the resolved palette across Mobile-owned screens, navigation, inputs, dialogs and embedded documents. Cover agreement and privacy documents, search and filters, Settings and its account flows, Library and RSS, reader outline and tags, annotations, PDF controls and app-owned secondary screens.
 - Match the resolved Mobile appearance on the embedded Slax Web agreements, account deletion notice and subscription. Give the About logo the approved dark backplate.
 - Restore original iOS icon colors after leaving Night, center the iPhone search placeholder vertically, and place Reading appearance before Feedback and Delete in the Reader menu.
+- Align editable iOS text metrics: center single-line text and placeholders inside their existing field heights, and keep multiline editors and placeholders top-aligned with their existing insets.
 - Preserve list and article positions when the palette changes. Existing highlights and comments continue to resolve against the same document text.
 - Validate and install separate development previews on the requester's connected Android and iPhone. The previews use the same application screens and synthetic reading data.
 

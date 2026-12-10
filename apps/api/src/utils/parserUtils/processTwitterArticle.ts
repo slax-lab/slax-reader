@@ -60,8 +60,15 @@ export function prepareFxArticle(document: Document) {
     removeThreadFooter(document, threadLink)
   }
 
+  // The reader displays the metadata title. Its copy in the embed is not article body content.
+  const leadingHeading = clone.firstElementChild
+  const metadataTitle = document.querySelector('meta[property="og:title"]')?.getAttribute('content')?.replace(/\s+/g, ' ').trim()
+  const duplicateHeading = !preview && leadingHeading?.localName === 'h1' && metadataTitle && leadingHeading.textContent?.replace(/\s+/g, ' ').trim() === metadataTitle
+  if (duplicateHeading) leadingHeading.remove()
+
   const media = 'img[src], video[src], video source[src], audio[src], audio source[src], iframe[src]'
   const usable = Boolean(clone.textContent?.trim() || [...clone.querySelectorAll(media)].some(node => node.getAttribute('src')?.trim()))
+  if (usable && duplicateHeading) article.replaceWith(clone)
   if (!preview || !usable) return { usable }
   const title = cover?.getAttribute('alt')?.trim()
   if (cover) clone.insertBefore(cover, clone.firstChild)

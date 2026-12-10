@@ -1,6 +1,6 @@
 import type {TextInputInstance} from 'react-native'
 import React, { useEffect, useRef, useState } from 'react';
-import { Pressable, StyleSheet, TextInput, View } from 'react-native';
+import { Platform, Pressable, StyleSheet, TextInput, View } from 'react-native';
 import * as Clipboard from 'expo-clipboard';
 import { isPossibleFeedUrl } from '@slax-reader/contracts/rss';
 import { useMobile } from '../runtime';
@@ -129,7 +129,8 @@ const styles = StyleSheet.create({
   tabIndicator: {paddingBottom: 8, borderBottomWidth: 2},
   tabText: {fontSize: 16, lineHeight: 20, textAlign: 'center'},
   tabTextSelected: {fontWeight: '600'},
-  input: {borderWidth: 1, borderRadius: 8, minHeight: 50, paddingHorizontal: 12, paddingVertical: 10, marginTop: 25, ...T.body, includeFontPadding: false},
+  input: {borderWidth: 1, borderRadius: 8, minHeight: 50, paddingHorizontal: 12, paddingVertical: 10, marginTop: 25, ...T.body, includeFontPadding: false,
+    ...(Platform.OS === 'ios' && {paddingVertical: 0, lineHeight: undefined})},
   nameInput: {marginTop: 10},
   fileCard: {marginTop: 25, borderWidth: 1, borderStyle: 'dashed', borderRadius: 8, minHeight: 96, paddingHorizontal: 16, paddingVertical: 16, justifyContent: 'center', alignItems: 'center'},
   fileCardSelected: {alignItems: 'stretch'},

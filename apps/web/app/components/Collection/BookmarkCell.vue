@@ -55,8 +55,8 @@ const snippet = computed(() => {
 })
 
 const dateString = computed(() => {
-  // 统一按 starred_at（加星时间）
-  const raw = props.bookmark.starred_at
+  // 统一按原文发布时间，缺失时退回入栏时间
+  const raw = props.bookmark.published_at || props.bookmark.starred_at
   if (!raw) return ''
   const d = new Date(raw)
   return Number.isNaN(d.getTime()) ? '' : formatDate(d, 'YYYY-MM-DD')

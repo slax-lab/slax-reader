@@ -85,7 +85,16 @@ describe('real PowerSync plugin public bypass', () => {
     expect(localStorage.getItem('slax:powersync:lastUser')).toBe('old-account')
     expect(localStorage.getItem(`slax:powersync:${POWER_SYNC_DATABASE_GENERATION}:dataVersion`)).toBe('0')
   })
-  it.each(['/bookmarks', '/auth', '/s/example', '/login/extra', '/guide/extra', '/pricing?next=/login'])('keeps normal startup for %s', async path => {
+  it.each(['/speedtest', '/speedtest/', '/speedtest?run=1'])('never creates the database on %s, even with a session', async path => {
+    state.token.mockReturnValue(`header.${btoa(JSON.stringify({ id: 'old-account', exp: 9999999999 }))}.signature`)
+    window.history.replaceState(null, '', path)
+    const result = await start()
+    expect(result?.provide).toMatchObject({ powersync: null, powersyncPublicBypass: false })
+    expect(state.construct).not.toHaveBeenCalled()
+    expect(state.connector).not.toHaveBeenCalled()
+    expect(state.owner.value).toBeNull()
+  })
+  it.each(['/bookmarks', '/auth', '/s/example', '/login/extra', '/guide/extra', '/pricing?next=/login', '/speedtest/extra'])('keeps normal startup for %s', async path => {
     window.history.replaceState(null, '', path)
     const result = await start()
     expect(result?.provide?.powersyncPublicBypass).toBe(false)

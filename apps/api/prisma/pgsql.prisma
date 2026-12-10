@@ -545,6 +545,9 @@ model sr_user_collection_stats {
     starred_count    Int      @default(0)
     subscriber_count Int      @default(0)
     last_modified_at DateTime @default(now())
+    // Members added since the week of last_weekly_at began (Monday, Asia/Shanghai); triggers maintain both
+    last_weekly_count Int       @default(0)
+    last_weekly_at    DateTime?
 
     created_at DateTime @default(now())
     updated_at DateTime @default(now())

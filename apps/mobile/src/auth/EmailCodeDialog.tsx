@@ -1,5 +1,5 @@
 import React, {useMemo} from 'react';
-import {ScrollView, StyleSheet, TextInput, View} from 'react-native';
+import {Platform, ScrollView, StyleSheet, TextInput, View} from 'react-native';
 import {SourceButton, SourceDialog, SourceText, TextAction} from '../components/SourceUI';
 import type {createTranslator} from '../i18n';
 import {mobileColors, type MobilePalette, mobileTypography as T} from '../theme';
@@ -59,7 +59,8 @@ export function EmailCodeDialog<T>({t, mode, dismissible = true, onClose, ...opt
 
 const createStyles = (C: MobilePalette) => StyleSheet.create({
   form: {gap: 12},
-  input: {...T.body, color: C.text, minHeight: 48, borderWidth: 1, borderColor: C.buttonBorder, borderRadius: 12, paddingHorizontal: 12, paddingVertical: 8},
+  input: {...T.body, color: C.text, minHeight: 48, borderWidth: 1, borderColor: C.buttonBorder, borderRadius: 12, paddingHorizontal: 12, paddingVertical: 8,
+    ...(Platform.OS === 'ios' && {paddingVertical: 0, lineHeight: undefined})},
   hint: {...T.metadata, color: C.secondaryText},
   error: {...T.metadata, color: C.validationError},
   actions: {flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between'},
