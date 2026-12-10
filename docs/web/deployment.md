@@ -23,10 +23,9 @@ In the repository, open **Settings → Environments** and create or reuse `dev`,
 | Variable | `CLOUDFLARE_ACCOUNT_ID` | The account that owns this environment's existing Pages project |
 | Variable | `PAGES_PROJECT_NAME` | The existing Pages project name, not its custom domain |
 | Variable | `WEB_BUILD_CONFIG` | A JSON object containing this environment's public Web build settings |
-| Secret | `CLOUDFLARE_API_TOKEN` | A token with **Account → Cloudflare Pages → Edit** and **Zone → Cache Purge → Purge** permissions for the selected account and zone |
-| Secret | `CF_ZONE_ID` | The existing zone containing this environment's Web hostname; reused from API deployment |
+| Secret | `CLOUDFLARE_API_TOKEN` | A token with **Account → Cloudflare Pages → Edit** permission for the selected account |
 
-Use the test account for `dev`, and the production account for `beta` and `main`. An existing API deployment token is reusable when it has both Pages and Cache Purge permissions. No credential value belongs in a workflow file, pull request, issue, or chat.
+Use the test account for `dev`, and the production account for `beta` and `main`. An existing API deployment token is reusable when it has Pages permission. No credential value belongs in a workflow file, pull request, issue, or chat.
 
 The workflow reserves these input references; it does not create or populate GitHub settings. Missing or invalid inputs fail the release before publication. There is no default account, fallback project, or automatic project creation.
 
@@ -86,11 +85,9 @@ Nuxt currently emits a generated `dist/wrangler.toml` containing an incomplete b
 
 Releases serialize per environment without cancelling an upload already in progress. Before upload, the workflow checks whether newer Web-related changes have reached that branch. A superseded run is skipped, including on retry; unrelated changes do not invalidate it. Retry the newer eligible run instead of forcing an old bundle over it. API and Web releases are independent, so this workflow does not guarantee API deployment ordering.
 
-After Pages confirms the final deployment succeeded, the helper calls [Cloudflare's cache purge API](https://developers.cloudflare.com/api/resources/cache/methods/purge/) with a single hostname: `dev` uses `r.slax.dev`, `beta` uses `r-beta.slax.com`, and `main` uses `r.slax.com`. This clears all edge cache entries for that hostname, not the entire zone, other environments, browser caches, or Service Worker caches. Failed or superseded deployments do not purge.
+The release ends once Pages confirms the final deployment succeeded. It does not purge the hostname's Cloudflare edge cache. Edge-cached responses expire by their own cache headers (see "Cache ownership and verification"); purge the hostname manually in the Cloudflare dashboard if stale content must be cleared immediately.
 
-A failed build, project check, upload, final deployment status, or cache purge fails the job. Purge requests have a 15-second timeout and require both HTTP success and JSON `success: true`; rerun an eligible release after a transient error. A purge failure does not roll back a successful Pages deployment. Diagnostics identify the failing stage without dumping raw responses or credentials. Temporary publication files and captured external logs are removed, not uploaded as CI artifacts.
-
-On first rollout, check that the log reports Cloudflare accepted the purge, then request a previously cached asset and inspect its version and `CF-Cache-Status`. API acceptance alone does not prove a particular asset was evicted, and other traffic can refill the cache before verification.
+A failed build, project check, upload, or final deployment status fails the job. Diagnostics identify the failing stage without dumping raw responses or credentials. Temporary publication files and captured external logs are removed, not uploaded as CI artifacts.
 
 ## PowerSync Worker compatibility across releases
 
@@ -120,19 +117,19 @@ Historical recovery is **best effort**. Missing or inaccessible history, failed 
 
 For older deployments without an index, the helper parses the original `worker-v4.js` and its static imports, literal dynamic imports, and static asset URLs, including the emitted nested WASM URL form. It never executes old JavaScript or rebuilds old source to invent historical bytes. Missing or unsupported references reduce reported coverage. An unavailable snapshot cannot be reconstructed merely from its commit SHA.
 
-The current build remains a separate mandatory check before and after historical merging. A missing, invalid, inconsistent, or incomplete current index/resource set stops publication before upload, including when historical warnings have already occurred. Project identity, bindings, credentials, freshness, upload, final status, and purge retain their existing failure rules. A deployment followed by purge failure still participates in later history because Pages successfully published it.
+The current build remains a separate mandatory check before and after historical merging. A missing, invalid, inconsistent, or incomplete current index/resource set stops publication before upload, including when historical warnings have already occurred. Project identity, bindings, credentials, freshness, upload, and final status retain their existing failure rules.
 
 The release log and Actions step summary report current and added historical file counts/bytes, selected and fully recovered runtimes, legacy inventories, observed expired snapshots, and each known recovery gap. Coverage is `complete`, `partial`, or `unknown`; a partial/unknown release must not be described as a guaranteed seven-day compatibility window. Expired file counts/bytes are explicitly unknown: expired snapshots are not downloaded solely to measure bytes that will not be shipped. Raw API responses, resource bodies, and credentials are withheld.
 
 ### Cache ownership and verification
 
-The generated `_headers` detaches the broad inherited `Cache-Control` value for mutable PowerSync entries and the index, then applies `no-cache, max-age=0, must-revalidate`. ETag/304 validation remains available. Content-hashed dependencies retain immutable caching, and `/_nuxt/*` remains excluded from the server Worker route. Inspect actual entry, index, old dependency and new dependency responses on the test Pages project after publication/purge; matching multiple Pages header rules can otherwise combine conflicting values.
+The generated `_headers` detaches the broad inherited `Cache-Control` value for mutable PowerSync entries and the index, then applies `no-cache, max-age=0, must-revalidate`. ETag/304 validation remains available. Content-hashed dependencies retain immutable caching, and `/_nuxt/*` remains excluded from the server Worker route. Inspect actual entry, index, old dependency and new dependency responses on the test Pages project after publication; matching multiple Pages header rules can otherwise combine conflicting values.
 
 This policy cannot retroactively invalidate an already fresh one-year browser cache or restart a running SharedWorker. Preserved dependencies protect later requests only while the corresponding history is recoverable and eligible. Already cached HTML or an aborted Worker may still require an ordinary page reload/reopen; never clear the user's database or pending mutations as part of this repair.
 
 ### Managed rollback
 
-Restore earlier application behavior with an approved revert/recovery revision through the normal merged-PR release process. Keep the repaired index generator, retention preparation, and cache headers in that revision. The same pipeline validates the rollback build, recovers eligible dependencies of the newer runtime as well as older ones, warns on historical gaps, confirms publication, and purges the selected hostname. There is no alternate rollback command or freshness bypass.
+Restore earlier application behavior with an approved revert/recovery revision through the normal merged-PR release process. Keep the repaired index generator, retention preparation, and cache headers in that revision. The same pipeline validates the rollback build, recovers eligible dependencies of the newer runtime as well as older ones, warns on historical gaps, and confirms publication. There is no alternate rollback command or freshness bypass.
 
 A direct Pages deployment-pointer rollback immediately exposes the old snapshot and bypasses retention preparation; assets introduced after that snapshot may disappear. Treat it as an emergency action with that limitation, then restore a managed publication and inspect its coverage. Its intervening serving timeline cannot be fully reconstructed from original deployment completion times alone. Do not delete or recreate the Pages project.
 
