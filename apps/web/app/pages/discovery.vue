@@ -9,8 +9,10 @@
           </NuxtLink>
           <ClientOnly><ThemeSwitcher /></ClientOnly>
         </div>
-        <NuxtLink v-if="signedIn" class="dp-button" to="/bookmarks">{{ $t('page.discovery.library') }}</NuxtLink>
-        <button v-else class="dp-button is-primary" type="button" @click="signIn">{{ $t('page.discovery.sign_in') }}</button>
+        <NuxtLink v-if="signedIn" class="dp-button" to="/bookmarks" data-discovery-element="discovery_inbox_button">{{ $t('page.discovery.library') }}</NuxtLink>
+        <button v-else class="dp-button is-primary" type="button" data-discovery-element="discovery_sign_in_button" @click="signIn('discovery_sign_in_button')">
+          {{ $t('page.discovery.sign_in') }}
+        </button>
       </div>
     </header>
 
@@ -29,8 +31,8 @@
       </section>
 
       <template v-else>
-        <section v-if="front.lead" class="dp-lead" :class="{ 'is-text': !leadPictured }" :aria-label="$t('page.discovery.front_label')">
-          <a v-if="leadPictured" class="dp-lead-art" :href="articleHref(front.lead)" target="_blank" rel="noopener noreferrer" tabindex="-1" aria-hidden="true">
+        <section v-if="front.lead" class="dp-lead" :class="{ 'is-text': !leadPictured }" :aria-label="$t('page.discovery.front_label')" data-discovery-section="lead">
+          <a v-if="leadPictured" class="dp-lead-art" v-bind="articleLink(front.lead, 'lead', 0)" target="_blank" rel="noopener noreferrer" tabindex="-1" aria-hidden="true">
             <DiscoveryArt
               :src="front.lead.cover"
               :color="coverColor(front.lead.collection_code)"
@@ -46,10 +48,12 @@
               :collection="collectionOf(front.lead)!"
               :subscribed="isFollowed(front.lead.collection_code)"
               placement="lead"
-              @open="openCollection(front.lead.collection_code, $event)"
+              @open="openCollection(front.lead.collection_code, $event, 'lead')"
               @update="value => setFollowed(front.lead!.collection_code, value)"
             />
-            <h2 class="dp-lead-title"><a :href="articleHref(front.lead)" target="_blank" rel="noopener noreferrer">{{ front.lead.title || front.lead.url }}</a></h2>
+            <h2 class="dp-lead-title">
+              <a v-bind="articleLink(front.lead, 'lead', 0)" target="_blank" rel="noopener noreferrer">{{ front.lead.title || front.lead.url }}</a>
+            </h2>
             <p v-if="front.lead.excerpt || collectionOf(front.lead)?.description" class="dp-lead-excerpt">{{ front.lead.excerpt || collectionOf(front.lead)?.description }}</p>
             <p class="dp-story-meta">
               <span v-if="front.lead.reason === 'interest'" class="dp-match">{{ $t('page.discovery.match') }}</span>
@@ -58,9 +62,9 @@
           </div>
         </section>
 
-        <section v-if="front.secondary.length" class="dp-secondary">
-          <article v-for="article in front.secondary" :key="article.bookmark_uuid" class="dp-story">
-            <a class="dp-story-art" :href="articleHref(article)" target="_blank" rel="noopener noreferrer" tabindex="-1" aria-hidden="true">
+        <section v-if="front.secondary.length" class="dp-secondary" data-discovery-section="secondary">
+          <article v-for="(article, position) in front.secondary" :key="article.bookmark_uuid" class="dp-story">
+            <a class="dp-story-art" v-bind="articleLink(article, 'secondary', position)" target="_blank" rel="noopener noreferrer" tabindex="-1" aria-hidden="true">
               <DiscoveryArt
                 :src="article.cover"
                 :color="coverColor(article.collection_code)"
@@ -74,10 +78,12 @@
               :collection="collectionOf(article)!"
               :subscribed="isFollowed(article.collection_code)"
               placement="secondary"
-              @open="openCollection(article.collection_code, $event)"
+              @open="openCollection(article.collection_code, $event, 'secondary')"
               @update="value => setFollowed(article.collection_code, value)"
             />
-            <h3 class="dp-story-title"><a :href="articleHref(article)" target="_blank" rel="noopener noreferrer">{{ article.title || article.url }}</a></h3>
+            <h3 class="dp-story-title">
+              <a v-bind="articleLink(article, 'secondary', position)" target="_blank" rel="noopener noreferrer">{{ article.title || article.url }}</a>
+            </h3>
             <p class="dp-story-meta">
               <span v-if="article.reason === 'interest'" class="dp-match">{{ $t('page.discovery.match') }}</span>
               <span>{{ articleMeta(article) }}</span>
@@ -85,29 +91,31 @@
           </article>
         </section>
 
-        <section v-if="front.rest.length" class="dp-section" aria-labelledby="dp-more-heading">
+        <section v-if="front.rest.length" class="dp-section" aria-labelledby="dp-more-heading" data-discovery-section="strip">
           <div class="dp-section-head">
             <h2 id="dp-more-heading">{{ $t('page.discovery.more_articles') }}</h2>
             <p>{{ $t('page.discovery.more_hint') }}</p>
           </div>
-          <ul class="dp-strip">
-            <li v-for="article in front.rest" :key="article.bookmark_uuid" class="dp-strip-item">
-              <a v-if="hasCover(article)" class="dp-strip-art" :href="articleHref(article)" target="_blank" rel="noopener noreferrer" tabindex="-1" aria-hidden="true">
+          <ul class="dp-strip" @scroll.passive="onStripScroll">
+            <li v-for="(article, position) in front.rest" :key="article.bookmark_uuid" class="dp-strip-item">
+              <a v-if="hasCover(article)" class="dp-strip-art" v-bind="articleLink(article, 'strip', position)" target="_blank" rel="noopener noreferrer" tabindex="-1" aria-hidden="true">
                 <DiscoveryArt :src="article.cover" @unusable="failCover(article.cover)" />
               </a>
               <!-- Without a picture the title takes the frame, so the row keeps its rhythm -->
               <h3 v-else class="dp-strip-card" :style="{ '--card-color': coverColor(article.collection_code) }">
-                <a :href="articleHref(article)" target="_blank" rel="noopener noreferrer">{{ article.title || article.url }}</a>
+                <a v-bind="articleLink(article, 'strip', position)" target="_blank" rel="noopener noreferrer">{{ article.title || article.url }}</a>
               </h3>
               <DiscoveryCollectionChip
                 v-if="collectionOf(article)"
                 :collection="collectionOf(article)!"
                 :subscribed="isFollowed(article.collection_code)"
                 placement="strip"
-                @open="openCollection(article.collection_code, $event)"
+                @open="openCollection(article.collection_code, $event, 'strip')"
                 @update="value => setFollowed(article.collection_code, value)"
               />
-              <h3 v-if="hasCover(article)" class="dp-strip-title"><a :href="articleHref(article)" target="_blank" rel="noopener noreferrer">{{ article.title || article.url }}</a></h3>
+              <h3 v-if="hasCover(article)" class="dp-strip-title">
+                <a v-bind="articleLink(article, 'strip', position)" target="_blank" rel="noopener noreferrer">{{ article.title || article.url }}</a>
+              </h3>
               <p class="dp-story-meta">
                 <span v-if="article.reason === 'interest'" class="dp-match">{{ $t('page.discovery.match') }}</span>
                 <span>{{ articleMeta(article) }}</span>
@@ -116,7 +124,7 @@
           </ul>
         </section>
 
-        <section class="dp-section" aria-labelledby="dp-wall-heading">
+        <section class="dp-section" aria-labelledby="dp-wall-heading" data-discovery-section="wall">
           <div class="dp-section-head dp-wall-head">
             <div>
               <h2 id="dp-wall-heading">{{ $t('page.discovery.wall_title') }}</h2>
@@ -134,7 +142,7 @@
               :collection="collection"
               :subscribed="isFollowed(collection.code)"
               :now="clientNow"
-              @open="openCollection(collection.code, $event)"
+              @open="openCollection(collection.code, $event, 'wall')"
               @update="value => setFollowed(collection.code, value)"
             />
           </div>
@@ -145,11 +153,11 @@
         </section>
       </template>
 
-      <section class="dp-suggest" aria-labelledby="dp-suggest-heading">
+      <section class="dp-suggest" aria-labelledby="dp-suggest-heading" data-discovery-section="suggest">
         <h2 id="dp-suggest-heading">{{ $t('page.discovery.suggest_title') }}</h2>
         <div class="dp-suggest-actions">
-          <button class="dp-button is-primary" type="button" @click="suggestTopic">{{ $t('page.discovery.suggest_feedback') }}</button>
-          <a class="dp-button" :href="suggestMailto">{{ $t('page.discovery.suggest_email', { email: CONTACT_EMAIL }) }}</a>
+          <button class="dp-button is-primary" type="button" data-discovery-element="discovery_suggest_feedback" @click="suggestTopic">{{ $t('page.discovery.suggest_feedback') }}</button>
+          <a class="dp-button" :href="suggestMailto" data-discovery-element="discovery_suggest_email">{{ $t('page.discovery.suggest_email', { email: CONTACT_EMAIL }) }}</a>
         </div>
       </section>
     </main>
@@ -171,7 +179,6 @@ import DiscoveryCover from '@/components/Discovery/DiscoveryCover.vue'
 import DiscoveryDrawer from '@/components/Discovery/DiscoveryDrawer.vue'
 import ThemeSwitcher from '~/components/global/ThemeSwitcher.vue'
 
-import { eventLog } from '@/utils/analytics'
 import {
   discoveryArticleSource,
   discoveryCoverColor,
@@ -180,10 +187,14 @@ import {
   discoveryUpdatedLabel,
   matchesDiscoveryQuery
 } from '~/utils/discovery'
+import type { DiscoveryArticlePlacement, DiscoveryCollectionPlacement } from '~/utils/discoveryAnalytics'
+import { eventEntryUrl } from '~/utils/eventAttribution'
 
 import type { CollectionDiscovery, DiscoveryArticle } from '@slax-reader/contracts/collections'
+import type { DiscoveryAuthAttribution } from '@slax-reader/contracts/events'
 import { ClientOnly } from '#components'
 import { showFeedbackModal, showLoginModal } from '~/components/Modal'
+import { useDiscoveryAnalytics } from '~/composables/useDiscoveryAnalytics'
 import { useUserStore } from '~/stores/user'
 
 const { t, locale } = useI18n()
@@ -230,30 +241,43 @@ const setFollowed = (code: string, value: boolean) => {
   followed.value = { ...followed.value, [code]: value }
 }
 
-const articleHref = (article: DiscoveryArticle) => `/b/${article.bookmark_uuid}`
+const analytics = useDiscoveryAnalytics({ signedIn, personalized, query, resultCount: computed(() => wall.value.length) })
+const onStripScroll = analytics.onStripScroll
+
+// The entry hint makes the article page report the visit as coming from Discover; the data attributes describe the click
+const articleLink = (article: DiscoveryArticle, placement: DiscoveryArticlePlacement, position: number) => ({
+  href: eventEntryUrl(`/b/${article.bookmark_uuid}`, 'discovery'),
+  'data-discovery-article': article.bookmark_uuid,
+  'data-collection-id': article.collection_code,
+  'data-placement': placement,
+  'data-position': position,
+  'data-match': article.reason === 'interest'
+})
 const articleMeta = (article: DiscoveryArticle) => [discoveryArticleSource(article), discoveryUpdatedLabel(t, article.published_at, clientNow.value)].filter(Boolean).join(' · ')
 
 // The panel returns focus to the control that opened it
 const openCode = ref('')
 let opener: HTMLElement | null = null
-const openCollection = (code: string, event?: Event) => {
+const openCollection = (code: string, event: Event | undefined, placement: DiscoveryCollectionPlacement) => {
   opener = (event?.currentTarget as HTMLElement | null) ?? null
   openCode.value = code
-  eventLog({ event_name: 'element_clicked', properties: { screen_name: 'discovery', element_id: 'discovery_collection_open', collection_id: code } })
+  analytics.collectionOpened(code, placement)
 }
 const closeCollection = () => {
+  analytics.panelClosed()
   openCode.value = ''
   opener?.focus()
   opener = null
 }
 
-const signIn = () => showLoginModal({ redirect: window.location.href })
+const signIn = (trigger: DiscoveryAuthAttribution['trigger_element_id']) =>
+  showLoginModal({ redirect: window.location.href, authAttribution: { source_screen: 'discovery', presentation: 'modal', trigger_element_id: trigger } })
 
 // The address the settings page lists; suggestions through the form need a session
 const CONTACT_EMAIL = 'reader@slax.com'
 const suggestMailto = `mailto:${CONTACT_EMAIL}?subject=${encodeURIComponent(t('page.discovery.suggest_mail_subject'))}`
 const suggestTopic = () => {
-  if (!signedIn.value) return signIn()
+  if (!signedIn.value) return signIn('discovery_suggest_feedback')
   showFeedbackModal({
     reportType: 'parse_error',
     title: t('page.discovery.suggest_form_title'),
@@ -277,7 +301,6 @@ useSchemaOrg([
 
 onMounted(() => {
   clientNow.value = Date.now()
-  eventLog({ event_name: 'screen_viewed', properties: { screen_name: 'discovery', signed_in: signedIn.value, personalized: personalized.value } })
 })
 </script>
 

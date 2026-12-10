@@ -4,19 +4,23 @@ import type { LazyInstance } from '@/decorators/lazy'
 import { ContextManager } from '@/utils/context'
 import { recommendationAlgorithm, type RecommendationFeedback } from '@/utils/recommendationFeedback'
 import type { PreferenceKind } from '@/utils/vectorMaintenanceTypes'
-import { ContentRecommendationService, type RankTrace } from '../contentRecommendation'
+import { ContentRecommendationService, timed, type DiscoveryTiming, type RankTrace } from '../contentRecommendation'
 import { submitServerEvent, submitServerEvents } from '../events'
 import { publisherUserIds } from '@/utils/publishedTime'
 import { buildImageProxyUrl } from '@/utils/imager'
 import { DiscoveryCacheRepo } from '@/infra/repository/redisDiscoveryCache'
+import type { DiscoveryPool } from '@/utils/discoveryRanking'
 import type { CollectionDiscovery, DiscoveryArticlePreview } from '@slax-reader/contracts/collections'
 
-// Anonymous visitors share one page from Redis. After 10 minutes one request rebuilds it in the background while
-// everyone keeps the stale copy, so publisher additions appear within about 10 minutes and the database sees one
-// anonymous build per interval. The copy is kept a day, so only an idle day or a cold cache builds in the request.
-const ANONYMOUS_FRESH_MS = 10 * 60_000
-const ANONYMOUS_KEEP_SECONDS = 24 * 60 * 60
-const ANONYMOUS_REFRESH_LOCK_SECONDS = 60
+// Discover keeps two shared copies in Redis: the anonymous page and the viewer-independent pool that signed-in pages are
+// computed from. After 10 minutes one request rebuilds both in the background while everyone keeps the stale copies, so
+// publisher additions appear within about 10 minutes and the database sees one build per interval. The copies are kept a
+// day, so only an idle day or a cold cache builds in the request.
+const DISCOVERY_FRESH_MS = 10 * 60_000
+const DISCOVERY_KEEP_SECONDS = 24 * 60 * 60
+const DISCOVERY_REFRESH_LOCK_SECONDS = 60
+
+type DiscoveryCopies = { page: CollectionDiscovery; pool: DiscoveryPool }
 
 @injectable()
 export class ContentRecommendationOrchestrator {
@@ -76,40 +80,81 @@ export class ContentRecommendationOrchestrator {
     return { ...result, impressionId, algorithm }
   }
 
-  /** Signed-in readers get their subscriptions and ranking live; anonymous visitors get the shared page. */
-  public async discovery(ctx: ContextManager): Promise<CollectionDiscovery> {
-    if (ctx.getUserId() > 0) return this.buildDiscovery(ctx)
-    const cached = await this.discoveryCache()
-      .getAnonymous(ctx.env.RUN_ENV)
-      .catch(error => {
-        console.error('[discovery] anonymous cache unavailable', error)
-        return null
-      })
-    if (!cached) return this.rebuildAnonymous(ctx)
-    if (!(Date.now() - Date.parse(cached.generated_at) < ANONYMOUS_FRESH_MS)) ctx.execution.waitUntil(this.refreshAnonymous(ctx))
+  /**
+   * Anonymous visitors get the shared page. Signed-in readers get a page computed from the shared pool with their
+   * subscriptions and preference read for the request.
+   */
+  public async discovery(ctx: ContextManager, timing?: DiscoveryTiming): Promise<CollectionDiscovery> {
+    const environment = discoveryEnvironment(ctx.env)
+    const viewerId = ctx.getUserId()
+    if (viewerId <= 0) {
+      return timed(timing, 'page', () =>
+        this.sharedCopy(
+          ctx,
+          environment,
+          cache => cache.getAnonymous(environment),
+          copies => copies.page,
+          timing
+        )
+      )
+    }
+    const [pool, viewer] = await Promise.all([
+      timed(timing, 'pool', () =>
+        this.sharedCopy(
+          ctx,
+          environment,
+          cache => cache.getPool(environment),
+          copies => copies.pool,
+          timing
+        )
+      ),
+      this.recommendations.discoveryViewer(viewerId, timing)
+    ])
+    return this.recommendations.discovery(pool, viewer, Date.now(), timing)
+  }
+
+  private async sharedCopy<T extends { generated_at: string }>(
+    ctx: ContextManager,
+    environment: string,
+    read: (cache: DiscoveryCacheRepo) => Promise<T | null>,
+    pick: (copies: DiscoveryCopies) => T,
+    timing?: DiscoveryTiming
+  ): Promise<T> {
+    const cached = await read(this.discoveryCache()).catch(error => {
+      console.error('[discovery] shared cache unavailable', error)
+      return null
+    })
+    if (!cached) {
+      if (timing) timing.cache = 'miss'
+      return pick(await this.rebuild(ctx, environment))
+    }
+    const stale = !(Date.now() - Date.parse(cached.generated_at) < DISCOVERY_FRESH_MS)
+    if (timing) timing.cache = stale ? 'stale' : 'hit'
+    if (stale) ctx.execution.waitUntil(this.refresh(ctx, environment))
     return cached
   }
 
-  private async rebuildAnonymous(ctx: ContextManager): Promise<CollectionDiscovery> {
-    const page = await this.buildDiscovery(ctx)
+  private async rebuild(ctx: ContextManager, environment: string): Promise<DiscoveryCopies> {
+    const pool = await this.buildPool(ctx)
+    const copies = { pool, page: await this.recommendations.discovery(pool, null) }
     await this.discoveryCache()
-      .saveAnonymous(ctx.env.RUN_ENV, page, ANONYMOUS_KEEP_SECONDS)
-      .catch(error => console.error('[discovery] anonymous cache write failed', error))
-    return page
+      .save(environment, copies, DISCOVERY_KEEP_SECONDS)
+      .catch(error => console.error('[discovery] shared cache write failed', error))
+    return copies
   }
 
-  private async refreshAnonymous(ctx: ContextManager): Promise<void> {
+  private async refresh(ctx: ContextManager, environment: string): Promise<void> {
     try {
-      if (await this.discoveryCache().claimAnonymousRefresh(ctx.env.RUN_ENV, ANONYMOUS_REFRESH_LOCK_SECONDS)) await this.rebuildAnonymous(ctx)
+      if (await this.discoveryCache().claimRefresh(environment, DISCOVERY_REFRESH_LOCK_SECONDS)) await this.rebuild(ctx, environment)
     } catch (error) {
-      console.error('[discovery] anonymous refresh failed', error)
+      console.error('[discovery] shared cache refresh failed', error)
     }
   }
 
-  private async buildDiscovery(ctx: ContextManager): Promise<CollectionDiscovery> {
-    const result = await this.recommendations.discovery(ctx.getUserId(), publisherUserIds(ctx.env))
+  private async buildPool(ctx: ContextManager): Promise<DiscoveryPool> {
+    const pool = await this.recommendations.discoveryPool(publisherUserIds(ctx.env))
     // Covers load through the signed image proxy so hotlink-protected sources such as WeChat still render
-    const proxied = async <T extends DiscoveryArticlePreview>(article: T): Promise<T> => {
+    const proxied = async (article: DiscoveryArticlePreview): Promise<DiscoveryArticlePreview> => {
       if (!article.cover) return article
       try {
         return { ...article, cover: await buildImageProxyUrl(ctx.env, article.cover, article.url) }
@@ -118,9 +163,14 @@ export class ContentRecommendationOrchestrator {
       }
     }
     return {
-      ...result,
-      collections: await Promise.all(result.collections.map(async collection => ({ ...collection, previews: await Promise.all(collection.previews.map(proxied)) }))),
-      articles: await Promise.all(result.articles.map(proxied))
+      ...pool,
+      collections: await Promise.all(
+        pool.collections.map(async collection => ({
+          ...collection,
+          previews: await Promise.all(collection.previews.map(proxied)),
+          candidates: await Promise.all(collection.candidates.map(async candidate => ({ ...candidate, article: await proxied(candidate.article) })))
+        }))
+      )
     }
   }
 
@@ -136,4 +186,9 @@ export class ContentRecommendationOrchestrator {
     )
     return { received: feedback.events.length }
   }
+}
+
+/** One deployment: remote environments all run with RUN_ENV=prod and differ in RUN_TYPE. */
+function discoveryEnvironment(env: Env): string {
+  return `${env.RUN_TYPE}:${env.RUN_ENV}`
 }

@@ -191,6 +191,18 @@ describe('Modal/LoginModal', () => {
     reopened.unmount()
   })
 
+  it('records a Discover view and keeps Discover attribution away from Apple', async () => {
+    vi.useFakeTimers()
+    const authAttribution = { source_screen: 'discovery', presentation: 'modal', trigger_element_id: 'discovery_subscribe_button', collection_id: 'Collection123' } as const
+    const wrapper = mountWithApp(LoginModal, { props: { redirect: '/discovery', authAttribution } })
+    await vi.runOnlyPendingTimersAsync()
+    await nextTick()
+    expect(eventLog).toHaveBeenCalledExactlyOnceWith({ event_name: 'screen_viewed', properties: { screen_name: 'signup', ...authAttribution } })
+    expect(wrapper.findComponent({ name: 'GoogleLoginButton' }).props('authAttribution')).toEqual(authAttribution)
+    expect(wrapper.findComponent({ name: 'AppleLoginButton' }).props('authAttribution')).toBeUndefined()
+    wrapper.unmount()
+  })
+
   it('keeps the modal benefits and terms around the sign-in choices', () => {
     const wrapper = mountWithApp(LoginModal, { props: { redirect: '/foo' } })
     const card = wrapper.get('.modal-shell > .auth-card')

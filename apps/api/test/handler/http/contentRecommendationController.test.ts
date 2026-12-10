@@ -17,8 +17,10 @@ import { ContextManager } from '../../../src/utils/context'
 const articles = vi.fn()
 const collections = vi.fn()
 const discovery = vi.fn()
-const service = { articles, collections, discovery } as unknown as ContentRecommendationService
-const cache = { getAnonymous: vi.fn(), saveAnonymous: vi.fn(), claimAnonymousRefresh: vi.fn() }
+const discoveryPool = vi.fn()
+const discoveryViewer = vi.fn()
+const service = { articles, collections, discovery, discoveryPool, discoveryViewer } as unknown as ContentRecommendationService
+const cache = { getAnonymous: vi.fn(), getPool: vi.fn(), save: vi.fn(), claimRefresh: vi.fn() }
 const controller = new ContentRecommendationController(new ContentRecommendationOrchestrator(service, () => cache as unknown as DiscoveryCacheRepo))
 const request = (query = '') => new Request(`https://api.example.com/v1/recommendations/articles${query}`)
 const IMPRESSION = '3f1c2d4e-5a6b-4c7d-8e9f-0a1b2c3d4e5f'
@@ -49,8 +51,10 @@ beforeEach(() => {
   articles.mockResolvedValue({ items: [], preferenceKind: 'article', reason: 'cold_start' })
   collections.mockResolvedValue({ items: [], preferenceKind: 'collection', reason: 'cold_start' })
   cache.getAnonymous.mockResolvedValue(null)
-  cache.saveAnonymous.mockResolvedValue(undefined)
-  cache.claimAnonymousRefresh.mockResolvedValue(true)
+  cache.getPool.mockResolvedValue(null)
+  cache.save.mockResolvedValue(undefined)
+  cache.claimRefresh.mockResolvedValue(true)
+  discoveryViewer.mockResolvedValue({ followedIds: [], preference: { vector: null, failed: false } })
 })
 
 describe('recommendation HTTP boundary', () => {
@@ -244,21 +248,54 @@ describe('recommendation feedback boundary', () => {
 
 describe('public Discover boundary', () => {
   const discoveryRequest = (query = '') => new Request(`https://api.example.com/v1/recommendations/discovery${query}`)
+  const page = (generatedAt: string, patch: Record<string, unknown> = {}) => ({
+    signed_in: false,
+    personalized: false,
+    generated_at: generatedAt,
+    collections: [],
+    articles: [],
+    ...patch
+  })
+  const pool = (generatedAt: string, patch: Record<string, unknown> = {}) => ({ generated_at: generatedAt, collections: [], vectors: null, ...patch })
+  const beta = { PUBLISHER_USER_IDS: '7, 8', RUN_TYPE: 'beta', RUN_ENV: 'prod' } as Partial<Env>
 
-  test('serves anonymous and signed-in viewers with the configured publisher accounts', async () => {
-    discovery.mockResolvedValue({ signed_in: false, personalized: false, generated_at: '2026-12-07T00:00:00.000Z', collections: [], articles: [] })
-    const anonymous = await controller.discovery(context(0, { PUBLISHER_USER_IDS: '7, 8' }), discoveryRequest())
+  test('builds both shared copies from the configured publisher accounts on a miss, keyed by the deployment', async () => {
+    discoveryPool.mockResolvedValue(pool('2026-12-08T00:00:00.000Z'))
+    discovery.mockResolvedValue(page('2026-12-08T00:00:00.000Z'))
+    const anonymous = await controller.discovery(context(0, beta), discoveryRequest())
     expect(anonymous.headers.get('Cache-Control')).toBe('private, no-store')
     expect(((await anonymous.json()) as { data: { signed_in: boolean } }).data.signed_in).toBe(false)
-    expect(discovery).toHaveBeenLastCalledWith(0, [7, 8])
-    await controller.discovery(context(3, { PUBLISHER_USER_IDS: '7' }), discoveryRequest())
-    expect(discovery).toHaveBeenLastCalledWith(3, [7])
+    expect(cache.getAnonymous).toHaveBeenLastCalledWith('beta:prod')
+    expect(discoveryPool).toHaveBeenLastCalledWith([7, 8])
+    expect(discovery).toHaveBeenLastCalledWith(expect.objectContaining({ generated_at: '2026-12-08T00:00:00.000Z' }), null)
+    expect(cache.save).toHaveBeenLastCalledWith('beta:prod', { pool: expect.anything(), page: expect.anything() }, 86_400)
     expect(events.submitServerEvent).not.toHaveBeenCalled()
+
+    // Production and beta share a RUN_ENV but not their copies
+    await controller.discovery(context(0, { ...beta, RUN_TYPE: 'prod' }), discoveryRequest())
+    expect(cache.getAnonymous).toHaveBeenLastCalledWith('prod:prod')
   })
 
-  test('serves covers through the signed image proxy and drops covers it cannot sign', async () => {
-    const article = { bookmark_uuid: 'a', title: 'T', site_name: '', url: 'https://mp.weixin.qq.com/s/x', cover: 'https://mmbiz.qpic.cn/cover.jpg', excerpt: '', published_at: '2026-12-07T00:00:00.000Z' }
-    discovery.mockResolvedValue({ signed_in: false, personalized: false, generated_at: '', collections: [{ code: 'C', previews: [article] }], articles: [{ ...article, collection_code: 'C' }] })
+  test('signs covers once, in the pool, and drops covers it cannot sign', async () => {
+    const article = {
+      bookmark_uuid: 'a',
+      title: 'T',
+      site_name: '',
+      url: 'https://mp.weixin.qq.com/s/x',
+      cover: 'https://mmbiz.qpic.cn/cover.jpg',
+      excerpt: '',
+      published_at: '2026-12-07T00:00:00.000Z',
+      added_at: ''
+    }
+    discoveryPool.mockResolvedValue(
+      pool('', { collections: [{ id: 1, code: 'C', previews: [article], candidates: [{ article, collection_id: 1, user_id: 7, bookmark_id: 9, published_at: '' }] }] })
+    )
+    discovery.mockImplementation(async (built: { collections: Array<{ previews: unknown[]; candidates: Array<{ article: unknown }> }> }) =>
+      page('', {
+        collections: [{ code: 'C', previews: built.collections[0].previews }],
+        articles: [{ ...(built.collections[0].candidates[0].article as object), collection_code: 'C' }]
+      })
+    )
     const env = { PUBLISHER_USER_IDS: '7', PROXY_IMAGE_PREFIX: 'https://api.example.com/static/image', IMAGER_CHECK_DIGST_SALT: 'salt' }
     const signed = (await (await controller.discovery(context(0, env), discoveryRequest())).json()) as { data: { articles: Array<{ cover: string }>; collections: Array<{ previews: Array<{ cover: string }> }> } }
     const cover = new URL(signed.data.articles[0].cover)
@@ -271,54 +308,85 @@ describe('public Discover boundary', () => {
     expect(unsigned.data.articles[0].cover).toBe('')
   })
 
-  test('shares the anonymous page through the cache and always ranks signed-in readers live', async () => {
-    const page = (generatedAt: string) => ({ signed_in: false, personalized: false, generated_at: generatedAt, collections: [], articles: [] })
+  test('serves a fresh anonymous page from the cache without building', async () => {
     const fresh = page(new Date(Date.now() - 60_000).toISOString())
     cache.getAnonymous.mockResolvedValue(fresh)
-    const hit = (await (await controller.discovery(context(0, { PUBLISHER_USER_IDS: '7' }), discoveryRequest())).json()) as { data: unknown }
+    const hit = (await (await controller.discovery(context(0, beta), discoveryRequest())).json()) as { data: unknown }
     expect(hit.data).toEqual(fresh)
+    expect(discoveryPool).not.toHaveBeenCalled()
     expect(discovery).not.toHaveBeenCalled()
-
-    discovery.mockResolvedValue({ ...page(''), signed_in: true })
-    await controller.discovery(context(3, { PUBLISHER_USER_IDS: '7' }), discoveryRequest())
-    expect(discovery).toHaveBeenLastCalledWith(3, [7])
-    expect(cache.getAnonymous).toHaveBeenCalledTimes(1)
-    expect(cache.saveAnonymous).not.toHaveBeenCalled()
   })
 
-  test('builds and stores the anonymous page on a miss or when the cache fails', async () => {
-    discovery.mockResolvedValue({ signed_in: false, personalized: false, generated_at: '2026-12-08T00:00:00.000Z', collections: [], articles: [] })
-    await controller.discovery(context(0, { PUBLISHER_USER_IDS: '7', RUN_ENV: 'beta' }), discoveryRequest())
-    expect(cache.getAnonymous).toHaveBeenLastCalledWith('beta')
-    expect(discovery).toHaveBeenLastCalledWith(0, [7])
-    expect(cache.saveAnonymous).toHaveBeenLastCalledWith('beta', expect.objectContaining({ generated_at: '2026-12-08T00:00:00.000Z' }), 86_400)
+  test('computes a signed-in page from the shared pool and the viewer, without querying the members', async () => {
+    const shared = pool(new Date(Date.now() - 60_000).toISOString())
+    const viewer = { followedIds: [4], preference: { vector: [1, 0], failed: false } }
+    cache.getPool.mockResolvedValue(shared)
+    discoveryViewer.mockResolvedValue(viewer)
+    discovery.mockResolvedValue(page(shared.generated_at, { signed_in: true }))
+    const response = await controller.discovery(context(3, beta), discoveryRequest())
+    expect(((await response.json()) as { data: { signed_in: boolean } }).data.signed_in).toBe(true)
+    expect(cache.getPool).toHaveBeenLastCalledWith('beta:prod')
+    expect(discoveryViewer).toHaveBeenLastCalledWith(3, expect.objectContaining({ steps: expect.any(Object) }))
+    expect(discovery).toHaveBeenLastCalledWith(shared, viewer, expect.any(Number), expect.objectContaining({ steps: expect.any(Object) }))
+    expect(discoveryPool).not.toHaveBeenCalled()
+    expect(cache.getAnonymous).not.toHaveBeenCalled()
+  })
 
-    cache.getAnonymous.mockRejectedValue(new Error('redis down'))
-    cache.saveAnonymous.mockRejectedValue(new Error('redis down'))
-    const response = await controller.discovery(context(0, { PUBLISHER_USER_IDS: '7' }), discoveryRequest())
+  test('builds the copies for a signed-in reader when the pool is missing or Redis fails', async () => {
+    cache.getPool.mockRejectedValue(new Error('redis down'))
+    cache.save.mockRejectedValue(new Error('redis down'))
+    discoveryPool.mockResolvedValue(pool('2026-12-08T00:00:00.000Z'))
+    discovery.mockResolvedValue(page('2026-12-08T00:00:00.000Z'))
+    const response = await controller.discovery(context(3, beta), discoveryRequest())
     expect(((await response.json()) as { code: number }).code).toBe(200)
+    expect(discoveryPool).toHaveBeenCalledTimes(1)
+    // One anonymous page for the shared copy, one page for the reader
     expect(discovery).toHaveBeenCalledTimes(2)
   })
 
-  test('serves a stale anonymous page and lets one request rebuild it in the background', async () => {
-    const stale = { signed_in: false, personalized: false, generated_at: new Date(Date.now() - 11 * 60_000).toISOString(), collections: [], articles: [] }
+  test('serves stale copies and lets one request rebuild both in the background', async () => {
+    const stale = page(new Date(Date.now() - 11 * 60_000).toISOString())
     cache.getAnonymous.mockResolvedValue(stale)
-    discovery.mockResolvedValue({ ...stale, generated_at: new Date().toISOString() })
+    discoveryPool.mockResolvedValue(pool(new Date().toISOString()))
+    discovery.mockResolvedValue(page(new Date().toISOString()))
     const background: Promise<unknown>[] = []
     const execution = { waitUntil: (work: Promise<unknown>) => background.push(work) } as unknown as ExecutionContext
 
-    const served = (await (await controller.discovery(context(0, { PUBLISHER_USER_IDS: '7', RUN_ENV: 'production' }, execution), discoveryRequest())).json()) as { data: unknown }
+    const served = (await (await controller.discovery(context(0, beta, execution), discoveryRequest())).json()) as { data: unknown }
     expect(served.data).toEqual(stale)
     await Promise.all(background)
-    expect(cache.claimAnonymousRefresh).toHaveBeenLastCalledWith('production', 60)
-    expect(cache.saveAnonymous).toHaveBeenLastCalledWith('production', expect.anything(), 86_400)
-    expect(discovery).toHaveBeenCalledTimes(1)
-    expect(cache.saveAnonymous).toHaveBeenCalledTimes(1)
+    expect(cache.claimRefresh).toHaveBeenLastCalledWith('beta:prod', 60)
+    expect(cache.save).toHaveBeenCalledTimes(1)
+    expect(discoveryPool).toHaveBeenCalledTimes(1)
 
-    cache.claimAnonymousRefresh.mockResolvedValue(false)
-    await controller.discovery(context(0, { PUBLISHER_USER_IDS: '7', RUN_ENV: 'production' }, execution), discoveryRequest())
+    cache.claimRefresh.mockResolvedValue(false)
+    await controller.discovery(context(0, beta, execution), discoveryRequest())
     await Promise.all(background)
-    expect(discovery).toHaveBeenCalledTimes(1)
+    expect(discoveryPool).toHaveBeenCalledTimes(1)
+  })
+
+  test('reports stage timings outside production only', async () => {
+    cache.getPool.mockResolvedValue(pool(new Date().toISOString()))
+    discovery.mockResolvedValue(page(new Date().toISOString(), { signed_in: true }))
+    discoveryViewer.mockImplementation(async (_id: number, timing?: { steps: Record<string, number> }) => {
+      if (timing) timing.steps.preference = 12
+      return { followedIds: [], preference: { vector: null, failed: false } }
+    })
+    const timed = await controller.discovery(context(3, beta), discoveryRequest())
+    const header = timed.headers.get('Server-Timing') ?? ''
+    expect(header).toMatch(/discovery_pool;dur=[\d.]+/)
+    expect(header).toContain('discovery_preference;dur=12.0')
+    expect(header).toMatch(/discovery_total;dur=[\d.]+/)
+    expect(header).toContain('discovery_cache;desc=hit')
+
+    cache.getAnonymous.mockResolvedValue(page(new Date().toISOString()))
+    const anonymous = (await controller.discovery(context(0, beta), discoveryRequest())).headers.get('Server-Timing') ?? ''
+    expect(anonymous).toMatch(/discovery_page;dur=[\d.]+/)
+    expect(anonymous).not.toContain('discovery_pool')
+    expect(anonymous).toContain('discovery_cache;desc=hit')
+
+    const production = await controller.discovery(context(3, { ...beta, RUN_TYPE: 'prod' }), discoveryRequest())
+    expect(production.headers.get('Server-Timing')).toBeNull()
   })
 
   test('rejects query parameters before ranking', async () => {

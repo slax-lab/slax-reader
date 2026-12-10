@@ -1,5 +1,5 @@
-export type BookmarkOpenedFrom = 'bookmarks' | 'inbox_collection' | 'search_result' | 'direct'
-export type CollectionOpenedFrom = 'external_link' | 'inbox'
+export type BookmarkOpenedFrom = 'bookmarks' | 'inbox_collection' | 'search_result' | 'discovery' | 'direct'
+export type CollectionOpenedFrom = 'external_link' | 'inbox' | 'discovery'
 
 const ENTRY_PARAMETER = '_slax_entry'
 

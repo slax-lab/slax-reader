@@ -99,6 +99,15 @@ describe('GoogleLoginButton', () => {
     wrapper.unmount()
   })
 
+  it('records a contextual click and passes Discover provenance', async () => {
+    const authAttribution = { source_screen: 'discovery', presentation: 'modal', trigger_element_id: 'discovery_sign_in_button' } as const
+    const wrapper = mountWithApp(GoogleLoginButton, { props: { redirect: '/discovery', authAttribution } })
+    await wrapper.get('button').trigger('click')
+    expect(mockEventLog).toHaveBeenCalledExactlyOnceWith({ event_name: 'element_clicked', properties: { screen_name: 'signup', element_id: 'login_google_button', ...authAttribution } })
+    expect(mockRequestAuth).toHaveBeenCalledWith({ redirect: '/discovery', affCode: '', authAttribution })
+    wrapper.unmount()
+  })
+
   it('leaves normal login first-party clicks to the existing route listener', async () => {
     const wrapper = mountWithApp(GoogleLoginButton, { props: { redirect: '/bookmarks' } })
     await wrapper.get('button').trigger('click')

@@ -143,7 +143,15 @@ const subscribe = async () => {
     const redirect = `${redirectHref.value}${sep}subscribe_after_login=1`
     showLoginModal(
       fromDiscovery
-        ? { redirect }
+        ? {
+            redirect,
+            authAttribution: {
+              source_screen: 'discovery',
+              presentation: 'modal',
+              trigger_element_id: 'discovery_subscribe_button',
+              collection_id: props.collectionCode
+            }
+          }
         : {
             redirect,
             authAttribution: {

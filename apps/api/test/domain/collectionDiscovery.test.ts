@@ -37,6 +37,13 @@ async function members(ownerId: number, firstId: number, count: number, options:
   `)
 }
 
+// The orchestrator's composition: the shared pool, then the viewer, then the page
+async function page(service: ContentRecommendationService, viewerId: number, publishers: number[]) {
+  const pool = await service.discoveryPool(publishers)
+  const viewer = viewerId > 0 ? await service.discoveryViewer(viewerId) : null
+  return service.discovery(pool, viewer)
+}
+
 beforeAll(async () => {
   pg = new PGlite()
   await pg.exec(`
@@ -77,7 +84,7 @@ beforeEach(async () => {
 
 describe('Discover pool', () => {
   test('lists eligible publisher Collections only, with display-only previews', async () => {
-    const result = await new ContentRecommendationService(db, vectors()).discovery(0, PUBLISHERS)
+    const result = await page(new ContentRecommendationService(db, vectors()), 0, PUBLISHERS)
     expect(result.signed_in).toBe(false)
     expect(result.personalized).toBe(false)
     expect(result.collections.map(collection => collection.code).sort()).toEqual(['Health', 'Shops', 'Tech'])
@@ -90,7 +97,7 @@ describe('Discover pool', () => {
 
     // A republished member keeps its original star time, which the Collection page shows
     await pg.exec(`UPDATE sr_user_bookmark SET created_at = now() WHERE id = 300`)
-    const republished = (await new ContentRecommendationService(db, vectors()).discovery(0, PUBLISHERS)).collections.find(collection => collection.code === 'Health')!
+    const republished = (await page(new ContentRecommendationService(db, vectors()), 0, PUBLISHERS)).collections.find(collection => collection.code === 'Health')!
     expect(republished.previews[0].bookmark_uuid).toBe('uuid-300')
     expect(Date.now() - Date.parse(republished.previews[0].added_at)).toBeGreaterThan(24 * 3600_000)
   })
@@ -98,7 +105,7 @@ describe('Discover pool', () => {
   test('orders members by star time, so a republished member with an old star does not hide recent additions', async () => {
     // A republication recreates the member but keeps its original star time
     await pg.exec(`UPDATE sr_user_bookmark SET created_at = now(), starred_at = now() - interval '100 days' WHERE id = 400`)
-    const result = await new ContentRecommendationService(db, vectors()).discovery(0, PUBLISHERS)
+    const result = await page(new ContentRecommendationService(db, vectors()), 0, PUBLISHERS)
     expect(result.collections.map(collection => collection.code)).toContain('Shops')
   })
 
@@ -108,7 +115,7 @@ describe('Discover pool', () => {
       INSERT INTO sr_bookmark_share VALUES (2, 201, false);
       UPDATE sr_user_bookmark SET is_starred = false WHERE id = 202;
     `)
-    const result = await new ContentRecommendationService(db, vectors()).discovery(0, PUBLISHERS)
+    const result = await page(new ContentRecommendationService(db, vectors()), 0, PUBLISHERS)
     const tech = result.collections.find(collection => collection.code === 'Tech')!
     // 202 is no longer a member; 200 and 201 are hidden, so the next two readable members stand in
     expect(tech.previews.map(preview => preview.bookmark_uuid)).toEqual(['uuid-203', 'uuid-204'])
@@ -119,7 +126,7 @@ describe('Discover pool', () => {
   test('reads a weekly count kept from an earlier week as 0', async () => {
     const lastWeek = new Date(discoveryWeekStart(Date.now()) - 3600_000).toISOString()
     await pg.exec(`UPDATE sr_user_collection_stats SET last_weekly_at = '${lastWeek}' WHERE collection_id = 20`)
-    const result = await new ContentRecommendationService(db, vectors()).discovery(0, PUBLISHERS)
+    const result = await page(new ContentRecommendationService(db, vectors()), 0, PUBLISHERS)
     expect(result.collections.find(collection => collection.code === 'Tech')).toMatchObject({ week_count: 0 })
     expect(result.collections.find(collection => collection.code === 'Health')).toMatchObject({ week_count: 6 })
   })
@@ -128,7 +135,7 @@ describe('Discover pool', () => {
     await pg.exec(`
       UPDATE sr_bookmark SET title = '涉税争议的&quot;新赛道&quot;', description = '2026-12-01 10:36', content_cover = 'data:image/png;base64,AAAA' WHERE id = 300;
     `)
-    const result = await new ContentRecommendationService(db, vectors()).discovery(0, PUBLISHERS)
+    const result = await page(new ContentRecommendationService(db, vectors()), 0, PUBLISHERS)
     const preview = result.collections.find(collection => collection.code === 'Health')!.previews[0]
     expect(preview).toMatchObject({ title: '涉税争议的"新赛道"', excerpt: '', cover: '' })
   })
@@ -141,7 +148,7 @@ describe('Discover pool', () => {
       UPDATE sr_bookmark SET content_cover = 'https://www.bleepstatic.com/content/hl-images/2026/12/07/silicon-valley.jpg' WHERE id = 301;
       UPDATE sr_bookmark SET content_cover = 'https://mmbiz.qpic.cn/mmbiz_jpg/abc/0?wx_fmt=jpeg' WHERE id = 400;
     `)
-    const result = await new ContentRecommendationService(db, vectors()).discovery(0, PUBLISHERS)
+    const result = await page(new ContentRecommendationService(db, vectors()), 0, PUBLISHERS)
     const covers = (code: string) => result.collections.find(collection => collection.code === code)!.previews.map(preview => preview.cover)
     expect(covers('Tech')).toEqual(['', ''])
     expect(covers('Health')).toEqual(['', 'https://www.bleepstatic.com/content/hl-images/2026/12/07/silicon-valley.jpg'])
@@ -150,18 +157,18 @@ describe('Discover pool', () => {
 
   test('judges freshness by the original WeChat minute, so an old article captured today does not look fresh', async () => {
     await pg.exec(`UPDATE sr_bookmark SET description = '2026-01-05 10:00' WHERE id BETWEEN 200 AND 207`)
-    const result = await new ContentRecommendationService(db, vectors()).discovery(0, PUBLISHERS)
+    const result = await page(new ContentRecommendationService(db, vectors()), 0, PUBLISHERS)
     expect(result.collections[0].code).toBe('Health')
   })
 
   test('drops a Collection whose stored count falls below five members', async () => {
     await pg.exec(`UPDATE sr_user_collection_stats SET starred_count = 4 WHERE collection_id = 40`)
-    const result = await new ContentRecommendationService(db, vectors()).discovery(0, PUBLISHERS)
+    const result = await page(new ContentRecommendationService(db, vectors()), 0, PUBLISHERS)
     expect(result.collections.map(collection => collection.code)).not.toContain('Shops')
   })
 
   test('returns an empty page without publisher accounts', async () => {
-    const result = await new ContentRecommendationService(db, vectors()).discovery(0, [])
+    const result = await page(new ContentRecommendationService(db, vectors()), 0, [])
     expect(result.collections).toEqual([])
     expect(result.articles).toEqual([])
   })
@@ -174,16 +181,16 @@ describe('Discover pool', () => {
 
 describe('Discover article stream', () => {
   test('lists at most two articles per Collection with their Collection code', async () => {
-    const result = await new ContentRecommendationService(db, vectors()).discovery(0, PUBLISHERS)
+    const result = await page(new ContentRecommendationService(db, vectors()), 0, PUBLISHERS)
     expect(result.articles.length).toBe(6)
     for (const code of ['Tech', 'Health', 'Shops']) expect(result.articles.filter(article => article.collection_code === code)).toHaveLength(2)
     expect(result.articles[0]).toMatchObject({ bookmark_uuid: 'uuid-200', title: 'Article 200', site_name: 'Example', excerpt: 'Excerpt 200…', url: 'https://example.com/200' })
     expect(result.articles.every(article => !article.reason)).toBe(true)
   })
 
-  test('offers a Collection\'s newest members with a cover when its newest members have none', async () => {
+  test("offers a Collection's newest members with a cover when its newest members have none", async () => {
     await pg.exec(`UPDATE sr_bookmark SET content_cover = '' WHERE id IN (200, 201); UPDATE sr_bookmark SET content_cover = 'https://img.example.com/app-logo.png' WHERE id = 202`)
-    const result = await new ContentRecommendationService(db, vectors()).discovery(0, PUBLISHERS)
+    const result = await page(new ContentRecommendationService(db, vectors()), 0, PUBLISHERS)
     const tech = result.collections.find(collection => collection.code === 'Tech')!
     expect(tech.previews.map(preview => [preview.bookmark_uuid, preview.cover])).toEqual([
       ['uuid-200', ''],
@@ -202,15 +209,49 @@ describe('Discover article stream', () => {
       UPDATE sr_bookmark SET published_at = now() - interval '200 days' WHERE id IN (200, 201, 202, 203, 204, 205, 206, 207);
       UPDATE sr_user_bookmark SET starred_at = now() - interval '40 days', created_at = now() - interval '40 days' WHERE user_id = 3;
     `)
-    const result = await new ContentRecommendationService(db, vectors()).discovery(0, PUBLISHERS)
+    const result = await page(new ContentRecommendationService(db, vectors()), 0, PUBLISHERS)
     expect(result.articles.map(article => article.collection_code)).toEqual(['Shops', 'Shops'])
+  })
+})
+
+describe('Discover shared pool', () => {
+  test('survives a JSON round trip, as through Redis, and yields the same pages', async () => {
+    const readUser = vi.fn().mockImplementation(async (_id: number, kind: string) => (kind === 'article' ? [0, 1] : null))
+    const service = new ContentRecommendationService(db, vectors({ readUser }))
+    const pool = await service.discoveryPool(PUBLISHERS)
+    expect(Object.keys(pool.vectors!).sort()).toEqual(['20', '30', '40'])
+    const stored = JSON.parse(JSON.stringify(pool))
+    expect(await service.discovery(stored, null)).toEqual(await service.discovery(pool, null))
+    const viewer = await service.discoveryViewer(1)
+    expect(await service.discovery(stored, viewer)).toEqual(await service.discovery(pool, viewer))
+    expect((await service.discovery(stored, viewer)).personalized).toBe(true)
+  })
+
+  test('computes a signed-in page from a stored pool without reading the members again', async () => {
+    const service = new ContentRecommendationService(db, vectors())
+    const pool = JSON.parse(JSON.stringify(await service.discoveryPool(PUBLISHERS)))
+    const getDiscovery = vi.spyOn(db, 'getDiscovery')
+    await pg.exec(`INSERT INTO sr_user_collection_subscriber(user_id, collection_id) VALUES (1, 30)`)
+    const result = await service.discovery(pool, await service.discoveryViewer(1))
+    expect(getDiscovery).not.toHaveBeenCalled()
+    expect(result.collections.at(-1)).toMatchObject({ code: 'Health', followed: true })
+    expect(result.articles.some(article => article.collection_code === 'Health')).toBe(false)
+    getDiscovery.mockRestore()
+  })
+
+  test('reads both preference vectors at once and prefers the saved-article one', async () => {
+    const readUser = vi.fn().mockImplementation(async (_id: number, kind: string) => (kind === 'article' ? [0, 1] : [1, 0]))
+    const service = new ContentRecommendationService(db, vectors({ readUser }))
+    const viewer = await service.discoveryViewer(1)
+    expect(readUser.mock.calls.map(call => call[1]).sort()).toEqual(['article', 'collection'])
+    expect(viewer.preference.vector).toEqual([0, 1])
   })
 })
 
 describe('Discover for a signed-in reader', () => {
   test('marks subscriptions, moves them last and excludes their articles', async () => {
     await pg.exec(`INSERT INTO sr_user_collection_subscriber(user_id, collection_id) VALUES (1, 20)`)
-    const result = await new ContentRecommendationService(db, vectors()).discovery(1, PUBLISHERS)
+    const result = await page(new ContentRecommendationService(db, vectors()), 1, PUBLISHERS)
     expect(result.reason).toBe('cold_start')
     expect(result.collections.at(-1)).toMatchObject({ code: 'Tech', followed: true, recommended: false })
     expect(result.articles.some(article => article.collection_code === 'Tech')).toBe(false)
@@ -222,7 +263,7 @@ describe('Discover for a signed-in reader', () => {
       INSERT INTO sr_user_collection_subscriber(user_id, collection_id, is_deleted) VALUES (1, 30, true);
       INSERT INTO sr_user_collection_subscriber(user_id, collection_id, subscription_end_time) VALUES (1, 40, now() - interval '1 day');
     `)
-    const result = await new ContentRecommendationService(db, vectors()).discovery(1, PUBLISHERS)
+    const result = await page(new ContentRecommendationService(db, vectors()), 1, PUBLISHERS)
     expect(result.collections.every(collection => !collection.followed)).toBe(true)
   })
 
@@ -231,9 +272,9 @@ describe('Discover for a signed-in reader', () => {
       db,
       vectors({ readUser: vi.fn().mockImplementation(async (_id: number, kind: string) => (kind === 'article' ? [0, 1] : null)) })
     )
-    const anonymous = await new ContentRecommendationService(db, vectors()).discovery(0, PUBLISHERS)
+    const anonymous = await page(new ContentRecommendationService(db, vectors()), 0, PUBLISHERS)
     expect(anonymous.collections[0].code).toBe('Tech')
-    const result = await service.discovery(1, PUBLISHERS)
+    const result = await page(service, 1, PUBLISHERS)
     expect(result.personalized).toBe(true)
     expect(result.reason).toBeUndefined()
     expect(result.collections[0]).toMatchObject({ code: 'Health', recommended: true })
@@ -244,17 +285,14 @@ describe('Discover for a signed-in reader', () => {
 
   test('falls back to the Collection preference when no article preference exists', async () => {
     const readUser = vi.fn().mockImplementation(async (_id: number, kind: string) => (kind === 'collection' ? [0, 1] : null))
-    const result = await new ContentRecommendationService(db, vectors({ readUser })).discovery(1, PUBLISHERS)
+    const result = await page(new ContentRecommendationService(db, vectors({ readUser })), 1, PUBLISHERS)
     expect(readUser).toHaveBeenCalledWith(1, 'collection')
     expect(result.collections[0].code).toBe('Health')
   })
 
   test('does not label recommendations when the Collections have no vectors to compare', async () => {
-    const service = new ContentRecommendationService(
-      db,
-      vectors({ readUser: vi.fn().mockResolvedValue([0, 1]), readCollections: vi.fn().mockResolvedValue(new Map()) })
-    )
-    const result = await service.discovery(1, PUBLISHERS)
+    const service = new ContentRecommendationService(db, vectors({ readUser: vi.fn().mockResolvedValue([0, 1]), readCollections: vi.fn().mockResolvedValue(new Map()) }))
+    const result = await page(service, 1, PUBLISHERS)
     expect(result.personalized).toBe(false)
     expect(result.collections.some(collection => collection.recommended)).toBe(false)
     expect(result.collections.map(collection => collection.code)).toEqual(['Tech', 'Health', 'Shops'])
@@ -265,7 +303,7 @@ describe('Discover for a signed-in reader', () => {
       db,
       vectors({ readUser: vi.fn().mockRejectedValue(new Error('down')), readCollections: vi.fn().mockRejectedValue(new Error('down')) })
     )
-    const result = await service.discovery(1, PUBLISHERS)
+    const result = await page(service, 1, PUBLISHERS)
     expect(result.personalized).toBe(false)
     expect(result.reason).toBeUndefined()
     expect(result.collections.map(collection => collection.code)).toEqual(['Tech', 'Health', 'Shops'])
