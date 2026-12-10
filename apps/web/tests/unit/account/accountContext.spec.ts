@@ -3,7 +3,7 @@ import { defineComponent, ref } from 'vue'
 import { accountSnapshot, accountSnapshotMatches, deriveAccountKey, isValidServerUserId } from '~~/app/utils/accountContext'
 
 import { mockNuxtImport } from '@nuxt/test-utils/runtime'
-import { useAccountContext } from '~~/app/composables/useAccountContext'
+import { useAccountContext, useAccountScopeGeneration } from '~~/app/composables/useAccountContext'
 import { mountWithApp } from '~~/tests/setup/mount'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
@@ -71,6 +71,40 @@ describe('account context helpers', () => {
     expect(api.acceptServerUser(8)).toBe(true)
     api.invalidateServerUser()
     expect(api.context.value.status).toBe('local')
+    wrapper.unmount()
+  })
+
+  it('keeps the account scope across same-account token rotation and identity re-checks', () => {
+    env.token.value = tokenFor({ id: '42' })
+    let api!: ReturnType<typeof useAccountContext>
+    let scope!: ReturnType<typeof useAccountScopeGeneration>
+    const wrapper = mountWithApp(
+      defineComponent({
+        setup() {
+          api = useAccountContext()
+          scope = useAccountScopeGeneration(api)
+          return () => null
+        }
+      })
+    )
+    const contextGeneration = api.context.value.generation
+    const accountKey = scope.accountKey.value
+
+    env.token.value = tokenFor({ id: '42', iat: 2 })
+    api.sync()
+    api.invalidateServerUser()
+    expect(api.context.value.generation).toBe(contextGeneration + 2)
+    expect(scope.accountKey.value).toBe(accountKey)
+    expect(scope.generation.value).toBe(0)
+
+    env.token.value = tokenFor({ id: '43' })
+    api.sync()
+    expect(scope.generation.value).toBe(1)
+
+    env.token.value = undefined
+    api.sync()
+    expect(scope.accountKey.value).toBeNull()
+    expect(scope.generation.value).toBe(2)
     wrapper.unmount()
   })
 })

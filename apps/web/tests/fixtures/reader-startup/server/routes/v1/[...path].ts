@@ -12,6 +12,11 @@ export default defineEventHandler(async event => {
     }
     return { code: 200, message: 'ok', data: { userId: 1, email: 'reader@example.invalid', name: 'Synthetic reader', lang: 'en', timezone: 'UTC', subscription_end_at: mode === 'inactive' ? '2000-01-01T00:00:00Z' : '2099-01-01T00:00:00Z', subscription_type: 2 } }
   }
+  if (event.path.split('?')[0] === '/v1/user/refresh') {
+    // The daily token rotation: a new token for the same synthetic account.
+    const claims = Buffer.from(JSON.stringify({ id: 1, iat: Date.now() })).toString('base64url')
+    return { code: 200, message: 'ok', data: { token: `eyJhbGciOiJub25lIn0.${claims}.synthetic` } }
+  }
   if (event.path.includes('/sync/')) {
     setResponseStatus(event, 503)
     return { code: 503, message: 'Synthetic sync service unavailable' }
