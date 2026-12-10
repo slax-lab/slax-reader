@@ -27,4 +27,5 @@ PowerSync creates its workers from chunk URLs. A worker cannot start from anothe
 ## Risks
 
 - A browser without import map support would load modules from mixed hosts; the supported browsers all support import maps.
+- The winning copy is executed without comparing it with the origin's copy, so a misconfigured or compromised mirror could run code with the site's origin on this page. The mirror is a project-owned CloudFront distribution of `r.slax.com`, configured only for `production`, so this diagnostic page trusts it as-is; verifying bodies against build-time hashes is the hardening if the race is ever extended to other pages.
 - Results from a warm browser cache are not network measurements; the page marks cached files instead of trying to bypass the cache, which would also defeat the reuse above.

@@ -2,7 +2,7 @@
 
 ## Scope and provenance
 
-- Evidence date: 2026-12-10. Change: `add-web-speedtest-race`; branch `feat/web-speedtest-race` cut from `origin/dev` at `d2c53b79`; target `dev`. Worktree: `.local/worktrees/web-speedtest`.
+- Evidence date: 2026-12-10. Change: `add-web-speedtest-race`; branch `feat/frontend-load-race` (created as `feat/web-speedtest-race` and renamed before this pull request, same commits) cut from `origin/dev` at `d2c53b79`; target `dev`. Worktree: `.local/worktrees/web-speedtest`.
 - Scope: Web only. `nuxt.config.ts` (environment profile field, private runtime config, `/speedtest` route rule), `server/utils/speedtestRace.ts`, `server/plugins/speedtest-race.ts`, `app/pages/speedtest.vue`, the auth middleware allowlist, the PowerSync client plugin, English and Chinese strings, and unit tests. No API, contract, Extension, Mobile, or CLI change; Web carries no package version (`docs/release/VERSIONING.md`).
 
 ## Requested outcome
@@ -40,6 +40,8 @@ Environment: Chrome (Playwright `channel: 'chrome'`, headless, a fresh browser c
 | Signed in (synthetic session cookie) | page stayed on `/speedtest` and rendered; no sync-credential request, no PowerSync worker or WASM request; the only API call was the existing dashboard metric `GET /m` |
 | Repeat visit in the same context | the note reported "at least 20 files came from the browser cache" (the origin-won files; the mirror's cross-origin entries do not expose transfer size) |
 | `/` in the same build | no loader and no `__slaxSpeedtest`; the usual redirect to `/login` for a signed-out visitor |
+
+After the pull-request review, a cancelled request whose body was already buffered could still overwrite its cancelled state with a completion time; the loader now ignores results once a file is decided. A fresh production-mode build re-ran the mixed, origin-slow-body, mirror-down, and both-stall scenarios with the same outcomes as above, and every row showed exactly one completed host (or a timeout with both cancelled).
 
 Layout and themes: light, dark, and e-ink (set through the `slax-color-mode` cookie, which applied `data-slax-theme`) at 1280, 768, and 320 px. Text and accent colors followed the theme tokens (light text `rgb(26, 24, 20)`, dark `rgb(232, 226, 216)`, e-ink `rgb(0, 0, 0)` on white); no width overflowed the document; at 320 px the table scrolls inside its bordered container. The first captures showed the global `body::before` ambient gradient painted over the page; the page root is now positioned like the login page and re-captured.
 

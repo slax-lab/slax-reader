@@ -49,9 +49,9 @@ const loader = String.raw`(() => {
           return response.arrayBuffer();
         })
         .then(body => {
+          if (decided) return;
           result.state = 'complete';
           result.ms = elapsed();
-          if (decided) return;
           row.bytes = body.byteLength;
           decide(id, 'race');
         })
