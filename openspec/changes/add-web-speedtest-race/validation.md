@@ -8,7 +8,7 @@
 ## Requested outcome
 
 - **Requested:** a minimal change adding a `/speedtest` page that is the only page whose assets race the two hosts, delivered as a pull request.
-- **Result:** `partial`. The page, the race, and the isolation from other pages are verified in a production-mode build against a local origin and a local mirror. The real `r.slax.com` / `r-aws.slax.com` pair can only be exercised after deployment, because the mirror serves the deployed build's file names. Human hands-on acceptance is pending (see below).
+- **Result:** `partial`. The page, the race, and the isolation from other pages are verified in a production-mode build against a local origin and a local mirror, and the change requester accepted it hands-on. The real `r.slax.com` / `r-aws.slax.com` pair can only be exercised after deployment, because the mirror serves the deployed build's file names.
 
 ## Automated checks
 
@@ -51,4 +51,4 @@ Layout and themes: light, dark, and e-ink (set through the `slax-color-mode` coo
 ## Review and acceptance
 
 - Local `REVIEW.md` review (Bugs, Security, Compliance) before push: no Important findings after the timeout fix above. Cookies are never sent to the mirror (`same-origin` credentials and `crossorigin="anonymous"` tags); the inline manifest contains only build paths and the configured mirror, with `<` escaped.
-- Human hands-on acceptance (`DESIGN.md` §10.2): pending. The pull request is opened as a draft at the change requester's request and stays a draft until the acceptance is recorded here.
+- Human hands-on acceptance (`DESIGN.md` §10.2): the change requester, 2026-12-10, opened `/speedtest` in the prepared environment (the production-mode build on `127.0.0.1:4401` with the local mirror on `127.0.0.1:4402` in the mixed-winner mode; the servers recorded 341 asset requests across both hosts between 12:15:43 and 12:15:58 local time) and accepted it in conversation. No adjustments were requested.
