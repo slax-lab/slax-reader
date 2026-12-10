@@ -142,6 +142,16 @@ describe('collection authentication attribution', () => {
     expect(f.bindAlias).toHaveBeenCalledWith('browser-1', 7, isNew ? 'signup' : 'login')
   })
 
+  test('attributes a Discover sign-in to the server-confirmed account fact', async () => {
+    const discovery = { source_screen: 'discovery', presentation: 'modal', trigger_element_id: 'discovery_subscribe_button', collection_id: 'SlaxTech' }
+    const f = fixture(true)
+    await f.login({ ...discovery, user_id: 999 })
+    await f.settled()
+    expect(f.send).toHaveBeenCalledWith([
+      expect.objectContaining({ event_name: 'user_created', properties: { ...discovery, method: 'google', platform: 'web', locale: 'en', client_version: 'unknown' } })
+    ])
+  })
+
   test.each([
     undefined,
     null,

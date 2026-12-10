@@ -6,6 +6,7 @@ import { articleVectorId, type PreferenceKind } from '../utils/vectorMaintenance
 import { cosineSimilarity, MMR_CANDIDATES, MMR_LAMBDA, mmrSelect, NATIVE_TOP_K, PREVIEW_MEMBERS } from '../utils/recommendationAlgorithms'
 import {
   daysBefore,
+  decodeDiscoveryVectors,
   decodeEntities,
   discoveryCover,
   discoveryExcerpt,
@@ -18,10 +19,12 @@ import {
   DISCOVERY_SCAN,
   DISCOVERY_STREAM_PER_COLLECTION,
   discoveryBaseScores,
+  encodeDiscoveryVectors,
   isDiscoveryEligible,
   orderDiscoveryCollections,
   personalizedScores,
-  rankDiscoveryArticles
+  rankDiscoveryArticles,
+  type DiscoveryPool
 } from '../utils/discoveryRanking'
 import type { CollectionDiscovery, DiscoveryArticlePreview } from '@slax-reader/contracts/collections'
 import type { DiscoveryRow } from '../infra/repository/dbContentRecommendation'
@@ -85,6 +88,26 @@ type TraceCollection = {
 }
 export type RankTrace = { preference: 'saved_articles' | 'subscriptions'; scored_at: string; collections: TraceCollection[] }
 
+export interface DiscoveryViewer {
+  followedIds: number[]
+  preference: { vector: number[] | null; failed: boolean }
+}
+
+/** Milliseconds per Discover stage and how the shared copy was found, reported as Server-Timing outside production. */
+export interface DiscoveryTiming {
+  steps: Record<string, number>
+  cache?: 'hit' | 'stale' | 'miss'
+}
+
+export async function timed<T>(timing: DiscoveryTiming | undefined, step: string, run: () => Promise<T>): Promise<T> {
+  const startedAt = performance.now()
+  try {
+    return await run()
+  } finally {
+    if (timing) timing.steps[step] = performance.now() - startedAt
+  }
+}
+
 @injectable()
 export class ContentRecommendationService {
   constructor(
@@ -93,114 +116,148 @@ export class ContentRecommendationService {
   ) {}
 
   /**
-   * The public Discover page over publisher Collections; viewer 0 is anonymous. One read gets every Collection's stored
-   * counts and its newest members; a signed-in viewer adds one read of their subscriptions.
+   * Everything about Discover that does not depend on the viewer, from one read of every publisher Collection's stored
+   * counts and newest members plus one read of the Collection vectors. Covers are returned as stored; the caller signs
+   * them before the pool is shared.
    */
-  async discovery(viewerId: number, publisherIds: number[], now = Date.now()): Promise<CollectionDiscovery> {
-    const signedIn = viewerId > 0
-    const result: CollectionDiscovery = { signed_in: signedIn, personalized: false, generated_at: new Date(now).toISOString(), collections: [], articles: [] }
-    const [rows, followedIds, preference] = await Promise.all([
-      this.repo.getDiscovery(publisherIds, DISCOVERY_SCAN),
-      signedIn ? this.repo.getFollowedCollectionIds(viewerId) : Promise.resolve([]),
-      signedIn ? this.discoveryPreference(viewerId) : Promise.resolve({ vector: null, failed: false })
-    ])
-    const followed = new Set(followedIds)
+  async discoveryPool(publisherIds: number[], now = Date.now()): Promise<DiscoveryPool> {
+    const pool: DiscoveryPool = { generated_at: new Date(now).toISOString(), collections: [], vectors: null }
+    const rows = await this.repo.getDiscovery(publisherIds, DISCOVERY_SCAN)
     // Every row carries its Collection's statistics; members are ordered by added time, newest first
     const latest = new Map<number, DiscoveryRow[]>()
     for (const row of rows) latest.set(row.collection_id, [...(latest.get(row.collection_id) ?? []), row])
     const time = (value: Date | string) => new Date(value).getTime()
     const weekStart = discoveryWeekStart(now)
-    const pool = [...latest.values()]
-      .map(unordered => {
-        const members = unordered.sort((a, b) => time(addedAt(b)) - time(addedAt(a)))
-        const newest = members.slice(0, DISCOVERY_LATEST)
-        const stats = members[0]
-        return {
-          ...stats,
-          id: stats.collection_id,
-          member_count: stats.member_count ?? 0,
-          subscriber_count: stats.subscriber_count ?? 0,
-          // A count kept from an earlier week is stale; the next addition restarts it
-          week_count: stats.last_weekly_at && time(stats.last_weekly_at) >= weekStart ? (stats.last_weekly_count ?? 0) : 0,
-          followed: followed.has(stats.collection_id),
-          last_added_at: addedAt(stats),
-          // The original WeChat minute, as shown on the page, so an old article captured today does not look fresh
-          newest_published_at: new Date(Math.max(...newest.map(member => discoveryPublishedAt(member.excerpt, member.published_at).getTime()))),
-          newest,
-          members
-        }
-      })
-      .filter(row => isDiscoveryEligible(row, now))
-    if (!pool.length) return result
-    const ids = pool.map(row => row.id)
     const addedSince = daysBefore(now, DISCOVERY_RECENT_DAYS).getTime()
     const publishedSince = daysBefore(now, DISCOVERY_PUBLISHED_DAYS).getTime()
     const recent = (member: DiscoveryRow) => {
       const published = discoveryPublishedAt(member.excerpt, member.published_at).getTime()
       return time(addedAt(member)) >= addedSince && published >= publishedSince && published <= now
     }
-    // Each Collection offers its newest recent members, those with a cover first, so the front page has pictures
-    const candidates = pool
-      .filter(row => !row.followed)
-      .flatMap(row => {
-        const members = row.members.filter(recent)
-        const covered = members.filter(member => discoveryCover(member.cover))
-        return [...covered, ...members.filter(member => !covered.includes(member))].slice(0, DISCOVERY_STREAM_PER_COLLECTION)
+    for (const unordered of latest.values()) {
+      const members = unordered.sort((a, b) => time(addedAt(b)) - time(addedAt(a)))
+      const newest = members.slice(0, DISCOVERY_LATEST)
+      const stats = members[0]
+      const entry = {
+        id: stats.collection_id,
+        member_count: stats.member_count ?? 0,
+        subscriber_count: stats.subscriber_count ?? 0,
+        // A count kept from an earlier week is stale; the next addition restarts it
+        week_count: stats.last_weekly_at && time(stats.last_weekly_at) >= weekStart ? (stats.last_weekly_count ?? 0) : 0,
+        last_added_at: new Date(addedAt(stats)).toISOString(),
+        // The original WeChat minute, as shown on the page, so an old article captured today does not look fresh
+        newest_published_at: new Date(Math.max(...newest.map(member => discoveryPublishedAt(member.excerpt, member.published_at).getTime()))).toISOString(),
+        followed: false
+      }
+      if (!isDiscoveryEligible(entry, now)) continue
+      // Each Collection offers its newest recent members, those with a cover first, so the front page has pictures
+      const fresh = members.filter(recent)
+      const covered = fresh.filter(member => discoveryCover(member.cover))
+      const candidates = [...covered, ...fresh.filter(member => !covered.includes(member))].slice(0, DISCOVERY_STREAM_PER_COLLECTION)
+      pool.collections.push({
+        id: entry.id,
+        code: stats.collection_code,
+        name: stats.display_name,
+        description: stats.description,
+        avatar: stats.avatar && /^https?:\/\//i.test(stats.avatar) ? stats.avatar : '',
+        member_count: entry.member_count,
+        subscriber_count: entry.subscriber_count,
+        week_count: entry.week_count,
+        last_added_at: entry.last_added_at,
+        newest_published_at: entry.newest_published_at,
+        previews: newest.map(discoveryArticle),
+        candidates: candidates.map(member => ({
+          article: discoveryArticle(member),
+          collection_id: member.collection_id,
+          user_id: member.user_id,
+          bookmark_id: member.id,
+          published_at: discoveryPublishedAt(member.excerpt, member.published_at).toISOString()
+        }))
       })
-    const collectionVectors = await this.vectors.readCollections(ids).catch(error => {
+    }
+    if (!pool.collections.length) return pool
+    const vectors = await this.vectors.readCollections(pool.collections.map(collection => collection.id)).catch(error => {
       console.error('[discovery] collection vectors unavailable', error)
       return null
     })
+    pool.vectors = vectors ? encodeDiscoveryVectors(vectors) : null
+    return pool
+  }
 
-    const base = discoveryBaseScores(pool, now)
+  /** What a signed-in viewer adds to the shared pool: their subscriptions and their preference vector. */
+  async discoveryViewer(viewerId: number, timing?: DiscoveryTiming): Promise<DiscoveryViewer> {
+    const [followedIds, preference] = await Promise.all([
+      timed(timing, 'subscriptions', () => this.repo.getFollowedCollectionIds(viewerId)),
+      timed(timing, 'preference', () => this.discoveryPreference(viewerId))
+    ])
+    return { followedIds, preference }
+  }
+
+  /**
+   * The Discover page over the shared pool; a null viewer is anonymous. A personalized viewer adds one read of the
+   * stream candidates' article vectors.
+   */
+  async discovery(pool: DiscoveryPool, viewer: DiscoveryViewer | null, now = Date.now(), timing?: DiscoveryTiming): Promise<CollectionDiscovery> {
+    const preference = viewer?.preference ?? { vector: null, failed: false }
+    const result: CollectionDiscovery = { signed_in: !!viewer, personalized: false, generated_at: pool.generated_at, collections: [], articles: [] }
+    const followed = new Set(viewer?.followedIds ?? [])
+    const entries = pool.collections.map(collection => ({ ...collection, followed: followed.has(collection.id) }))
+    if (!entries.length) return result
+    const collectionVectors = pool.vectors ? decodeDiscoveryVectors(pool.vectors) : null
+
+    const base = discoveryBaseScores(entries, now)
     // Affinity is min-max normalized, so it carries a signal only across at least two Collection vectors
     const personalized = !!(preference.vector && collectionVectors && collectionVectors.size >= 2)
     const scores = personalized ? personalizedScores(base, preference.vector!, collectionVectors!) : base
-    const ordered = orderDiscoveryCollections(pool, scores, collectionVectors)
+    const ordered = orderDiscoveryCollections(entries, scores, collectionVectors)
     const recommended = new Set(
       personalized
         ? ordered
-            .filter(row => !row.followed)
+            .filter(entry => !entry.followed)
             .slice(0, DISCOVERY_RECOMMENDED)
-            .map(row => row.id)
+            .map(entry => entry.id)
         : []
     )
     result.personalized = personalized
-    if (signedIn && !preference.vector && !preference.failed) result.reason = 'cold_start'
-    result.collections = ordered.map(row => ({
-      code: row.collection_code,
-      name: row.display_name,
-      description: row.description,
-      avatar: row.avatar && /^https?:\/\//i.test(row.avatar) ? row.avatar : '',
-      article_count: row.member_count,
-      week_count: row.week_count,
-      subscriber_count: row.subscriber_count,
-      followed: row.followed,
-      recommended: recommended.has(row.id),
-      previews: row.newest.map(discoveryArticle)
+    if (viewer && !preference.vector && !preference.failed) result.reason = 'cold_start'
+    result.collections = ordered.map(entry => ({
+      code: entry.code,
+      name: entry.name,
+      description: entry.description,
+      avatar: entry.avatar,
+      article_count: entry.member_count,
+      week_count: entry.week_count,
+      subscriber_count: entry.subscriber_count,
+      followed: entry.followed,
+      recommended: recommended.has(entry.id),
+      previews: entry.previews
     }))
 
+    // A signed-in reader's subscribed Collections already reach the Inbox
+    const candidates = entries.filter(entry => !entry.followed).flatMap(entry => entry.candidates)
     const articleVectors =
       personalized && candidates.length
-        ? await this.vectors.readArticles(candidates.map(member => ({ userId: member.user_id, id: member.id }))).catch(error => {
-            console.error('[discovery] article vectors unavailable', error)
-            return null
-          })
+        ? await timed(timing, 'article_vectors', () =>
+            this.vectors.readArticles(candidates.map(candidate => ({ userId: candidate.user_id, id: candidate.bookmark_id }))).catch(error => {
+              console.error('[discovery] article vectors unavailable', error)
+              return null
+            })
+          )
         : null
-    const codes = new Map(pool.map(row => [row.id, row.collection_code]))
+    const codes = new Map(entries.map(entry => [entry.id, entry.code]))
     result.articles = rankDiscoveryArticles(
-      candidates.map(member => ({
-        member,
-        url: member.target_url,
-        collectionId: member.collection_id,
-        publishedAt: discoveryPublishedAt(member.excerpt, member.published_at),
-        vector: articleVectors?.get(articleVectorId({ userId: member.user_id, id: member.id }))
+      candidates.map(candidate => ({
+        candidate,
+        url: candidate.article.url,
+        collectionId: candidate.collection_id,
+        publishedAt: candidate.published_at,
+        vector: articleVectors?.get(articleVectorId({ userId: candidate.user_id, id: candidate.bookmark_id }))
       })),
       now,
       articleVectors ? preference.vector : null
-    ).map(({ candidate: { member }, interest }) => ({
-      ...discoveryArticle(member),
-      collection_code: codes.get(member.collection_id) ?? '',
+    ).map(({ candidate: { candidate }, interest }) => ({
+      ...candidate.article,
+      collection_code: codes.get(candidate.collection_id) ?? '',
       ...(interest ? { reason: 'interest' as const } : {})
     }))
     return result
@@ -209,8 +266,9 @@ export class ContentRecommendationService {
   private async discoveryPreference(viewerId: number): Promise<{ vector: number[] | null; failed: boolean }> {
     try {
       const usable = (vector: number[] | null) => (vector?.some(value => value !== 0) ? vector : null)
-      const vector = usable(await this.vectors.readUser(viewerId, 'article')) ?? usable(await this.vectors.readUser(viewerId, 'collection'))
-      return { vector, failed: false }
+      // Both are read at once; the saved-article preference wins when it exists
+      const [articles, subscriptions] = await Promise.all([this.vectors.readUser(viewerId, 'article'), this.vectors.readUser(viewerId, 'collection')])
+      return { vector: usable(articles) ?? usable(subscriptions), failed: false }
     } catch (error) {
       console.error('[discovery] preference unavailable', error)
       return { vector: null, failed: true }

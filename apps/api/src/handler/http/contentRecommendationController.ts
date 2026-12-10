@@ -2,7 +2,9 @@ import { Controller } from '../../decorators/controller'
 import { inject } from '../../decorators/di'
 import { Get, Post } from '../../decorators/route'
 import { ErrorParam, UnauthorizedError } from '../../const/err'
+import type { DiscoveryTiming } from '../../domain/contentRecommendation'
 import { ContentRecommendationOrchestrator } from '../../domain/orchestrator/contentRecommendation'
+import { appendTiming, elapsedMs, serverTimingEnabled } from '../../utils/diagnosticHeaders'
 import { ContextManager } from '../../utils/context'
 import { parseRecommendationFeedback } from '../../utils/recommendationFeedback'
 import { Failed, Successed } from '../../utils/responseUtils'
@@ -40,8 +42,15 @@ export class ContentRecommendationController {
   @Get('/discovery')
   public async discovery(ctx: ContextManager, request: Request) {
     if ([...new URL(request.url).searchParams.keys()].length) return Failed(ErrorParam())
-    const response = Successed(await this.recommendations.discovery(ctx))
+    const timing: DiscoveryTiming | undefined = serverTimingEnabled(ctx.env) ? { steps: {} } : undefined
+    const startedAt = performance.now()
+    const response = Successed(await this.recommendations.discovery(ctx, timing))
     response.headers.set('Cache-Control', 'private, no-store')
+    if (timing) {
+      for (const [step, duration] of Object.entries(timing.steps)) appendTiming(response.headers, 'discovery', step, duration)
+      appendTiming(response.headers, 'discovery', 'total', elapsedMs(startedAt))
+      if (timing.cache) response.headers.set('Server-Timing', `${response.headers.get('Server-Timing')}, discovery_cache;desc=${timing.cache}`)
+    }
     return response
   }
 
