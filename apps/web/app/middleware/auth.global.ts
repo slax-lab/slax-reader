@@ -33,6 +33,7 @@ export default defineNuxtRouteMiddleware((to, from) => {
     '/privacy',
     '/terms',
     '/guide',
+    '/speedtest',
     '/s',
     '/b/',
     '/c/',
