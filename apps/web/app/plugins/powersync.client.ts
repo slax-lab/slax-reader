@@ -349,6 +349,8 @@ export default defineNuxtPlugin({
     if (recoveringSnapshotSession.value) return unavailable()
     // The bridge page only serves the extension frame; opened directly it has nothing to read or sync.
     if (servesBridgePage && !isBridgeFrame) return unavailable()
+    // The speed test loads chunks from an asset mirror, where database workers cannot start, and has nothing to sync.
+    if (/^\/speedtest\/?$/.test(window.location.pathname)) return unavailable()
     const publicStartupEnabled = Boolean(useAppConfig().lcp?.anonymousPublicStartup)
     const initialPathname = window.location.pathname
     const topLevel = window.parent === window

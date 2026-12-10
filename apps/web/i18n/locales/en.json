@@ -1541,6 +1541,24 @@
       "suggest_form_title": "Suggest a collection topic",
       "drawer_loading": "Loading articles…",
       "drawer_failed": "Articles could not load. Open the collection page to read them."
+    },
+    "speedtest": {
+      "title": "Asset speed test",
+      "intro": "This page fetched its scripts and styles from {origin} and {mirror} at the same time and used whichever copy of each file finished downloading first.",
+      "disabled": "The asset race is not enabled in this environment, so this page loaded normally from {origin}.",
+      "ready": "All {count} files were ready after {ms} ms",
+      "wins": "{host} was faster for {count} files",
+      "lazy": "Later chunks load from {host}",
+      "cached": "At least {count} files came from the browser cache, so their times do not reflect the network. Open this page in a private window to measure a first visit.",
+      "file": "File",
+      "winner": "Used",
+      "size": "Size",
+      "state_cache": "Cache",
+      "state_cancelled": "Cancelled",
+      "state_failed": "Failed",
+      "state_failed_status": "Failed ({status})",
+      "reason_timeout": "timed out",
+      "reason_fallback": "both failed"
     }
   },
   "util": {
