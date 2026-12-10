@@ -143,3 +143,25 @@
 
 - The Extension passed 146 tests, the Web bookmark bridge passed 11 focused tests, and all 18 Extension tooling tests passed. The Extension type check, Chrome WXT build, and strict OpenSpec validation of 213 items passed. Targeted ESLint reported no errors.
 - In Chromium 152, invoked the registered toolbar and context-menu handlers against the loopback fixture. The signed-out toolbar opened sign-in without queuing a save. The signed-in native popup submitted one request after selecting Save. A signed-out context-menu save resumed once in its original tab and displayed collection feedback after a same-URL reload and a synthetic sign-in cookie. This run used a mock save endpoint and bridge.
+
+## Single-reminder toolbar layout, 2026-12-10
+
+- Built the Chrome MV3 extension at the approved version 1.17.8. Used the native toolbar action in a separate Chrome for Testing 152 profile with a local fixture account, active article tab, Web bridge and API responses. This exercised the packaged Vue popup, background, content collector and native tab navigation. Live account synchronization and production API persistence were outside this run.
+- Compared the Chinese render at 360 CSS pixels with the pinned 402flake preview (revision `91c17cc2-63af-46d5-bdb7-4e7f83f04634`, group `0:35`, Web/Vue 3 guidance `b2a8df441dd0`). The panel measured 360 by 260, the white card 334 by 153 at (12, 49), the title row 310 by 20 at (24, 65), and both buttons 302 by 40 at (28, 101) and (28, 149). All these boxes matched their corresponding layers. The reminder text began at y=222, the label group at x=42.46 versus x=43 in the design. Checked the local globe and bookmark glyphs visually. Chrome supplies the outer frame.
+- With both a subscription and a completed save, only the subscription appeared. Its button opened the matching Inbox collection. Without subscriptions, the save reminder appeared. With no reminders the panel collapsed to 360 by 214 and Inbox still navigated to the home route. Verified focus order from Save through Inbox to the reminder, long reminder subject truncation with its ending retained, active-tab title truncation, save acknowledgement and navigation from a readable bookmark to its detail route. Also exercised the English layout.
+- The Extension test suite passed (165 tests across 33 files), as did the Extension type check, scoped ESLint, Chrome MV3 build, and strict OpenSpec validation.
+
+## Colorful save Border Beam, 2026-12-10
+
+- Opened the packaged 1.17.8 popup from the native Chrome for Testing 152 toolbar with the existing local article, account, bridge and save API fixture. Delayed the fixture response to observe the actual collector's pending state. Confirmed the resting action had no beam and the pending action was disabled, retained its 302 by 40 CSS pixel bounds, and displayed the localized label and three dots. Observed the 1.96 second sweep angle changing between frames and captured two phases with the colored highlights on different edges.
+- An accepted save removed the beam and showed the existing confirmation. A rejected save also removed it and re-enabled the action with the existing error feedback. With reduced motion emulated, the beam and dots remained visible with their animations disabled. The test used loopback responses. It did not cover a production save or a Firefox runtime.
+- Chrome MV3 build, scoped ESLint, Extension type check, 165 Extension tests and strict OpenSpec validation passed.
+
+## View details chevron, 2026-12-10
+
+- Verified the packaged native Chrome popup with a readable bookmark from the local bridge fixture. View details contained the label followed by a white chevron. Its 5 by 5 CSS pixel box, rotation and one-pixel stroke matched Inbox, whose arrow remained gray. The button retained its 302 by 40 CSS pixel bounds.
+- Clicking View details opened the fixture bookmark's reader route. Chrome build, scoped ESLint, Extension type check, 165 Extension tests and strict OpenSpec validation passed.
+
+## Hands-on acceptance, 2026-12-10
+
+- Yaojunchang, the requester, accepted the updated Chrome Popup in conversation and authorized opening the pull request. The test window was prepared with a readable bookmark for the last revision. The review incorporated the requester's single-reminder limit, the colorful beam on the pending save action, and a white trailing arrow on View details.
