@@ -120,3 +120,16 @@ export const useAccountContext = () => {
     }
   }
 }
+
+/**
+ * A generation that advances only when the signed-in account changes. Data already shown for an account stays
+ * valid across a same-account context generation (token rotation, identity re-check).
+ */
+export const useAccountScopeGeneration = (account: Pick<ReturnType<typeof useAccountContext>, 'context'> = useAccountContext()) => {
+  const accountKey = computed(() => account.context.value.accountKey)
+  const generation = ref(0)
+  watch(accountKey, () => {
+    generation.value++
+  }, { flush: 'sync' })
+  return { accountKey, generation }
+}
