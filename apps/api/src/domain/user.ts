@@ -51,7 +51,7 @@ import { getRegistrationLocale, type RegistrationLocale } from '@/utils/registra
 import { SlaxAuth } from '@/utils/auth'
 import { hashMD5, hashSHA256 } from '@/utils/strings'
 import { diagnosticDownloadUrl, downloadDiagnostic, uploadDiagnostic, type DiagnosticAttachment } from '@/utils/diagnosticAttachment'
-import { isCollectionAuthAttribution, isSnapshotAuthAttribution, type WebAuthAttribution } from '@slax-reader/contracts/events'
+import { isCollectionAuthAttribution, isDiscoveryAuthAttribution, isSnapshotAuthAttribution, type WebAuthAttribution } from '@slax-reader/contracts/events'
 import { parseAppleAuthAttribution, parseWebAuthAttribution } from '@/utils/authAttribution'
 import {
   BIND_LOGIN_IDENTITY_SETTING,
@@ -609,7 +609,7 @@ export class UserService {
     if (version) metadata.version = version
 
     const userId = new Hashid(ctx.env).decodeId(parseInt(result.user_id))
-    const loginAttribution = isCollectionAuthAttribution(attribution) || isSnapshotAuthAttribution(attribution) ? attribution : undefined
+    const loginAttribution = isCollectionAuthAttribution(attribution) || isSnapshotAuthAttribution(attribution) || isDiscoveryAuthAttribution(attribution) ? attribution : undefined
     if (result.is_new_user) {
       ctx.execution.waitUntil(this.logsService.track(userId, 'register', metadata))
       submitServerEvent(ctx, request, 'user_created', { ...attribution, method: result.login_type }, { userId })

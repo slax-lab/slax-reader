@@ -246,18 +246,18 @@ export class ContentRecommendationService {
         : null
     const codes = new Map(entries.map(entry => [entry.id, entry.code]))
     result.articles = rankDiscoveryArticles(
-      candidates.map(candidate => ({
-        candidate,
-        url: candidate.article.url,
-        collectionId: candidate.collection_id,
-        publishedAt: candidate.published_at,
-        vector: articleVectors?.get(articleVectorId({ userId: candidate.user_id, id: candidate.bookmark_id }))
+      candidates.map(member => ({
+        member,
+        url: member.article.url,
+        collectionId: member.collection_id,
+        publishedAt: member.published_at,
+        vector: articleVectors?.get(articleVectorId({ userId: member.user_id, id: member.bookmark_id }))
       })),
       now,
       articleVectors ? preference.vector : null
-    ).map(({ candidate: { candidate }, interest }) => ({
-      ...candidate.article,
-      collection_code: codes.get(candidate.collection_id) ?? '',
+    ).map(({ candidate: { member }, interest }) => ({
+      ...member.article,
+      collection_code: codes.get(member.collection_id) ?? '',
       ...(interest ? { reason: 'interest' as const } : {})
     }))
     return result

@@ -11,7 +11,7 @@ Verification ran on December 10, 2026 in a local worktree on branch `feat/discov
 | Environments no longer share Discover cache entries | verified | Remote `RUN_TYPE` values read from the Worker settings; keys checked in code and tests |
 | Visits, section views, scrolling, strip swipes, article and Collection opens, filter use and suggestion actions are recorded | verified | Requests read in the browser; warehouse records not read |
 | Saves can be attributed to Discover | verified | `bookmark_opened` carries `opened_from=discovery`; saves on that page join through it, the save events themselves are unchanged |
-| Sign-ins started on Discover carry a Discover source | partial | Modal view and subscribe and sign-in clicks verified in the browser; the server `user_created` fact went to the configured remote pipeline and was checked only by unit tests; Google redirect not exercised |
+| Sign-ins started on Discover carry a Discover source | partial | Modal view and subscribe and sign-in clicks verified in the browser; the server `user_created` and `user_logged_in` facts went to the configured remote pipeline and were checked only by unit tests; Google redirect not exercised |
 | Personal ranking over the shared pool | partial | Unit tests only; neither local account has saved articles, so no local page was personalized |
 
 ## Automated checks
@@ -20,12 +20,14 @@ Verification ran on December 10, 2026 in a local worktree on branch `feat/discov
 | --- | --- |
 | `pnpm api -- typecheck` (includes the contracts typecheck) | passed |
 | `pnpm api -- lint` | 0 errors; 317 existing warnings |
-| `pnpm api -- test` | 298 files passed, 21 skipped; 4,820 tests passed, 171 skipped |
+| `pnpm api -- test` | 298 files passed, 21 skipped; 4,821 tests passed, 171 skipped |
 | `pnpm api -- test test/script/layerArchitecture.test.ts test/script/workerTopology.test.ts test/script/release.test.ts test/script/syncSecrets.test.ts` | 4 files, 80 tests passed |
 | `pnpm --filter @apps/slax-reader-dweb typecheck` | passed |
 | `pnpm web -- test` | 295 files passed, 1 skipped; 3,648 tests passed, 3 skipped |
 | `npx eslint` on the 23 Web files this branch adds or changes | 0 new problems; the import-order error in `app/pages/b/[id].vue` and two `any` warnings in `GoogleLoginButton.spec.ts` exist on `origin/dev` |
 | `pnpm exec openspec validate --all --strict` | 227 passed, 0 failed |
+
+The pull request review found that `user_logged_in` dropped a Discover attribution: `UserService.trackLogin` passed on only the Collection and snapshot shapes for returning accounts. It now passes the Discover shape too, and `collectionAuthAttribution.test.ts` covers both `user_created` and `user_logged_in`.
 
 One failure from an earlier run was resolved: `test/script/workerTopology.test.ts` failed because the AI Worker now reads `RUN_TYPE` for its cache keys. The key was added to `RUNTIME_KEYS.ai`. The test, beta and production AI Workers already hold it as a plain variable (`dev`, `beta` and `prod`), read from their Cloudflare settings, so the release precondition is already met and `Server-Timing` stays off in production.
 

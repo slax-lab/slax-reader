@@ -49,7 +49,10 @@ export class ContentRecommendationController {
     if (timing) {
       for (const [step, duration] of Object.entries(timing.steps)) appendTiming(response.headers, 'discovery', step, duration)
       appendTiming(response.headers, 'discovery', 'total', elapsedMs(startedAt))
-      if (timing.cache) response.headers.set('Server-Timing', `${response.headers.get('Server-Timing')}, discovery_cache;desc=${timing.cache}`)
+      if (timing.cache) {
+        const current = response.headers.get('Server-Timing')
+        response.headers.set('Server-Timing', `${current ? `${current}, ` : ''}discovery_cache;desc=${timing.cache}`)
+      }
     }
     return response
   }
