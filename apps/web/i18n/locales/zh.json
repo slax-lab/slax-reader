@@ -1543,6 +1543,24 @@
       "suggest_form_title": "建议一个合集主题",
       "drawer_loading": "正在加载文章…",
       "drawer_failed": "文章暂时加载不出来，可以打开合集页查看。"
+    },
+    "speedtest": {
+      "title": "资源测速",
+      "intro": "本页同时从 {origin} 和 {mirror} 下载脚本和样式，每个文件使用先下载完成的那一份。",
+      "disabled": "当前环境未启用资源竞速，本页按正常方式从 {origin} 加载。",
+      "ready": "{count} 个文件在 {ms} 毫秒后全部就绪",
+      "wins": "{host} 更快的文件：{count} 个",
+      "lazy": "后续分块从 {host} 加载",
+      "cached": "至少有 {count} 个文件来自浏览器缓存，它们的耗时不代表网络情况。请在无痕窗口中打开本页来测量首次访问。",
+      "file": "文件",
+      "winner": "使用",
+      "size": "大小",
+      "state_cache": "缓存",
+      "state_cancelled": "已取消",
+      "state_failed": "失败",
+      "state_failed_status": "失败（{status}）",
+      "reason_timeout": "超时",
+      "reason_fallback": "两边都失败"
     }
   },
   "util": {

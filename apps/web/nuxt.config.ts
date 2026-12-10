@@ -61,6 +61,8 @@ interface EnvProfile {
   extensionBridgeId: string
   /** Basin Pipelines stream for client error records; empty disables collection. */
   clientErrorIngestUrl: string
+  /** Asset mirror raced against the page origin on /speedtest only; empty disables the race. */
+  assetMirrorUrl: string
 }
 
 // 所有「跟环境相关」的构建期决策都集中在这张表里：一个环境一列，所见即所得。
@@ -76,7 +78,8 @@ const ENV_PROFILES: Record<SlaxEnv, EnvProfile> = {
     swFilename: 'sw_dev.ts',
     enableGtm: false,
     extensionBridgeId: 'jgaccepfhchlnpggghoodnklcfcbhhlh',
-    clientErrorIngestUrl: ''
+    clientErrorIngestUrl: '',
+    assetMirrorUrl: ''
   },
   preview: {
     favicon: '/favicon.d.ico',
@@ -88,7 +91,8 @@ const ENV_PROFILES: Record<SlaxEnv, EnvProfile> = {
     swFilename: 'sw_prod.ts',
     enableGtm: true,
     extensionBridgeId: 'nkgkjnjkolpeiodphchpjiggkiciinik',
-    clientErrorIngestUrl: 'https://b074a7024a724161aa7fef982e585f88.ingest.cloudflare.com'
+    clientErrorIngestUrl: 'https://b074a7024a724161aa7fef982e585f88.ingest.cloudflare.com',
+    assetMirrorUrl: ''
   },
   beta: {
     favicon: '/favicon.ico',
@@ -100,7 +104,8 @@ const ENV_PROFILES: Record<SlaxEnv, EnvProfile> = {
     swFilename: 'sw_prod.ts',
     enableGtm: true,
     extensionBridgeId: 'bfkggphckdjelkonpoaepppkcecikclp',
-    clientErrorIngestUrl: 'https://b4923d0c3dcf453ea945e37d23a3d1cd.ingest.cloudflare.com'
+    clientErrorIngestUrl: 'https://b4923d0c3dcf453ea945e37d23a3d1cd.ingest.cloudflare.com',
+    assetMirrorUrl: ''
   },
   production: {
     favicon: '/favicon.ico',
@@ -112,7 +117,8 @@ const ENV_PROFILES: Record<SlaxEnv, EnvProfile> = {
     swFilename: 'sw_prod.ts',
     enableGtm: true,
     extensionBridgeId: 'gdnhaajlomjkhahnmiijphnodkcfikfd',
-    clientErrorIngestUrl: 'https://b4923d0c3dcf453ea945e37d23a3d1cd.ingest.cloudflare.com'
+    clientErrorIngestUrl: 'https://b4923d0c3dcf453ea945e37d23a3d1cd.ingest.cloudflare.com',
+    assetMirrorUrl: 'https://r-aws.slax.com'
   }
 }
 
@@ -286,6 +292,7 @@ export default defineNuxtConfig({
   runtimeConfig: {
     loginAssetPreloads: [] as string[],
     loginLocalePreloads: [] as string[],
+    assetMirrorUrl: profile.assetMirrorUrl,
     public: {
       PUBLIC_BASE_URL: '',
       AUTH_BASE_URL: '',
@@ -421,6 +428,8 @@ export default defineNuxtConfig({
         prerender: false,
         headers: { 'content-security-policy': `frame-ancestors chrome-extension://${profile.extensionBridgeId}` }
       },
+      // Prerendered like /login; the speedtest-race plugin writes the asset race into this page only.
+      '/speedtest': { ssr: false, prerender: true, robots: false },
       // i18n 为 no_prefix 策略，/en /zh 不再是有效路由，统一重定向回首页
       '/en': { redirect: '/' },
       '/zh': { redirect: '/' },
