@@ -33,11 +33,11 @@ The Extension SHALL open a native action popup from the toolbar and its action s
 #### Scenario: Save an ordinary webpage from the popup
 
 - **WHEN** the user saves an ordinary unsaved webpage
-- **THEN** the button shows three loading dots in the same muted color as the disabled saving label while the request is pending, using Saving in English
-- **AND** the dots stay visible and still when the user prefers reduced motion
-- **AND** after the server acknowledges the save, the completion icon and disabled saved label use the primary accent color, with Saved as the English label
-- **AND** both disabled states sit directly on the paper background, and clickable actions use the filled primary style
-- **AND** after the current bookmark becomes readable in local sync, the button becomes an action that opens its reader detail page
+- **THEN** the disabled button displays a colorful beam around its dark surface, with three white loading dots and the existing localized saving label while the request is pending
+- **AND** the beam and dots stay visible and still when the user prefers reduced motion
+- **AND** after the server acknowledges the save, the completion icon and disabled saved label use the accent color, with Saved as the English label, and the beam ends with the saving state
+- **AND** the saved state sits directly on the card background, and clickable actions use the filled primary style
+- **AND** after the current bookmark becomes readable in local sync, the button becomes an action that opens its reader detail page and displays its label followed by the same chevron shape as Inbox, in white
 - **AND** the saving-to-saved and saved-to-readable transitions fade the primary content out and in unless the user prefers reduced motion
 
 #### Scenario: Reopen the popup before processing completes
@@ -67,27 +67,25 @@ The Extension SHALL open a native action popup from the toolbar and its action s
 - **WHEN** a save is stored under the API's normalized source URL
 - **THEN** the popup recognizes the synchronized bookmark from the original source tab and can open its reader after processing
 
-#### Scenario: Distinguish the main action, notification list, and Inbox
+#### Scenario: Display the current page and its actions
 
-- **WHEN** the popup opens in its native frame on a page with an available primary action
-- **THEN** Save is the 52 CSS pixel filled primary action above a full-width divider that starts the notification and Inbox navigation area
-- **AND** the 320 CSS pixel panel uses the Web Inbox light background, with a shared light warm surface across notifications and Inbox below the divider
-- **AND** each notification has a 30 CSS pixel full-row hit area, and a text-aligned divider separates two rows within a 65 CSS pixel group
-- **AND** the Inbox icon and label are centered together in the full-width 44 CSS pixel action below the notifications
-- **AND** the rows use line icons to distinguish followed collections from completed saves
-- **AND** the Save action and notification group sit 16 CSS pixels from both popup sides, and keyboard focus remains visible within the controls
+- **WHEN** the signed-in popup opens with one eligible reminder
+- **THEN** the 360 by 260 CSS pixel light surface displays the brand above a white card with the active tab title, a dark Save button, and an outlined Inbox button in that order
+- **AND** both buttons are 40 CSS pixels high and separated by eight CSS pixels
+- **AND** a single centered reminder below the card displays a dot, a localized new-message label, the subject and status, and a chevron
+- **AND** keyboard users can focus each available action in visual order
 
 #### Scenario: The current tab already displays the saved reader
 
 - **WHEN** the current Slax Reader page identifies the same readable bookmark as the View details destination
-- **THEN** the primary area displays a disabled Already saved label in English using the saved state style, with its divider and the toolbar saved check still visible
-- **AND** the notification and Inbox surface stays below the divider, with Inbox available when there are no notifications
+- **THEN** the primary area displays a disabled Already saved label in English using the saved state style, with the toolbar saved check still visible
+- **AND** Inbox stays available inside the card even when there are no notifications
 - **AND** a different reader destination remains available through View details
 
 #### Scenario: Resolve the initial bookmark state
 
 - **WHEN** the popup opens before the current tab's bookmark lookup completes
-- **THEN** the popup reserves the 52 CSS pixel primary slot without showing a provisional action
+- **THEN** the popup reserves the 40 CSS pixel primary slot without showing a provisional action
 - **AND** notification and Inbox actions remain available during the lookup
 - **AND** the primary slot renders the resolved action or status once the lookup completes
 - **AND** when an initial lookup fails or cannot determine the bookmark state, the empty slot becomes a retry action labelled Check save status again in English that can resume the existing sign-in flow if the session has expired
@@ -110,17 +108,17 @@ The Extension SHALL report signed-in Popup usage through its first-party product
 
 ### Requirement: Local account reminders
 
-The popup SHALL derive at most two current-account notifications from the existing PowerSync data. Subscriptions SHALL use the existing unread meaning and omit counts. When both kinds are eligible, the popup SHALL show the highest-ranked subscription first and the highest-ranked readable save second. When only one kind is eligible, the popup SHALL display up to two from that kind in its existing order.
+The popup SHALL derive at most one current-account reminder from the existing PowerSync data. Subscriptions SHALL retain their existing unread meaning and priority over completed saves.
 
 #### Scenario: Both notification kinds are available
 
-- **WHEN** two subscriptions and two readable saves have eligible notifications
-- **THEN** the popup displays only the highest-ranked subscription and highest-ranked save, with the subscription first
+- **WHEN** subscriptions and readable saves are eligible
+- **THEN** only the highest-ranked subscription is displayed
 
 #### Scenario: One notification kind is available
 
-- **WHEN** notifications are available only for subscriptions or only for readable saves
-- **THEN** the popup displays up to two from that kind in its existing order
+- **WHEN** multiple reminders from one kind are eligible
+- **THEN** only the first in the existing order is displayed
 
 #### Scenario: Display reminder subjects and statuses
 
@@ -153,15 +151,15 @@ The popup SHALL derive at most two current-account notifications from the existi
 - **WHEN** the current account or a usable local snapshot cannot be confirmed
 - **THEN** the popup hides the notification section without exposing a previous account's reminders
 
-#### Scenario: The current page finishes processing outside the two notification slots
+#### Scenario: The current page finishes processing outside the notification slot
 
-- **WHEN** an open popup receives a data refresh and the current page becomes readable while the two displayed reminders remain the same
+- **WHEN** an open popup receives a data refresh and the current page becomes readable while the displayed reminder remains the same
 - **THEN** the current page action becomes available for opening its reader
 
 #### Scenario: No unread reminders
 
 - **WHEN** the notification list has no rows
-- **THEN** the Inbox action follows directly below the divider
+- **THEN** Inbox remains in the action card and the reminder area collapses
 
 ### Requirement: Toolbar unread dot
 
@@ -170,7 +168,7 @@ The Extension SHALL show one red dot on the toolbar icon when the current accoun
 #### Scenario: A subscribed collection has unread content
 
 - **WHEN** PowerSync exposes a followed collection with unacknowledged unread content
-- **THEN** the red dot appears, including when the subscription is outside the display slots
+- **THEN** the red dot appears, including when the subscription is outside the display slot
 - **AND** the dot clears when no eligible unacknowledged subscriptions remain or the account signs out
 
 #### Scenario: A save becomes readable
