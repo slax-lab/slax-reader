@@ -2,6 +2,7 @@
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 
 import NotificationText from './NotificationText.vue'
+import SaveBorderBeam from './SaveBorderBeam.vue'
 import DotLoading from '@/components/DotLoading.vue'
 
 import { ACTION_POPUP_NOTIFICATIONS_KEY, type ActionPopupActionResponse, type ActionPopupBookmark, type ActionPopupNotificationsSnapshot } from '@/config/message'
@@ -45,13 +46,18 @@ function track(action: 'view' | 'save' | 'open-bookmark' | 'open-inbox' | 'open-
   void browser.runtime.sendMessage({ target: 'action-popup', method: 'track', action, accountKey, occurredAt: Date.now() }).catch(() => {})
 }
 
-const items = computed(() => result.value.state === 'ready'
-  ? result.value.items.filter(item => item.kind !== opening.value?.kind || item.id !== opening.value.id)
-  : [])
+const reminder = computed(() => {
+  if (result.value.state !== 'ready') return undefined
+  const first = result.value.items[0]
+  if (opening.value && first?.kind === opening.value.kind && first.id === opening.value.id) return undefined
+  return first
+})
+const pageTitle = ref('')
 
 async function activeSource() {
   if (source) return source
   const [tab] = await browser.tabs.query({ active: true, currentWindow: true })
+  pageTitle.value = tab?.title || tab?.url || ''
   if (tab?.id != null && tab.url) source = { tabId: tab.id, url: tab.url }
   return source
 }
@@ -260,101 +266,120 @@ async function open(item: PopupNotification) {
 
 <template>
   <main v-if="visible" class="action-popup" :lang="getExtensionLocale()">
-    <div v-if="bookmark.state === 'checking'" class="action-primary" aria-hidden="true" />
-    <button v-else class="action action-primary" type="button" :disabled="saveDisabled" @click="onPrimaryAction">
-      <span class="sr-only" aria-live="polite">{{ saveLabel }}</span>
-      <Transition name="save-status" :mode="fadeSaveStatus ? 'out-in' : 'default'" :css="fadeSaveStatus">
-        <span :key="bookmark.state" class="action-primary-content" :data-state="bookmark.state" aria-hidden="true">
-          <DotLoading v-if="bookmark.state === 'saving'" class="action-loading" />
-          <span v-else-if="bookmark.state === 'saved'" class="i-solar-check-circle-linear icon" />
-          <span v-else-if="bookmark.state === 'readable'" class="i-solar-arrow-right-up-linear icon" />
-          <span v-else-if="bookmark.state === 'unsaved'" class="i-solar-bookmark-linear icon" />
-          <span>{{ saveLabel }}</span>
-        </span>
-      </Transition>
-    </button>
-
-    <footer class="popup-footer">
-      <section v-if="items.length" class="notifications" :aria-label="$t('action_popup.notifications')">
-        <ul class="notification-list">
-          <li v-for="item in items" :key="`${item.kind}:${item.id}`">
-            <button type="button" class="action notification" :disabled="!!opening" @click="open(item)">
-              <span class="notification-source" :class="{ 'source-subscription': item.kind === 'subscription' }" aria-hidden="true">
-                <span :class="item.kind === 'save' ? 'i-solar-bookmark-linear' : 'i-solar-user-heart-linear'" class="icon" />
-                <span v-if="item.kind === 'save'" class="i-solar-check-linear icon notification-check" />
-              </span>
-              <NotificationText :item="item" />
-            </button>
-          </li>
-        </ul>
-      </section>
+    <header class="brand">Slax reader</header>
+    <section class="page-card">
+      <div class="page-heading">
+        <span class="i-ic-outline-language icon" aria-hidden="true" />
+        <span class="page-title" :title="pageTitle">{{ pageTitle }}</span>
+      </div>
+      <div v-if="bookmark.state === 'checking'" class="action-primary" aria-hidden="true" />
+      <button v-else class="action action-primary" type="button" :disabled="saveDisabled" @click="onPrimaryAction">
+        <span class="sr-only" aria-live="polite">{{ saveLabel }}</span>
+        <Transition name="save-status" :mode="fadeSaveStatus ? 'out-in' : 'default'" :css="fadeSaveStatus">
+          <span :key="bookmark.state" class="action-primary-content" :data-state="bookmark.state" aria-hidden="true">
+            <template v-if="bookmark.state === 'saving'">
+              <SaveBorderBeam />
+              <DotLoading class="action-loading" />
+            </template>
+            <span v-else-if="bookmark.state === 'saved'" class="i-solar-check-circle-linear icon" />
+            <span v-else-if="bookmark.state === 'unsaved'" class="i-solar-bookmark-linear icon" />
+            <span class="action-primary-label">{{ saveLabel }}</span>
+            <span v-if="bookmark.state === 'readable'" class="chevron" />
+          </span>
+        </Transition>
+      </button>
 
       <button class="action action-inbox" type="button" :disabled="working" @click="act('open-inbox')">
-        <span class="i-solar-inbox-linear icon" aria-hidden="true" />
-        <span>{{ $t('action_popup.inbox') }}</span>
+        {{ $t('action_popup.inbox') }}
+        <span class="chevron" aria-hidden="true" />
       </button>
       <p v-if="failure" class="status error" role="alert">
         {{ labMessage || $t(failure) }}
         <a v-if="labMessage" :href="labsUrl" target="_blank" rel="noopener">{{ $t('open_labs_in_settings') }}</a>
       </p>
-    </footer>
+    </section>
+
+    <button v-if="reminder" class="action notification" type="button" :disabled="!!opening" @click="open(reminder)">
+      <span class="notification-label">{{ $t('action_popup.new_message') }}</span>
+      <NotificationText :item="reminder" />
+      <span class="chevron" aria-hidden="true" />
+    </button>
   </main>
 </template>
 
 <style scoped>
-/* The native bubble supplies the outer edge. Match the Web Inbox light background. */
 :global(html) {
-  background: #faf8f2;
+  background: #fcfcfc;
 }
 
 :global(body) {
   margin: 0;
 }
 
-/* Web warm-paper roles, owned by this compact Extension action surface. */
 .action-popup {
-  --popup-text: #2b2520;
-  --popup-text-muted: #6f665c;
-  --popup-accent: #9a5233;
-  --popup-accent-bg: #f1e7d9;
-  --popup-border: #e9dfd3;
-  --popup-danger: #a33333;
-  --popup-gutter: 16px;
-  --popup-row-gap: 9px;
-
+  --popup-accent: #b45837;
+  --popup-muted: #737373;
+  --popup-caption: #999;
+  --popup-radius: 8px;
+  --popup-primary: #1a1a1a;
   box-sizing: border-box;
+  width: 360px;
+  padding: 16px 14px 12px 12px;
+  color: var(--popup-primary);
+  font: 14px/20px 'PingFang SC', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+}
+
+.brand {
+  margin: 0 8px 16px;
+  color: var(--popup-caption);
+  font-size: 12px;
+  line-height: 17px;
+}
+
+.page-card {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  width: 320px;
-  padding-block-start: var(--popup-gutter);
-  color: var(--popup-text);
-  font: 13px/18px Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  gap: 8px;
+  padding: 15px 15px 12px;
+  border: 1px solid #00000014;
+  border-radius: var(--popup-radius);
+  background: white;
+  box-shadow: 0 4px 8px #0000000a;
+}
+
+.page-heading {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  margin: 0 -4px 8px;
+  color: #333;
+  font-weight: 500;
+  min-height: 20px;
+}
+
+.page-title {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
 }
 
 .action {
-  box-sizing: border-box;
   display: flex;
   align-items: center;
-  gap: var(--popup-row-gap);
-  width: 100%;
-  padding: 0;
+  justify-content: center;
+  box-sizing: border-box;
   border: 0;
-  border-radius: 7px;
+  padding: 0;
+  border-radius: var(--popup-radius);
   background: transparent;
   color: inherit;
   font: inherit;
-  text-align: start;
   cursor: pointer;
 }
 
-.action-primary {
-  width: calc(100% - 2 * var(--popup-gutter));
-  min-height: 52px;
-  margin: 0 var(--popup-gutter) 12px;
-  border-radius: 10px;
-  color: #fff8f2;
-  font-size: 14px;
-  font-weight: 500;
+.action-primary,
+.action-inbox {
+  min-height: 40px;
 }
 
 .action-primary-content {
@@ -365,58 +390,63 @@ async function open(item: PopupNotification) {
   width: 100%;
   min-height: inherit;
   border-radius: inherit;
-  color: var(--popup-text-muted);
+  color: var(--popup-muted);
+  font-weight: 500;
 }
 
 .action-primary-content:is([data-state='saved'], [data-state='current-reader']) {
   color: var(--popup-accent);
 }
 
-.action-primary:not(:disabled) .action-primary-content:is([data-state='unsaved'], [data-state='readable'], [data-state='lookup-failed']) {
-  background: var(--popup-accent);
-  color: inherit;
-  font-weight: 600;
+.action-primary-content[data-state='saving'] {
+  position: relative;
+  isolation: isolate;
+  background: var(--popup-primary);
+  color: white;
 }
 
-.popup-footer {
-  border-top: 1px solid var(--popup-border);
-  background: #f7f3eb;
+.action-primary:not(:disabled) .action-primary-content {
+  background: var(--popup-primary);
+  color: white;
 }
 
 .action-inbox {
-  min-height: 44px;
-  justify-content: center;
-  padding-inline: 15px;
-  border-radius: 0;
-  color: #67594d;
-  font-weight: 500;
+  gap: 8px;
+  padding-inline-start: 12px;
+  border: 1px solid #0000000d;
+  background: white;
 }
 
-.action:not(.action-primary):is(:hover:not(:disabled), :focus-visible) {
-  background: var(--popup-accent-bg);
+.chevron {
+  flex: none;
+  box-sizing: border-box;
+  width: 5px;
+  height: 5px;
+  border: solid currentColor;
+  border-width: 1px 1px 0 0;
+  transform: rotate(45deg);
 }
 
-.action-primary:is(:hover, :focus-visible):not(:disabled) .action-primary-content:is([data-state='unsaved'], [data-state='readable'], [data-state='lookup-failed']) {
-  background: #8a4829;
+.action-inbox .chevron {
+  color: #999;
+}
+
+.action:enabled:hover,
+.action:enabled:active {
+  background: #f5f5f5;
+}
+
+.action-primary:enabled:hover .action-primary-content {
+  background: #333;
 }
 
 .action:focus-visible {
   outline: 2px solid var(--popup-accent);
-  outline-offset: -2px;
-}
-
-.action-primary:focus-visible {
-  outline-color: currentColor;
-  outline-offset: -4px;
+  outline-offset: 2px;
 }
 
 .action:disabled {
   cursor: default;
-  opacity: 0.65;
-}
-
-.action-primary:disabled {
-  opacity: 1;
 }
 
 .save-status-leave-active {
@@ -430,6 +460,11 @@ async function open(item: PopupNotification) {
 .save-status-enter-from,
 .save-status-leave-to {
   opacity: 0;
+}
+
+.action-loading,
+.action-primary-label {
+  position: relative;
 }
 
 .action-loading {
@@ -458,81 +493,45 @@ async function open(item: PopupNotification) {
   flex: none;
 }
 
-.notifications {
-  --popup-notification-inset: 8px;
-  --popup-notification-gap: 8px;
-  --popup-notification-status: #746c61;
-  --popup-source-size: 18px;
-
-  margin: 8px var(--popup-gutter) 4px;
-  padding: 2px 4px;
-}
-
-.notification-list {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  row-gap: 1px;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.notification-list li + li {
-  position: relative;
-}
-
-.notification-list li + li::before {
-  position: absolute;
-  inset-block-start: -1px;
-  inset-inline: calc(var(--popup-notification-inset) + var(--popup-source-size) + var(--popup-notification-gap)) 10px;
-  block-size: 1px;
-  background: var(--popup-border);
-  opacity: 0.7;
-  content: '';
+.action-primary-content[data-state='unsaved'] .icon {
+  width: 14px;
+  height: 14px;
 }
 
 .notification {
-  gap: var(--popup-notification-gap);
-  min-height: 30px;
-  padding: 6px 9px 6px var(--popup-notification-inset);
-  border-radius: 5px;
-}
-
-.notification:is(:hover:not(:disabled), :focus-visible) {
-  --popup-notification-status: var(--popup-text-muted);
-}
-
-.notification-source {
-  display: grid;
-  place-items: center;
-  flex: none;
-  width: var(--popup-source-size);
-  height: var(--popup-source-size);
-  color: #6b6156;
-}
-
-.notification-source .icon {
-  grid-area: 1 / 1;
-}
-
-.notification-source .notification-check {
-  width: 8px;
-  height: 8px;
-  margin-block-start: 2px;
-}
-
-.source-subscription {
+  width: 100%;
+  min-height: 34px;
+  margin: 12px 1px 0;
+  padding: 0 8px;
+  gap: 12px;
   color: var(--popup-accent);
+  font-size: 13px;
+  line-height: 18px;
 }
 
-.status {
-  margin: 0;
-  padding: 6px 15px;
-  color: var(--popup-text-muted);
+.notification .chevron {
+  color: #e4b894;
+}
+
+.notification-label {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 8px;
+  color: var(--popup-caption);
+}
+
+.notification-label::before {
+  content: '';
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #e4b894;
 }
 
 .error {
-  color: var(--popup-danger);
+  margin: 0;
+  color: #a33333;
 }
 
 .error a {

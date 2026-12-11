@@ -68,3 +68,9 @@ The requester approved using Saved and Already saved in the toolbar Popup, simpl
 The requester noted that blocked pages such as the Reader homepage may have no underlying article. Use a short unsupported-page message for all policy rejections.
 
 On 2026-12-08, the requester limited the toolbar dot to unread updates from subscribed collections. Completed saves continue to appear in the Popup.
+
+On 2026-12-10 the requester approved the [pinned toolbar popup design](https://402flake.com/projects/45438cf5-b78e-4259-a6fc-2a343f7f29f7/boards/8a244d91-6336-4a61-9bf7-ee3f5130242e/85229262-E637-43B0-A07E-1FC7E9E1DC02?rev=91c17cc2-63af-46d5-bdb7-4e7f83f04634) with a single reminder. The selected surface is layer 0:36 in the plugin panel. A page title and two actions share a white card, with the highest-ranked eligible reminder below it.
+
+On 2026-12-10 the requester specified the colorful Border Beam variant from their reviewed button prototype for the toolbar save action while it is submitting.
+
+The requester specified a white trailing chevron, matching the Inbox chevron's shape, for the readable View details action.

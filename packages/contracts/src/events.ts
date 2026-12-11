@@ -19,8 +19,18 @@ export type SnapshotAuthAttribution = {
   source_bookmark_id: string
 }
 
+export const DISCOVERY_AUTH_TRIGGERS = ['discovery_subscribe_button', 'discovery_sign_in_button', 'discovery_suggest_feedback'] as const
+
+/** Discover provenance only; `collection_id` is present when subscribing started the sign-in. */
+export type DiscoveryAuthAttribution = {
+  source_screen: 'discovery'
+  presentation: 'modal'
+  trigger_element_id: (typeof DISCOVERY_AUTH_TRIGGERS)[number]
+  collection_id?: string
+}
+
 /** Sign-in modal provenance; acquisition-only HackerLinks context is excluded. */
-export type LoginModalAttribution = CollectionAuthAttribution | SnapshotAuthAttribution
+export type LoginModalAttribution = CollectionAuthAttribution | SnapshotAuthAttribution | DiscoveryAuthAttribution
 
 export type AcquisitionAuthAttribution = {
   source: 'hackerlinks'
@@ -28,9 +38,13 @@ export type AcquisitionAuthAttribution = {
   campaign: 'mvp'
 }
 
-export type WebAuthAttribution = CollectionAuthAttribution | SnapshotAuthAttribution | AcquisitionAuthAttribution
+export type WebAuthAttribution = CollectionAuthAttribution | SnapshotAuthAttribution | AcquisitionAuthAttribution | DiscoveryAuthAttribution
 
-export const isCollectionAuthAttribution = (value: WebAuthAttribution | undefined): value is CollectionAuthAttribution => !!value && 'collection_id' in value
+export const isDiscoveryAuthAttribution = (value: WebAuthAttribution | undefined): value is DiscoveryAuthAttribution =>
+  !!value && 'source_screen' in value && value.source_screen === 'discovery'
+
+export const isCollectionAuthAttribution = (value: WebAuthAttribution | undefined): value is CollectionAuthAttribution =>
+  !!value && !isDiscoveryAuthAttribution(value) && 'collection_id' in value
 
 export const isSnapshotAuthAttribution = (value: WebAuthAttribution | undefined): value is SnapshotAuthAttribution =>
   !!value &&
@@ -55,7 +69,7 @@ export const isAcquisitionAuthAttribution = (value: WebAuthAttribution | undefin
 
 export type CollectionOpenedProperties = {
   collection_id: string
-  opened_from: 'external_link' | 'inbox'
+  opened_from: 'external_link' | 'inbox' | 'discovery'
   surface: 'public_page' | 'inbox'
 }
 

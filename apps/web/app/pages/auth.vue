@@ -32,7 +32,7 @@ import { finishSnapshotSave } from '~/utils/bookmarkFork'
 import { authReturnTarget, emailAuthErrorKey } from '~/utils/emailAuth'
 import { finishProviderLink, isProviderLinkState, takePendingProviderLink } from '~/utils/providerLink'
 
-import { isAcquisitionAuthAttribution, isSnapshotAuthAttribution, SNAPSHOT_BOOKMARK_ID_PATTERN, type WebAuthAttribution } from '@slax-reader/contracts/events'
+import { DISCOVERY_AUTH_TRIGGERS, isAcquisitionAuthAttribution, isSnapshotAuthAttribution, SNAPSHOT_BOOKMARK_ID_PATTERN, type WebAuthAttribution } from '@slax-reader/contracts/events'
 import { z } from 'zod'
 
 const { t } = useI18n()
@@ -60,6 +60,12 @@ const callbackState = z.object({
       source: z.literal('hackerlinks'),
       medium: z.enum(['header', 'resource_detail']),
       campaign: z.literal('mvp')
+    }),
+    z.object({
+      source_screen: z.literal('discovery'),
+      presentation: z.literal('modal'),
+      trigger_element_id: z.enum(DISCOVERY_AUTH_TRIGGERS),
+      collection_id: z.string().min(1).max(64).regex(/^[a-zA-Z0-9]+$/).optional()
     })
   ]).optional().catch(undefined)
 })

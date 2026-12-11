@@ -38,3 +38,12 @@
 - [x] Verify the grouped layout, title fitting, and notification interactions in the native Chromium popup.
 - [x] Verify single-line truncation, native outside-click dismissal, and independent toolbar icon markers.
 - [x] Record the requester's hands-on acceptance of the subscription notification's Inbox destination before submitting the follow-up.
+
+## 3. Single-reminder toolbar redesign
+
+- [x] Implement the pinned page card and single-reminder selection.
+- [x] Compare the rendered popup with the pinned landmarks and exercise its controls.
+- [x] Apply the reviewed colorful Border Beam to the pending save state.
+- [x] Verify the beam lifecycle and reduced-motion presentation in the native popup.
+- [x] Use a trailing white Inbox-style chevron on View details and verify reader navigation.
+- [x] Record hands-on acceptance of the redesigned popup before opening the pull request.

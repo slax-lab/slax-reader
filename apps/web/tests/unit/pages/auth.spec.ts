@@ -135,6 +135,22 @@ describe('OAuth callback recovery', () => {
     expect(env.requestAuth).toHaveBeenCalledWith({ redirect: '/c/Collection123?subscribe_after_login=1', affCode: 'referral', authAttribution: attribution })
   })
 
+  it('returns Discover attribution on the login request and drops an unknown Discover trigger', async () => {
+    const attribution = { source_screen: 'discovery', presentation: 'modal', trigger_element_id: 'discovery_subscribe_button', collection_id: 'Collection123' }
+    env.route.query.state = JSON.stringify({ redirectUrl: 'https://auth.test/auth', target: '/discovery?subscribe_after_login=1', platform: 'google', auth_attribution: attribution })
+    env.grantAuth.mockRejectedValue(new TypeError('Load failed'))
+    const wrapper = mountWithApp(AuthPage)
+    await flushPromises()
+    expect(env.grantAuth.mock.calls[0]![4]).toEqual(attribution)
+    wrapper.unmount()
+
+    env.route.query.state = JSON.stringify({ redirectUrl: 'https://auth.test/auth', target: '/discovery', platform: 'google', auth_attribution: { ...attribution, trigger_element_id: 'other' } })
+    const forged = mountWithApp(AuthPage)
+    await flushPromises()
+    expect(env.grantAuth.mock.calls[1]![4]).toBeUndefined()
+    forged.unmount()
+  })
+
   it('keeps login recovery available when optional collection attribution is malformed', async () => {
     env.route.query.state = JSON.stringify({ redirectUrl: 'https://auth.test/auth', target: '/bookmarks', platform: 'google', auth_attribution: { collection_id: [] } })
     env.grantAuth.mockRejectedValue(new TypeError('Load failed'))

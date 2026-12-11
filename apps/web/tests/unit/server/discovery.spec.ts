@@ -3,7 +3,8 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vite
 
 const COOKIE_TOKEN_NAME = 'token'
 const API = 'https://api.reader.test/'
-const runtimeConfig = () => ({ public: { COOKIE_TOKEN_NAME, DWEB_API_BASE_URL: API } })
+let slaxEnv = 'beta'
+const runtimeConfig = () => ({ public: { COOKIE_TOKEN_NAME, DWEB_API_BASE_URL: API, slaxEnv } })
 
 vi.mock('#app/nuxt', async importOriginal => ({
   ...(await importOriginal<Record<string, unknown>>()),
@@ -33,10 +34,12 @@ beforeEach(() => {
 })
 afterEach(() => vi.unstubAllGlobals())
 
-const api = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } })
+const api = (body: unknown, status = 200, headers: Record<string, string> = {}) =>
+  new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json', ...headers } })
 const page = (signedIn: boolean) => ({ signed_in: signedIn, personalized: false, generated_at: '', collections: [], articles: [] })
 
 const call = (cookie?: string) => handler({ method: 'GET', path: '/api/discovery', headers: cookie ? { cookie } : {} })
+const headerOf = (response: PlainResponse, name: string) => new Headers(response.headers as unknown as HeadersInit).get(name) ?? undefined
 const bodyOf = (response: PlainResponse) => JSON.parse(typeof response.body === 'string' ? response.body : new TextDecoder().decode(response.body as Uint8Array))
 
 describe('/api/discovery', () => {
@@ -63,6 +66,19 @@ describe('/api/discovery', () => {
     expect(response.status).toBe(200)
     expect(fetchMock).toHaveBeenCalledTimes(2)
     expect(fetchMock.mock.calls[1]![1]).toEqual({ headers: {} })
+  })
+
+  it('passes the API stage timings on outside production', async () => {
+    const timing = 'discovery_pool;dur=12.0, discovery_total;dur=30.0'
+    fetchMock.mockResolvedValue(api({ code: 200, data: page(false) }, 200, { 'Server-Timing': timing }))
+    expect(headerOf(await call(), 'server-timing')).toBe(timing)
+    slaxEnv = 'production'
+    try {
+      fetchMock.mockResolvedValue(api({ code: 200, data: page(false) }, 200, { 'Server-Timing': timing }))
+      expect(headerOf(await call(), 'server-timing')).toBeUndefined()
+    } finally {
+      slaxEnv = 'beta'
+    }
   })
 
   it('reports an upstream failure as 502', async () => {
