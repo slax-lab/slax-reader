@@ -18,7 +18,7 @@ Read-only queries on 2026-12-11 through the Workers Observability telemetry API 
 
 ## Automated checks
 
-- `pnpm api -- test test/script/deployPaths.test.ts`: 45 passed. With the `config.ts` change stashed, the new concurrency cases failed, so they exercise the change.
+- `pnpm api -- test test/script/deployPaths.test.ts`: 44 passed. With `config.ts` replaced by its `origin/dev` version, the seven new cases failed (six malformed values, and the written Core/AI files from `writeGenerated` plus `parse`), so they exercise the change.
 - `pnpm api -- test test/script/layerArchitecture.test.ts`: 45 passed.
 - `pnpm api -- typecheck`: passed.
 - `pnpm api -- lint`: 0 errors, 317 existing warnings, none in `script/deploy/config.ts`.

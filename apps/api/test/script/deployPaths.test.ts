@@ -78,6 +78,16 @@ describe('single API configuration', () => {
     ;(config.workflows as TomlTable[])[0].concurrency = concurrency as never
     expect(() => validateConfig(config, 'api.toml')).toThrow('concurrency needs only limit as a positive integer')
   })
+  test('only Core writes the Workflow concurrency limit', () => {
+    const dir = directory()
+    const config = readConfig(template)
+    const concurrency = (target: 'core' | 'ai') => {
+      const output = parse(fs.readFileSync(writeGenerated(config, target, dir), 'utf8'))
+      return Object.fromEntries((output.workflows as TomlTable[]).flatMap(row => (row.concurrency ? [[row.binding, row.concurrency]] : [])))
+    }
+    expect(concurrency('core')).toEqual({ VECTOR_V5_MAINTENANCE_WORKFLOW: { limit: 10 } })
+    expect(concurrency('ai')).toEqual({})
+  })
   test('accepts a PowerSync candidate list of distinct HTTPS origins', () => {
     const config = readConfig(template)
     ;(config.vars as TomlTable).POWERSYNC_API_URLS = 'https://a.sync.example.test, https://b.sync.example.test'
@@ -151,9 +161,6 @@ describe('single API configuration', () => {
     for (const workflow of ai.workflows as TomlTable[]) expect(workflow.script_name).toBe('custom-core')
     for (const workflow of core.workflows as TomlTable[]) expect(workflow.default_retention).toEqual({ success_retention: '1 day', error_retention: '3 days' })
     for (const workflow of ai.workflows as TomlTable[]) expect(workflow.default_retention).toBeUndefined()
-    const concurrency = (output: TomlTable) => Object.fromEntries((output.workflows as TomlTable[]).flatMap(row => (row.concurrency ? [[row.binding, row.concurrency]] : [])))
-    expect(concurrency(core)).toEqual({ VECTOR_V5_MAINTENANCE_WORKFLOW: { limit: 10 } })
-    expect(concurrency(ai)).toEqual({})
     for (const output of [edge, objects, browser]) expect(output.workflows).toBeUndefined()
     expect(core.migrations).toEqual(original)
     expect(objects.migrations).toEqual([{ tag: 'objects-v1', new_sqlite_classes: ['SlaxJieba', 'SlaxWebSocketServer', 'ScreenshotBrowser'] }])
