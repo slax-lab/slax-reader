@@ -67,6 +67,13 @@
                 </div>
                 <OptionsBar :options="aiLanguageOptions.map(option => option.name)" :defaultSelectedIndex="aiLanguageOptionIndex" @option-selected="aiResponseLanguageSelect" />
               </div>
+              <template v-if="heatmapAccountKey">
+                <div class="settings-divider" />
+                <div class="settings-row">
+                  <span id="reading-heatmap-setting" class="settings-label">{{ $t('component.reading_heatmap.show_setting') }}</span>
+                  <SwitchToggle aria-labelledby="reading-heatmap-setting" :model-value="readingHeatmapVisible" @update:model-value="setReadingHeatmapVisible" />
+                </div>
+              </template>
             </div>
           </section>
 
@@ -107,6 +114,7 @@
 import BookmarksTopBar from '~/components/BookmarkList/BookmarksTopBar.vue'
 import NavigateStyleButton from '~/components/NavigateStyleButton.vue'
 import OptionsBar from '~/components/OptionsBar.vue'
+import SwitchToggle from '~/components/SwitchToggle.vue'
 import AILanguageTips from '~/components/Tips/AILanguageTips.vue'
 import UserDeleteAccountSection from '~/components/UserDeleteAccountSection.vue'
 import UserExportSection from '~/components/UserExportSection.vue'
@@ -123,11 +131,15 @@ import { RESTMethodPath } from '@slax-reader/contracts/const'
 import { type UserDetailInfo } from '@slax-reader/contracts/interface'
 import { showFeedbackModal } from '~/components/Modal'
 import Toast, { ToastType } from '~/components/Toast'
+import { useReadingHeatmapVisibility } from '~/composables/bookmark/useReadingHeatmapVisibility'
+import { useAccountContext } from '~/composables/useAccountContext'
 import { useLabFeatures } from '~/composables/useLabFeatures'
 import { useUserStore } from '~/stores/user'
 
 const { t, te, locale } = useI18n()
 const userStore = useUserStore()
+const { accountKey: heatmapAccountKey } = useAccountContext()
+const { visible: readingHeatmapVisible, setVisible: setReadingHeatmapVisible } = useReadingHeatmapVisibility(heatmapAccountKey)
 
 const { start, finish } = useLoadingIndicator({
   duration: 5000,

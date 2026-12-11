@@ -321,6 +321,23 @@
     }
   },
   "component": {
+    "reading_heatmap": {
+      "title": "Reading trail",
+      "show_setting": "Show reading trail",
+      "loading": "Loading archive activity…",
+      "unavailable": "Archive activity is unavailable.",
+      "error": "Could not load archive activity.",
+      "retry": "Retry",
+      "note": "Archive dates only. Unarchiving updates counts.",
+      "previous_month": "Previous month",
+      "next_month": "Next month",
+      "current_month": "Back to this month",
+      "choose_month": "Choose a month",
+      "previous_year": "Previous year",
+      "next_year": "Next year",
+      "day_count": "{date}, archived bookmarks: {count}",
+      "month_count": "{month}, archived bookmarks: {count}"
+    },
     "add_url_top_modal": {
       "add_url": {
         "button": "Add",

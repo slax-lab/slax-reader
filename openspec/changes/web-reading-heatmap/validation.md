@@ -1,0 +1,84 @@
+# Verification
+
+## Pre-pull request checks
+
+- On the branch updated to the current `dev` base, Web typecheck, targeted ESLint on the changed Web code, the Nuxt development-profile build with documented placeholders, and strict OpenSpec validation passed. OpenSpec validated all 231 items.
+- The first full Vitest run had two timeouts in unchanged route and error-log tests. The full rerun after the build, with six Vitest workers, passed 3,648 tests across 295 suites. Three tests and one suite were skipped.
+- The seeded PowerSync smoke check set and cleared `archived_at` on the displayed date. The open day readout updated in both directions with one month watch and no year query.
+- The local Bugs, Security, and Compliance passes checked month boundaries and subscription cleanup, the current-account gate and Q9 payload, and the implementation and acceptance against the change requirements. No Important findings remained.
+
+## Earlier automated checks
+
+- Web typecheck and the Nuxt production build command passed using the documented local development placeholders.
+- The Web Vitest suite passed with 3,648 tests in 295 suites. Three tests and one suite were skipped.
+- Targeted ESLint on all changed Web code and `git diff --check` passed.
+- `openspec validate --all --strict` passed all 230 items.
+
+## Running preview
+
+Chromium ran the Web heatmap components and a real browser PowerSync SQLite database seeded with synthetic bookmarks. The preview supplies the account and synchronization state and captures analytics in memory.
+
+- The first render opened one month watch and made zero year reads. Changing the month replaced the watch. Collapse, the visibility switch, and leaving the desktop layout released it.
+- The preview exercised historical month navigation, a 12-cell picker anchored below the month label, previous-year navigation, Escape focus restoration, and closing the picker on focus exit.
+- The appropriate local date counted a bookmark saved just after the start of a Shanghai month. UTC timestamps with a space and ISO timestamps with T both worked. Clearing a current month archive date updated the day count without reopening the watch.
+- Advancing the clock across local midnight on December 31 updated the current date and switched to the new month's watch.
+- A brief mouse crossing emitted no event. Staying on the grid at least 300 ms across multiple cells produced one event. Re-expanding the heatmap in the same entry did not produce a second event. The captured event properties contained only the Q9 screen and element identifiers.
+- Account-specific local visibility, loading, the five levels in light, dark, and e-ink, and the 921/920/768/390px responsive boundaries were exercised. The calendar stayed in the desktop sidebar.
+- An existing PowerSync database reopened with the new schema. The local index was created and its bookmark archive timestamps were retained.
+
+## Local query measurement
+
+In Chromium with 50,000 synthetic bookmark rows, seven bounded queries per range used the same candidate dates and returned the same rows before and after the Web index. The median query time for the month fell from 77.7 ms to 1.4 ms across 81 candidate rows. The median for the year fell from 89.2 ms to 15.0 ms across 4,762 candidates. SQLite's query plan changed from a scan of the PowerSync backing table to an index range search. These are local measurements from a single machine.
+
+## Sidebar redesign
+
+- Claude Opus 5.5 reviewed the first-pass calendar and month picker screenshots, component styles, and Web design contract. The review identified the boxed panel, wrapped weekday labels, and conflicting states as the main issues. The redesign uses the existing sidebar spacing and a separator, square day targets, and separate treatments for hover, today, selection, and keyboard focus.
+- On the running authenticated Web page, the seven Chinese weekday labels rendered on one line. The month picker showed 12 choices, and Escape closed it and returned focus to the month trigger. The synthetic local PowerSync preview additionally exercised English month and weekday labels at the 921px desktop boundary, narrower hidden states, year navigation, and the existing interaction and query lifecycle.
+- The preview measured the minimum text-to-fill contrast across enabled date cells in Chromium at 7.14:1 in light mode, 4.89:1 in dark mode, and 5.46:1 in e-ink. The palette retained five distinct levels in all three modes. Targeted ESLint, Web typecheck, and the change validation passed.
+- The compact layout places month and year labels to the left of paired navigation buttons, removes the permanent legend, and leaves the summary row absent until it has content. The preview checked a four-column month grid, the current-day corner dot, absence of underlines on current dates and months, and the shorter default layout. The existing interaction and query checks also passed.
+- The Reading trail revision removed the visual current-date marker, left zero-count cells unfilled, and used a softer Web accent for positive counts. Chromium verified nonzero expansion, picker, and month-change transitions, a static presentation in e-ink and reduced-motion modes, and one active month watch after navigation. Enabled dates retained minimum text contrast of 8.36:1 in light, 5.85:1 in dark, and 5.46:1 in e-ink in the synthetic preview.
+- Chromium observed active animations on the whole module when toggled off and on, and on the selected-day readout when first revealed. The local PowerSync preview confirmed that the monthly watch was already closed while the module was still fading out. The running authenticated bookmarks page was also exercised for collapse and expansion.
+- The earlier disclosure iteration animated the panel height and chevron over 350 ms while keeping the content at least 88% opaque until it was clipped. Frame sampling in the Chromium preview measured 18 intermediate heights in each direction between 0 and 233.5 px. Reduced motion produced no intermediate heights.
+
+## Minimal calendar and live motion regression
+
+- GPT-6.2 Astra reviewed the current calendar against the Web design contract. The revised calendar removes persistent fills from day and month cells and encodes five activity levels using ink color and type weight. The month is the primary label, and selection has a thin outline. The seeded Chromium preview distinguished all five levels and measured minimum contrast of 4.70:1 in light, 4.96:1 in dark, and 4.95:1 in e-ink for enabled dates.
+- Reproduced the reported instant toggle in the signed-in Nuxt development app at `/bookmarks`, with the real local API and PowerSync services. The computed panel transition was `0s` and its height jumped between 0 and 233.4 px. Nuxt's compiled scoped selector required a component scope attribute on `html`; the earlier isolated Vite preview did not reproduce this.
+- Repeated expand and collapse in the same authenticated app after the fix. The computed transition lasted 350 ms and both directions recorded 20 intermediate heights. Expansion passed through 39.7, 107, and 199.5 px before reaching 233.4 px. The month label also moved through intermediate positions over a 14 px range.
+- In the authenticated app, the anchored picker faded and shifted over 200 ms in both directions, showed 12 month labels, and returned focus on Escape. Switching months registered a 200 ms calendar transition, and selecting a date revealed the count readout over 150 ms.
+- The synthetic PowerSync preview also exercised the whole module reveal and hide, keyboard and desktop breakpoints, and static behavior in e-ink and reduced-motion modes. The final component-local palette passed targeted ESLint, Web typecheck, and the full Web Vitest run (3,648 passed, three skipped). Strict OpenSpec validation and `git diff --check` also passed.
+
+## Filled cells, simultaneous fade, and sidebar spacing
+
+- The authenticated Nuxt bookmarks page now uses cell backgrounds for both the day grid and the anchored month picker. A separate Chromium preview with seeded PowerSync rows verified five distinct cell fills in light, dark, and e-ink. Minimum enabled day-cell contrast was 5.49:1 in light, 4.86:1 in dark, and 5.10:1 in e-ink. The year picker showed 12 months with distinct fills based on their archive counts.
+- On the authenticated page, both sides of the section measured 24 px from the sidebar edges, up from 16 px. The title starts 30 px from the sidebar edge, in line with the navigation icons. Day buttons measured 24 px across. The preview rechecked English labels and the narrowest desktop viewport at 921 px.
+- Frame sampling on the authenticated page showed both height and opacity changing over 350 ms. The panel reached 222 px at full height. At approximately half height its opacity was 0.50 in both directions, and samples continued below 0.10 near the folded state. The Chromium preview independently reproduced both transitions and no intermediate frames with reduced motion.
+- Web typecheck, targeted ESLint, strict change validation, and 85 focused theme, layout, and library tests passed.
+
+## Reading trail heading icon
+
+- The signed-in Nuxt bookmarks page rendered the existing Solar calendar glyph at 16 × 16 px. Its leading edge aligned with the desktop navigation icons, and the disclosure chevron remained on the right. The decorative glyph was hidden from assistive technology, and the button retained its accessible name. Enter collapsed and reopened the calendar.
+
+## Faster calendar disclosure
+
+- The signed-in Nuxt bookmarks page confirmed a 250 ms ease-in-out transition on panel height, opacity, and content movement during both opening and closing. Frame sampling observed intermediate heights and opacities in both directions. The Chromium preview also verified that reduced motion remained static. Targeted ESLint and strict OpenSpec validation passed.
+
+## Selection border
+
+- Selecting a date in the signed-in Nuxt bookmarks page rendered a thin warm brown border, preserved the activity fill, and moved the selected state when another date was clicked. The seeded Chromium preview measured the selected border against all five fills. The minimum ratios were 3.49:1 in light mode, 3.67:1 in dark mode, and 5.10:1 in e-ink. Targeted ESLint and strict OpenSpec validation passed.
+
+## Lighter selection outline
+
+- The signed-in Nuxt bookmarks page showed a lighter warm outline spaced outside the selected cell. The activity fill and transparent border were preserved. Returning to the same date with the keyboard showed the stronger focus outline. Targeted ESLint, strict OpenSpec validation, and the three-theme Chromium preview passed.
+- After the requester asked for a softer appearance, the signed-in light-theme bookmarks page rendered the Web soft accent outline at `rgb(228, 184, 148)` and kept the selected cell's fill. The focused ESLint check, strict OpenSpec validation, and the three-theme Chromium preview passed again.
+- The signed-in bookmarks page confirmed that the selected outline used 62% of the soft accent and a hovered unselected date used 28%. Both retained their heatmap fills.
+
+## Review and remaining verification
+
+- A Codex subagent reviewed file placement, naming, and layer boundaries. Claude Opus 5.5 reviewed timestamp handling, readiness, query lifetimes, and interaction edge cases.
+- The cached library route now releases the heatmap on deactivation, restores the preference on re-entry, and clears the entry's hover history. Browser preview checks covered the component lifecycle and preference handling with a supplied account. In the signed-in local Nuxt app, the library opened, Web Preferences showed the enabled Reading trail switch, and returning to the library restored its visible calendar. Switching the account preference off and on and confirming persistence were exercised in the seeded preview.
+- The signed-in smoke check reused an existing local session. Fresh sign-in, cross-device synchronization, and Q9 warehouse ingestion were outside the verification scope. The Chromium preview used a real local PowerSync database with seeded bookmarks and an in-memory analytics sink.
+
+## Hands-on acceptance
+
+- On 2026-12-11 the change requester accepted the implemented Web UI in conversation after exercising the local Web page and asked to open the pull request. Their feedback resulted in warm filled heatmap cells, wider sidebar gutters, a leading calendar glyph, a shorter synchronized fold and fade, and lighter selection and hover outlines.
