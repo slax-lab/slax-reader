@@ -275,11 +275,9 @@ const clickEdit = () => {
     invalidTitle.value = false
     editingTitle.value = bookmarkDisplayTitle(bookmark.value)
     nextTick(() => {
-      handleInput()
       if (input.value) {
+        input.value.setSelectionRange(0, 0)
         input.value.focus()
-        const end = input.value.value.length
-        input.value.setSelectionRange(end, end)
       }
     })
   }
@@ -438,12 +436,6 @@ const removeCell = (stroke: boolean) => {
 
 const handleInput = () => {
   if (editingTitle.value.trim()) invalidTitle.value = false
-  if (!input.value) {
-    return
-  }
-
-  input.value.style.width = '16px'
-  input.value.style.width = input.value.scrollWidth + 8 + 'px'
 }
 
 const onKeyDown = (e: KeyboardEvent) => {
