@@ -250,6 +250,8 @@ binding = "VECTOR_V5_MAINTENANCE_WORKFLOW"
 name = "vector-v5-maintenance-workflow-dev"
 class_name = "VectorMaintenanceWorkflow"
 default_retention = { success_retention = "1 day", error_retention = "3 days" }
+# Bursts of saves and stars otherwise run enough instances in one isolate to exceed its 128 MB memory limit.
+concurrency = { limit = 10 }
 
 [triggers]
 crons = ["*/1 * * * *", "*/2 * * * *", "*/5 * * * *", "*/30 * * * *", "0 */1 * * *"]
