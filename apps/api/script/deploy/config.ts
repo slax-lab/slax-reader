@@ -227,6 +227,14 @@ export function validateConfig(config: ApiConfig, filename: string): ApiConfig {
         `${filename}: workflow ${String(workflow.name)} default_retention needs success_retention and/or error_retention as milliseconds or a duration such as "1 day"`
       )
   }
+  for (const workflow of rows(config.workflows)) {
+    const concurrency = workflow.concurrency
+    if (concurrency === undefined) continue
+    const keys = concurrency && typeof concurrency === 'object' && !Array.isArray(concurrency) ? Object.keys(concurrency) : []
+    const limit = (concurrency as TomlTable).limit
+    if (keys.length !== 1 || keys[0] !== 'limit' || !Number.isInteger(limit) || (limit as number) < 1)
+      throw new Error(`${filename}: workflow ${String(workflow.name)} concurrency needs only limit as a positive integer`)
+  }
   queueMapping(config)
   // Build every target before any remote operation to validate merged values.
   for (const target of TARGETS) workerConfig(config, target)
@@ -311,9 +319,10 @@ export function workerConfig(config: ApiConfig, target: Target, local = false, m
       const result = { ...workflow }
       if (target === 'core') delete result.script_name
       else {
-        // Wrangler rejects default_retention on a binding to another Worker's Workflow; Core publishes it.
+        // Wrangler rejects default_retention and concurrency on a binding to another Worker's Workflow; Core publishes them.
         result.script_name = names.core
         delete result.default_retention
+        delete result.concurrency
       }
       return result
     })
