@@ -321,6 +321,23 @@
     }
   },
   "component": {
+    "reading_heatmap": {
+      "title": "阅读足迹",
+      "show_setting": "显示阅读足迹",
+      "loading": "正在加载归档记录…",
+      "unavailable": "暂时无法显示归档记录。",
+      "error": "无法加载归档记录。",
+      "retry": "重试",
+      "note": "只统计归档，取消后会更新篇数。",
+      "previous_month": "上个月",
+      "next_month": "下个月",
+      "current_month": "回到本月",
+      "choose_month": "选择月份",
+      "previous_year": "上一年",
+      "next_year": "下一年",
+      "day_count": "{date}归档 {count} 篇",
+      "month_count": "{month}归档 {count} 篇"
+    },
     "add_url_top_modal": {
       "add_url": {
         "button": "添加",

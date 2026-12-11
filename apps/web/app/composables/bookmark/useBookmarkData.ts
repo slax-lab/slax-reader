@@ -146,17 +146,18 @@ export const useBookmarkData = (
     return restLoading.value
   })
 
+  const localAccountSynced = computed(
+    () =>
+      syncStatus?.value?.hasSynced === true &&
+      !!account.accountKey.value &&
+      localOwner.value !== null &&
+      localSyncOwner.value === localOwner.value &&
+      localOwner.value === getTokenUserId(getUserToken())
+  )
+
   const onboardingReady = computed(() => {
     if (loading.value || isTransitioning.value) return false
-    if (isLocalBookmarkTab.value)
-      return (
-        !localList!.error.value &&
-        !localList!.isFetching.value &&
-        syncStatus?.value?.hasSynced === true &&
-        !!account.accountKey.value &&
-        localSyncOwner.value === localOwner.value &&
-        localOwner.value === getTokenUserId(getUserToken())
-      )
+    if (isLocalBookmarkTab.value) return !localList!.error.value && !localList!.isFetching.value && localAccountSynced.value
     return restReady.value && restSession.value === getUserToken() && restOwner.value !== null && restOwner.value === account.context.value.serverUserId
   })
 
@@ -515,6 +516,8 @@ export const useBookmarkData = (
     ending,
     isTransitioning,
     isFirstLoad,
+    localAvailable: canUseLocal,
+    localAccountSynced,
     onboardingReady,
     confirmOnboardingEmpty,
     groupedBookmarks,

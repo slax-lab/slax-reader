@@ -16,7 +16,7 @@ export const sr_user_bookmark = new Table(
     archived_at: column.text,
     metadata: column.text // JSON: { tags: string[], share: {...}|null, bookmark: {...} }
   },
-  { trackPrevious: { onlyWhenChanged: true } }
+  { indexes: { archived_at: ['archived_at'] }, trackPrevious: { onlyWhenChanged: true } }
 )
 
 export const sr_user = new Table({
