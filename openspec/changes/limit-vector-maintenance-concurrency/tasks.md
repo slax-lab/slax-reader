@@ -12,4 +12,4 @@
 - [x] 2.1 Run `pnpm api -- typecheck`, `pnpm api -- lint`, `pnpm api -- test`, `pnpm api -- test test/script/layerArchitecture.test.ts` and `openspec validate --all --strict`.
 - [ ] 2.2 Add `concurrency = { limit = 10 }` to the vector maintenance row of `api/dev.toml`, `api/beta.toml` and `api/prod.toml` in the private configuration repository (operator).
 - [ ] 2.3 After the first deployment that carries the limit, confirm through the Cloudflare API or dashboard that `vector-v5-maintenance-workflow` reports the limit, and compare `Worker exceeded memory limit.` counts for `VectorMaintenanceWorkflow` over the next 48 hours with the 462 recorded for 2026-12-09 05:50 to 2026-12-11 05:50 UTC; record both in `validation.md`.
-- [ ] 2.4 Run the `REVIEW.md` local pre-push review, resolve Important findings, open the PR to `dev`, and close the review loop.
+- [x] 2.4 Run the `REVIEW.md` local pre-push review, resolve Important findings, open the PR to `dev`, and close the review loop.
