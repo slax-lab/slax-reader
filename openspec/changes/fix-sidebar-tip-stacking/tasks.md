@@ -9,3 +9,4 @@
 
 - [x] 2.1 Run the Extension checks and strict OpenSpec validation. Record the browser configuration, saved-state source, before and after evidence, and any gaps in `validation.md`.
 - [x] 2.2 Prepare the running Extension for the change requester's hands-on check and record acceptance in `validation.md` before opening a pull request.
+- [x] 2.3 Verify the review correction using the Extension's selection menu on LTR, RTL, centered-root, and top-margin pages before and after scrolling. Recheck the reported tip overlap and collector precedence, and record the results in `validation.md`.

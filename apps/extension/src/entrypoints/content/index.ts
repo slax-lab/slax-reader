@@ -104,13 +104,16 @@ export default defineContentScript({
       append: 'before',
       css: `
       :host {
-        /* Override WXT's host reset and keep the collector above the sidebar. */
-        position: relative !important;
+        /* Override WXT's host reset and preserve document coordinates for selection menus. */
+        position: absolute !important;
+        top: 0 !important;
+        left: 0 !important;
+        /* Keep the collector above the sidebar. */
         z-index: 2147483646 !important;
       }
 
       @media print {
-        :host, html {
+        :host {
           display: none !important;
         }
       }
