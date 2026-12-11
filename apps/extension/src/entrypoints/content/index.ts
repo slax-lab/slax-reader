@@ -100,12 +100,13 @@ export default defineContentScript({
       name: 'slax-reader-panel',
       position: 'overlay',
       alignment: 'top-left',
-      zIndex: 99999999999,
       anchor: 'body',
       append: 'before',
       css: `
-      html{
-        z-index: 99999999999 !important;
+      :host {
+        /* Override WXT's host reset and keep the collector above the sidebar. */
+        position: relative !important;
+        z-index: 2147483646 !important;
       }
 
       @media print {
