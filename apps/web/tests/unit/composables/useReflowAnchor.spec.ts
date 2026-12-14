@@ -1,4 +1,4 @@
-import { defineComponent, h, nextTick } from 'vue'
+import { defineComponent, h, nextTick, ref } from 'vue'
 
 import { mount } from '@vue/test-utils'
 import { createReflowAnchor, WIDTH_SETTLE_MS } from '~~/app/composables/useReflowAnchor'
