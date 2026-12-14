@@ -77,6 +77,7 @@ import type { MarkDetail } from '@commons/frontend-types/models'
 import type { QuoteData } from '~/components/Chat/type'
 import { useArticleDetail } from '~/composables/bookmark/useArticle'
 import { useArticleSelection } from '~/composables/bookmark/useArticleSelection'
+import { useReflowAnchor } from '~/composables/useReflowAnchor'
 
 const titleErrorId = useId()
 const props = defineProps({
@@ -129,6 +130,8 @@ const { detail } = toRefs(props)
 const bookmarkArticle = ref<HTMLDivElement>()
 const articleDetail = ref<HTMLDivElement>()
 const articleProse = ref<HTMLDivElement>()
+// HTML prose only: PDF pages keep their own anchor when the column changes width
+useReflowAnchor(articleProse)
 
 watch(() => props.appearance?.size, async () => {
   const prose = articleProse.value

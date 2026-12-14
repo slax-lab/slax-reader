@@ -23,7 +23,7 @@ interface ReadingPositionOptions {
   clear: () => Promise<unknown> | void
 }
 
-function getHeaderOffset(): number {
+export function getHeaderOffset(): number {
   const root = getComputedStyle(document.documentElement)
   const varName = window.innerWidth <= 768 ? '--slax-header-h-mobile' : '--slax-header-h-snapshot'
   const px = parseFloat(root.getPropertyValue(varName))
