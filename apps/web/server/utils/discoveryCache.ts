@@ -24,9 +24,23 @@ export function discoveryLocale(cookie: string | undefined, acceptLanguage: stri
   return (ranked.find(entry => LOCALES.includes(entry.language as Locale))?.language as Locale | undefined) ?? 'en'
 }
 
-export function discoveryCacheKey(event: H3Event): string {
+type Theme = 'light' | 'dark' | 'eink' | 'system'
+const THEMES: readonly Theme[] = ['light', 'dark', 'eink', 'system']
+// `colorMode.storageKey` in nuxt.config.ts; the server copies its value into the page payload as the theme preference
+const THEME_COOKIE = 'slax-color-mode'
+
+/** The theme preference the page is rendered with: the theme cookie, else light; undefined for a value no theme uses. */
+export function discoveryTheme(cookie: string | undefined): Theme | undefined {
+  if (!cookie) return 'light'
+  return THEMES.includes(cookie as Theme) ? (cookie as Theme) : undefined
+}
+
+/** The edge-copy key for the request's host, language and theme, or undefined when the request has no shareable copy. */
+export function discoveryCacheKey(event: H3Event): string | undefined {
+  const theme = discoveryTheme(getCookie(event, THEME_COOKIE))
+  if (!theme) return undefined
   const locale = discoveryLocale(getCookie(event, LOCALE_COOKIE), getRequestHeader(event, 'accept-language'))
-  return `https://__dcache.slax__/discovery?host=${encodeURIComponent(getRequestHost(event))}&locale=${locale}`
+  return `https://__dcache.slax__/discovery?host=${encodeURIComponent(getRequestHost(event))}&locale=${locale}&theme=${theme}`
 }
 
 /** The language of the rendered document, which must match the key before the HTML is shared. */

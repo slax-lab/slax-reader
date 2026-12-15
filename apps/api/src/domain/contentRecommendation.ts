@@ -264,15 +264,20 @@ export class ContentRecommendationService {
   }
 
   private async discoveryPreference(viewerId: number): Promise<{ vector: number[] | null; failed: boolean }> {
-    try {
-      const usable = (vector: number[] | null) => (vector?.some(value => value !== 0) ? vector : null)
-      // Both are read at once; the saved-article preference wins when it exists
-      const [articles, subscriptions] = await Promise.all([this.vectors.readUser(viewerId, 'article'), this.vectors.readUser(viewerId, 'collection')])
-      return { vector: usable(articles) ?? usable(subscriptions), failed: false }
-    } catch (error) {
-      console.error('[discovery] preference unavailable', error)
-      return { vector: null, failed: true }
-    }
+    let failed = false
+    const read = (kind: PreferenceKind) =>
+      this.vectors.readUser(viewerId, kind).then(
+        vector => (vector?.some(value => value !== 0) ? vector : null),
+        error => {
+          console.error(`[discovery] ${kind} preference unavailable`, error)
+          failed = true
+          return null
+        }
+      )
+    // Both are read at once and fail independently; the saved-article preference wins when it exists
+    const [articles, subscriptions] = await Promise.all([read('article'), read('collection')])
+    const vector = articles ?? subscriptions
+    return { vector, failed: !vector && failed }
   }
 
   async articles(_userId: number, preferenceKind: PreferenceKind = 'article', _limit = 10): Promise<RecommendationResult<ArticleRecommendation>> {
