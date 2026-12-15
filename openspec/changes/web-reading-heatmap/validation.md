@@ -73,6 +73,12 @@ In Chromium with 50,000 synthetic bookmark rows, seven bounded queries per range
 - After the requester asked for a softer appearance, the signed-in light-theme bookmarks page rendered the Web soft accent outline at `rgb(228, 184, 148)` and kept the selected cell's fill. The focused ESLint check, strict OpenSpec validation, and the three-theme Chromium preview passed again.
 - The signed-in bookmarks page confirmed that the selected outline used 62% of the soft accent and a hovered unselected date used 28%. Both retained their heatmap fills.
 
+## Compact calendar follow-up
+
+- In the signed-in bookmarks page, the disclosure and the navigation both rendered 18 px icons, 14 px labels, and matching 30 px icon and 60 px label offsets from the sidebar edge.
+- The calendar showed a single month-label trigger and no footer note. Opening the trigger showed twelve months and the two year controls. Selecting November updated the calendar, and the return action restored the current month.
+- A day with three archived bookmarks displayed level 3 in the signed-in page. The seeded preview checked levels 0 through 4, capped counts above four, and exercised the month picker, the bounded month watch, all three themes, and responsive widths. Web typecheck, targeted ESLint, and strict change validation passed.
+
 ## Review and remaining verification
 
 - A Codex subagent reviewed file placement, naming, and layer boundaries. Claude Opus 5.5 reviewed timestamp handling, readiness, query lifetimes, and interaction edge cases.
@@ -82,3 +88,4 @@ In Chromium with 50,000 synthetic bookmark rows, seven bounded queries per range
 ## Hands-on acceptance
 
 - On 2026-12-11 the change requester accepted the implemented Web UI in conversation after exercising the local Web page and asked to open the pull request. Their feedback resulted in warm filled heatmap cells, wider sidebar gutters, a leading calendar glyph, a shorter synchronized fold and fade, and lighter selection and hover outlines.
+- On 2026-12-15 the change requester accepted the compact follow-up after reviewing the full local bookmarks page. The follow-up aligned the heading with the sidebar navigation, removed inline month arrows and the footer note, and made three archives show the second-darkest daily color.

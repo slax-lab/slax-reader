@@ -5,7 +5,7 @@ Readers want to see how their archived reading is distributed across days and mo
 ## What Changes
 
 - Add Reading trail, a collapsible archive calendar below the desktop library navigation, and an account-scoped visibility switch in Web Preferences.
-- Show five intensity levels for both daily and monthly counts. The month picker opens below the current month label and supports switching years.
+- Show five intensity levels for both daily and monthly counts. Selecting the current month label opens the anchored month picker, which supports switching years.
 - Count currently archived, non-deleted bookmarks by the local calendar date of their PowerSync `archived_at` value. Reuse the existing Q9 first-party events for clicks and 300 ms mouse hover.
 
 ## Non-goals
@@ -35,3 +35,7 @@ The requester asked for a lighter selection marker that fits the warm calendar p
 The requester refined the hierarchy so the hover outline is lighter than the selection outline.
 
 On 2026-12-11, the change requester accepted the implemented Web UI after reviewing it in the local environment and authorized opening the Web pull request.
+
+On 2026-12-15, the requester asked to align the heading with the library navigation, remove the inline month arrows and footer note, and show stronger daily colors starting at three bookmarks.
+
+The requester accepted these changes in the full local bookmarks page on 2026-12-15.

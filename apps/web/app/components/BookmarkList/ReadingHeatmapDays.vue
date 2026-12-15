@@ -25,7 +25,7 @@
           v-else
           class="heatmap-cell"
           type="button"
-          :data-level="level(count)"
+          :data-level="Math.min(count, 4)"
           :aria-label="dayLabel(index + 1, count)"
           :aria-pressed="selected === index + 1"
           :aria-current="isToday(index + 1) ? 'date' : undefined"
@@ -70,7 +70,6 @@ const weekdays = computed(() => {
   return Array.from({ length: 7 }, (_, index) => format.format(Date.UTC(2024, 0, index + 1)))
 })
 
-const level = (count: number) => (count === 0 ? 0 : count < 2 ? 1 : count < 4 ? 2 : count < 7 ? 3 : 4)
 const dayDate = (day: number) => new Date(props.year, props.month, day)
 const isToday = (day: number) => dayDate(day).getTime() === props.today.getTime()
 const isFuture = (day: number) => dayDate(day) > props.today

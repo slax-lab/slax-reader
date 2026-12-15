@@ -12,28 +12,20 @@
         <div class="heatmap-panel-body">
           <template v-if="ready">
             <div ref="toolbar" class="heatmap-toolbar" @focusout="onToolbarFocusOut" @keydown.esc="onPickerEscape">
-              <div class="heatmap-navigation">
-                <button
-                  ref="pickerTrigger"
-                  class="heatmap-period"
-                  type="button"
-                  :aria-expanded="pickerOpen"
-                  :aria-controls="pickerOpen ? pickerId : undefined"
-                  @click="togglePicker"
-                >
-                  <span class="heatmap-period-label">{{ monthTitle }}</span>
-                  <span class="heatmap-chevron" :class="pickerOpen ? 'up' : 'down'" aria-hidden="true"></span>
-                </button>
-                <button class="heatmap-step" type="button" :aria-label="t('component.reading_heatmap.previous_month')" @click="moveMonth(-1)">
-                  <span class="heatmap-chevron left" aria-hidden="true"></span>
-                </button>
-                <button class="heatmap-step" type="button" :aria-label="t('component.reading_heatmap.next_month')" :disabled="currentMonth" @click="moveMonth(1)">
-                  <span class="heatmap-chevron right" aria-hidden="true"></span>
-                </button>
-              </div>
+              <button
+                ref="pickerTrigger"
+                class="heatmap-period"
+                type="button"
+                :aria-expanded="pickerOpen"
+                :aria-controls="pickerOpen ? pickerId : undefined"
+                @click="togglePicker"
+              >
+                <span class="heatmap-period-label">{{ monthTitle }}</span>
+                <span class="heatmap-chevron" :class="pickerOpen ? 'up' : 'down'" aria-hidden="true"></span>
+              </button>
               <Transition name="heatmap-popover">
                 <div v-if="pickerOpen" :id="pickerId" class="heatmap-picker" :aria-label="t('component.reading_heatmap.choose_month')" role="group">
-                  <div class="heatmap-navigation">
+                  <div class="heatmap-year-navigation">
                     <span class="heatmap-picker-year" aria-live="polite">{{ pickerYear }}</span>
                     <button class="heatmap-step" type="button" :aria-label="t('component.reading_heatmap.previous_year')" @click="moveYear(-1)">
                       <span class="heatmap-chevron left" aria-hidden="true"></span>
@@ -100,7 +92,6 @@
           <p v-else class="heatmap-message" role="status">
             {{ t(available ? 'component.reading_heatmap.loading' : 'component.reading_heatmap.unavailable') }}
           </p>
-          <p class="heatmap-note">{{ t('component.reading_heatmap.note') }}</p>
         </div>
       </div>
     </Transition>
@@ -208,12 +199,6 @@ const toggle = () => {
   expanded.value = !expanded.value
   closePicker()
   trackClick(expanded.value ? 'expand_button' : 'collapse_button')
-}
-
-const moveMonth = (step: number) => {
-  closePicker()
-  selected.value = new Date(selected.value.getFullYear(), selected.value.getMonth() + step, 1)
-  trackClick(step < 0 ? 'previous_month_button' : 'next_month_button')
 }
 
 const goToCurrentMonth = () => {
@@ -325,26 +310,26 @@ watch([pickerOpen, pickerYear, yearAttempt], async ([open, year], _, onCleanup) 
 .reading-heatmap .heatmap-disclosure {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 12px;
   width: 100%;
   min-height: 28px;
   padding: 0 10px 0 6px;
   color: var(--slax-text-muted);
-  font-weight: 500;
+  font-size: var(--slax-fs-meta);
 }
 
 .heatmap-disclosure-icon {
   --at-apply: 'i-solar:calendar-linear';
   flex: none;
-  width: 16px;
-  height: 16px;
+  width: 18px;
+  height: 18px;
 }
 
 .heatmap-disclosure-label {
   margin-inline-end: auto;
 }
 
-.heatmap-navigation {
+.heatmap-year-navigation {
   display: grid;
   grid-template-columns: minmax(0, 1fr) repeat(2, 28px);
   align-items: center;
@@ -366,7 +351,6 @@ watch([pickerOpen, pickerYear, yearAttempt], async ([open, year], _, onCleanup) 
 }
 
 .heatmap-period {
-  justify-self: start;
   gap: 8px;
   max-width: 100%;
   padding: 0 7px 0 6px;
@@ -397,6 +381,9 @@ watch([pickerOpen, pickerYear, yearAttempt], async ([open, year], _, onCleanup) 
 
 .heatmap-toolbar {
   position: relative;
+  display: flex;
+  align-items: center;
+  min-height: 32px;
   margin-block-end: 8px;
 }
 
@@ -472,17 +459,10 @@ watch([pickerOpen, pickerYear, yearAttempt], async ([open, year], _, onCleanup) 
   background: var(--slax-accent-bg);
 }
 
-.heatmap-note,
 .reading-heatmap :deep(.heatmap-message) {
   margin: 8px 0 0;
   color: var(--slax-text-muted);
   line-height: 1.5;
-}
-
-.heatmap-note {
-  padding-inline: 6px;
-  font-size: var(--slax-fs-tag);
-  text-wrap: balance;
 }
 
 .reading-heatmap :deep(.heatmap-feedback) {
