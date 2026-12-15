@@ -1,6 +1,6 @@
 import { describe, expect, test, vi } from 'vitest'
 import { AigcService } from '@/domain/aigc'
-import { buildChatSystemInstruction, generateOverviewTagsUserPrompt } from '@/const/prompt'
+import { buildChatQuoteContextMessage, buildChatSystemInstruction, generateOverviewTagsUserPrompt } from '@/const/prompt'
 
 describe('AIGC prompts', () => {
   test('puts article content in the system instruction', () => {
@@ -67,5 +67,41 @@ describe('AIGC prompts', () => {
     )
     expect(messages.at(-1)?.parts?.[0]?.text).toContain('latest question')
     expect(messages.at(-1)?.parts?.[0]?.text).not.toContain('article body')
+  })
+
+  describe('quote context', () => {
+    const run = async (quote: any[], quoteContext?: string) => {
+      const client = { registerTools: vi.fn(), chatStream: vi.fn().mockResolvedValue(undefined) }
+      const service = new AigcService((() => client) as never)
+      Object.assign(service as any, { wr: { write: vi.fn().mockResolvedValue(undefined) } })
+      const messages = [{ role: 'user', parts: [{ text: 'what does it mean?' }] }] as any
+      const ctx = { get: vi.fn((key: string) => (key === 'ai_lang' ? 'en' : undefined)), env: {} }
+      await service.chatRawContentText(ctx as never, 'article body', 'what does it mean?', messages, quote, quoteContext)
+      return client.chatStream.mock.calls[0][0]
+    }
+    const textQuote = [{ type: 'text', content: 'trite' }]
+    const imageQuote = [{ type: 'image_base64', content: 'data:image/png;base64,iVBORw0KGgo=', mimeType: 'image/png' }]
+
+    test.each([undefined, '', '   '])('keeps model input unchanged when context is %j', async context => {
+      expect(await run(textQuote, context)).toEqual(await run(textQuote))
+      expect(await run(textQuote)).toEqual([
+        { role: 'user', parts: [{ text: 'trite' }] },
+        { role: 'user', parts: [{ text: expect.stringContaining('what does it mean?') }] }
+      ])
+    })
+
+    test('labels the selection and its sentence context', async () => {
+      const input = await run(textQuote, 'It sounds obvious, almost trite.')
+      expect(input).toEqual([
+        { role: 'user', parts: [{ text: buildChatQuoteContextMessage('trite', 'It sounds obvious, almost trite.') }] },
+        { role: 'user', parts: [{ text: expect.stringContaining('what does it mean?') }] }
+      ])
+      expect(input[0].parts[0].text).toContain('<selected_text>\ntrite\n</selected_text>')
+      expect(input[0].parts[0].text).toContain('<sentence_context>\nIt sounds obvious, almost trite.\n</sentence_context>')
+    })
+
+    test('ignores context when the quote has only images', async () => {
+      expect(await run(imageQuote, 'It sounds obvious, almost trite.')).toEqual(await run(imageQuote))
+    })
   })
 })

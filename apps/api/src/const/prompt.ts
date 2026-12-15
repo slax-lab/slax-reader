@@ -73,6 +73,16 @@ ${query}
 </user_query>`
 }
 
+export function buildChatQuoteContextMessage(selection: string, context: string): string {
+  return `The user selected the text in <selected_text> from the article. It is the subject of the request. <sentence_context> holds the full sentence(s) containing the selection. Answer about the selected text, using the sentence only as context.
+<selected_text>
+${selection}
+</selected_text>
+<sentence_context>
+${context}
+</sentence_context>`
+}
+
 export const generateOverviewTagsPrompt = function (title: string, content: string, byline: string) {
   return `你是一个专业的内容分析专家，你总是很擅长根据文章在标签列表中挑选出最合适的几个：
 
