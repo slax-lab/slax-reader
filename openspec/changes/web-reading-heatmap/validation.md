@@ -30,6 +30,8 @@ Chromium ran the Web heatmap components and a real browser PowerSync SQLite data
 
 In Chromium with 50,000 synthetic bookmark rows, seven bounded queries per range used the same candidate dates and returned the same rows before and after the Web index. The median query time for the month fell from 77.7 ms to 1.4 ms across 81 candidate rows. The median for the year fell from 89.2 ms to 15.0 ms across 4,762 candidates. SQLite's query plan changed from a scan of the PowerSync backing table to an index range search. These are local measurements from a single machine.
 
+In the seeded Chromium preview, changing an unarchived bookmark's title still ran one local month query. Before the follow-up, the unchanged result rebuilt all 31 date labels and their formatters. After the follow-up, it rebuilt zero labels and created zero formatters. Archiving, moving the archive date to another day in the same month, and clearing the archive date each updated the correct labels, reusing the same formatter. Switching months opened a new watch, and collapsing the calendar released it.
+
 ## Sidebar redesign
 
 - Claude Opus 5.5 reviewed the first-pass calendar and month picker screenshots, component styles, and Web design contract. The review identified the boxed panel, wrapped weekday labels, and conflicting states as the main issues. The redesign uses the existing sidebar spacing and a separator, square day targets, and separate treatments for hover, today, selection, and keyboard focus.

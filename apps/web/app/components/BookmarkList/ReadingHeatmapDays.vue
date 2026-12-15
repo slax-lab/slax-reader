@@ -73,13 +73,9 @@ const weekdays = computed(() => {
 const dayDate = (day: number) => new Date(props.year, props.month, day)
 const isToday = (day: number) => dayDate(day).getTime() === props.today.getTime()
 const isFuture = (day: number) => dayDate(day) > props.today
-const dayLabel = (day: number, count: number) => {
-  const date = new Intl.DateTimeFormat(locale.value, {
-    month: 'short',
-    day: 'numeric'
-  }).format(dayDate(day))
-  return t('component.reading_heatmap.day_count', { date, count })
-}
+const dayFormatter = computed(() => new Intl.DateTimeFormat(locale.value, { month: 'short', day: 'numeric' }))
+const dayLabel = (day: number, count: number) =>
+  t('component.reading_heatmap.day_count', { date: dayFormatter.value.format(dayDate(day)), count })
 const selectDay = (day: number) => {
   selected.value = day
   emit('select')

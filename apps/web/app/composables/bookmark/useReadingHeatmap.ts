@@ -38,7 +38,11 @@ export const useReadingHeatmapMonth = (year: number, month: number) => {
   const end = new Date(year, month + 1, 1)
   const days = new Date(year, month + 1, 0).getDate()
   const { data, isLoading, error } = useQuery<ArchiveDateRow>(archiveDatesSql, archiveDateParams(start, end))
-  const counts = computed(() => countArchives(data.value, start, end, Array<number>(days).fill(0), date => date.getDate() - 1))
+  const counts = computed<number[]>(previous => {
+    const next = countArchives(data.value, start, end, Array<number>(days).fill(0), date => date.getDate() - 1)
+    // PowerSync re-runs the query for any change to the bookmarks table.
+    return previous && next.every((count, index) => count === previous[index]) ? previous : next
+  })
   return { counts, isLoading, error }
 }
 
