@@ -4,7 +4,7 @@ Readers want to see how their archived reading is distributed across days and mo
 
 ## What Changes
 
-- Add Reading trail, a collapsible archive calendar below the desktop library navigation, and an account-scoped visibility switch in Web Preferences.
+- Add Reading calendar, a collapsible archive calendar below the desktop library navigation, and an account-scoped visibility switch in Web Preferences.
 - Show five intensity levels for both daily and monthly counts. Selecting the current month label opens the anchored month picker, which supports switching years.
 - Count currently archived, non-deleted bookmarks by the local calendar date of their PowerSync `archived_at` value. Reuse the existing Q9 first-party events for clicks and 300 ms mouse hover.
 
@@ -39,3 +39,9 @@ On 2026-12-11, the change requester accepted the implemented Web UI after review
 On 2026-12-15, the requester asked to align the heading with the library navigation, remove the inline month arrows and footer note, and show stronger daily colors starting at three bookmarks.
 
 The requester accepted these changes in the full local bookmarks page on 2026-12-15.
+
+On 2026-12-15, the change requester approved implementing the interactive sidebar module after trying the seeded preview. The preview showed the navigation-height collapsed row, the shared expanded surface, date selection, the month picker, the light, dark, and e-ink modes, and the desktop visibility boundary. The requester asked the whole surface to follow pointer hover, then approved the 200 ms ease-in-out disclosure and the softer hover tint. The redesign restyles the shared surface for existing calendar states.
+
+The requester refined the module so its shared hover tint follows the heading button rather than the entire pointer area. Moving into the calendar restores the normal module surface.
+
+On 2026-12-15 the requester chose the UI name Reading calendar (阅读日历) and authorized publishing the module and updated screenshots in the existing pull request.

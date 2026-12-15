@@ -18,6 +18,15 @@ The Web library SHALL display a five-level reading heatmap by default below the 
 
 The library SHALL support selecting a day to see its count. Selecting the displayed month label SHALL open an anchored picker with 12 color-coded month totals and year navigation. Readers SHALL be able to collapse the calendar and control visibility in Preferences per account on the current browser.
 
+#### Scenario: Folding the Reading calendar module
+
+- **WHEN** the reader collapses Reading calendar
+- **THEN** the heading matches the other desktop navigation rows in height
+- **WHEN** the reader expands Reading calendar
+- **THEN** the heading and calendar appear on one shared surface
+- **AND** hovering the heading button tints the entire surface
+- **AND** moving the pointer off the heading button restores the normal surface, including when it moves into the calendar
+
 #### Scenario: Comparing months
 
 - **WHEN** the reader opens the month picker or changes its year

@@ -322,8 +322,8 @@
   },
   "component": {
     "reading_heatmap": {
-      "title": "Reading trail",
-      "show_setting": "Show reading trail",
+      "title": "Reading calendar",
+      "show_setting": "Show reading calendar",
       "loading": "Loading archive activity…",
       "unavailable": "Archive activity is unavailable.",
       "error": "Could not load archive activity.",

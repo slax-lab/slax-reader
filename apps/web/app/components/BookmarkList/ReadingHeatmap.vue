@@ -1,5 +1,5 @@
 <template>
-  <section class="reading-heatmap" :aria-label="t('component.reading_heatmap.title')">
+  <section class="reading-heatmap" :class="{ expanded }" :aria-label="t('component.reading_heatmap.title')">
     <h2 class="heatmap-heading">
       <button class="heatmap-disclosure" type="button" :aria-expanded="expanded" :aria-controls="expanded ? calendarId : undefined" @click="toggle">
         <span class="heatmap-disclosure-icon" aria-hidden="true"></span>
@@ -265,11 +265,23 @@ watch([pickerOpen, pickerYear, yearAttempt], async ([open, year], _, onCleanup) 
 
 <style scoped>
 .reading-heatmap {
-  --slax-heatmap-gutter: 24px;
-  --slax-heatmap-disclosure-duration: 250ms;
+  --slax-heatmap-gutter: 16px;
+  --slax-heatmap-disclosure-duration: var(--slax-dur-normal);
   margin: 0 var(--slax-heatmap-gutter) 24px;
+  border-radius: var(--slax-radius-sm);
+  outline: 1px solid transparent;
+  outline-offset: -1px;
   color: var(--slax-text);
   font-size: var(--slax-fs-aux);
+}
+
+.reading-heatmap.expanded {
+  background-color: var(--slax-surface-solid);
+  outline-color: var(--slax-border);
+}
+
+.reading-heatmap:has(.heatmap-disclosure:hover) {
+  background-color: color-mix(in srgb, var(--slax-surface-solid), var(--slax-accent) 3%);
 }
 
 .heatmap-heading {
@@ -301,7 +313,7 @@ watch([pickerOpen, pickerYear, yearAttempt], async ([open, year], _, onCleanup) 
   border-radius: var(--slax-radius-sm);
 }
 
-.reading-heatmap :is(.heatmap-disclosure, .heatmap-step, .heatmap-period):not(:disabled):hover,
+.reading-heatmap :is(.heatmap-step, .heatmap-period):not(:disabled):hover,
 .reading-heatmap .heatmap-period[aria-expanded='true'] {
   background: var(--slax-accent-bg);
   color: var(--slax-text);
@@ -312,10 +324,15 @@ watch([pickerOpen, pickerYear, yearAttempt], async ([open, year], _, onCleanup) 
   align-items: center;
   gap: 12px;
   width: 100%;
-  min-height: 28px;
-  padding: 0 10px 0 6px;
+  min-height: 38px;
+  padding: 0 14px;
   color: var(--slax-text-muted);
   font-size: var(--slax-fs-meta);
+  line-height: normal;
+}
+
+.reading-heatmap .heatmap-disclosure:hover {
+  color: var(--slax-text);
 }
 
 .heatmap-disclosure-icon {
@@ -486,6 +503,13 @@ watch([pickerOpen, pickerYear, yearAttempt], async ([open, year], _, onCleanup) 
 
 .heatmap-panel-body {
   min-height: 0;
+  padding-inline: 8px;
+}
+
+.heatmap-panel-body::after {
+  content: '';
+  display: block;
+  height: 12px;
 }
 
 .heatmap-calendar-leave-active {
@@ -509,6 +533,12 @@ html:is([data-slax-theme='dark'], [data-slax-theme='eink']) .reading-heatmap {
 
 /* The document theme selector must stay outside Vue's scoped compilation. */
 @media (prefers-reduced-motion: no-preference) {
+  html:not([data-slax-theme='eink']) .reading-heatmap {
+    transition:
+      background-color var(--slax-heatmap-disclosure-duration) ease-in-out,
+      outline-color var(--slax-heatmap-disclosure-duration) ease-in-out;
+  }
+
   html:not([data-slax-theme='eink']) .reading-heatmap:is(.heatmap-visibility-enter-active, .heatmap-visibility-leave-active) {
     overflow: hidden;
     transition:
