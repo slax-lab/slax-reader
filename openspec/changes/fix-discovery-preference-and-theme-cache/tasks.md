@@ -12,3 +12,4 @@
 
 - [x] 3.1 Run the API and Web unit tests, the Web type check, the API layer architecture test, and `openspec validate --all --strict`
 - [x] 3.2 In a running Web environment, render `/discovery` anonymously with and without a dark theme cookie and confirm the payload preference differs, so the key must vary by theme; record the results in `validation.md`
+- [x] 3.3 Obtain the change requester's hands-on acceptance of the `/discovery` behavior and record it in `validation.md`

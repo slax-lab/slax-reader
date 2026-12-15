@@ -39,8 +39,11 @@ A local proxy stood in for the edge copy: it served a fixed captured `/discovery
 
 So a mismatched copy does not cause a visible wrong-theme flash: the inline color-mode script sets the `<html>` attributes from the cookie before hydration, and the client plugin's value watcher is registered after the payload preference is applied. What it does cause is a transient overwrite of the visitor's stored theme preference and a wrong color-mode state during hydration. A visitor who leaves within that window keeps the wrong theme. The theme-aware key removes this.
 
+## Human hands-on acceptance
+
+daguang (change requester), 2026-12-15 18:05 CST, in a local browser against the running environment above: opened `/discovery` through both proxies with a dark theme cookie and compared the mismatched copy (port 3124) with the matching copy (port 3125). Accepted as is; nothing was adjusted.
+
 ## Not verified
 
 - The Cloudflare edge cache (`caches.default`) is not available in the Nuxt dev server, so the store, hit and bypass paths were exercised only through unit tests with a stubbed cache, and the browser run substituted a local proxy for it.
-- Human hands-on acceptance: pending. The browser run shows no change to the rendered page, so whether this counts as a UI-visible change under `DESIGN.md` §10.2 is the reviewer's decision.
 - The API change was not exercised against a running API with real Vectorize, because a failure of one preference read cannot be induced there on demand.
