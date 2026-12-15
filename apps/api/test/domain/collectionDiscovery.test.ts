@@ -246,6 +246,33 @@ describe('Discover shared pool', () => {
     expect(readUser.mock.calls.map(call => call[1]).sort()).toEqual(['article', 'collection'])
     expect(viewer.preference.vector).toEqual([0, 1])
   })
+
+  test('keeps the saved-article preference when the Collection preference read fails', async () => {
+    const readUser = vi.fn().mockImplementation(async (_id: number, kind: string) => {
+      if (kind === 'collection') throw new Error('down')
+      return [0, 1]
+    })
+    const viewer = await new ContentRecommendationService(db, vectors({ readUser })).discoveryViewer(1)
+    expect(viewer.preference).toEqual({ vector: [0, 1], failed: false })
+  })
+
+  test('falls back to the Collection preference when the saved-article read fails', async () => {
+    const readUser = vi.fn().mockImplementation(async (_id: number, kind: string) => {
+      if (kind === 'article') throw new Error('down')
+      return [1, 0]
+    })
+    const viewer = await new ContentRecommendationService(db, vectors({ readUser })).discoveryViewer(1)
+    expect(viewer.preference).toEqual({ vector: [1, 0], failed: false })
+  })
+
+  test('reports a failure, not a cold start, when a read fails and nothing usable remains', async () => {
+    const readUser = vi.fn().mockImplementation(async (_id: number, kind: string) => {
+      if (kind === 'article') throw new Error('down')
+      return null
+    })
+    const viewer = await new ContentRecommendationService(db, vectors({ readUser })).discoveryViewer(1)
+    expect(viewer.preference).toEqual({ vector: null, failed: true })
+  })
 })
 
 describe('Discover for a signed-in reader', () => {
