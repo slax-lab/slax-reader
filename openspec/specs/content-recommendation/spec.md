@@ -7,7 +7,7 @@ Preserve bounded Collection recommendations and private vector identity while ke
 
 ### Requirement: Article feed requires a separately supplied public pool
 
-Until an operator-supplied public article pool exists under a separately established contract, article recommendation SHALL return an empty list with reason `no_public_candidates`. It MUST NOT call article ANN, latest/popular candidate queries, candidate hydration or model inference. An ordinary save, starred or published/readable Collection membership, a shared bookmark row, foreign ownership or stale vector metadata MUST NOT supply or authorize that pool. No new pool endpoint, script, automatic admission rule or production cleanup is included in this correction. Article-marker write/filter requirements belong to `vector-v5-runtime`, not a second delta.
+Until an operator-supplied public article pool exists under a separately established contract, article recommendation SHALL return an empty list with reason `no_public_candidates`. It MUST NOT call article ANN, latest/popular candidate queries, candidate hydration or model inference. An ordinary save, starred or published/readable Collection membership, a shared bookmark row, foreign ownership or stale vector metadata MUST NOT supply or authorize that pool. The publisher-account Collections defined by `collection-discovery` are such a contract only for the Discover article stream; they do not supply `/v1/recommendations/articles`, which keeps returning `no_public_candidates`. No new pool endpoint, script, automatic admission rule or production cleanup is included in this correction. Article-marker write/filter requirements belong to `vector-v5-runtime`, not a second delta.
 
 #### Scenario: Published Collection has relevant members
 - **WHEN** an article-feed request arrives without a separately supplied public pool, even with a valid preference and public Collection members
@@ -17,6 +17,10 @@ Until an operator-supplied public article pool exists under a separately establi
 #### Scenario: Old article marker remains in the index
 - **WHEN** a stored article or chunk still has historical recommendable metadata
 - **THEN** it does not admit a public article candidate or trigger cleanup as part of the request
+
+#### Scenario: Publisher Collections exist
+- **WHEN** publisher-account Collections have readable members and a reader requests `/v1/recommendations/articles`
+- **THEN** the result is still empty with `no_public_candidates`, while the Discover article stream lists those members under `collection-discovery`
 
 ### Requirement: Collection recommendation retains its visibility boundary
 
@@ -36,17 +40,35 @@ The paused article consumer MUST NOT collapse `(userId, bookmarkId)` ownership, 
 
 ### Requirement: Preferences and business exclusions remain separate
 
-Article and Collection preference materialization SHALL remain independent; the article-feed pause MUST NOT combine profiles or cancel explicit raw/centered article-preference refresh. Collection recommendation SHALL retain own/subscribed Collection exclusions and truthful missing-preference behavior. Subscription changes MUST NOT create public article candidates. No fabricated zero-vector personalized result is permitted.
+Article-preference materialization and request-time Collection-preference calculation SHALL remain independent; the article-feed pause MUST NOT combine profiles or cancel explicit raw/centered article-preference refresh. Collection recommendation SHALL compute its subscription preference from the requesting user's currently eligible Collection representatives on each request, with the available-input behavior specified by preference-partial-coverage. It SHALL retain own/subscribed Collection exclusions, the existing response shape, raw-vector cosine ranking, MMR and existing feedback behavior. Subscription changes MUST NOT create public article candidates. No fabricated zero-vector personalized result or fallback to an old stored Collection preference is permitted. Recommendation requests SHALL NOT initiate embedding, source repair or vector maintenance.
 
 #### Scenario: Subscription succeeds
-- **WHEN** the user subscribes through the existing Collection action
-- **THEN** the Collection is no longer offered as a new subscription
+- **WHEN** the user subscribes through the existing Collection action and the read observes that relationship
+- **THEN** the Collection is no longer offered as a new subscription and its visible representative participates in the request-local preference
 - **AND** the article feed remains `no_public_candidates` without a separately supplied pool
 
 #### Scenario: No usable preference exists
-- **WHEN** Collection recommendation lacks its relevant preference vector
-- **THEN** it reports its cold-start or empty state truthfully
+- **WHEN** the user has no eligible subscriptions or every eligible Collection vector is absent
+- **THEN** Collection recommendation returns its existing cold-start response without ANN, zero vectors or a stale stored-profile fallback
 - **AND** an article request without a public pool still returns `no_public_candidates` without candidate/model work
+
+#### Scenario: Collection vector changes between requests
+- **WHEN** an eligible subscribed Collection's replacement vector becomes visible before the next request
+- **THEN** that request computes from the replacement without requiring the subscriber to change a subscription or receive a refresh job
+
+#### Scenario: Ranking stays equivalent
+- **WHEN** every eligible subscribed Collection vector is available and eligibility is stable for the request
+- **THEN** the query vector equals an independent full normalized equal-weight sum within floating-point tolerance
+- **AND** candidate scores, admission, previews and diversification use the existing rules
+
+#### Scenario: Recommendation does not amplify writes
+- **WHEN** one user requests Collection recommendations repeatedly
+- **THEN** no subscriber vectors, owner aggregates or preference state are written and no maintenance Workflow is created
+- **AND** the established recommendation-served analytics remain allowed
+
+#### Scenario: One source read fails
+- **WHEN** a Collection-vector read rejects or returns invalid vector data
+- **THEN** the request follows the existing error path instead of returning a fabricated cold-start or partially accumulated successful recommendation list
 
 ### Requirement: Consumers reuse existing actions without new source products
 

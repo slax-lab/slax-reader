@@ -37,7 +37,7 @@ The workflow SHALL select API-related changes through native path filters coveri
 
 ### Requirement: Existing environment and resource identities are preserved
 
-The pipeline SHALL map `dev` to the legacy test installation, `beta` to the existing beta installation, and `main` to the existing production installation. Test SHALL use the legacy test Cloudflare account and databases. Beta and production SHALL retain their existing production-account resources, shared PostgreSQL/logs databases, and shared Browser Worker. Selected configuration MUST preserve existing Worker names, routes, resource IDs, and Durable Object migration history; the pipeline MUST NOT substitute a template, create replacement resources, or bootstrap an existing installation. Missing environment metadata or a configuration/account mismatch MUST fail before remote mutation.
+The pipeline SHALL map `dev` to the legacy test installation, `beta` to the existing beta installation, and `main` to the existing production installation. Test SHALL use the legacy test Cloudflare account and databases. Beta and production SHALL retain their existing production-account resources, shared PostgreSQL/logs databases, and shared Browser Worker. Selected configuration MUST preserve existing Worker names, routes, resource IDs, and Durable Object migration history, and SHALL add the Objects Worker as the only new Worker identity; no existing Durable Object namespace MAY be deleted, except the removed MCP server's `SlaxMcpServer` namespaces in the first five-Worker release; the pipeline MUST NOT substitute a template, create replacement resources, or bootstrap an existing installation. Missing environment metadata or a configuration/account mismatch MUST fail before remote mutation.
 
 #### Scenario: A change is merged into dev
 - **WHEN** the target branch is `dev`
@@ -50,6 +50,10 @@ The pipeline SHALL map `dev` to the legacy test installation, `beta` to the exis
 #### Scenario: Configuration prerequisites are incomplete
 - **WHEN** required configuration, credentials, account identity, or remote target metadata is absent or inconsistent
 - **THEN** the release fails with the missing or invalid prerequisite identified without exposing secret values or beginning remote operations
+
+#### Scenario: Stateless Durable Objects move to the Objects Worker
+- **WHEN** an existing installation runs its first five-Worker release
+- **THEN** the Objects Worker creates its classes, and every existing Durable Object namespace remains in place except the `SlaxMcpServer` namespaces, which that release deletes after Edge stops binding Core's
 
 ### Requirement: Release artifacts are pinned and attributable
 
@@ -69,7 +73,7 @@ Source SHALL be checked out at the qualifying pull request's resulting merged co
 
 ### Requirement: Validation and migrations precede Worker publication
 
-The release SHALL complete dependency installation, configuration validation, generation and four-Worker bundling before opening temporary database access. Lint, type checking and tests SHALL remain in the existing PR CI rather than being repeated during release. After bounded Tunnel listener startup, the existing migration commands SHALL connect to their databases, apply outstanding primary PostgreSQL and logs migrations, and apply remote D1 and fulltext migrations before publishing the Workers. Validation SHALL use generation-only database placeholders; migrations MUST receive the selected environment's real connection values. Every stage MUST stop subsequent release operations on failure. Production-database migrations performed by beta MUST be compatible with currently serving production code.
+The release SHALL complete dependency installation, configuration validation, generation and five-Worker bundling (Edge, Core, AI, Objects and Browser) before opening temporary database access. Lint, type checking and tests SHALL remain in the existing PR CI rather than being repeated during release. After bounded Tunnel listener startup, the existing migration commands SHALL connect to their databases, apply outstanding primary PostgreSQL and logs migrations, and apply remote D1 and fulltext migrations before publishing the Workers. Validation SHALL use generation-only database placeholders; migrations MUST receive the selected environment's real connection values. Every stage MUST stop subsequent release operations on failure. Production-database migrations performed by beta MUST be compatible with currently serving production code.
 
 #### Scenario: A release completes normally
 - **WHEN** validation, Tunnel startup and database migration connections succeed

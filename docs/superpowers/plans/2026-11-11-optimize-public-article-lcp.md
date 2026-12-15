@@ -8,7 +8,7 @@
 
 **Tech Stack:** Nuxt 4 / Vue 3, TypeScript, Cloudflare Workers HTMLRewriter and Cache API, R2, existing API repositories, Vitest, real Chromium and Safari/iOS verification.
 
-**Spec:** [OpenSpec design](../../../openspec/changes/optimize-public-article-lcp/design.md), [public article delivery](../../../openspec/changes/optimize-public-article-lcp/specs/public-article-delivery/spec.md), [image proxy reuse](../../../openspec/changes/optimize-public-article-lcp/specs/image-proxy-reuse/spec.md).
+**Spec:** [OpenSpec design](../../../openspec/changes/archive/2026-12-15-optimize-public-article-lcp/design.md), [public article delivery](../../../openspec/changes/archive/2026-12-15-optimize-public-article-lcp/specs/public-article-delivery/spec.md), [image proxy reuse](../../../openspec/changes/archive/2026-12-15-optimize-public-article-lcp/specs/image-proxy-reuse/spec.md).
 
 ## Global Constraints
 
@@ -45,7 +45,7 @@
 
 ### Task 1: Establish comparable traces and a field denominator
 
-**Files:** Create `openspec/changes/optimize-public-article-lcp/validation.md`; add synthetic fixtures under `apps/web/tests/fixtures/article-loading/`; modify existing timing callbacks in `apps/api/src/handler/http/contentHandler.ts`, `apps/api/src/domain/orchestrator/content.ts`, `apps/web/server/utils/loadContent.ts` and `apps/web/server/middleware/share-cache.ts` only as needed for stage attribution.
+**Files:** Create `openspec/changes/archive/2026-12-15-optimize-public-article-lcp/validation.md`; add synthetic fixtures under `apps/web/tests/fixtures/article-loading/`; modify existing timing callbacks in `apps/api/src/handler/http/contentHandler.ts`, `apps/api/src/domain/orchestrator/content.ts`, `apps/web/server/utils/loadContent.ts` and `apps/web/server/middleware/share-cache.ts` only as needed for stage attribution.
 
 **Interfaces:** Consume existing `recordTiming(step: string, durationMs: number)` and beta `Server-Timing`; produce a dated evidence table and frozen family URL manifest for every later task.
 
