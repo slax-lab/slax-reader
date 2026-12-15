@@ -233,6 +233,7 @@
 <script lang="ts" setup>
 import BookmarkArticleLocalFirst from '@/components/Article/BookmarkArticleLocalFirst.vue'
 import SnapshotMobileNotesEntry from '@/components/Snapshot/SnapshotMobileNotesEntry.vue'
+import ReaderAppearanceDialog from '~/components/Article/ReaderAppearanceDialog.vue'
 import BookmarkCaptureRecovery from '~/components/BookmarkList/BookmarkCaptureRecovery.vue'
 import ThemeSwitcher from '~/components/global/ThemeSwitcher.vue'
 import SnapshotDetailLayout from '~/components/Layouts/SnapshotDetailLayout.vue'
@@ -244,8 +245,6 @@ import SnapshotCommentComposer from '~/components/Snapshot/SnapshotCommentCompos
 import SnapshotCommentList from '~/components/Snapshot/SnapshotCommentList.vue'
 import SnapshotForkButton from '~/components/Snapshot/SnapshotForkButton.vue'
 import SnapshotLocalDetail, { type SnapshotLocalSources } from '~/components/Snapshot/SnapshotLocalDetail.vue'
-import ReaderAppearanceDialog from '~/components/Article/ReaderAppearanceDialog.vue'
-import { hasReaderProse, useReaderAppearance } from '~/composables/useReaderAppearance'
 import SnapshotMoreMenu, { type MoreMenuAction } from '~/components/Snapshot/SnapshotMoreMenu.vue'
 import SnapshotPanelLoading from '~/components/Snapshot/SnapshotPanelLoading.vue'
 import SnapshotRightEdgeToolbar from '~/components/Snapshot/SnapshotRightEdgeToolbar.vue'
@@ -262,6 +261,7 @@ import { sortBookmarkTags } from '@/utils/tags'
 import { youtubeArticleView as pickYoutubeArticleView, youtubeBodyHasArticle as bodyHasYoutubeArticle } from '@/utils/youtubeBody'
 import { tokenFingerprint } from '~/utils/accountContext'
 import { httpOriginalUrl } from '~/utils/bookmarkSource'
+import { pickInitialPanel } from '~/utils/initialPanel'
 import type { PdfTitlePreview } from '~/utils/pdfPreview'
 import { pdfTitlePreview } from '~/utils/pdfPreview'
 import { cancelReaderRestore, shouldScrollReaderToTop } from '~/utils/readerStartup'
@@ -287,6 +287,7 @@ import Toast, { ToastType } from '~/components/Toast'
 import { useBookmark } from '~/composables/bookmark/useBookmark'
 import { useCommentPanel } from '~/composables/useCommentPanel'
 import { isLocallyFirstStar, useFirstStarCollectionCue } from '~/composables/useFirstStarCollectionDiscovery'
+import { hasReaderProse, useReaderAppearance } from '~/composables/useReaderAppearance'
 import { useShareCollectInfo } from '~/composables/useShareCollectInfo'
 import { useSnapshotLayout } from '~/composables/useSnapshotLayout'
 import type { IconKey } from '~/icons/registry'
@@ -882,7 +883,7 @@ const { panelOpen, panelWidth, isH5 } = useSnapshotLayout()
 const { shouldAutoOpen, markOpened, markClosed } = useSidePanelPreference()
 
 // 有划线→评论
-// 否则 owner+Pro 直开 AI；visitor/非 Pro 仅有 outline 才展开
+// 否则 owner+Pro 直开 AI；visitor/非 Pro 仅有 outline 才展开；Transcript/Chat 不自动开
 const autoDecided = ref(false)
 const decideInitialPanel = () => {
   if (autoDecided.value || activePanel.value !== null || !tasksReady.value || isH5.value) return // 待初始任务完成
@@ -890,15 +891,8 @@ const decideInitialPanel = () => {
   autoDecided.value = true
   // 用户收起过，或窗口放不下正文 + 面板，就不自动展开
   if (!shouldAutoOpen(window.innerWidth, panelWidth.value)) return
-  if (isYoutube.value) {
-    activePanel.value = 'transcript'
-  } else if (hasMarks.value) {
-    activePanel.value = 'comment'
-  } else if (isOwner.value && isPro.value) {
-    activePanel.value = 'ai'
-  } else if (hasOutline.value) {
-    activePanel.value = 'ai'
-  }
+  const panel = pickInitialPanel({ hasMarks: hasMarks.value, isOwner: isOwner.value, isPro: isPro.value, hasOutline: hasOutline.value })
+  if (panel) activePanel.value = panel
 }
 // 划线加载完补判
 watch(
