@@ -18,13 +18,6 @@ Web and Mobile SHALL offer a localized, labeled size control in the HTML article
 - **THEN** the article-top overview excerpt changes its text size and line height with the prose
 - **AND** the expanded overview retains its existing typography.
 
-#### Scenario: Change text size and typeface independently
-
-- **WHEN** a reader opens Reading appearance on desktop Web, narrow Web, iOS or Android
-- **THEN** they can choose Small, Standard or Large text and Original, Serif or Sans serif type
-- **AND** Small and Large render smaller and larger prose than Standard, respectively
-- **AND** changing either choice preserves the other.
-
 ### Requirement: Appearance is a local preference with a reversible default
 
 The reader SHALL remember the selected size across eligible articles and restarts within the current browser or device's preference scope. Standard SHALL preserve the existing original size. Restore defaults SHALL clear the size override.
@@ -65,9 +58,3 @@ The settings SHALL apply to the local view of prose in personal and shared HTML 
 
 - **WHEN** a reader with a custom text size opens the library or a fixed-layout PDF
 - **THEN** the library, PDF pages, and Mobile PDF overview retain their original appearance, and the PDF reader excludes the HTML text size control.
-
-#### Scenario: Change typography on a public Web article
-
-- **WHEN** a reader changes typography on a public article without signing in
-- **THEN** the open article displays the selected typography in that browser, including in an application-owned isolated article document when used
-- **AND** the published content and other readers' views retain their previous typography.

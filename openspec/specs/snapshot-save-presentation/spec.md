@@ -46,15 +46,6 @@ The public reader SHALL explain that saving lets the reader return to the articl
 - **WHEN** a status check temporarily fails after admission
 - **THEN** the page retains the accepted processing state and can reconcile it without resubmitting the copy
 
-#### Scenario: Desktop help and email toast
-
-- **WHEN** the desktop saved button is hovered or focused
-- **THEN** a tooltip below the button identifies the saved-articles destination
-- **WHEN** the current save is confirmed and its admission scheduled a receipt
-- **THEN** a brief email toast replaces the desktop tooltip, or the mobile confirmation adds the email line, using the current account’s cached email or generic fallback copy
-- **WHEN** the desktop email toast expires
-- **THEN** the saved button still offers its hover and focus help
-
 ### Requirement: Accessible theme-aware visual treatment
 
 The desktop header SHALL give the action primary emphasis. At widths of 768px and below a single non-modal bottom card SHALL provide the primary action, account for safe-area insets and preserve access to article content and related controls. Controls SHALL have a minimum 44px hit area, visible keyboard focus and full localized text.

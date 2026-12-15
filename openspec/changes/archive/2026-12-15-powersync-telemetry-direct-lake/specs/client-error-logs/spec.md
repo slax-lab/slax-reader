@@ -93,18 +93,6 @@ Each environment SHALL have one client ingestion stream and one pipeline that ad
 - **WHEN** a valid record that occurred several days after the pipeline was created is sent
 - **THEN** it is stored
 
-#### Scenario: A Mobile record reaches the Web pipeline
-- **WHEN** a record with `app=ios` or `android` is sent to the Web endpoint
-- **THEN** it is not stored
-
-#### Scenario: A Web record reaches the Mobile pipeline
-- **WHEN** a record with `app=web` is sent to a Mobile endpoint
-- **THEN** it is not stored
-
-#### Scenario: A Mobile record carries a page URL
-- **WHEN** a record with `app=ios` and a non-NULL `page_url` is sent to a Mobile endpoint
-- **THEN** it is not stored
-
 #### Scenario: A record has an unknown kind
 - **WHEN** a record with a kind outside the pipeline's list is sent
 - **THEN** it is not stored
@@ -112,7 +100,3 @@ Each environment SHALL have one client ingestion stream and one pipeline that ad
 #### Scenario: A Web API failure reaches the Web pipeline
 - **WHEN** a valid Web record with `kind=network` is sent to its environment's Web endpoint
 - **THEN** it is stored
-
-#### Scenario: Both clients write in one environment
-- **WHEN** the Web pipeline stores a Web record and the Mobile pipeline stores a Mobile record
-- **THEN** both rows are queryable from `client_errors.errors`, the Mobile row has `page_url` NULL, and the Web row keeps its Web `page_url`
