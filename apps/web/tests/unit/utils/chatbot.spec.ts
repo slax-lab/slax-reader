@@ -58,7 +58,7 @@ vi.mock('@commons/frontend-utils/json', () => ({ partialParse: partialParseMock 
 
 // 注意：不 mock @commons/frontend-utils/decoder（spec §3.2 决议直接用真实 LineDecoder + SSEDecoder）
 
-import { ChatBot, ChatParamsType, ChatResponseType } from '~~/app/utils/chatbot'
+import { buildQuoteContext, ChatBot, ChatParamsType, ChatResponseType } from '~~/app/utils/chatbot'
 
 import type { QuoteData } from '~/components/Chat/type'
 
@@ -872,5 +872,27 @@ describe('chat — 终止兜底与失败可见性', () => {
     await vi.advanceTimersByTimeAsync(50_000)
 
     expect(signal.aborted).toBe(false)
+  })
+})
+
+describe('ChatBot chat — sentence context', () => {
+  const withContext: QuoteData = { source: {}, data: [{ type: 'text', content: 'trite' }], context: { before: 'It sounds obvious, almost ', after: '.' } }
+
+  it('buildQuoteContext joins context around the selected text, and is undefined without context', () => {
+    expect(buildQuoteContext(withContext)).toBe('It sounds obvious, almost trite.')
+    expect(buildQuoteContext({ source: {}, data: [{ type: 'text', content: 'trite' }] })).toBeUndefined()
+    expect(buildQuoteContext({ source: {}, data: [{ type: 'image', content: 'x' }], context: { before: 'a', after: 'b' } })).toBeUndefined()
+  })
+
+  it('sends quote_context only when the quote carries context', async () => {
+    const bot = new ChatBot({ bookmarkId: 1 }, vi.fn())
+    await bot.chat({ type: ChatParamsType.CONTENT, content: 'meaning?', quote: withContext })
+    const body = (mockStream.mock.calls.at(-1) as unknown as [{ body: Record<string, unknown> }])[0].body
+    expect(body.quote).toEqual([{ type: 'text', content: 'trite' }])
+    expect(body.quote_context).toBe('It sounds obvious, almost trite.')
+
+    await bot.chat({ type: ChatParamsType.CONTENT, content: 'meaning?', quote: { source: {}, data: [{ type: 'text', content: 'trite' }] } })
+    const plain = (mockStream.mock.calls.at(-1) as unknown as [{ body: Record<string, unknown> }])[0].body
+    expect('quote_context' in plain).toBe(false)
   })
 })

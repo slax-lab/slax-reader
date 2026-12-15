@@ -92,6 +92,8 @@ export type QuoteData = {
     paths?: MarkPathItem[]
   }
   data: { type: 'image' | 'text'; content: string }[]
+  /** Text completing a text selection to whole sentences, for Chat context */
+  context?: { before: string; after: string }
 }
 
 /**

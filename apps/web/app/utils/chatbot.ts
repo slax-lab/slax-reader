@@ -89,6 +89,16 @@ async function buildQuotePayload(quote?: QuoteData): Promise<QuotePayloadItem[] 
   )
 }
 
+/** Full sentence text around a quoted text selection, or undefined when the quote carries no context. */
+export function buildQuoteContext(quote?: QuoteData): string | undefined {
+  if (!quote?.context) return undefined
+  // Same separator the server uses when it joins quote text items
+  const selected = quote.data.filter(item => item.type === 'text').map(item => item.content).join('\n')
+  if (!selected) return undefined
+  const sentence = `${quote.context.before}${selected}${quote.context.after}`.trim()
+  return sentence || undefined
+}
+
 /** How long the client waits for any stream data before giving up on the response. */
 const CHAT_READ_IDLE_TIMEOUT_MS = 60_000
 
@@ -386,6 +396,7 @@ export class ChatBot {
 
   private createMessages(params: ChatParams, quotePayload?: QuotePayloadItem[]) {
     if (params.type === ChatParamsType.CONTENT) {
+      const quoteContext = buildQuoteContext(params.quote)
       const messages: { role: 'user' | 'assistant'; content: string }[] = []
       if (params.history) {
         params.history.forEach(history => {
@@ -401,6 +412,7 @@ export class ChatBot {
         ...(this.collection ? { collection_code: this.collection.code, cb_id: this.collection.cbId } : {}),
         messages,
         quote: quotePayload && quotePayload.length > 0 ? quotePayload : undefined,
+        ...(quotePayload && quotePayload.length > 0 && quoteContext ? { quote_context: quoteContext } : {}),
         platform: this.getPlatform(),
         ...(this.model ? { model: this.model } : {})
       }
