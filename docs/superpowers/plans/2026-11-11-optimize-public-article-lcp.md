@@ -8,7 +8,7 @@
 
 **Tech Stack:** Nuxt 4 / Vue 3, TypeScript, Cloudflare Workers HTMLRewriter and Cache API, R2, existing API repositories, Vitest, real Chromium and Safari/iOS verification.
 
-**Spec:** [OpenSpec design](../../../openspec/changes/optimize-public-article-lcp/design.md), [public article delivery](../../../openspec/changes/optimize-public-article-lcp/specs/public-article-delivery/spec.md), [image proxy reuse](../../../openspec/changes/optimize-public-article-lcp/specs/image-proxy-reuse/spec.md).
+**Spec:** [OpenSpec design](../../../openspec/changes/archive/2026-12-15-optimize-public-article-lcp/design.md), [public article delivery](../../../openspec/changes/archive/2026-12-15-optimize-public-article-lcp/specs/public-article-delivery/spec.md), [image proxy reuse](../../../openspec/changes/archive/2026-12-15-optimize-public-article-lcp/specs/image-proxy-reuse/spec.md).
 
 ## Global Constraints
 

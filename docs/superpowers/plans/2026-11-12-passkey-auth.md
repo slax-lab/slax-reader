@@ -8,7 +8,7 @@
 
 **Tech Stack:** TypeScript, Prisma/PostgreSQL, Upstash Redis, SimpleWebAuthn, Vue/Nuxt and existing Swift/Kotlin Expo modules.
 
-**Spec:** openspec/changes/add-passkey-auth/design.md and specs/passkey-authentication/spec.md.
+**Spec:** openspec/changes/archive/2026-12-15-add-passkey-auth/design.md and specs/passkey-authentication/spec.md.
 
 ## Global Constraints
 

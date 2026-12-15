@@ -117,3 +117,41 @@ REST tag edits SHALL preserve pending additions or the current tag association w
 #### Scenario: Tags are read-only
 - **WHEN** a read-only bookmark is displayed during REST fallback
 - **THEN** fallback does not expose or execute tag mutation actions
+
+### Requirement: Clarify what the tag confirmation button counts
+
+The Web experience SHALL label the idle action Done and label pending additions with their count. Keep existing tags visibly attached.
+
+#### Scenario: Reopen an edited article
+
+- **WHEN** an article already has a tag and its editor is reopened
+- **THEN** the attached tag is marked and the confirmation control says Done without a zero count
+
+#### Scenario: Select two additions
+
+- **WHEN** the reader selects two more tags and confirms
+- **THEN** the control describes two additions and reopening shows all three attached
+
+#### Scenario: Failed write
+
+- **WHEN** the addition fails while the editor is open
+- **THEN** the pending selections remain visible and retryable
+
+### Requirement: Offer an existing tag when only letter case differs
+
+The Web experience SHALL match existing tag candidates case-insensitively and preserve their display spelling. Prefer attaching an existing tag over creating a case variant.
+
+#### Scenario: Existing tag differs only by case
+
+- **WHEN** Rust exists and a reader types rust
+- **THEN** Rust remains selectable and a create-rust action is absent
+
+#### Scenario: Historical variants
+
+- **WHEN** Rust and RUST already exist and the reader enters a case-equivalent query
+- **THEN** both existing identities can be distinguished and selected, and neither is implicitly merged or newly created
+
+#### Scenario: New name
+
+- **WHEN** no available tag matches the entered name ignoring case
+- **THEN** creation remains available with the spelling the reader supplied

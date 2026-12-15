@@ -40,27 +40,40 @@ The four refresh paths SHALL be added to the existing whitelist. The whitelist p
 
 ### Requirement: Article refresh affects one private article only
 
-`POST /v1/bookmark/vector/refresh` SHALL accept exactly `{user_id, bookmark_id}` with positive safe integer numeric IDs. It SHALL refresh or clean up that private identity using current authoritative state. Its representative and necessary chunks are one logical article target. It MUST NOT refresh the user's preference, another user's article, owned Collections or subscribers. Old relation-ID inputs, optional preference flags, arrays and generic target lists SHALL be rejected.
+`POST /v1/bookmark/vector/refresh` SHALL accept exactly `{user_id, bookmark_id}` with positive safe integers and synchronously process only that private identity using current authoritative state. After native acceptance it SHALL enqueue its receipt on the existing maintenance Workflow for visibility and incremental owner-user/Collection propagation. It MUST NOT re-embed another identity, enumerate subscribers, or claim downstream completion from article acceptance. Invalid bodies remain rejected and dispatch failure remains explicit.
 
 #### Scenario: Two users saved one source
-- **WHEN** the request specifies A's user ID and the shared bookmark ID
-- **THEN** only A's article vector identity is processed, leaving B's vectors and all preferences unchanged
+- **WHEN** the request specifies A's identity
+- **THEN** only A's article is processed and its existing Workflow updates only A's owner projections, leaving B and subscribers unchanged
 
 #### Scenario: Invalid multi-target body
-- **WHEN** the body contains an array of IDs, unknown keys or the superseded user_bookmark_id/preference fields
-- **THEN** the request is rejected before vector processing
+- **WHEN** the body contains arrays, unknown keys or legacy fields
+- **THEN** it is rejected before processing
 
 ### Requirement: Each user preference is refreshed directly by user ID
 
-`POST /v1/bookmark/preference/refresh` and `POST /v1/collection/preference/refresh` SHALL each accept exactly `{user_id}`. The former SHALL refresh only that user's article preference, including its raw and centered records and interest metadata. The latter SHALL refresh only that user's Collection preference. They SHALL aggregate existing eligible source vectors and MUST NOT refresh source articles, Collections, other users or subscription relationships. Empty current histories SHALL clear stale preference records rather than fabricate zero-vector success.
+Both preference endpoints SHALL retain the existing `{user_id}` authentication/body contract. Article-preference refresh SHALL publish the current owner aggregate, bootstrapping absent/legacy state once, without rebuilding initialized history or embedding source articles. Collection-preference refresh remains cleanup-only for the retired legacy record; live subscription preference is calculated on demand. Zero usable inputs SHALL clear stale materialized article projections, never create zero vectors.
 
 #### Scenario: User has no eligible subscriptions
-- **WHEN** the Collection-preference task specifies that user's ID
-- **THEN** it clears any stale Collection preference without needing a surviving subscription row
+- **WHEN** a legacy Collection-preference task is submitted
+- **THEN** it clears only the obsolete materialized record without aggregating subscriptions
 
 #### Scenario: Source vector is missing
-- **WHEN** an eligible article or Collection contribution has no usable vector
-- **THEN** the single preference task reports an explicit missing dependency and does not recursively generate that dependency
+- **WHEN** eligible inputs include missing and valid vectors
+- **THEN** the current aggregate publishes available valid coverage without recursively generating missing sources
+
+#### Scenario: Legacy key is already absent
+- **WHEN** a valid authorized legacy task finds no `u:<userId>:collection` record
+- **THEN** it returns `empty` with the retirement reason and makes no vector mutation
+
+#### Scenario: Legacy deletion is not visible
+- **WHEN** the cleanup delete is accepted but the record is still visible
+- **THEN** the endpoint reports pending and the Workflow uses its existing visibility/retry behavior, not successful completion
+
+#### Scenario: Old Workflow resumes
+- **WHEN** a queued or resumed user/Collection-preference job executes the new implementation
+- **THEN** it executes a retirement-specific step rather than treating a cached historical materialization result as cleanup
+- **AND** it never upserts a subscription preference or refreshes any dependency
 
 ### Requirement: Collection refresh affects one independent Collection only
 
@@ -72,32 +85,56 @@ The four refresh paths SHALL be added to the existing whitelist. The whitelist p
 
 ### Requirement: The caller sends targets sequentially
 
-The operator script SHALL use parameterized bounded read-only enumeration and at most one outstanding HTTP request. The ordered stages SHALL be article, article-preference, Collection and Collection-preference users. Article enumeration SHALL preserve every eligible private user/bookmark pair. Both preference stages SHALL enumerate each active user at most once per stage, including users without current history, and send user IDs directly.
+The operator caller SHALL use parameterized bounded read-only enumeration and at most one outstanding request. Stages remain article, article-preference and Collection; subscription materialization is retired. Existing identities, scope filters and cursor behavior SHALL remain unchanged. An article repair's downstream Workflow does not authorize re-embedding unrelated articles or subscriber fan-out.
 
 #### Scenario: User has many subscriptions
-- **WHEN** the Collection-preference stage processes a user with several subscriptions
-- **THEN** it sends one request for that user, not one request per subscription row
+- **WHEN** subscription materialization is requested
+- **THEN** the retired stage is rejected before data or network access
 
 #### Scenario: Earlier request has not completed
-- **WHEN** a selected task request is still in flight
-- **THEN** the script does not start another HTTP task request
+- **WHEN** a caller request is in flight
+- **THEN** the caller does not start another HTTP task request
+
+#### Scenario: Default bulk refresh
+- **WHEN** the caller runs without a selected stage
+- **THEN** it processes article, article-preference and Collection targets in that order and performs no subscription-stage enumeration or HTTP request
 
 ### Requirement: Scope and failure reporting remain explicit
 
-The caller SHALL support selected stage, owner scope, explicit enumeration IDs, exclusive single-stage cursor and enumeration-only dry-run. Article cursors/selection IDs SHALL be relation enumeration keys while the transmitted target remains the raw user/bookmark pair; preference cursors/IDs SHALL be user IDs, and Collection cursors/IDs SHALL be Collection IDs. The script SHALL distinguish these in help and output. It SHALL obtain the task secret only from environment, report failed/pending targets, continue remaining rows and exit nonzero for incomplete work. It MUST NOT add checkpoints, automatic retries, receipt polling or deployment actions.
+The caller SHALL support selected supported stage, owner scope, explicit enumeration IDs, exclusive single-stage cursor and enumeration-only dry-run. Article cursors/selection IDs SHALL remain relation enumeration keys while transmitted targets remain raw user/bookmark pairs; article-preference cursors/IDs SHALL remain user IDs and Collection cursors/IDs SHALL remain Collection IDs. Explicit `--kind subscription` SHALL fail before database/network access with reason `subscription_preference_on_demand`; help SHALL explain request-time calculation and the cleanup-only legacy endpoint. The script SHALL obtain the task secret only from environment, report failed/pending targets, continue remaining supported rows and exit nonzero for incomplete work. It MUST NOT add checkpoints, automatic retries, receipt polling, live cleanup or deployment actions.
 
 #### Scenario: Dry-run has no task secret
-- **WHEN** the operator performs dry-run with only read-only database configuration
+- **WHEN** the operator performs a supported-stage dry-run with only read-only database configuration
 - **THEN** only enumeration and console output occur, with no HTTP, model or index operation
 
 #### Scenario: Provider rejects a selected article
 - **WHEN** one article task fails
 - **THEN** the script records that target's safe failure, continues later rows and returns a nonzero final exit code
 
+#### Scenario: Retired stage is selected
+- **WHEN** `--kind subscription` is supplied with or without other flags
+- **THEN** the caller reports its retirement and exits nonzero without opening a database connection, loading credentials or sending an HTTP request
+
 ### Requirement: Native outcomes are not overstated
 
-Refresh responses SHALL preserve failed, empty, deleted, written and applicable pending outcomes in the ordinary response envelope. Native write acceptance SHALL not be labelled completed search visibility. Previous login-based route tests and Authorization-Bearer Edge/Core middleware-gate tests MUST NOT be used as evidence for the current whitelist and Controller-entry X-Vector-Refresh-Secret contract. Current acceptance SHALL exercise this revision; historical passing counts SHALL NOT close reopened tasks.
+Refresh responses SHALL preserve failed, empty, deleted, written and applicable pending outcomes in the ordinary response envelope. Native write acceptance SHALL not be labelled completed search visibility. Legacy cleanup results SHALL carry their retirement reason and SHALL NOT be described as materialized Collection preferences. Existing refresh authentication evidence SHALL continue to exercise the whitelist plus Controller-entry X-Vector-Refresh-Secret gate; older login/Bearer-based evidence SHALL not replace it. Historical passing counts SHALL NOT close reopened implementation tasks.
 
 #### Scenario: HTTP success contains failed processing
 - **WHEN** the transport succeeds but the target result is failed or pending
 - **THEN** the operator reports incomplete work rather than counting it as a completed refresh
+
+#### Scenario: Legacy cleanup succeeds
+- **WHEN** the retained endpoint completes cleanup of a legacy subscription-preference record
+- **THEN** its deleted/empty result and retirement reason distinguish cleanup from preference materialization
+
+### Requirement: Article repair converges downstream through the incremental path
+
+An accepted explicit article repair SHALL arrange owner user and Collection maintenance through the existing idempotent Workflow after article visibility. It SHALL NOT require an operator to rebuild the user's entire history separately or enumerate Collection subscribers. A propagation dispatch failure SHALL remain explicit and must not be reported as complete downstream convergence.
+
+#### Scenario: A previously missing member is repaired
+- **WHEN** explicit article repair accepts a new representative
+- **THEN** the existing Workflow verifies it and incrementally updates owner projections without subscriber fan-out
+
+#### Scenario: Repair is repeated
+- **WHEN** the same article repair is submitted again
+- **THEN** current-state maintenance does not add duplicate contribution weight or unnecessarily re-embed unchanged usable sources

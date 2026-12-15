@@ -20,7 +20,7 @@ An article vector SHALL belong to the pair `(userId, bookmarkId)`. Its represent
 
 ### Requirement: Article metadata and native owner filtering are mandatory
 
-Article representatives and chunks SHALL retain numeric `user_id`, string `kind`, numeric `bookmark_id` and numeric `published_at`; representatives SHALL retain numeric `part_count` for chunk cleanup. Article/chunk writes MUST NOT emit `recommendable` or derive public-article admission from Collection membership. An existing article `recommendable` metadata index may remain physically present but SHALL be unused; this correction MUST NOT run production metadata/index cleanup. Collection `recommendable` visibility and filtering SHALL remain unchanged. Private vector queries SHALL retain a native numeric `user_id` equality filter before top-K. The approved unified search below SHALL derive that identity from authentication and revalidate current ownership. Its first contract has no tag filter; existing all-tags guarantees remain unchanged on /v1/bookmark/search. Native vector methods alone do not prove acceptance of the new HTTP/SSE interface. Return-only cleanup metadata MUST NOT require a metadata index without an actual filter use.
+Article representatives and chunks SHALL retain numeric `user_id`, string `kind`, numeric `bookmark_id` and numeric `published_at`; representatives SHALL retain numeric `part_count` for chunk cleanup. Only an article representative owned by a configured publisher SHALL carry `recommendable: true`. Article refresh SHALL use the current allowlist. Chunks SHALL omit the marker. The article feed and its query policy remain independent of the marker. Collection `recommendable` visibility and filtering SHALL remain unchanged. Private vector queries SHALL retain a native numeric `user_id` equality filter before top-K. The approved unified search below SHALL derive that identity from authentication and revalidate current ownership. Its first contract has no tag filter; existing all-tags guarantees remain unchanged on /v1/bookmark/search. Native vector methods alone do not prove acceptance of the new HTTP/SSE interface. Return-only cleanup metadata MUST NOT require a metadata index without an actual filter use.
 
 #### Scenario: Another user's vector is the closest match
 - **WHEN** a personal query is executed for A and B has a higher-scoring private vector
@@ -30,13 +30,17 @@ Article representatives and chunks SHALL retain numeric `user_id`, string `kind`
 - **WHEN** an article is shortened or deleted after more than ten chunks were written
 - **THEN** cleanup uses its actual recorded chunk count and stable private IDs rather than a guessed fixed range
 
+#### Scenario: Publisher and ordinary owner save the same article
+- **WHEN** the normal article writer processes both saves
+- **THEN** only the allowlisted owner's representative carries the marker.
+
 ### Requirement: Fixed bindings preserve existing Worker ownership
 
-The new runtime SHALL use exactly the article, user and Collection Vectorize bindings plus one native maintenance Workflow. AI SHALL own the native Vectorize bindings, with Core and Edge using existing VECTOR RPC. Normal development SHALL use ordinary native configuration and retain remote Vectorize access on local AI; it MUST NOT require an overlay flag, recipe/shard registry, enable switch, account guessing or implicit fallback. Missing configuration SHALL fail explicitly.
+The new runtime SHALL use exactly the article, user and Collection Vectorize bindings plus one native maintenance Workflow. AI SHALL own the native Vectorize bindings, with Core and Edge using existing VECTOR RPC. The Vector Worker SHALL additionally bind the article index natively and only read it, for the semantic retrieval of untagged `/v1/bookmark/search`; it MUST NOT write vectors. Normal development SHALL use ordinary native configuration and retain remote Vectorize access on local AI and local Vector; it MUST NOT require an overlay flag, recipe/shard registry, enable switch, account guessing or implicit fallback. Missing configuration SHALL fail explicitly.
 
 #### Scenario: Normal development starts
 - **WHEN** the operator runs the existing development command with explicitly configured bindings
-- **THEN** the three indexes are reachable through AI without an additional vector-specific flag
+- **THEN** the three indexes are reachable through AI, and the article index through Vector, without an additional vector-specific flag
 
 #### Scenario: Required binding is absent
 - **WHEN** maintenance or deployment lacks a required binding
@@ -44,7 +48,7 @@ The new runtime SHALL use exactly the article, user and Collection Vectorize bin
 
 ### Requirement: Processing reuses complete committed content and truthful outcomes
 
-One maintenance implementation SHALL serve live and bulk work from current committed business state and existing committed content, using the established application resource lifecycle rather than a separate connection graph. Fitting complete text SHALL remain whole; text model/request overflow SHALL cause bounded lossless subdivision rather than arbitrary transfer-page chunks or truncation. Required substantive image/text processing SHALL retain truthful coverage; PDF processing SHALL follow the human-approved size policy of 2026-11-04 below. Missing credentials, invalid embeddings, provider failures and failed mutations MUST NOT become successful empty results. Responses SHALL preserve written, deleted, empty and failed targets. Written SHALL mean native mutation accepted, not ready, fully searchable or globally query-visible. Live and bulk work MUST NOT invent readiness fields or rely on an operator receipt-verification/recovery state machine.
+One maintenance implementation SHALL serve live and bulk work from current committed business state and existing committed content, using the established application resource lifecycle rather than a separate connection graph. Fitting complete text SHALL remain whole; text model/request overflow SHALL cause bounded lossless subdivision rather than arbitrary transfer-page chunks or truncation. Available substantive source processing SHALL retain truthful partial coverage; unavailable optional siblings and explicitly recognized image-content rejections SHALL NOT invalidate valid text or images; PDF processing SHALL follow the human-approved size policy of 2026-11-04 below. Missing credentials, operational provider failures, invalid provider outputs and failed mutations MUST NOT become successful empty results. Confirmed record-local image rejection SHALL be reported as a safe skip while usable contributions proceed. Responses SHALL preserve written, deleted, empty and failed targets. Written SHALL mean native mutation accepted, not ready, fully searchable or globally query-visible. Live and bulk work MUST NOT invent readiness fields or rely on an operator receipt-verification/recovery state machine.
 
 The system SHALL use original PDF byte size from existing source-size metadata to select the path before any original-body read. An original PDF of `<= 8_000_000` bytes SHALL be sent directly to Jina as one PDF input in one request. An original PDF of `> 8_000_000` bytes SHALL instead reuse text already extracted by the preceding pipeline through the existing text-embedding path, without fetching or reading the large original body for vector maintenance. The existing 50 MiB source-upload limit and acceptance SHALL remain unchanged; accepted PDFs above the direct-PDF threshold SHALL use this text fallback. The system MUST NOT split PDF pages, create temporary R2 objects/files, re-OCR, introduce a new parser or lower that upload limit to satisfy vector processing.
 
@@ -83,17 +87,21 @@ Missing or empty preceding-pipeline text for a larger PDF SHALL produce explicit
 - **AND** vector maintenance does not fetch or read the original body, split pages or re-OCR as a fallback
 
 #### Scenario: Required modality or provider fails
-- **WHEN** a required image stage, size-selected PDF/text stage or vector mutation fails
-- **THEN** the target reports failure or explicit incomplete coverage rather than successful empty output
+- **WHEN** a size-selected PDF/text stage, operational image request or vector mutation fails
+- **THEN** the target reports failure or explicit incomplete coverage rather than successful empty output; a recognized optional-image content rejection instead skips only that image when other substantive inputs are usable
 - **AND** an approved large-PDF text-only result never claims full visual modalities
 
 ### Requirement: Current-state maintenance adds no coordination platform
 
-Live hooks and the native Workflow SHALL refresh minimal targets using current authoritative state. Replays SHALL replace deterministic IDs rather than accumulate duplicate contributions. This change MUST NOT add PostgreSQL tables, fields, migrations or triggers, database vector sums, run/item stores, queues, DO locks, leases or compatibility adapters for the discarded draft. Failed dispatch SHALL remain visible and repairable through explicit refresh rather than an invented durable recovery guarantee.
+Live hooks and the native Workflow SHALL refresh minimal targets using current authoritative state. Replays SHALL replace deterministic IDs rather than accumulate duplicate contributions. This change MUST NOT add PostgreSQL vector tables, fields, migrations or triggers, a new coordination platform, run/item stores, queues or leases. Preference state SHALL be stored in the existing API D1 database (`slax_vector_preference_state` and `slax_vector_preference_entry`, keyed by user) and SHALL NOT contain article vectors. The existing per-owner Durable Object SHALL only serialize one owner's maintenance and SHALL NOT persist preference state; legacy state found in its storage SHALL be moved into D1 once without reading article history and the object storage SHALL then be erased. Absent owner state SHALL bootstrap in bounded pages and become usable only after complete initialization; normal operations SHALL not rescan history. Failed dispatch SHALL remain visible and repairable through explicit refresh rather than an invented durable recovery guarantee.
 
 #### Scenario: Old target is retried after deletion
 - **WHEN** a previously admitted target is retried after its save or user is deleted
 - **THEN** current eligibility drives cleanup and the old request does not authorize resurrection
+
+#### Scenario: Legacy owner object state exists
+- **WHEN** an owner's Durable Object still holds earlier preference tables
+- **THEN** the sums, counts and per-article tokens are written to D1 without enumerating articles or reading article vectors, the object storage is erased, and later maintenance uses only D1
 
 #### Scenario: Maintenance creation fails
 - **WHEN** the native Workflow cannot be created
@@ -165,8 +173,70 @@ Final fusion SHALL use unweighted Reciprocal Rank Fusion with k=60 and one-based
 
 ### Requirement: Existing search and maintenance remain unchanged
 
-The existing `/v1/bookmark/search` encoder, legacy buckets, optional all-tags behavior and response SHALL remain unchanged. The new interface does not accept tag filters in this first contract and MUST NOT pretend to implement them by post-filtering an unrelated top-K. Search SHALL be read-only apart from existing request diagnostics: no article re-embedding, preference refresh, vector mutation, recommendation admission, feed fetching or new database schema. Controllers own HTTP validation/SSE; the existing-style Domain Orchestrator owns concurrency and fusion; Repositories own SQL and native index operations. Request resources SHALL remain available until the stream's work settles, with cleanup on success, failure and cancellation.
+The `/v1/bookmark/search` response, its optional all-tags behavior and its fusion SHALL remain unchanged. Without tag filters its semantic branch SHALL query the V5 article index with the V5 query encoder, restricted natively to the authenticated user, and rescore those candidates by cosine after removing the versioned platform embedding mean; this retrieval SHALL be one `fetch` to the Vector Worker and SHALL run concurrently with the rest of the search, so it MUST NOT wait for the fulltext branch or for an up-front ownership list. Candidates SHALL be filtered by current PostgreSQL ownership before the floor and relative bound are applied, so trashed or removed bookmarks never set them; it SHALL return no semantic hit when the best rescored candidate is below a fixed floor, and otherwise only candidates within a fixed fraction of the best score. With tag filters it SHALL keep the legacy encoder and buckets, which filter by the eligible bookmark ids, because the V5 index cannot be filtered by tag natively. Neither interface SHALL implement tag filters by post-filtering an unrelated top-K. Search SHALL be read-only apart from existing request diagnostics: no article re-embedding, preference refresh, vector mutation, recommendation admission, feed fetching or new database schema. Controllers own HTTP validation/SSE; the existing-style Domain Orchestrator owns concurrency and fusion; Repositories own SQL and native index operations. Request resources SHALL remain available until the stream's work settles, with cleanup on success, failure and cancellation.
 
 #### Scenario: New search serves V5 results
 - **WHEN** a caller uses the new unified endpoint
-- **THEN** the legacy endpoint remains on its existing serving model and no automatic cutover or backfill occurs
+- **THEN** it serves V5 results and no automatic backfill occurs
+
+#### Scenario: An untagged bookmark search uses the V5 index
+- **WHEN** a caller searches `/v1/bookmark/search` with a keyword and no tag filter
+- **THEN** semantic candidates come from the caller's V5 article vectors and are ranked by mean-centered cosine
+- **AND** a keyword related to none of the caller's articles contributes no semantic hit
+- **AND** the response shape, fusion and current ownership admission are unchanged
+
+#### Scenario: A semantic hit has no fulltext rows
+- **WHEN** an untagged search returns a semantic-only hit for a current article that has no fulltext rows
+- **THEN** its title and text are the article's stored title and description, escaped, instead of empty strings
+
+#### Scenario: A tag-filtered bookmark search keeps the legacy buckets
+- **WHEN** a caller searches `/v1/bookmark/search` with one or more tag filters
+- **THEN** semantic retrieval uses the legacy encoder and buckets restricted to bookmarks carrying every requested tag
+
+#### Scenario: Semantic retrieval does not wait for the fulltext branch
+- **WHEN** an untagged search starts
+- **THEN** the call to the Vector Worker starts before candidate preparation, tokenization and fulltext ranking have finished
+
+#### Scenario: A trashed bookmark is the closest semantic match
+- **WHEN** the best-scoring semantic candidate is a bookmark the user has trashed or removed
+- **THEN** it is not returned, and the floor and relative bound are computed from the remaining current candidates
+
+#### Scenario: The Vector Worker fails
+- **WHEN** the call to the Vector Worker fails or times out
+- **THEN** the search returns its fulltext results without semantic hits, as it does today when the semantic branch fails
+
+### Requirement: Independently usable sources survive unavailable siblings
+
+Article processing SHALL use available stored substantive text and eligible images independently. A missing original SHALL NOT block stored text; missing extracted text SHALL allow reuse of substantive text from an available stored HTML body using the existing conversion path. No external refetch, fabricated content, or new parser dependency is permitted. Missing all substantive inputs SHALL remain explicit. Existing PDF byte-path and ownership constraints remain unchanged.
+
+#### Scenario: Stored text survives missing HTML
+- **WHEN** stored text is usable but the referenced HTML object is absent
+- **THEN** text is embedded without making the absent object a prerequisite
+
+#### Scenario: HTML survives missing Markdown
+- **WHEN** Markdown is absent but stored HTML has substantive text or eligible images
+- **THEN** available stored content is processed without re-fetching the origin
+
+### Requirement: Repairs invalidate incomplete source reuse
+
+An explicit content repair SHALL observe changes to relevant stored image availability and identity even when article text and HTML are unchanged. Reuse SHALL NOT permanently conceal a newly available modality or a changed source-processing policy.
+
+#### Scenario: Previously missing image is restored
+- **WHEN** an article was embedded from text and its stored image later becomes available
+- **THEN** the next content repair includes the restored eligible image instead of reusing the text-only representation unchanged
+
+### Requirement: Record-local rejection is isolated from batch siblings
+
+A deterministic provider input rejection SHALL isolate the offending text input within bounded subdivision, preserving successful sibling articles. Authentication, throttling, transport and provider service failures SHALL remain failures rather than silent skipped data.
+
+#### Scenario: One text input is rejected
+- **WHEN** one input in a multi-article batch has a deterministic provider rejection
+- **THEN** valid sibling articles are processed and only the rejected input's article records the failure
+
+### Requirement: Accepted cleanup uses asynchronous verification
+
+Deletion and shrinking SHALL preserve deterministic cleanup IDs and separate mutation acceptance from native visibility. They SHALL NOT classify a normally accepted deletion as failed after a subsecond polling window. Visibility retries SHALL not repeat embedding or successful write work merely because removal is not visible yet.
+
+#### Scenario: Chunk deletion is accepted but delayed
+- **WHEN** native deletion is accepted and the old chunks remain visible initially
+- **THEN** the result carries cleanup identifiers and verification waits separately until removed identifiers are absent

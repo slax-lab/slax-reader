@@ -26,8 +26,9 @@ When public startup optimization is enabled, a top-level document initially open
 - **AND** query text naming an auth route does not exempt the root from redirecting
 
 #### Scenario: Authenticated or unrelated entry
-- **WHEN** a document initially opens with a token, on another pathname, or inside the extension bridge
+- **WHEN** a document initially opens with a token, on another pathname, or inside the extension bridge frame
 - **THEN** existing database startup, ownership, worker selection, recovery, and REST fallback behavior remains in effect without a new serial runtime-download dependency
+- **AND** the extension bridge path opened as a top-level page starts no local database, as required by the deferred reader startup requirement
 
 #### Scenario: Token state cannot be read
 - **WHEN** reading the initial token state fails
@@ -92,5 +93,5 @@ The bypass SHALL preserve normal authenticated startup sequencing and SHALL NOT 
 
 #### Scenario: Public-only optimization with article priority disabled
 - **WHEN** only anonymous public startup is enabled
-- **THEN** anonymous root, login, and guide avoid database initialization while authenticated Inbox, article, share, guide, and extension-bridge paths retain normal startup
+- **THEN** anonymous root, login, and guide avoid database initialization while authenticated Inbox, article, share, and guide paths and the extension bridge frame retain normal startup
 - **AND** both switch-off rollback combinations remain covered by the post-release verification obligations
