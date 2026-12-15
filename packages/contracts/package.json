@@ -68,6 +68,10 @@
       "types": "./src/rss.ts",
       "default": "./src/rss.ts"
     },
+    "./bookmark-translation": {
+      "types": "./src/bookmarkTranslation.ts",
+      "default": "./src/bookmarkTranslation.ts"
+    },
     "./pdf": {
       "types": "./src/pdf.ts",
       "default": "./src/pdf.ts"

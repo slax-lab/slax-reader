@@ -3,10 +3,9 @@ import { defineCustomElement } from 'vue'
 import ArticleSelectionMenus from './ArticleSelectionMenus.ce.vue'
 import ArticleSelectionPanel from './ArticleSelectionPanel.ce.vue'
 
+import { DwebEnvironmentAdapter } from './adapters'
 import { createStyleWithSearchRules } from '@commons/frontend-utils/dom'
 import { isClient } from '@commons/frontend-utils/is'
-
-import { DwebEnvironmentAdapter } from './adapters'
 import { Base, type IMarkModal } from '@slax-reader/selection'
 import type { MarkItemInfo, MenuType, SelectionConfig } from '@slax-reader/selection/types'
 
@@ -21,7 +20,7 @@ const checkStyleElement = () => {
 
 checkStyleElement()
 
-const ArticleSelectionMenusElement = defineCustomElement(ArticleSelectionMenus)
+export const ArticleSelectionMenusElement = defineCustomElement(ArticleSelectionMenus)
 const ArticleSelectionPanelElement = defineCustomElement(ArticleSelectionPanel)
 
 if (isClient) {

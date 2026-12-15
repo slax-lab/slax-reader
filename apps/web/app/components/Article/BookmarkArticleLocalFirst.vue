@@ -109,6 +109,9 @@ provide(ArticleSelectionAdaptersKey, {
 // 父页面读 articleSelection 实例
 const inner = ref<InstanceType<typeof BookmarkArticle>>()
 defineExpose({
+  revealTranslationMark: (id: string) => inner.value?.revealTranslationMark(id) ?? false,
+  translationAnchor: () => inner.value?.translationAnchor() ?? null,
+  restoreTranslationAnchor: (anchor: ReturnType<InstanceType<typeof BookmarkArticle>['translationAnchor']>) => inner.value?.restoreTranslationAnchor(anchor),
   findQuote: (quote: QuoteData) => inner.value?.findQuote(quote),
   get articleSelection() {
     return inner.value?.articleSelection

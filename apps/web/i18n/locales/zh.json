@@ -652,6 +652,7 @@
       "cycle_oneoff": "单月购买",
       "current_plan": "当前计划",
       "badge_popular": "最受欢迎",
+      "ai_translation": "AI 精翻（普通文章快照）",
       "cta_subscribe": "订阅",
       "secure_payment": "安全支付 · 随时取消",
       "secure_payment_oneoff": "安全支付 · 无自动续费"
@@ -1726,5 +1727,26 @@
     "confirm_cancel": "返回修改",
     "confirm_create": "确认创建",
     "creating": "正在创建…"
+  },
+  "snapshot_translation": {
+    "action": "AI 精翻",
+    "pro_required": "AI 精翻 · 需要 Pro",
+    "pro_description": "开通 Pro，就能用你设置的 AI 语言阅读这篇快照，或逐段对照原文和译文。",
+    "open_highlight": "查看划线评论",
+    "original": "原文",
+    "translated": "仅译文",
+    "bilingual": "段落双语",
+    "display_mode": "译文排版",
+    "resume_translation": "继续读译文",
+    "resume_bilingual": "继续双语阅读",
+    "loading": "正在翻译首批段落…",
+    "continuing": "正在翻译其余段落…",
+    "partial": "部分段落仍显示原文。",
+    "failed": "暂时无法加载译文。",
+    "busy": "已有翻译正在进行，请稍后重试。",
+    "unavailable": "当前快照暂不可翻译。",
+    "stale": "快照内容已更新。",
+    "retry": "重试翻译",
+    "refresh": "重新加载快照"
   }
 }

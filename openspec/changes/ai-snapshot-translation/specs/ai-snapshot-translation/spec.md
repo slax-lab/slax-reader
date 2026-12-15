@@ -1,0 +1,78 @@
+## ADDED Requirements
+
+### Requirement: Translate an owned HTML snapshot
+
+Slax Reader SHALL offer on-demand DeepSeek Flash translation of an owned ordinary HTML snapshot to a Web reader with a current Pro entitlement. It SHALL use the reader's AI response language and the version of the displayed body.
+
+#### Scenario: Open a translation
+
+- **WHEN** an eligible reader requests translation of their current snapshot
+- **THEN** the original stays visible until the first locally matched, validated batch opens Paragraph bilingual
+- **AND** later batches preserve the reader's selected mode
+
+#### Scenario: Discover AI translation as a non-Pro owner
+
+- **WHEN** a confirmed non-Pro owner opens an otherwise eligible snapshot
+- **THEN** a compact translation icon appears beside Share, matching the adjacent controls in size and using the theme's accent color and an accessible name
+- **AND** activation opens the existing subscription dialog, where the Pro plan lists AI translation for ordinary snapshots, without starting translation
+
+#### Scenario: Reject an ineligible request
+
+- **WHEN** a visitor, an ineligible reader, or a request for a stale version, PDF, YouTube, or podcast reaches the translation route
+- **THEN** the service SHALL send no article content to the model
+
+### Requirement: Preserve paragraph structure and original anchors
+
+Slax Reader SHALL offer Original, Translation only, and Paragraph bilingual display modes. Both translated modes SHALL use the same validated source mapping and translation data.
+Both SHALL preserve links, emphasis, code, and literal marker-like text.
+
+#### Scenario: Open the translation display choices
+
+- **WHEN** a reader hovers over the header translation icon on desktop or activates it by touch or keyboard after a readable batch
+- **THEN** the popover SHALL offer Original, Paragraph bilingual, and Translation only in that order and keep the choices reachable from the trigger
+
+#### Scenario: Switch between translation display modes
+
+- **WHEN** the reader switches among available display modes while reading or receiving more translations
+- **THEN** the reader SHALL restore the corresponding source paragraph and SHALL reuse the current translation without starting a new model request
+
+#### Scenario: Read a partially translated snapshot in paragraph bilingual mode
+
+- **WHEN** only some source blocks have a usable translation
+- **THEN** each matched translation SHALL appear directly under its original in one column, the original SHALL retain its article styling, and pending, failed, or unmatched blocks and shared assets SHALL appear once in original form
+
+#### Scenario: Translate rich text and return to a note
+
+- **WHEN** a reader selects an existing comment in Translation only or for a highlight that cannot be shown in Paragraph bilingual
+- **THEN** the reader SHALL open the original at the existing mark
+- **AND** a resume action SHALL return to the previous translated mode and reading paragraph
+
+#### Scenario: Open and return to an existing highlight in Paragraph bilingual
+
+- **WHEN** an existing text highlight has an exact position in the visible source text
+- **THEN** the reader SHALL display that highlight on the bilingual source line and open its existing comment on activation
+- **AND** selecting the comment SHALL return to the highlight with Paragraph bilingual still active
+
+### Requirement: Copy or quote selected text in translated modes
+
+When a nonempty text selection is contained in Translation only or Paragraph bilingual, the reader SHALL offer Copy and the existing authorized Chat action. Highlight and comment actions SHALL remain available in Original according to the existing rules.
+
+#### Scenario: Copy or quote a cross-paragraph selection
+
+- **WHEN** the reader copies or quotes a selection in either translated mode, including a selection spanning source text and translations in Paragraph bilingual
+- **THEN** the clipboard or Chat draft SHALL contain the exact selected text, with line breaks and order preserved
+- **AND** Chat SHALL open a draft in the current reading mode without sending a message or assigning an annotation anchor
+
+### Requirement: Retry failed batches and cache complete results
+
+Slax Reader SHALL publish only validated batches, retry only batches still failing after the entire initial pass, and perform at most two retry rounds. It SHALL record outcomes, timing, and reported token use for each attempt.
+
+#### Scenario: A batch fails twice during repair
+
+- **WHEN** a batch still fails after the second retry round
+- **THEN** already validated batches SHALL stay readable, affected paragraphs SHALL remain in the original language, and the incomplete result SHALL remain outside the durable translation cache
+
+#### Scenario: Open a complete cached translation
+
+- **WHEN** an eligible reader requests the same bookmark version, language, and format after a successful run
+- **THEN** the service SHALL reuse the result without calling DeepSeek

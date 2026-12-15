@@ -1,4 +1,5 @@
 // Every infrastructure provider, for tools and tests that need the complete set.
+import { provide as DeepSeekClient } from './DeepSeekClient'
 import { provide as VectorEmbeddingClient } from './VectorEmbeddingClient'
 import { provide as VectorSourceRepo } from './VectorSourceRepo'
 import { provide as VectorIndexClient } from './VectorIndexClient'
@@ -20,6 +21,7 @@ import { provide as GEMINI_BATCH_PROVIDER } from './GEMINI_BATCH_PROVIDER'
 import { provide as GA4AnalyticsClient } from './GA4AnalyticsClient'
 
 export const allInfrastructureProviders = [
+  DeepSeekClient,
   VectorEmbeddingClient,
   VectorSourceRepo,
   VectorIndexClient,

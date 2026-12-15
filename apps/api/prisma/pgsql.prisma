@@ -97,6 +97,7 @@ model sr_user_bookmark {
     bookmark             sr_bookmark              @relation(fields: [bookmark_id], references: [id])
     sr_user_bookmark_tag sr_user_bookmark_tag[]
     sr_bookmark_delete   sr_user_delete_bookmark?
+    translations         sr_user_bookmark_translation[]
     deleted_at           DateTime?
 
     metadata Json @default("{}")
@@ -632,6 +633,20 @@ model sr_user_receive_activity_record {
 
     @@unique([user_id, activity_type])
     @@index([metadata])
+}
+
+model sr_user_bookmark_translation {
+    user_bookmark_id Int
+    body_version     String
+    target_language  String
+    format_version   Int
+    model            String
+    payload          Json
+    created_at       DateTime @default(now())
+
+    bookmark sr_user_bookmark @relation(fields: [user_bookmark_id], references: [id], onDelete: Cascade)
+
+    @@id([user_bookmark_id, body_version, target_language, format_version])
 }
 
 model sr_user_bookmark_overview {

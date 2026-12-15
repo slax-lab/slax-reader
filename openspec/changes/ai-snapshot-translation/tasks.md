@@ -1,0 +1,16 @@
+## 1. Implementation
+
+- [x] 1.1 Add source mapping, rich-text validation, streaming, retries, and complete-result persistence.
+- [x] 1.2 Add the eligible owner Web reader control and preserve comment jumps and reading position.
+- [x] 1.3 Add the three-mode reader control and paragraph bilingual display. Reuse the existing stream, translation cache, and original annotation tree.
+- [x] 1.4 Add Copy and Chat to both translated layouts with exact selected text and line breaks.
+- [x] 1.5 Move the compact translation entry to the header, add the non-Pro entry, and open bilingual at the first readable batch.
+- [x] 1.6 Show existing highlights on the bilingual source line and keep comment jumps in bilingual when the existing mark maps.
+
+## 2. Verification
+
+- [x] 2.1 Exercise the API and Web reader. Record verification evidence.
+- [x] 2.2 Complete the DeepSeek Flash change review and Claude Opus 5.5 edge-case review.
+- [x] 2.3 Verify both translated layouts at 320 px and 375 px, from first batch through completion. Check rich text, assets, mode switches without another translation request, and comment jumps and resume. Record human acceptance for both layouts before opening a pull request.
+- [x] 2.4 Exercise cross-paragraph Copy and Chat at narrow widths and regress Original highlight and comment behavior. Record the results.
+- [x] 2.5 Exercise the final header and bilingual comment flow on the running Web reader and record the results.

@@ -1,3 +1,5 @@
+import { parseBookmarkTranslationRequest, type BookmarkTranslationEvent } from '@slax-reader/contracts/bookmark-translation'
+import { BookmarkTranslationOrchestrator } from '@/domain/orchestrator/bookmarkTranslation'
 import { parseBookmarkSearchRequest } from '@slax-reader/contracts'
 import { Failed, Successed } from '../../utils/responseUtils'
 import { ContextManager } from '@/utils/context'
@@ -19,6 +21,7 @@ import { articleVectorId } from '@/utils/vectorMaintenanceTypes'
 export class BookmarkAiController {
   constructor(
     @inject(BookmarkAiOrchestrator) private bookmarkAiOrchestrator: BookmarkAiOrchestrator,
+    @inject(BookmarkTranslationOrchestrator) private bookmarkTranslation: BookmarkTranslationOrchestrator,
     @inject(SearchService) private searchService: SearchService,
     @inject(VectorMaintenanceService) private vectorMaintenanceService: VectorMaintenanceService
   ) {}
@@ -106,6 +109,33 @@ export class BookmarkAiController {
     )
     return new Response(readable, {
       headers: { 'Content-Type': 'text/event-stream; charset=utf-8', ...corsHeader }
+    })
+  }
+
+  @Post('/translation')
+  public async handleUserBookmarkTranslationRequest(ctx: ContextManager, request: Request): Promise<Response> {
+    const input = parseBookmarkTranslationRequest(await RequestUtils.json<unknown>(request))
+    if (!input) return Failed(ErrorParam())
+
+    const { readable, writable } = new TransformStream<Uint8Array>()
+    const writer = writable.getWriter()
+    const encoder = new TextEncoder()
+    const controller = new AbortController()
+    const signal = AbortSignal.any([controller.signal, request.signal])
+    void writer.closed.catch(() => controller.abort())
+    const publish = (event: BookmarkTranslationEvent) => writer.write(encoder.encode(JSON.stringify(event) + '\n'))
+    ctx.execution.waitUntil(
+      this.bookmarkTranslation
+        .translate(ctx, input, publish, signal)
+        .catch(async () => {
+          if (signal.aborted) return
+          console.error('bookmark_translation_stream_failed')
+          await publish({ type: 'done', status: 'failed' }).catch(() => {})
+        })
+        .finally(() => writer.close().catch(() => {}))
+    )
+    return new Response(readable, {
+      headers: { ...corsHeader, 'Content-Type': 'application/x-ndjson; charset=utf-8', 'Cache-Control': 'private, no-store' }
     })
   }
 

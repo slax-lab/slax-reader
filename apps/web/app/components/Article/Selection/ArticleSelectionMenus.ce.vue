@@ -22,9 +22,8 @@
 </template>
 
 <script lang="ts" setup>
-import { ClickOutside } from '@commons/frontend-utils/directive'
-
 import { MenuType } from './type'
+import { ClickOutside } from '@commons/frontend-utils/directive'
 import { showLoginModal } from '~/components/Modal'
 import { useUserStore } from '~/stores/user'
 interface MenuItem {
@@ -180,7 +179,7 @@ onUnmounted(() => {})
   background: var(--slax-surface-solid);
   border: 1px solid var(--slax-border);
   border-radius: var(--slax-radius-sm);
-  box-shadow: 0 6px 20px color-mix(in srgb, var(--slax-text) 12%, transparent);
+  box-shadow: var(--slax-selection-menu-shadow, 0 6px 20px color-mix(in srgb, var(--slax-text) 12%, transparent));
 
   .menu {
     display: inline-flex;
@@ -238,5 +237,20 @@ onUnmounted(() => {})
   --slax-border: rgba(168, 177, 205, 0.2);
   --slax-text: #e8e2d9;
   --slax-accent-bg: rgba(22, 185, 152, 0.16);
+}
+:global(:host(.translation-selection-actions)) {
+  display: block;
+}
+
+:host(.translation-selection-actions) .menu:focus-visible {
+  outline: 2px solid var(--slax-accent);
+  outline-offset: -2px;
+}
+
+@media (max-width: 768px) {
+  :host(.translation-selection-actions) .menu {
+    min-height: 44px;
+    min-width: 44px;
+  }
 }
 </style>

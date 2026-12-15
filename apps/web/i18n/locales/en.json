@@ -651,6 +651,7 @@
       "cycle_oneoff": "One-time",
       "current_plan": "Current plan",
       "badge_popular": "Most popular",
+      "ai_translation": "AI translation for article snapshots",
       "cta_subscribe": "Subscribe",
       "secure_payment": "Secure payment · Cancel anytime",
       "secure_payment_oneoff": "Secure payment · No auto-renewal"
@@ -1724,5 +1725,26 @@
     "confirm_cancel": "Go back",
     "confirm_create": "Confirm and create",
     "creating": "Creating…"
+  },
+  "snapshot_translation": {
+    "action": "AI translation",
+    "pro_required": "AI translation · Pro required",
+    "pro_description": "Get Pro to read this snapshot in your AI language or compare the original and translation paragraph by paragraph.",
+    "open_highlight": "Open highlight discussion",
+    "original": "Original",
+    "translated": "Translation only",
+    "bilingual": "Paragraph bilingual",
+    "display_mode": "Translation display",
+    "resume_translation": "Resume translation",
+    "resume_bilingual": "Resume bilingual reading",
+    "loading": "Translating the first paragraphs…",
+    "continuing": "Translating the remaining paragraphs…",
+    "partial": "Some paragraphs are still in the original language.",
+    "failed": "Translation could not be loaded.",
+    "busy": "Translation is already running. Try again shortly.",
+    "unavailable": "Translation is unavailable for this snapshot.",
+    "stale": "This snapshot has changed.",
+    "retry": "Retry translation",
+    "refresh": "Reload snapshot"
   }
 }

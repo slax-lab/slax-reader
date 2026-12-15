@@ -34,6 +34,20 @@
                 :panel-open="activePanel !== null"
                 @card-height="updateForkCardHeight"
               />
+              <SnapshotTranslationBar
+                v-if="translationCandidate && (subscriptionStatus === 'active' || subscriptionStatus === 'inactive')"
+                :locked="subscriptionStatus === 'inactive'"
+                :status="translationStatus"
+                :mode="translationMode"
+                :resume-mode="translationResume?.mode"
+                :ready="translationReady"
+                :has-unmatched-units="translationMatched < translationUnits.size"
+                @show="showTranslation"
+                @resume="resumeTranslation"
+                @start="requestTranslation"
+                @refresh="refreshContent()"
+                @upgrade="checkSubscriptionExpired(t('snapshot_translation.pro_description'))"
+              />
             </ClientOnly>
             <SnapshotSharePopover :bookmark-uid="bookmarkUid" :can-manage-share="isOwner" :twitter-text="twitterShareText" />
             <div v-if="menuLoading" class="i-svg-spinners:90-ring w-1em text-txt"></div>
@@ -55,6 +69,10 @@
         :footer-via="footerVia"
         :footer-show-via="!isOwner"
         :footer-collection="footerCollection"
+        :translation-mode="translationMode"
+        :translation-language="translationLanguage"
+        :translation-units="translationUnits"
+        @translation-matched="translationMatched = $event"
         :local-first="localFirst"
         :local-database="lateLocalSources?.database ?? undefined"
         :local-tags="!lateLocalSources"
@@ -67,6 +85,7 @@
         @retry-pdf="retryPdfContent"
         @screen-lock-update="screenLockUpdate"
         @chat-bot-quote="onChatBotQuote"
+        @open-translation-mark="openExistingComment"
       >
         <template #before-body>
           <BookmarkCaptureRecovery v-if="captureRetryUid" :key="captureRetryUid" :bookmark-uid="captureRetryUid" />
@@ -252,6 +271,7 @@ import SnapshotSharePopover from '~/components/Snapshot/SnapshotSharePopover.vue
 import SnapshotSubscriptionStatus from '~/components/Snapshot/SnapshotSubscriptionStatus.vue'
 import SnapshotTopBar from '~/components/Snapshot/SnapshotTopBar.vue'
 import SnapshotTranscriptPanel from '~/components/Snapshot/SnapshotTranscriptPanel.vue'
+import SnapshotTranslationBar from '~/components/Snapshot/SnapshotTranslationBar.vue'
 import YoutubeAiArticle from '~/components/Snapshot/YoutubeAiArticle.vue'
 import YoutubeArticleBar from '~/components/Snapshot/YoutubeArticleBar.vue'
 
@@ -267,6 +287,7 @@ import { pdfTitlePreview } from '~/utils/pdfPreview'
 import { cancelReaderRestore, shouldScrollReaderToTop } from '~/utils/readerStartup'
 import { getTokenUserId } from '~/utils/sessionOwner'
 
+import { type BookmarkTranslationMode, useBookmarkTranslation } from '@/composables/bookmark/useBookmarkTranslation'
 import { useLocalBookmarks } from '@/composables/bookmark/useLocalBookmarks'
 import { useLocalMarks } from '@/composables/bookmark/useLocalMarks'
 import { useReadingPosition } from '@/composables/useReadingPosition'
@@ -354,6 +375,7 @@ const {
   const res = await fetchContent<{
     metadata: SnapshotMetadata
     body: string | null
+    bodyVersion?: string
   }>(`/api/content/${uuid}`, {
     headers: contentRequestHeaders,
     onResponse({ response }) {
@@ -664,7 +686,7 @@ watch(() => account.context.value.accountKey, () => {
   lastOpenedPanel.value = null
 }, { flush: 'sync' })
 
-const { isSubscriptionExpired, subscriptionStatus, refreshSubscription, loginVerify, showAnalyzed, showChatbot, chatBotQuote, showFeedback, screenLockUpdate } = useBookmark({
+const { isSubscriptionExpired, subscriptionStatus, checkSubscriptionExpired, refreshSubscription, loginVerify, showAnalyzed, showChatbot, chatBotQuote, showFeedback, screenLockUpdate } = useBookmark({
   chatbot,
   quoteScope: () => accountGeneration.value,
   quoteActive: () => activePanel.value === 'chat',
@@ -823,6 +845,61 @@ const hasMarks = computed(() => marks.value?.mark_list?.some(m => !m.is_deleted)
 const isYoutube = computed(() => /<youtube-player\b/i.test(detail.value?.content ?? ''))
 // Podcast body: the audio player, later with the cleaned transcript (slax-pod-article)
 const isPodcast = computed(() => /<slax-media\b[^>]*data-kind="audio"/i.test(detail.value?.content ?? ''))
+const translationCandidate = computed(() => {
+  const bodyVersion = pageData.value?.bodyVersion
+  const metadata = pageData.value?.metadata
+  if (!bodyVersion || !bookmarkUid.value || !detail.value?.content || !isOwner.value ||
+      metadata?.type !== 'article' || metadata.status !== BookmarkParseStatus.SUCCESS || metadata.trashed_at ||
+      isYoutube.value || isPodcast.value) return null
+  return { bookmark_uid: bookmarkUid.value, body_version: bodyVersion }
+})
+const translationInput = computed(() => isPro.value ? translationCandidate.value : null)
+const { status: translationStatus, units: translationUnits, language: translationLanguage, mode: translationMode, start: startTranslation } =
+  useBookmarkTranslation(translationInput)
+type TranslationAnchor = ReturnType<InstanceType<typeof BookmarkArticleLocalFirst>['translationAnchor']>
+const translationResume = shallowRef<{ mode: Exclude<BookmarkTranslationMode, 'original'>; anchor: TranslationAnchor }>()
+const translationMatched = ref(0)
+let openBilingualWhenReady = false
+watch(translationUnits, units => {
+  if (units.size) return
+  openBilingualWhenReady = false
+  translationMatched.value = 0
+  translationResume.value = undefined
+}, { flush: 'sync' })
+const translationReady = computed(() => translationMatched.value > 0 && translationUnits.value.size > 0)
+
+const showTranslation = async (mode: BookmarkTranslationMode, anchor = bookmarkArticle.value?.translationAnchor() ?? null) => {
+  if (mode === translationMode.value) return
+  translationResume.value = undefined
+  translationMode.value = mode
+  await nextTick()
+  bookmarkArticle.value?.restoreTranslationAnchor(anchor)
+}
+
+function requestTranslation() {
+  if (!translationInput.value || translationStatus.value === 'loading') return
+  openBilingualWhenReady = !translationReady.value
+  void startTranslation()
+}
+
+watch(translationReady, ready => {
+  if (!ready || !openBilingualWhenReady) return
+  openBilingualWhenReady = false
+  void showTranslation('bilingual')
+})
+
+const resumeTranslation = () => {
+  const saved = translationResume.value
+  if (saved) return showTranslation(saved.mode, saved.anchor)
+}
+
+const revealOriginalForReference = () => {
+  if (translationMode.value === 'original') return
+  translationResume.value = { mode: translationMode.value, anchor: bookmarkArticle.value?.translationAnchor() ?? null }
+  translationMode.value = 'original'
+  return nextTick()
+}
+
 const podcastBodyHasArticle = computed(() => /class="slax-pod-article"/.test(detail.value?.content ?? ''))
 const podcastMode = ref<'original' | 'translation'>('original')
 const podcastTranslation = ref<PodcastTranslationContent | null>(null)
@@ -998,7 +1075,7 @@ onMounted(() => {
 })
 
 // 评论面板联动
-const { activeInfoId, pendingSelection, pendingQuote, composeStroke, focusByInfoId, flashMarkByInfoId, composerFocusTick, requestComposerFocus } = useCommentPanel({
+const { activeInfoId, pendingSelection, pendingQuote, composeStroke, focusByInfoId, flashMarkByInfoId, openExistingComment, composerFocusTick, requestComposerFocus } = useCommentPanel({
   activePanel,
   articleSelection: bookmarkArticleSelection,
   allowAction: () => canActOnMarks.value
@@ -1006,7 +1083,14 @@ const { activeInfoId, pendingSelection, pendingQuote, composeStroke, focusByInfo
 
 const replyToUid = ref<string | null>(null)
 
-const onCommentCardClick = (infoId: string) => {
+const onCommentCardClick = async (infoId: string) => {
+  if (translationMode.value === 'bilingual') {
+    cancelReaderRestore()
+    if (isH5.value) activePanel.value = null
+    await nextTick()
+    if (bookmarkArticle.value?.revealTranslationMark(infoId)) return
+  }
+  if (translationMode.value !== 'original') await revealOriginalForReference()
   // 小屏：评论面板以 sheet 覆盖正文，点卡片要跳到正文划线，
   // 先收起评论列表再闪烁，否则高亮被面板挡住看不到
   if (isH5.value) {
@@ -1115,7 +1199,8 @@ const onChatBotQuote = (quote: QuoteData) => {
   chatBotQuote(quote)
 }
 
-const findQuote = (quote: QuoteData) => {
+const findQuote = async (quote: QuoteData) => {
+  if (translationMode.value !== 'original') await revealOriginalForReference()
   cancelReaderRestore()
   bookmarkArticle.value?.findQuote(quote)
 }
