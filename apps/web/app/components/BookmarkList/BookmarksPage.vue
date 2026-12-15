@@ -36,6 +36,19 @@
           <img :loading="isDesktopSidebar ? 'eager' : 'lazy'" src="@internal/images/tips-receive-subscribe-cn.png" alt="" v-if="$i18n.locale === 'zh'" />
           <img :loading="isDesktopSidebar ? 'eager' : 'lazy'" src="@internal/images/tips-receive-subscribe-en.png" alt="" v-else />
         </div>
+        <ClientOnly>
+          <div v-if="heatmapPageActive && isDesktopSidebar && heatmapAccountKey" :key="heatmapAccountKey">
+            <Transition name="heatmap-visibility" appear>
+              <ReadingHeatmap
+                v-if="!sidebarCollapsed && readingHeatmapVisible"
+                :available="localAvailable"
+                :ready="localAccountSynced"
+                :hover-enabled="!heatmapHoveredAccounts.has(heatmapAccountKey)"
+                @hover="trackReadingHeatmapHover"
+              />
+            </Transition>
+          </div>
+        </ClientOnly>
       </template>
       <template v-slot:content-header>
         <div v-show="!rssActive">
@@ -191,12 +204,14 @@ import FeedSwitcher from '~/components/BookmarkList/FeedSwitcher.vue'
 import ListBottomStatus from '~/components/BookmarkList/ListBottomStatus.vue'
 import ListLayoutSwitcher from '~/components/BookmarkList/ListLayoutSwitcher.vue'
 import LocalSyncProgress from '~/components/BookmarkList/LocalSyncProgress.vue'
+import ReadingHeatmap from '~/components/BookmarkList/ReadingHeatmap.vue'
 import StarredSharePrompt from '~/components/BookmarkList/StarredSharePrompt.vue'
 import TabsSidebar from '~/components/BookmarkList/TabsSidebar.vue'
 import FeedPanel from '~/components/FeedPanel.vue'
 import ReceiveSubscribeModal from '~/components/GetSubscribeModal.vue'
 import BookmarksLayout from '~/components/Layouts/BookmarksLayout.vue'
 
+import { eventLog } from '~/utils/analytics'
 import { isInboxPath } from '~/utils/promotionFlow'
 
 import { useBookmarkData } from '@/composables/bookmark/useBookmarkData'
@@ -212,7 +227,9 @@ import Toast from '~/components/Toast'
 import { useBookmarkFilter } from '~/composables/bookmark/useBookmarkFilter'
 import { useInboxOnboardingState } from '~/composables/bookmark/useInboxOnboardingState'
 import { useListLayoutMode } from '~/composables/bookmark/useListLayoutMode'
+import { useReadingHeatmapVisibility } from '~/composables/bookmark/useReadingHeatmapVisibility'
 import { useRefreshIndicator } from '~/composables/bookmark/useRefreshIndicator'
+import { useSidebarCollapsed } from '~/composables/bookmark/useSidebarCollapsed'
 import { useKocPromotionFlow } from '~/composables/promotion/useKocPromotionFlow'
 import { useAccountContext } from '~/composables/useAccountContext'
 import { useUserStore } from '~/stores/user'
@@ -268,6 +285,25 @@ const currentActivityId = 'platform_0527'
 const currentActivityType = 'platform_0527'
 const kocFlow = useKocPromotionFlow()
 const account = useAccountContext()
+const heatmapAccountKey = account.accountKey
+const { visible: readingHeatmapVisible, restore: restoreReadingHeatmapVisibility } = useReadingHeatmapVisibility(heatmapAccountKey)
+const { collapsed: sidebarCollapsed } = useSidebarCollapsed()
+const heatmapPageActive = ref(true)
+const heatmapHoveredAccounts = reactive(new Set<string>())
+onActivated(() => {
+  restoreReadingHeatmapVisibility()
+  heatmapPageActive.value = true
+})
+onDeactivated(() => {
+  heatmapPageActive.value = false
+  heatmapHoveredAccounts.clear()
+})
+const trackReadingHeatmapHover = () => {
+  const key = heatmapAccountKey.value
+  if (!key || heatmapHoveredAccounts.has(key)) return
+  heatmapHoveredAccounts.add(key)
+  eventLog({ event_name: 'element_hovered', properties: { screen_name: 'bookmarks', element_id: 'reading_heatmap_grid' } })
+}
 const showReceiveSubscribe = ref(false)
 const ordinaryModalOpen = ref(false)
 
@@ -311,6 +347,8 @@ const {
   ending,
   isTransitioning,
   isFirstLoad,
+  localAvailable,
+  localAccountSynced,
   onboardingReady,
   confirmOnboardingEmpty,
   groupedBookmarks,

@@ -321,6 +321,20 @@
     }
   },
   "component": {
+    "reading_heatmap": {
+      "title": "Reading calendar",
+      "show_setting": "Show reading calendar",
+      "loading": "Loading archive activity…",
+      "unavailable": "Archive activity is unavailable.",
+      "error": "Could not load archive activity.",
+      "retry": "Retry",
+      "current_month": "Back to this month",
+      "choose_month": "Choose a month",
+      "previous_year": "Previous year",
+      "next_year": "Next year",
+      "day_count": "{date}, archived bookmarks: {count}",
+      "month_count": "{month}, archived bookmarks: {count}"
+    },
     "add_url_top_modal": {
       "add_url": {
         "button": "Add",
