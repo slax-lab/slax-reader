@@ -38,6 +38,7 @@ import { BookmarkForkService, type CompletedFork } from './bookmarkFork'
 import { MediaSnapshotService } from './mediaSnapshot'
 import { BookmarkReadService } from './bookmarkRead'
 import { snapshotBundleMembers } from '@/utils/snapshotBundle'
+import { normalizeTagName } from '@/utils/tags'
 import { forkError } from '@/utils/bookmarkForkError'
 import { dispatchVectorMaintenance } from './vectorMaintenanceHooks'
 
@@ -380,6 +381,29 @@ export class BookmarkService extends BookmarkReadService {
     return batchMessage
   }
 
+  /**
+   * Attach user-supplied tags to a freshly created bookmark.
+   * `createSource` decides what a brand-new word becomes: "mine" for tags the user typed
+   * themselves (add_url / CLI), "auto" for words coming from an import. Hidden words are revived.
+   */
+  private async attachUserTags(ctx: ContextManager, bmId: number, rawTags: unknown, createSource: 'mine' | 'auto') {
+    if (!Array.isArray(rawTags)) return
+    const names = [...new Set(rawTags.filter((t): t is string => typeof t === 'string').map(normalizeTagName).filter(Boolean))]
+    if (names.length < 1) return
+    try {
+      const tagResults = await this.bookmarkData.updateUserTagsDisplay(ctx.getUserId(), names, true, createSource)
+      if (tagResults.length > 0) {
+        await this.bookmarkData.upsertBookmarkTags(bmId, ctx.getUserId(), tagResults, 'user')
+        await this.bookmarkData.touchUserTagsLastUsed(
+          ctx.getUserId(),
+          tagResults.map(t => t.id)
+        )
+      }
+    } catch (e) {
+      console.error(`attachUserTags failed for bookmark ${bmId}: ${e}`)
+    }
+  }
+
   private async createUrlBookmark(ctx: ContextManager, req: addUrlBookmarkReq, callback: callbackType, callbackPayload: any = {}): Promise<UrlBookmarkResult> {
     if (!req.target_url) throw ErrorParam()
     if (isInvalidYoutubeWatch(req.target_url)) throw ErrorParam()
@@ -415,6 +439,7 @@ export class BookmarkService extends BookmarkReadService {
     if (!bmInfo) throw CreateBookmarkFailError()
     this.maintainReboundArticles(ctx, bmInfo)
     if (bmInfo.admitted === false) return bmInfo.id
+    await this.attachUserTags(ctx, bmInfo.id, req.tags, 'mine')
     if (bmInfo.status === queueStatus.SUCCESS && !urlPolicie.isUrlShortcut()) {
       if (bmInfo.private_user === privateUser) await this.applyPublisherPublishedAt(ctx, bmInfo.id, privateUser, publishedAt)
       await this.processCachedBookmark(ctx, bmInfo)
@@ -1412,21 +1437,8 @@ export class BookmarkService extends BookmarkReadService {
     this.maintainReboundArticles(ctx, bmInfo)
     if (bmInfo.admitted === false) return null
 
-    if (item.tags.length > 0) {
-      try {
-        // 导入来的词进自动标签（用户在标签页确认后才算我的标签），关联算用户贴的，隐藏过的词恢复显示
-        const tagResults = await this.bookmarkData.updateUserTagsDisplay(ctx.getUserId(), item.tags, true, 'auto')
-        if (tagResults.length > 0) {
-          await this.bookmarkData.upsertBookmarkTags(bmInfo.id, ctx.getUserId(), tagResults, 'user')
-          await this.bookmarkData.touchUserTagsLastUsed(
-            ctx.getUserId(),
-            tagResults.map(t => t.id)
-          )
-        }
-      } catch (e) {
-        console.error(`addUrlBookmarkItem batch create tags failed: ${e}`)
-      }
-    }
+    // 导入来的词进自动标签（用户在标签页确认后才算我的标签），关联算用户贴的，隐藏过的词恢复显示
+    await this.attachUserTags(ctx, bmInfo.id, item.tags, 'auto')
 
     if (bmInfo.status === queueStatus.SUCCESS && !urlPolicie.isUrlShortcut()) {
       await this.processCachedBookmark(ctx, bmInfo, true)
