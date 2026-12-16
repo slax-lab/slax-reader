@@ -71,11 +71,15 @@ On the Web article reader with a pointer, holding Alt (Option on macOS) and pres
 - **THEN** the browser's character selection behaves as today
 
 ### Requirement: Sentence preview while the key is held
-While the key is held and no button is pressed, the system SHALL show a light, non-selection preview of the sentence under the pointer and a pointer cursor over article text. The preview SHALL disappear when the key is released, the window loses focus, or a key-assisted drag starts.
+While the key is held and no button is pressed, the system SHALL show a preview of the sentence under the pointer and a pointer cursor over article text. The preview SHALL be a light tint with a dashed box in a hue distinct from highlights, comments, and the text selection, and SHALL NOT use an underline; in the e-ink theme it SHALL be a dashed box without a tint. The preview SHALL disappear when the key is released, the window loses focus, or a key-assisted drag starts.
 
 #### Scenario: Hover preview
 - **WHEN** the reader holds the key and moves the pointer over a sentence
 - **THEN** that sentence is previewed and the preview follows the pointer between sentences
+
+#### Scenario: Preview is not mistaken for a highlight
+- **WHEN** the previewed sentence is next to a highlighted or commented passage
+- **THEN** the preview shows a tinted dashed box while highlights and comments keep their underlines
 
 #### Scenario: Key released
 - **WHEN** the reader releases the key

@@ -29,3 +29,8 @@
 - [x] 5.2 Exercise `/b/[id]` against the local API in Chromium, WebKit, and Firefox (key-assisted click and drag, preview, hint lifecycle, Chat context and revert, stroke/copy/comment unchanged) at desktop, 768px, and narrowest widths in all three themes, and record evidence in validation.md
 - [x] 5.3 Run the REVIEW.md local pre-push review and resolve Important findings
 - [x] 5.4 Obtain the change requester's hands-on acceptance on the running Web reader and record it in validation.md
+
+## 6. Follow-up: held-key preview style
+
+- [x] 6.1 Restyle the held-key preview as a green tint with a dashed box through `--slax-sentence-preview-*` tokens (light, dark, e-ink), and verify the theme and Selection specs and Web typecheck pass
+- [x] 6.2 Obtain the change requester's hands-on acceptance of the new preview on the running Web reader and record it in validation.md
