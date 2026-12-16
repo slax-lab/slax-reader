@@ -1,4 +1,4 @@
-export type BookmarkOpenedFrom = 'bookmarks' | 'inbox_collection' | 'search_result' | 'discovery' | 'direct'
+export type BookmarkOpenedFrom = 'bookmarks' | 'inbox_collection' | 'search_result' | 'discovery' | 'continue_reading' | 'direct'
 export type CollectionOpenedFrom = 'external_link' | 'inbox' | 'discovery'
 
 const ENTRY_PARAMETER = '_slax_entry'

@@ -73,6 +73,14 @@
                   <span id="reading-heatmap-setting" class="settings-label">{{ $t('component.reading_heatmap.show_setting') }}</span>
                   <SwitchToggle aria-labelledby="reading-heatmap-setting" :model-value="readingHeatmapVisible" @update:model-value="setReadingHeatmapVisible" />
                 </div>
+                <div class="settings-divider" />
+                <div id="continue-reading-setting" class="settings-row" :class="{ 'is-highlighted': continueReadingHighlighted }">
+                  <div class="settings-label-stack">
+                    <span id="continue-reading-setting-label" class="settings-label">{{ $t('page.bookmarks_index.continue_reading.show_setting') }}</span>
+                    <span class="settings-description">{{ $t('page.bookmarks_index.continue_reading.show_setting_description') }}</span>
+                  </div>
+                  <SwitchToggle aria-labelledby="continue-reading-setting-label" :model-value="continueReadingVisible" @update:model-value="toggleContinueReading" />
+                </div>
               </template>
             </div>
           </section>
@@ -126,11 +134,13 @@ import UserSignInMethodsSection from '~/components/UserSignInMethodsSection.vue'
 import { getPreferredLanguage, isSlaxReaderApp } from '../utils/environment'
 import { deriveAccountKey } from '~/utils/accountContext'
 import { AccountLocaleStaleError } from '~/utils/accountLocaleRequest'
+import { eventLog } from '~/utils/analytics'
 
 import { RESTMethodPath } from '@slax-reader/contracts/const'
 import { type UserDetailInfo } from '@slax-reader/contracts/interface'
 import { showFeedbackModal } from '~/components/Modal'
 import Toast, { ToastType } from '~/components/Toast'
+import { useContinueReadingVisibility } from '~/composables/bookmark/useContinueReadingVisibility'
 import { useReadingHeatmapVisibility } from '~/composables/bookmark/useReadingHeatmapVisibility'
 import { useAccountContext } from '~/composables/useAccountContext'
 import { useLabFeatures } from '~/composables/useLabFeatures'
@@ -140,6 +150,13 @@ const { t, te, locale } = useI18n()
 const userStore = useUserStore()
 const { accountKey: heatmapAccountKey } = useAccountContext()
 const { visible: readingHeatmapVisible, setVisible: setReadingHeatmapVisible } = useReadingHeatmapVisibility(heatmapAccountKey)
+const { visible: continueReadingVisible, setVisible: setContinueReadingVisible } = useContinueReadingVisibility(heatmapAccountKey)
+const toggleContinueReading = (value: boolean) => {
+  setContinueReadingVisible(value)
+  eventLog({ event_name: 'element_clicked', properties: { screen_name: 'settings', element_id: value ? 'continue_reading_show_toggle' : 'continue_reading_hide_toggle' } })
+}
+// Arriving from the Inbox close notice (#continue-reading-setting) scrolls to and briefly highlights the row.
+const continueReadingHighlighted = ref(false)
 
 const { start, finish } = useLoadingIndicator({
   duration: 5000,
@@ -207,6 +224,15 @@ watch(
     await nextTick()
     const id = route.hash?.slice(1)
     if (id && id !== navigationTarget && [...sections.value, 'labs'].includes(id)) scrollToSection(id)
+    if (id === 'continue-reading-setting') {
+      // Wait for the out-in page transition (2 × 160ms) so the scroll lands and the highlight is visible.
+      await new Promise(resolve => setTimeout(resolve, 350))
+      document.getElementById(id)?.scrollIntoView({ block: 'center' })
+      // The centered row can leave the previous group's top inside the nav offset; name its own group.
+      setTimeout(() => (activeSection.value = 'preferences'), 50)
+      continueReadingHighlighted.value = true
+      setTimeout(() => (continueReadingHighlighted.value = false), 2000)
+    }
     updateActiveSection()
   },
   { flush: 'post' }
@@ -526,6 +552,32 @@ const localeSelect = async (index: number) => {
   font-size: var(--slax-fs-aux);
   color: var(--slax-text-muted);
   line-height: 1.5;
+}
+
+.settings-label-stack {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  margin-right: 16px;
+}
+
+.settings-description {
+  font-size: var(--slax-fs-tag);
+  color: var(--slax-text-light);
+  line-height: 1.5;
+}
+
+#continue-reading-setting {
+  border-radius: var(--slax-radius-sm);
+  transition: background-color 0.6s ease;
+
+  &.is-highlighted {
+    background: var(--slax-accent-bg);
+  }
+}
+
+[data-slax-theme='eink'] #continue-reading-setting {
+  transition: none;
 }
 
 .settings-label-group {

@@ -982,7 +982,7 @@ onMounted(() => {
 
   // 埋点：bookmark_opened
   if (isClient) {
-    const openedFrom = consumeEventEntry(['bookmarks', 'inbox_collection', 'search_result', 'discovery', 'direct'] as const, 'direct')
+    const openedFrom = consumeEventEntry(['bookmarks', 'inbox_collection', 'search_result', 'discovery', 'continue_reading', 'direct'] as const, 'direct')
     eventLog({
       event_name: 'bookmark_opened',
       properties: {
