@@ -329,7 +329,6 @@
       "title": "Reading calendar",
       "show_setting": "Show reading calendar",
       "loading": "Loading archive activity…",
-      "unavailable": "Archive activity is unavailable.",
       "error": "Could not load archive activity.",
       "retry": "Retry",
       "current_month": "Back to this month",

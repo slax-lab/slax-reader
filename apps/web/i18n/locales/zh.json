@@ -329,7 +329,6 @@
       "title": "阅读日历",
       "show_setting": "显示阅读日历",
       "loading": "正在加载归档记录…",
-      "unavailable": "暂时无法显示归档记录。",
       "error": "无法加载归档记录。",
       "retry": "重试",
       "current_month": "回到本月",

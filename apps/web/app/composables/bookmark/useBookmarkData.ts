@@ -516,7 +516,6 @@ export const useBookmarkData = (
     ending,
     isTransitioning,
     isFirstLoad,
-    localAvailable: canUseLocal,
     localAccountSynced,
     onboardingReady,
     confirmOnboardingEmpty,
