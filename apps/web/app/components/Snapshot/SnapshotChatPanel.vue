@@ -166,6 +166,7 @@ import { parseMarkdownText } from '@commons/frontend-utils/parse'
 import { getUUID } from '@commons/frontend-utils/random'
 import { vOnKeyStroke } from '@vueuse/components'
 import type { BubbleMessageContent, BubbleMessageItem, MessageItem, QuestionMessageItem, QuoteData } from '~/components/Chat/type'
+import { loadKatexStyles } from '~/composables/useKatexStyles'
 
 const { t } = useI18n()
 
@@ -903,7 +904,9 @@ const shakeTextarea = () => {
 }
 
 const getParsedText = (markdownText: string) => {
-  return parseMarkdownText(markdownText, { mermaid: true }).replace(/<a/g, '<a target="_blank"') || ''
+  const html = parseMarkdownText(markdownText, { mermaid: true }).replace(/<a/g, '<a target="_blank"') || ''
+  if (import.meta.client && html.includes('class="katex"')) void loadKatexStyles('markdown')
+  return html
 }
 
 const addQuoteData = (data: QuoteData) => {

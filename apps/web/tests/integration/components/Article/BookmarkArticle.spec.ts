@@ -5,7 +5,6 @@
 //  - 真实依赖按 phase5-plan §B.1 修订 4 mock 链路（含 ToastType / processors 13+ArticleStyle/DOMPipeline / Toast/CursorToast/ImagePreview）
 //  - useArticleDetail vi.mock 全替换返回受控 ref
 //  - MarkModal / DwebArticleSelection / 6 个 adapters / registerComponents 全 stub
-//  - katex/dist/katex.css import 副作用 vi.mock noop
 import { ref } from 'vue'
 
 import BookmarkArticle from '~~/app/components/Article/BookmarkArticle.vue'
@@ -188,9 +187,6 @@ vi.mock('~~/app/components/Article/processors', () => {
     YoutubeProcessor: class {}
   }
 })
-
-// katex CSS 副作用
-vi.mock('katex/dist/katex.css', () => ({}))
 
 vi.mock('@slax-reader/contracts/interface', async () => {
   const actual = await vi.importActual<typeof import('@slax-reader/contracts/interface')>('@slax-reader/contracts/interface')

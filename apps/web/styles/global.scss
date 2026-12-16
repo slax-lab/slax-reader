@@ -117,3 +117,9 @@ button {
 }
 
 // --slax-header-height 已迁入 theme.tokens.css 的 :root；此处不再单独声明
+
+// While the formula sheet is pending or unavailable, show only native math.
+// HTML-only captures have no semantic sibling and must remain visible.
+:where(.katex > .katex-mathml:has(math) + .katex-html) {
+  display: none;
+}
