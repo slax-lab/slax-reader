@@ -179,7 +179,8 @@ export const local_reading_state = new Table(
     anchor_index: column.integer,
     anchor_ratio: column.real,
     percent: column.real,
-    updated_at: column.text
+    updated_at: column.text,
+    dismissed_at: column.text // set by Continue reading "Remove"; dropped by the next position save
   },
   { localOnly: true }
 )

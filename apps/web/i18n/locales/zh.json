@@ -1031,7 +1031,19 @@
       "search_history_title": "最近搜索",
       "search_placeholder": "搜索文章…",
       "sidebar_collapse": "收起侧栏",
-      "sidebar_expand": "展开侧栏"
+      "sidebar_expand": "展开侧栏",
+      "continue_reading": {
+        "title": "继续阅读",
+        "untitled": "无标题",
+        "progress": "读到 {percent}% · {time}",
+        "today": "今天 {time}",
+        "yesterday": "昨天 {time}",
+        "more_actions": "更多操作",
+        "remove": "从继续阅读中移出",
+        "archive": "归档",
+        "delete": "删除",
+        "removed": "已从继续阅读中移出"
+      }
     },
     "c_detail": {
       "subscribe_text": "来自 {user} 的订阅收藏"
