@@ -103,6 +103,12 @@ On 2026-12-15, the change requester tested the implemented selection actions in 
 - The five focused Web suites passed 136 tests. Web type checking, targeted ESLint, the staged whitespace check, and strict OpenSpec validation passed. Pre-push review checked behavior compatibility, the data included in each Chat request, and the two applicable OpenSpec changes.
 - On 2026-12-16, the requester accepted the worktree preview using the same merged Chat panel and authorized the update to pull request #838 after Original and Paragraph bilingual Chat verification.
 
+### AI translation copy
+
+On 2026-12-16, the requester approved AI translation as the feature name, Translate article as the action, and Translate saved articles with AI as the Pro benefit. The upgrade description now refers to the reader's AI response language and paragraph comparison.
+
+Chrome verified the matching tooltip and accessible name, the locked entry and both upgrade strings, and the working first-batch flow in Chinese and English. Checks used 375, 390, 768, and 1120 px across light, dark, and e-ink. The fixture substituted for the account and translation service. The refreshed PR visuals cover the 390 px bilingual reader and the 1120 px Pro dialog in the light theme. The three focused Web suites passed 17 tests and strict OpenSpec validation passed 193 items.
+
 ## Model reviews
 
 - **DeepSeek Flash**, quick change review. No Important findings reported. Generated route and provider registration were checked against existing generator output and the per-request provider pattern. Matching now uses source content and occurrence. The partial status remains the expected UI for locally unmatched text.

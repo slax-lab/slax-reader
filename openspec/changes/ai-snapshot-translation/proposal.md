@@ -8,6 +8,7 @@ Pro readers need to read saved snapshots in their account's AI response language
 
 - Offer on-demand translation on eligible private Web bookmark details, including personal forks. Start in Original and open Paragraph bilingual when the first requested batch is readable. Offer all three modes from an icon to the left of Share.
 - Show the same compact icon to eligible non-Pro owners and open the existing subscription flow on activation.
+- Use AI translation as the feature name and Translate article for the header action. Describe the Pro benefit as translating saved articles with AI.
 - Translate validated paragraph batches with DeepSeek Flash, publish usable batches as they arrive, and retry only failed batches in up to two follow-up rounds.
 - Cache complete translations by owned bookmark, language, body version, and format. Preserve images, block code, unsupported structures, and original annotation anchors.
 - Let readers copy selected text or quote it in Chat from either translated layout, preserving the selected text and line breaks across paragraphs.

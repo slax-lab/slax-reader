@@ -656,7 +656,7 @@
       "cycle_oneoff": "One-time",
       "current_plan": "Current plan",
       "badge_popular": "Most popular",
-      "ai_translation": "AI translation for article snapshots",
+      "ai_translation": "Translate saved articles with AI",
       "cta_subscribe": "Subscribe",
       "secure_payment": "Secure payment · Cancel anytime",
       "secure_payment_oneoff": "Secure payment · No auto-renewal"
@@ -1732,9 +1732,9 @@
     "creating": "Creating…"
   },
   "snapshot_translation": {
-    "action": "AI translation",
+    "action": "Translate article",
     "pro_required": "AI translation · Pro required",
-    "pro_description": "Get Pro to read this snapshot in your AI language or compare the original and translation paragraph by paragraph.",
+    "pro_description": "Get Pro to translate this article into your AI response language and compare the original and translation paragraph by paragraph.",
     "open_highlight": "Open highlight discussion",
     "original": "Original",
     "translated": "Translation only",

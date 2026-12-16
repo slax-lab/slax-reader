@@ -657,7 +657,7 @@
       "cycle_oneoff": "单月购买",
       "current_plan": "当前计划",
       "badge_popular": "最受欢迎",
-      "ai_translation": "AI 精翻（普通文章快照）",
+      "ai_translation": "用 AI 翻译已保存的文章",
       "cta_subscribe": "订阅",
       "secure_payment": "安全支付 · 随时取消",
       "secure_payment_oneoff": "安全支付 · 无自动续费"
@@ -1734,9 +1734,9 @@
     "creating": "正在创建…"
   },
   "snapshot_translation": {
-    "action": "AI 精翻",
-    "pro_required": "AI 精翻 · 需要 Pro",
-    "pro_description": "开通 Pro，就能用你设置的 AI 语言阅读这篇快照，或逐段对照原文和译文。",
+    "action": "翻译文章",
+    "pro_required": "AI 翻译 · 需要 Pro",
+    "pro_description": "开通 Pro，即可按你设置的 AI 回应语言翻译这篇文章，还能逐段对照原文和译文。",
     "open_highlight": "查看划线评论",
     "original": "原文",
     "translated": "仅译文",
