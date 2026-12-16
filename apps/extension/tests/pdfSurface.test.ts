@@ -126,3 +126,28 @@ test('unmounting while an overlay is still fading out removes it', () => {
   surface.unmount()
   expect(frames[0].remove).toHaveBeenCalledOnce()
 })
+
+test('a toolbar frame executes without visible feedback, focus or animation', () => {
+  const animations = animatedFrames()
+  mountPdfCollectSurface(container)
+  receive({ action: MessageTypeAction.ShowPdfCollectPopup, operation: 'operation', hidden: true }, { id: 'test' }, vi.fn())
+  expect(frames[0].hidden).toBe(true)
+  expect(frames[0].src).toContain('surface=toolbar')
+  expect(frames[0].focus).not.toHaveBeenCalled()
+  close()
+  expect(animations).toHaveLength(0)
+  expect(frames[0].remove).toHaveBeenCalledOnce()
+})
+
+test('a missing hidden frame reports its binding timeout to the background', async () => {
+  vi.useFakeTimers()
+  const surface = mountPdfCollectSurface(container)
+  try {
+    receive({ action: MessageTypeAction.ShowPdfCollectPopup, operation: 'operation', hidden: true }, { id: 'test' }, vi.fn())
+    await vi.advanceTimersByTimeAsync(2000)
+    expect(browser.runtime.sendMessage).toHaveBeenCalledWith(expect.objectContaining({ method: 'bind-timeout', operation: 'operation' }))
+  } finally {
+    surface.unmount()
+    vi.useRealTimers()
+  }
+})

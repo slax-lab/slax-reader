@@ -33,10 +33,10 @@ beforeEach(() => {
   allowed = true
   initial = true
   vi.stubGlobal('File', File)
-  vi.stubGlobal('window', { parent: { postMessage: vi.fn() }, close: vi.fn() })
+  vi.stubGlobal('window', { addEventListener: vi.fn(), removeEventListener: vi.fn(), parent: { postMessage: vi.fn() }, close: vi.fn() })
   vi.stubGlobal('location', { href: 'chrome-extension://test/pdf-save.html?operation=test-operation&surface=inline' })
   vi.stubGlobal('browser', {
-    runtime: { sendMessage: vi.fn(async (message: any) => message.method === 'identify' ? { ok: true, bound: true } : ({ ok: true, sourceUrl: source, state: 'ready', autoStart: initial })) },
+    runtime: { id: 'test', onMessage: { addListener: vi.fn(), removeListener: vi.fn() }, sendMessage: vi.fn(async (message: any) => message.method === 'identify' ? { ok: true, bound: true } : ({ ok: true, sourceUrl: source, state: 'ready', autoStart: initial })) },
     extension: { isAllowedFileSchemeAccess: vi.fn(async () => allowed) },
     cookies: { onChanged: { addListener: (listener: typeof fixture.cookieListener) => { fixture.cookieListener = listener }, removeListener: vi.fn() } },
     tabs: { create: vi.fn() }
@@ -213,4 +213,60 @@ test('confirmed upload during an account change shows login instead of uncertain
   expect(popup.state.value).toBe('login')
   expect(popup.uid.value).toBe('')
   expect(browser.runtime.sendMessage).toHaveBeenCalledWith(expect.objectContaining({ method: 'complete', result: 'saved' }))
+})
+
+test('a toolbar frame reconciles a lost completion response without another upload', async () => {
+  source = 'file:///private/test.pdf'
+  vi.stubGlobal('location', { href: 'chrome-extension://test/pdf-save.html?operation=test-operation&surface=toolbar' })
+  const receipts: string[] = []
+  vi.mocked(browser.runtime.sendMessage).mockImplementation(async (message: any) => {
+    if (message.method === 'complete') {
+      receipts.push(message.uid)
+      if (receipts.length === 1) throw new Error('Worker restarted')
+    }
+    return { ok: true, sourceUrl: source, state: 'ready', autoStart: true, surface: 'toolbar' }
+  })
+  const popup = view()
+  await popup.checks(true)
+  expect(receipts).toEqual(['uid', 'uid'])
+  expect(fixture.post).toHaveBeenCalledOnce()
+  expect(browser.runtime.sendMessage).toHaveBeenLastCalledWith(expect.objectContaining({ method: 'complete', uid: 'uid' }))
+})
+
+test('a toolbar executor retains a confirmed receipt across two lost completion messages', async () => {
+  source = 'file:///private/test.pdf'
+  vi.stubGlobal('location', { href: 'chrome-extension://test/pdf-save.html?operation=test-operation&surface=toolbar' })
+  const sent: string[] = []
+  vi.mocked(browser.runtime.sendMessage).mockImplementation(async (message: any) => {
+    if (message.method === 'complete') {
+      sent.push(message.uid)
+      if (sent.length <= 2) throw new Error('Worker restarted')
+    }
+    return { ok: true, sourceUrl: source, state: 'ready', autoStart: true, surface: 'toolbar' }
+  })
+  const popup = view()
+  await popup.checks(true)
+  expect(sent).toEqual(['uid', 'uid'])
+  const reconcile = vi.mocked(browser.runtime.onMessage.addListener).mock.calls[0][0]
+  const reply = vi.fn()
+  reconcile({ target: 'pdf-save', operation: 'other', method: 'reconcile' }, { id: 'test' }, reply)
+  expect(reply).not.toHaveBeenCalled()
+  reconcile({ target: 'pdf-save', operation: 'test-operation', method: 'reconcile' }, { id: 'test' }, reply)
+  await vi.waitFor(() => expect(sent).toEqual(['uid', 'uid', 'uid']))
+  expect(fixture.post).toHaveBeenCalledOnce()
+})
+
+test('a local menu overlay restores the toolbar result without reading or sending the file', async () => {
+  vi.mocked(browser.runtime.sendMessage).mockImplementationOnce(async () => ({
+    ok: true, state: 'saved', sourceUrl: 'file:///private/test.pdf', surface: 'inline',
+    autoStart: false, uid: 'saved-reader', title: 'Existing document'
+  }))
+  const popup = view()
+  await popup.checks(true)
+  expect(popup.state.value).toBe('saved')
+  expect(popup.uid.value).toBe('saved-reader')
+  expect(popup.name.value).toBe('Existing document')
+  expect(fetch).not.toHaveBeenCalled()
+  expect(fixture.get).not.toHaveBeenCalled()
+  expect(fixture.post).not.toHaveBeenCalled()
 })
