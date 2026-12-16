@@ -95,6 +95,14 @@ On 2026-12-15, the change requester tested the implemented selection actions in 
 - The running Web worktree passed the fixture-based header, upgrade, first-batch, mode selection, bilingual highlight, comment jump, resume, and mixed-selection checks at 320, 375, 768, and 1366 px after the rebase. A visual check confirmed the paid card renders the requested Pro casing and shows the translation benefit. Reader screenshots use the fixture snapshot and a fixture account.
 - Reviewed the final diff for behavior, security, and OpenSpec compliance. The translation request checks ownership and entitlement before the content read, validates the version and model output, and records only complete translations in the additive PostgreSQL table. Production bindings and native mobile selection gestures remain unverified.
 
+### Chat verification after merging dev
+
+- Merged `origin/dev` through `580acda4`. The Chat panel renders the upstream sentence context for anchored Original quotes and preserves line breaks for plain-text quotes from the translated reader.
+- In the running Web reader at 320, 375, 768, and 1366 px, Chrome verified both draft and sent quote rendering in light, dark, and e-ink themes. Original kept the selected phrase tinted and sent the full sentence as a separate `quote_context` field. Paragraph bilingual preserved the exact mixed selection and all line breaks through the draft, sent bubble, and outbound request. It sent the selected text alone and stayed in Paragraph bilingual.
+- The reader, selector, composer, and request writer ran from this branch. The snapshot, account, and translation stream came from a loopback fixture. A local Chat response stub captured the outbound request. Live model responses, production bindings, and native touch handles were outside this check.
+- The five focused Web suites passed 136 tests. Web type checking, targeted ESLint, the staged whitespace check, and strict OpenSpec validation passed. Pre-push review checked behavior compatibility, the data included in each Chat request, and the two applicable OpenSpec changes.
+- On 2026-12-16, the requester accepted the worktree preview using the same merged Chat panel and authorized the update to pull request #838 after Original and Paragraph bilingual Chat verification.
+
 ## Model reviews
 
 - **DeepSeek Flash**, quick change review. No Important findings reported. Generated route and provider registration were checked against existing generator output and the per-request provider pattern. Matching now uses source content and occurrence. The partial status remains the expected UI for locally unmatched text.

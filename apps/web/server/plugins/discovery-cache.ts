@@ -17,14 +17,15 @@ export default defineNitroPlugin(nitroApp => {
     if (rendered.statusCode !== 200 || typeof rendered.body !== 'string') return
     // A language detection that differs from the i18n module's only skips the copy, never serves the wrong language
     if (renderedLocale(rendered.body) !== discoveryLocale(getCookie(event, 'i18n_redirected'), getRequestHeader(event, 'accept-language'))) return
+    const key = discoveryCacheKey(event)
     const cache = getEdgeCache()
-    if (!cache) return
+    if (!key || !cache) return
     setResponseHeader(event, 'x-dcache', 'store')
     const headers = new Headers({
       'content-type': rendered.headers?.['content-type'] || 'text/html; charset=utf-8',
       'cache-control': `public, max-age=${DISCOVERY_HTML_MAX_AGE}`
     })
-    const stored = cache.put(new Request(discoveryCacheKey(event)), new Response(rendered.body, { status: 200, headers })).catch(() => {})
+    const stored = cache.put(new Request(key), new Response(rendered.body, { status: 200, headers })).catch(() => {})
     const waitUntil = event.context.cloudflare?.context?.waitUntil
     if (waitUntil) waitUntil.call(event.context.cloudflare.context, stored)
   })

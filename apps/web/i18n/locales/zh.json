@@ -239,7 +239,11 @@
       "more": "更多",
       "send": "发送",
       "share_twitter": "分享到 X",
-      "listen_from_here": "从这里听"
+      "listen_from_here": "从这里听",
+      "sentence_hint_label": "小技巧",
+      "sentence_hint_prefix": "按住",
+      "sentence_hint_suffix": "单击选一句，拖动选多句",
+      "sentence_hint_dismiss": "知道了"
     },
     "payment": {
       "completed": "已完成支付",
@@ -415,6 +419,7 @@
       "bookmark_no_title": "无标题",
       "empty_desc": "与 AI 对话，深入理解文章内容。",
       "panel_title": "Chat",
+      "input_placeholder": "问点什么…",
       "search_bookmark_complete": "资料库搜索完成",
       "search_bookmark_failed": "资料库搜索失败",
       "search_bookmark_token": "搜索资料库",

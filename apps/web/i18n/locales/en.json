@@ -239,7 +239,11 @@
       "more": "More",
       "send": "Send",
       "share_twitter": "Share on X",
-      "listen_from_here": "Listen from here"
+      "listen_from_here": "Listen from here",
+      "sentence_hint_label": "Tip",
+      "sentence_hint_prefix": "Hold",
+      "sentence_hint_suffix": "and click to select a sentence, or drag to select several",
+      "sentence_hint_dismiss": "Got it"
     },
     "payment": {
       "completed": "Payment Completed",
@@ -415,6 +419,7 @@
       "bookmark_no_title": "No Title",
       "empty_desc": "Chat with AI to deeply understand the article.",
       "panel_title": "Chat",
+      "input_placeholder": "Ask anything…",
       "search_bookmark_complete": "Knowledge base search completed",
       "search_bookmark_failed": "Knowledge base search failed",
       "search_bookmark_token": "Searching knowledge base",

@@ -2,6 +2,8 @@ import { getElementFullSelector } from '@commons/frontend-utils/dom'
 import { listenStartOf, seekTo } from '~/utils/podcastMedia'
 
 import type { MarkModal } from './modal'
+import { caretPointAt, hasMultipleWords, isMacPlatform, sentenceContextOf, sentenceRangeAt, unionRange } from './sentence'
+import { retireSentenceHint, takeSentenceHint } from './sentenceHint'
 import { getUUID } from './tools'
 import { ArticleSelection as BaseArticleSelection, type IMarkModal } from '@slax-reader/selection'
 import type { IUserProvider, SelectionDependencies } from '@slax-reader/selection/adapters'
@@ -22,6 +24,13 @@ export class DwebArticleSelection extends BaseArticleSelection {
   private lastMenuRange: { sc: Node; so: number; ec: Node; eo: number } | null = null
   private lastMenuImage: HTMLElement | null = null
 
+  // Key-assisted (Alt/Option) sentence selection state
+  private sentenceDragAnchor: Range | null = null
+  private keyAssistedSelection = false
+  private sentencePreviewLayer: HTMLElement | null = null
+  private lastPointer: { x: number; y: number } | null = null
+  private altHeld = false
+
   constructor(config: SelectionConfig, dependencies: SelectionDependencies, modal: IMarkModal) {
     super(config, dependencies, modal)
     this.modal = modal as MarkModal
@@ -30,11 +39,169 @@ export class DwebArticleSelection extends BaseArticleSelection {
     this.renderer.setMarkClickHandler(this.handleExistingMarkClick.bind(this))
   }
 
+  override startMonitor() {
+    super.startMonitor()
+    if (this.config.iframe || !this.config.monitorDom) return
+    this.config.monitorDom.addEventListener('mousedown', this.onSentenceMouseDown, true)
+    this.config.monitorDom.addEventListener('mousemove', this.onSentenceHover)
+    this.config.monitorDom.addEventListener('mouseleave', this.onSentenceLeave)
+    this.window.addEventListener('keydown', this.onSentenceKey)
+    this.window.addEventListener('keyup', this.onSentenceKey)
+    this.window.addEventListener('blur', this.onSentenceBlur)
+    this.window.addEventListener('scroll', this.onSentenceScroll, { passive: true })
+  }
+
+  override closeMonitor() {
+    super.closeMonitor()
+    this.config.monitorDom?.removeEventListener('mousedown', this.onSentenceMouseDown, true)
+    this.config.monitorDom?.removeEventListener('mousemove', this.onSentenceHover)
+    this.config.monitorDom?.removeEventListener('mouseleave', this.onSentenceLeave)
+    this.window.removeEventListener('keydown', this.onSentenceKey)
+    this.window.removeEventListener('keyup', this.onSentenceKey)
+    this.window.removeEventListener('blur', this.onSentenceBlur)
+    this.window.removeEventListener('scroll', this.onSentenceScroll)
+    this.endSentenceDrag()
+    this.document.removeEventListener('click', this.onSentenceClick, true)
+    this.setAltHeld(false)
+    this.sentencePreviewLayer?.remove()
+    this.sentencePreviewLayer = null
+  }
+
+  private textNodesOf = (el: HTMLElement) => this.renderer.getAllTextNodes(el)
+
+  private sentenceRangeAtPoint(x: number, y: number): Range | null {
+    const root = this.contentRoot()
+    const point = caretPointAt(this.document, x, y)
+    if (!root || !point || !root.contains(point[0])) return null
+    return sentenceRangeAt(point[0], point[1], root, this.textNodesOf)
+  }
+
+  private applySelection(range: Range) {
+    const selection = this.getSelection()
+    if (!selection) return
+    selection.removeAllRanges()
+    selection.addRange(range)
+  }
+
+  /** Alt/Option + press inside article text selects the whole sentence and starts a sentence drag. */
+  private onSentenceMouseDown = (e: MouseEvent) => {
+    this.keyAssistedSelection = false
+    if (!e.altKey || e.button !== 0) return
+    const root = this.contentRoot()
+    if (!root || !(e.target instanceof Node) || !root.contains(e.target)) return
+    const range = this.sentenceRangeAtPoint(e.clientX, e.clientY)
+    if (!range) return
+    e.preventDefault()
+    this.clearSentencePreview()
+    this.applySelection(range)
+    this.sentenceDragAnchor = range
+    this.keyAssistedSelection = true
+    this.document.addEventListener('mousemove', this.onSentenceDragMove)
+    this.document.addEventListener('mouseup', this.onSentenceDragEnd)
+    // Browsers treat Alt/Option + click on a link as "download link"; swallow that click.
+    this.document.addEventListener('click', this.onSentenceClick, true)
+  }
+
+  private onSentenceClick = (e: MouseEvent) => {
+    this.document.removeEventListener('click', this.onSentenceClick, true)
+    e.preventDefault()
+    e.stopPropagation()
+  }
+
+  private onSentenceDragMove = (e: MouseEvent) => {
+    if (!this.sentenceDragAnchor) return
+    const current = this.sentenceRangeAtPoint(e.clientX, e.clientY)
+    if (current) this.applySelection(unionRange(this.sentenceDragAnchor, current))
+  }
+
+  private onSentenceDragEnd = () => {
+    this.endSentenceDrag()
+    // The click follows mouseup in the same task; drop the guard afterwards if no click came.
+    setTimeout(() => this.document.removeEventListener('click', this.onSentenceClick, true), 0)
+  }
+
+  private endSentenceDrag() {
+    this.sentenceDragAnchor = null
+    this.document.removeEventListener('mousemove', this.onSentenceDragMove)
+    this.document.removeEventListener('mouseup', this.onSentenceDragEnd)
+  }
+
+  private onSentenceHover = (e: MouseEvent) => {
+    this.lastPointer = { x: e.clientX, y: e.clientY }
+    if (this.sentenceDragAnchor) return
+    this.setAltHeld(e.altKey && e.buttons === 0)
+    this.drawSentencePreview()
+  }
+
+  private onSentenceLeave = () => {
+    this.lastPointer = null
+    this.clearSentencePreview()
+  }
+
+  private onSentenceKey = (e: KeyboardEvent) => {
+    if (e.key !== 'Alt') return
+    this.setAltHeld(e.type === 'keydown')
+    this.drawSentencePreview()
+  }
+
+  private onSentenceBlur = () => this.setAltHeld(false)
+
+  private onSentenceScroll = () => {
+    if (this.altHeld) this.drawSentencePreview()
+  }
+
+  private setAltHeld(held: boolean) {
+    if (this.altHeld === held) return
+    this.altHeld = held
+    const root = this.contentRoot()
+    if (root) root.style.cursor = held ? 'pointer' : ''
+    if (!held) this.clearSentencePreview()
+  }
+
+  private clearSentencePreview() {
+    this.sentencePreviewLayer?.replaceChildren()
+  }
+
+  /** Light preview of the sentence under the pointer while Alt/Option is held. */
+  private drawSentencePreview() {
+    this.clearSentencePreview()
+    const container = this.config.containerDom
+    if (!this.altHeld || this.sentenceDragAnchor || !this.lastPointer || !container) return
+    const range = this.sentenceRangeAtPoint(this.lastPointer.x, this.lastPointer.y)
+    if (!range) return
+    if (!this.sentencePreviewLayer || !this.sentencePreviewLayer.isConnected) {
+      this.sentencePreviewLayer = this.document.createElement('div')
+      this.sentencePreviewLayer.setAttribute('aria-hidden', 'true')
+      this.sentencePreviewLayer.className = 'slax-sentence-preview'
+      container.appendChild(this.sentencePreviewLayer)
+    }
+    const base = container.getBoundingClientRect()
+    for (const rect of Array.from(range.getClientRects())) {
+      const box = this.document.createElement('div')
+      Object.assign(box.style, {
+        position: 'absolute',
+        pointerEvents: 'none',
+        zIndex: '1',
+        left: `${rect.left - base.left}px`,
+        top: `${rect.top - base.top}px`,
+        width: `${rect.width}px`,
+        height: `${rect.height}px`,
+        borderRadius: '3px',
+        background: 'var(--slax-sentence-preview-bg)',
+        outline: '1px dashed var(--slax-sentence-preview-line)',
+        outlineOffset: '1px'
+      })
+      this.sentencePreviewLayer.appendChild(box)
+    }
+  }
+
   /**
    * 点击已有划线：保留原侧栏逻辑，
    * 本人可操作的划线再加弹菜单
    */
   private handleExistingMarkClick(ele: HTMLElement, event: PointerEvent) {
+    // Alt/Option + click selects a sentence instead of opening the existing highlight
+    if (event.altKey) return
     const markEl = (ele.closest?.('slax-mark') as HTMLElement | null) ?? ele
     const id = markEl?.dataset.uuid
     if (!id || id === '0') return
@@ -192,11 +359,14 @@ export class DwebArticleSelection extends BaseArticleSelection {
 
       let menusY = 0
       this.rememberMenuSelection(range)
+      const sentenceHintKey = this.consumeSentenceHint(range)
       // Podcast paragraphs carry their start time: offer "listen from here"
       const listenMs = this.config.iframe ? null : listenStartOf(range.startContainer)
       this.modal.showMenus({
         event: e,
         allowListen: listenMs !== null,
+        sentenceHintKey,
+        onSentenceHintDismiss: () => retireSentenceHint(),
         callback: (type: MenuType, event: MouseEvent) => {
           if (type === ('listen' as MenuType)) {
             if (listenMs !== null) seekTo(listenMs)
@@ -256,6 +426,7 @@ export class DwebArticleSelection extends BaseArticleSelection {
               if (!paths && range) quote.source.selection = range
             }
 
+            this.attachSentenceContext(quote, range)
             this.config.postQuoteDataHandler!(quote)
             this.findQuote(quote)
           }
@@ -270,6 +441,37 @@ export class DwebArticleSelection extends BaseArticleSelection {
         }
       })
     }, 0)
+  }
+
+  /**
+   * Decides whether this toolbar shows the key-assisted selection hint, and returns the key label.
+   * A key-assisted selection retires the hint; a multi-word drag spends one display.
+   */
+  private consumeSentenceHint(range: Range): string | undefined {
+    const keyAssisted = this.keyAssistedSelection
+    this.keyAssistedSelection = false
+    if (this.config.iframe) return undefined
+    if (keyAssisted) {
+      retireSentenceHint()
+      return undefined
+    }
+    if (!hasMultipleWords(range.toString()) || !takeSentenceHint()) return undefined
+    return isMacPlatform() ? '⌥ Option' : 'Alt'
+  }
+
+  /** Article text root; sentence offsets and key-assisted selection are scoped to it. */
+  private contentRoot(): HTMLElement | null {
+    if (this.config.iframe) return (this.config.containerDom as HTMLElement | undefined) ?? null
+    return (this.config.monitorDom?.querySelector('.html-text') as HTMLElement | null) ?? null
+  }
+
+  /** Adds the text that completes a text-only selection to whole sentences. */
+  private attachSentenceContext(quote: QuoteData, range?: Range) {
+    const root = this.contentRoot()
+    if (!range || !root || !root.contains(range.commonAncestorContainer)) return
+    if (quote.data.some(item => item.type === 'image')) return
+    const context = sentenceContextOf(range, root, el => this.renderer.getAllTextNodes(el))
+    if (context) quote.context = context
   }
 
   private isImageInContent(img: HTMLElement): boolean {
@@ -372,6 +574,8 @@ export class DwebArticleSelection extends BaseArticleSelection {
           return
         } else if (type === ('chatbot' as MenuType) && this.config.postQuoteDataHandler) {
           const quote: QuoteData = { source: { id: info.id }, data: this.createQuote(info.source, info.approx) }
+          const sel = this.getSelection()
+          this.attachSentenceContext(quote, sel?.rangeCount ? sel.getRangeAt(0) : undefined)
           this.config.postQuoteDataHandler(quote)
           this.findQuote(quote)
         }

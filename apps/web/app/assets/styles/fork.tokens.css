@@ -184,3 +184,22 @@
   --slax-discovery-badge-bg: var(--slax-bg);
   --slax-discovery-badge-text: var(--slax-text);
 }
+
+/* === Key-assisted sentence selection preview ===
+ * Green tint plus dashed box: a box shape in a hue the article does not use, so it reads neither as a
+ * highlight or comment underline (accent) nor as the text selection. No upstream green semantic exists,
+ * hence literal values. Dark uses a lighter green and higher strengths; e-ink keeps only a black dashed box. */
+:root {
+  --slax-sentence-preview-hue: #4f9a4a;
+  --slax-sentence-preview-bg: color-mix(in srgb, var(--slax-sentence-preview-hue) 8%, transparent);
+  --slax-sentence-preview-line: color-mix(in srgb, var(--slax-sentence-preview-hue) 50%, transparent);
+}
+[data-slax-theme='dark'] {
+  --slax-sentence-preview-hue: #86c97f;
+  --slax-sentence-preview-bg: color-mix(in srgb, var(--slax-sentence-preview-hue) 16%, transparent);
+  --slax-sentence-preview-line: color-mix(in srgb, var(--slax-sentence-preview-hue) 60%, transparent);
+}
+[data-slax-theme='eink'] {
+  --slax-sentence-preview-bg: transparent;
+  --slax-sentence-preview-line: var(--slax-text);
+}
