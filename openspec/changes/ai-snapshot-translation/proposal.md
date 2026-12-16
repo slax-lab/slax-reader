@@ -36,3 +36,5 @@ On 2026-12-15, the requester approved implementing the previewed Copy and Chat a
 On 2026-12-15, the requester accepted the implemented Copy and Chat flow, then approved bringing the previewed header placement, desktop hover and mobile tap, first-batch bilingual entry, and in-place bilingual comment jumps into the shipped reader. For non-Pro owners, the requester specified an icon-only trigger with the same vertical alignment and size as Share and More. The subscription explanation belongs in the activation flow.
 
 After reviewing the revised header, the requester asked for a warm accent on the non-Pro translation icon, the Pro name on the paid card, and an explicit AI translation benefit in the existing subscription dialog.
+
+The requester approved the PR #838 review fixes in conversation. The reader will preserve the existing modes, annotations, and selection actions while fixing progress, outline navigation, source formatting, and language changes during retry. The API will distinguish unsupported prose from complete results, bound stream cleanup to the run lifetime, and verify the existing PostgreSQL deletion paths.

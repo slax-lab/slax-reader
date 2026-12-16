@@ -1,10 +1,13 @@
 <template>
-  <div ref="body" class="html-text" @click="onMarkClick" @keydown="onMarkKey" />
+  <div ref="body" class="html-text bookmark-translation-body" @click="onMarkClick" @keydown="onMarkKey" />
 </template>
 
 <script setup lang="ts">
 import { isNewsletterBookmarkTarget } from '~/utils/bookmarkSource'
 
+import { BLANK_FLAG_CLASS, BlankMarkProcessor } from './processors/blank-mark.processor'
+import { ClassIsolationProcessor } from './processors/class-isolation.processor'
+import { PRELINE_FLAG_CLASS, PreLineProcessor } from './processors/preline.processor'
 import { observeTableLayout } from './processors/table-layout.processor'
 import { projectTranslationHighlights, translationHighlightNodes } from './Selection/translationHighlights'
 import {
@@ -12,7 +15,8 @@ import {
   parseSnapshotTranslation,
   type SnapshotTranslationSource,
   snapshotTranslationSource,
-  snapshotTranslationTargets} from '@slax-reader/contracts/bookmark-translation'
+  snapshotTranslationTargets
+} from '@slax-reader/contracts/bookmark-translation'
 
 const props = defineProps<{
   html: string
@@ -27,6 +31,7 @@ const props = defineProps<{
 const emit = defineEmits<{ matched: [count: number]; openMark: [id: string] }>()
 const body = ref<HTMLElement>()
 const idPrefix = `translation-${useId()}-`
+const presentationFlags = `template.${PRELINE_FLAG_CLASS}, template.${BLANK_FLAG_CLASS}`
 type Target = { node: Element; source: SnapshotTranslationSource<Element>; applied?: string; sourceCopy?: HTMLElement }
 const targets = new Map<string, Target[]>()
 const sourceText = new WeakMap<Element, string>()
@@ -42,15 +47,22 @@ watch([body, () => props.html], ([root, html]) => {
   const template = document.createElement('template')
   template.innerHTML = html
   held = template.content
+  const inertDocument = held.ownerDocument
+  const container = inertDocument.createElement('div')
+  const prose = inertDocument.createElement('div')
+  prose.className = 'html-text'
+  container.appendChild(prose)
+  prose.appendChild(held)
   root.replaceChildren()
   targets.clear()
-  held.querySelectorAll('script, template.oc-preline-flag, template.oc-blank-flag').forEach(node => node.remove())
+  prose.querySelectorAll(`script, ${presentationFlags}`).forEach(node => node.remove())
+  new ClassIsolationProcessor().process({ container })
   const ids = new Set<string>()
-  for (const node of held.querySelectorAll('[id]')) {
+  for (const node of prose.querySelectorAll('[id]')) {
     ids.add(node.id)
     node.id = idPrefix + node.id
   }
-  for (const anchor of held.querySelectorAll<HTMLAnchorElement>('a[href]')) {
+  for (const anchor of prose.querySelectorAll<HTMLAnchorElement>('a[href]')) {
     const href = anchor.getAttribute('href')!
     if (href.startsWith('#')) {
       if (ids.has(href.slice(1))) anchor.setAttribute('href', `#${idPrefix}${href.slice(1)}`)
@@ -69,7 +81,7 @@ watch([body, () => props.html], ([root, html]) => {
     anchor.target = '_blank'
     anchor.rel = 'noopener noreferrer'
   }
-  for (const node of snapshotTranslationTargets(held)) {
+  for (const node of snapshotTranslationTargets(prose)) {
     sourceText.set(node, node.textContent ?? '')
     const source = snapshotTranslationSource(node)
     if (!source) continue
@@ -77,6 +89,10 @@ watch([body, () => props.html], ([root, html]) => {
     if (sameSource) sameSource.push({ node, source })
     else targets.set(source.source, [{ node, source }])
   }
+  // Match the original text before adding reader-owned presentation markers.
+  new BlankMarkProcessor().process({ container })
+  new PreLineProcessor().process({ container })
+  for (const child of Array.from(prose.childNodes)) held.appendChild(child)
   apply()
   display()
 }, { flush: 'post' })
@@ -174,14 +190,18 @@ function apply() {
     }
     const tokens = parseSnapshotTranslation(target.source, unit.text)
     if (!tokens) continue
+    const flags = Array.from(target.node.children).filter(child => child.matches(presentationFlags))
     if (!target.sourceCopy) {
       const sourceCopy = document.createElement('span')
       sourceCopy.className = 'translation-source'
-      for (const child of target.node.childNodes) sourceCopy.appendChild(child.cloneNode(true))
+      for (const child of target.node.childNodes) {
+        if (!(child instanceof Element && child.matches(presentationFlags))) sourceCopy.appendChild(child.cloneNode(true))
+      }
       for (const node of sourceCopy.querySelectorAll('[id]')) node.removeAttribute('id')
       target.sourceCopy = sourceCopy
     }
     const translation = document.createElement('span')
+    translation.dataset.translationText = ''
     translation.lang = props.language
     const parents: Element[] = [translation]
     for (const token of tokens) {
@@ -196,7 +216,7 @@ function apply() {
         if (token.kind === 'open') parents.push(node)
       }
     }
-    target.node.replaceChildren(translation)
+    target.node.replaceChildren(translation, ...flags)
     showSource(target)
     target.applied = unit.text
     matched++

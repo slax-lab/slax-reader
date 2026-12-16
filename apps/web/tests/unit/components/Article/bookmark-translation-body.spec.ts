@@ -6,6 +6,35 @@ import type { BookmarkTranslationUnit } from '@slax-reader/contracts/bookmark-tr
 import { mount } from '@vue/test-utils'
 import { expect, it } from 'vitest'
 
+it.each([false, true])('preserves source presentation with server presentation markers present: %s', async hasServerMarkers => {
+  const preline = hasServerMarkers ? '<template class="oc-preline-flag"></template>' : ''
+  const blank = hasServerMarkers ? '<template class="oc-blank-flag"></template>' : ''
+  const article = mount(BookmarkTranslationBody, {
+    props: {
+      html: `<p class="grid">First line\nSecond line${preline}</p><p> ${blank}</p><figure><img src="/image.png"></figure>`,
+      visible: true,
+      bilingual: true,
+      language: 'zh',
+      targetUrl: 'https://example.test/article',
+      units: new Map([['p1', { id: 'p1', source: 'First line Second line', occurrence: 0, text: '第一行和第二行。' }]])
+    }
+  })
+  try {
+    await nextTick()
+    const [paragraph, empty] = article.findAll('p')
+    expect(paragraph!.classes()).toEqual(['oc-grid'])
+    expect(paragraph!.get('.translation-source').element.textContent).toBe('First line\nSecond line')
+    expect(paragraph!.findAll(':scope > .oc-preline-flag')).toHaveLength(1)
+    expect(empty!.findAll(':scope > .oc-blank-flag')).toHaveLength(1)
+    expect(article.findAll('img')).toHaveLength(1)
+    await article.setProps({ bilingual: false })
+    expect(paragraph!.find('.translation-source').exists()).toBe(false)
+    expect(paragraph!.findAll(':scope > .oc-preline-flag')).toHaveLength(1)
+  } finally {
+    article.unmount()
+  }
+})
+
 it('pairs only the validated occurrence and keeps the source isolated when changing display mode', async () => {
   const paragraph = '<p lang="en">Read <a id="reference" href="/guide"><strong>about <code>Promise</code></strong></a>.</p>'
   const source = 'Read ⟦A1⟧⟦B2⟧about ⟦C3⟧⟦/B2⟧⟦/A1⟧.'

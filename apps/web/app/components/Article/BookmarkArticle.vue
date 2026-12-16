@@ -49,6 +49,7 @@
     </div>
     <div v-if="translationUnits?.size" v-show="translationVisible" ref="translationDetail" class="article-detail article-body" :class="{ [articleStyle]: true, 'newsletter-body': isNewsletterBookmarkTarget(detail.target_url) }">
       <BookmarkTranslationBody
+        :key="translationLanguage"
         :html="articleHTML"
         ref="translationBody"
         :visible="translationVisible"
@@ -64,7 +65,7 @@
       />
       <TranslationSelectionMenu
         v-if="translationVisible && translationDetail"
-        :key="translationMode"
+        :key="`${translationMode}:${translationLanguage}`"
         :container="translationDetail"
         :allow-chatbot="adapters.allowChatbot ?? true"
         @quote="emits('chatBotQuote', $event)"
@@ -98,12 +99,13 @@ import { registerComponents } from './CEComponents'
 import { ArticleStyle } from './processors'
 import { ArticleSelectionAdaptersKey } from './Selection/injection'
 import type { MarkDetail } from '@commons/frontend-types/models'
-import { type BookmarkTranslationUnit,snapshotTranslationTargets } from '@slax-reader/contracts/bookmark-translation'
+import { type BookmarkTranslationUnit, snapshotTranslationTargets } from '@slax-reader/contracts/bookmark-translation'
 import type { QuoteData } from '~/components/Chat/type'
 import { useArticleDetail } from '~/composables/bookmark/useArticle'
 import { useArticleSelection } from '~/composables/bookmark/useArticleSelection'
 import type { BookmarkTranslationMode } from '~/composables/bookmark/useBookmarkTranslation'
 import { useArticleKatexStyles } from '~/composables/useKatexStyles'
+import type { ReadingAnchor } from '~/composables/useReadingPosition'
 import { useReflowAnchor } from '~/composables/useReflowAnchor'
 
 const titleErrorId = useId()
@@ -157,7 +159,7 @@ const adapters = inject(ArticleSelectionAdaptersKey, {})
 const { t } = useI18n()
 const appConfig = useAppConfig()
 const { detail, translationMode } = toRefs(props)
-const translationVisible = computed(() => translationMode.value !== 'original')
+const translationVisible = computed(() => translationMode.value !== 'original' && Boolean(props.translationUnits?.size))
 const bookmarkArticle = ref<HTMLDivElement>()
 const articleDetail = ref<HTMLDivElement>()
 const articleProse = ref<HTMLDivElement>()
@@ -277,12 +279,12 @@ const activeSelection = computed<ReaderSelection | null>(() => (props.detail.pdf
 const findQuote = (quote: QuoteData) => (props.detail.pdf ? pdfSelection.value?.findQuote(quote) : findHtmlQuote(quote))
 const translationBody = ref<InstanceType<typeof BookmarkTranslationBody>>()
 
-function translationReadingBlocks() {
-  const current = translationVisible.value ? translationDetail.value : articleDetail.value
+function translationReadingBlocks(translated = translationVisible.value) {
+  const current = translated ? translationDetail.value : articleDetail.value
   if (!current) return []
   const occurrences = new Map<string, number>()
   return snapshotTranslationTargets(current).flatMap(node => {
-    const source = translationVisible.value ? translationBody.value?.sourceText(node) : node.textContent
+    const source = translated ? translationBody.value?.sourceText(node) : node.textContent
     const text = source?.replace(/\s+/gu, ' ').trim()
     if (!text) return []
     const key = `${node.localName}:${text}`
@@ -290,6 +292,41 @@ function translationReadingBlocks() {
     occurrences.set(key, occurrence + 1)
     return [{ node, key, occurrence }]
   })
+}
+
+function translatedReadingPosition(boundary: number): ReadingAnchor | null {
+  const original = articleProse.value
+  const translated = translationDetail.value?.querySelector<HTMLElement>(':scope > .html-text')
+  if (!translationVisible.value || !original || !translated) return null
+
+  const isAtReadingPosition = (node: Element) => {
+    const { top, bottom, height } = node.getBoundingClientRect()
+    return bottom > boundary && top < window.innerHeight && height > 0
+  }
+  const visibleBlock = Array.from(translated.children).find(isAtReadingPosition)
+  if (!visibleBlock) return null
+  const derivedBlocks = translationReadingBlocks()
+  const current = derivedBlocks.find(({ node }) => visibleBlock.contains(node) && isAtReadingPosition(node))
+  if (!current) return null
+  const sourceBlocks = translationReadingBlocks(false).filter(block => block.key === current.key)
+  if (sourceBlocks.length !== derivedBlocks.filter(block => block.key === current.key).length) return null
+  const source = sourceBlocks[current.occurrence]
+  if (!source) return null
+
+  const topLevel = (node: Element, root: HTMLElement): Element => {
+    while (node.parentElement && node.parentElement !== root) node = node.parentElement
+    return node
+  }
+  const index = Array.from(original.children).indexOf(topLevel(source.node, original))
+  if (index < 0) return null
+  const { top, height } = visibleBlock.getBoundingClientRect()
+  const ratio = height > 0 ? Math.min(1, Math.max(0, (boundary - top) / height)) : 0
+  return { index, ratio, percent: (index + ratio) / original.children.length }
+}
+
+function outlineProse() {
+  if (!translationVisible.value) return articleProse.value
+  if (translationMode.value === 'bilingual') return translationDetail.value?.querySelector<HTMLElement>(':scope > .html-text') ?? undefined
 }
 
 const translationBoundary = () => Math.max(0, document.querySelector('.snapshot-topbar')?.getBoundingClientRect().bottom ?? 0)
@@ -319,7 +356,7 @@ const openTranslationMark = (id: string) => {
   if (articleSelectionRef.value?.markItemInfos.value.some(info => info.id === id)) emits('openTranslationMark', id)
 }
 
-defineExpose({ findQuote, articleSelection: activeSelection, translationAnchor, restoreTranslationAnchor, revealTranslationMark })
+defineExpose({ findQuote, articleSelection: activeSelection, translationAnchor, restoreTranslationAnchor, revealTranslationMark, translatedReadingPosition, outlineProse })
 </script>
 
 <style lang="scss" scoped>

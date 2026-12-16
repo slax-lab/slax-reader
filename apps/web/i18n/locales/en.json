@@ -1747,6 +1747,9 @@
     "failed": "Translation could not be loaded.",
     "busy": "Translation is already running. Try again shortly.",
     "unavailable": "Translation is unavailable for this snapshot.",
+    "article_limit": "This snapshot is too long to translate.",
+    "unsupported_prose": "This snapshot’s text format is not supported for translation.",
+    "rate_limited": "You’ve reached your daily translation limit. Try again later.",
     "stale": "This snapshot has changed.",
     "retry": "Retry translation",
     "refresh": "Reload snapshot"

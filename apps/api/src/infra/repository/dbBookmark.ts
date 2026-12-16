@@ -5,7 +5,19 @@ import { PRISIMA_CLIENT, PRISIMA_HYPERDRIVE_CLIENT } from '@/const/symbol'
 import type { LazyInstance } from '@/decorators/lazy'
 import { MultiLangError } from '@/utils/multiLangError'
 import { DeleteImportFailedBookmarkFailError, BookmarkNotFoundError, CreateBookmarkShareUniqueFail, DeleteBookmarkFailError } from '@/const/err'
-import { PrismaClient as HyperdrivePrismaClient } from '@prisma/hyperdrive-client'
+import { type Prisma as HyperdrivePrisma, PrismaClient as HyperdrivePrismaClient } from '@prisma/hyperdrive-client'
+
+export function deleteBookmarkRelations(client: HyperdrivePrismaClient, where: HyperdrivePrisma.sr_user_bookmarkWhereInput) {
+  return client.$transaction(async tx => {
+    const rows = await tx.sr_user_bookmark.findMany({ where, select: { id: true } })
+    if (!rows.length) return { count: 0 }
+    const ids = rows.map(row => row.id)
+    const deleted = await tx.sr_user_bookmark.deleteMany({ where: { id: { in: ids } } })
+    // A cache write can commit while Prisma's emulated cascade is waiting to delete the parent.
+    await tx.sr_user_bookmark_translation.deleteMany({ where: { user_bookmark_id: { in: ids } } })
+    return deleted
+  })
+}
 
 export enum queueStatus {
   PENDING = 'pending',
@@ -1497,12 +1509,7 @@ export class BookmarkRepo {
         user_id: userId
       }
     })
-    await this.clientPg().sr_user_bookmark.deleteMany({
-      where: {
-        bookmark_id: { in: bookmarkIds },
-        user_id: userId
-      }
-    })
+    await deleteBookmarkRelations(this.clientPg(), { bookmark_id: { in: bookmarkIds }, user_id: userId })
     await this.clientPg().sr_bookmark_import_relation.deleteMany({
       where: {
         bookmark_id: { in: bookmarkIds },

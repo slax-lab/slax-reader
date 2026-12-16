@@ -76,3 +76,30 @@ Slax Reader SHALL publish only validated batches, retry only batches still faili
 
 - **WHEN** an eligible reader requests the same bookmark version, language, and format after a successful run
 - **THEN** the service SHALL reuse the result without calling DeepSeek
+
+#### Scenario: Some eligible prose exceeds the supported structure or size
+
+- **WHEN** some prose cannot be sent in a supported unit but other passages are translated
+- **THEN** the reader SHALL keep the unprocessed prose in its original form and indicate that the result is incomplete
+- **AND** the service SHALL skip complete-cache persistence and SHALL NOT suggest retrying unless a sent batch failed
+
+#### Scenario: Retry after changing the AI response language
+
+- **WHEN** the server confirms a different target language for a retry
+- **THEN** the reader SHALL discard previous translations and render only translations in the new language
+
+#### Scenario: Resume ordinary reading after using a translated layout
+
+- **WHEN** the reader exits a translated layout and reopens the snapshot
+- **THEN** saved reading progress SHALL resolve in the original article layout
+
+#### Scenario: Follow an outline reference from a translated layout
+
+- **WHEN** the reader selects an AI outline reference
+- **THEN** the reader SHALL locate visible original text
+- **AND** the reader SHALL be able to resume the prior translated layout when the jump opens Original
+
+#### Scenario: Open a translation after reaching the fresh-run limit
+
+- **WHEN** a reader has started ten new translation runs within the current 24-hour allowance window
+- **THEN** the service SHALL defer new runs and SHALL still serve eligible cached translations

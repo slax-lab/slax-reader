@@ -38,6 +38,7 @@
                 v-if="translationCandidate && (subscriptionStatus === 'active' || subscriptionStatus === 'inactive')"
                 :locked="subscriptionStatus === 'inactive'"
                 :status="translationStatus"
+                :completion="translationCompletion"
                 :mode="translationMode"
                 :resume-mode="translationResume?.mode"
                 :ready="translationReady"
@@ -167,6 +168,8 @@
               <NuxtErrorBoundary v-else :key="accountGeneration">
                 <KeepAlive>
                   <SnapshotAIPanel v-if="activePanel === 'ai'" :pdf="!!detail.pdf" @find-quote="findQuote"
+                    :outline-prose="() => bookmarkArticle?.outlineProse()"
+                    :reveal-outline-source="translationMode === 'original' ? undefined : revealOriginalForReference"
                     :bookmark-uid="bookmarkUid" :default-outline="detail.outline" :overview-enabled="isOwner"
                     :is-appeared="activePanel === 'ai'" @dismiss="activePanel = null" />
                 </KeepAlive>
@@ -546,6 +549,9 @@ const readingPosition = useReadingPosition(uuid, {
   enabled: () => localFirst.value && !detail.value?.pdf,
   ready: () => localReady.value && positionReady.value,
   skipRestore: () => !!route.query.highlight || !!route.hash,
+  captureOverride: headerOffset => translationMode.value !== 'original' && translationUnits.value.size
+    ? bookmarkArticle.value?.translatedReadingPosition(headerOffset) ?? null
+    : undefined,
   load: () => local.value?.getReadingPosition(uuid).then(r => (r ? { index: r.anchor_index, ratio: r.anchor_ratio, percent: r.percent } : null)) ?? Promise.resolve(null),
   save: anchor => local.value?.setReadingPosition(uuid, anchor),
   clear: () => local.value?.clearReadingPosition(uuid)
@@ -859,7 +865,7 @@ const translationCandidate = computed(() => {
   return { bookmark_uid: bookmarkUid.value, body_version: bodyVersion }
 })
 const translationInput = computed(() => isPro.value ? translationCandidate.value : null)
-const { status: translationStatus, units: translationUnits, language: translationLanguage, mode: translationMode, start: startTranslation } =
+const { status: translationStatus, completion: translationCompletion, units: translationUnits, language: translationLanguage, mode: translationMode, start: startTranslation } =
   useBookmarkTranslation(translationInput)
 type TranslationAnchor = ReturnType<InstanceType<typeof BookmarkArticleLocalFirst>['translationAnchor']>
 const translationResume = shallowRef<{ mode: Exclude<BookmarkTranslationMode, 'original'>; anchor: TranslationAnchor }>()

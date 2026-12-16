@@ -3,7 +3,6 @@ import { clientErrorContext, noteApiFailure, noteApiSuccess, recentHostTiming } 
 import { useClientErrorLog } from './clientErrorLog'
 import { isClient, isServer } from '@commons/frontend-utils/is'
 import { type FetchOptions, FetchRequest, type FetchResult, RequestError, RequestMethodType } from '@commons/frontend-utils/request'
-import { BOOKMARK_TRANSLATION_PATH } from '@slax-reader/contracts/bookmark-translation'
 import { RESTMethodPath } from '@slax-reader/contracts/const'
 import { ErrorName } from '@slax-reader/contracts/errors'
 import { useCookies } from '@vueuse/integrations/useCookies'
@@ -15,7 +14,7 @@ let clientDeviceId = ''
 class ClientRequest extends FetchRequest {
   override async fetchRequest(options: FetchOptions): Promise<Response> {
     const response = (await super.fetchRequest(options)) as Response
-    if (!options.stream || response.ok || (options.url !== RESTMethodPath.BOOKMARK_OVERVIEW && options.url !== BOOKMARK_TRANSLATION_PATH)) return response
+    if (!options.stream || response.ok || (options.url !== RESTMethodPath.BOOKMARK_OVERVIEW && options.url !== RESTMethodPath.BOOKMARK_TRANSLATION)) return response
 
     // Non-enumerable, so the failure observer can read the status and Ray ID without the response being serialized.
     const withResponse = (error: unknown) => {

@@ -18,6 +18,7 @@ interface ReadingPositionOptions {
   enabled?: () => boolean
   ready?: () => boolean
   skipRestore?: () => boolean
+  captureOverride?: (headerOffset: number) => ReadingAnchor | null | undefined
   load: () => Promise<ReadingAnchor | null>
   save: (anchor: ReadingAnchor) => Promise<unknown> | void
   clear: () => Promise<unknown> | void
@@ -49,7 +50,6 @@ export function useReadingPosition(uuid: string, options: ReadingPositionOptions
 
   const capture = () => {
     if (disposed || restoring || !enabled() || options.ready?.() === false) return
-    const container = document.querySelector<HTMLElement>(HTML_TEXT_SELECTOR)
     const headerOffset = getHeaderOffset()
     const scrollY = window.scrollY
 
@@ -58,6 +58,13 @@ export function useReadingPosition(uuid: string, options: ReadingPositionOptions
       return
     }
 
+    const override = options.captureOverride?.(headerOffset)
+    if (override !== undefined) {
+      if (override) void options.save(override)
+      return
+    }
+
+    const container = document.querySelector<HTMLElement>(HTML_TEXT_SELECTOR)
     const children = container?.children
     let index = -1
     let ratio = 0

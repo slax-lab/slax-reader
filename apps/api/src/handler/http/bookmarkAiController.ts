@@ -117,23 +117,33 @@ export class BookmarkAiController {
     const input = parseBookmarkTranslationRequest(await RequestUtils.json<unknown>(request))
     if (!input) return Failed(ErrorParam())
 
-    const { readable, writable } = new TransformStream<Uint8Array>()
+    const controller = new AbortController()
+    const cleanup = new AbortController()
+    const signal = AbortSignal.any([controller.signal, request.signal, AbortSignal.timeout(110_000)])
+    const { readable, writable } = new TransformStream<Uint8Array>({
+      start(stream) {
+        if (signal.aborted) stream.error(signal.reason)
+        else signal.addEventListener('abort', () => stream.error(signal.reason), { once: true, signal: cleanup.signal })
+      }
+    })
     const writer = writable.getWriter()
     const encoder = new TextEncoder()
-    const controller = new AbortController()
-    const signal = AbortSignal.any([controller.signal, request.signal])
     void writer.closed.catch(() => controller.abort())
-    const publish = (event: BookmarkTranslationEvent) => writer.write(encoder.encode(JSON.stringify(event) + '\n'))
-    ctx.execution.waitUntil(
-      this.bookmarkTranslation
-        .translate(ctx, input, publish, signal)
-        .catch(async () => {
-          if (signal.aborted) return
-          console.error('bookmark_translation_stream_failed')
-          await publish({ type: 'done', status: 'failed' }).catch(() => {})
-        })
-        .finally(() => writer.close().catch(() => {}))
-    )
+    const publish = async (event: BookmarkTranslationEvent) => {
+      if (signal.aborted) return
+      await writer.write(encoder.encode(JSON.stringify(event) + '\n')).catch(() => controller.abort())
+    }
+    const work = this.bookmarkTranslation
+      .translate(ctx, input, publish, signal)
+      .catch(async () => {
+        console.error('bookmark_translation_stream_failed')
+        await publish({ type: 'done', status: 'failed' }).catch(() => {})
+      })
+      .finally(async () => {
+        await writer.close().catch(() => {})
+        cleanup.abort()
+      })
+    ctx.deferCleanupUntil(work)
     return new Response(readable, {
       headers: { ...corsHeader, 'Content-Type': 'application/x-ndjson; charset=utf-8', 'Cache-Control': 'private, no-store' }
     })

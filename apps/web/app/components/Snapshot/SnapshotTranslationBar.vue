@@ -60,6 +60,7 @@ const props = defineProps<{
   mode: BookmarkTranslationMode
   resumeMode?: Exclude<BookmarkTranslationMode, 'original'>
   hasUnmatchedUnits: boolean
+  completion?: Extract<BookmarkTranslationEvent, { type: 'done' }>
 }>()
 const emit = defineEmits<{ start: []; show: [mode: BookmarkTranslationMode]; resume: []; refresh: []; upgrade: [] }>()
 const modes = [
@@ -71,7 +72,7 @@ const { t } = useI18n()
 const trigger = useTemplateRef<HTMLButtonElement>('trigger')
 const panelId = useId()
 const { isOpen, open, toggle, close } = useExclusivePopover()
-const retryable = computed(() => ['partial', 'failed', 'busy'].includes(props.status))
+const retryable = computed(() => props.completion?.retryable !== false && ['partial', 'failed', 'busy'].includes(props.status))
 const waiting = computed(() => !props.locked && props.status === 'loading' && !props.ready)
 const canOpen = computed(() => !props.locked && (props.ready || (props.status !== 'idle' && !waiting.value)))
 const triggerLabel = computed(() => t(
@@ -82,6 +83,8 @@ const triggerLabel = computed(() => t(
 const message = computed(() => {
   if (props.status === 'loading') return props.ready ? 'snapshot_translation.continuing' : 'snapshot_translation.loading'
   if (props.status === 'complete') return props.hasUnmatchedUnits ? (props.ready ? 'snapshot_translation.partial' : 'snapshot_translation.unavailable') : ''
+  if (props.completion?.reason === 'article_limit') return 'snapshot_translation.article_limit'
+  if (props.status === 'unavailable' && props.completion?.reason === 'unsupported_prose') return 'snapshot_translation.unsupported_prose'
   return props.status === 'idle' ? '' : `snapshot_translation.${props.status}`
 })
 

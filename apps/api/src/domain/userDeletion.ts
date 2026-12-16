@@ -10,6 +10,7 @@ import { BucketClient } from '../infra/repository/bucketClient'
 import { enqueueVectorMaintenanceBatch, type VectorMaintenanceEvent } from './vectorMaintenanceHooks'
 import { VectorMaintenanceRepo } from '../infra/repository/dbVectorMaintenance'
 import { BookmarkSearchRepo } from '../infra/repository/dbBookmarkSearch'
+import { deleteBookmarkRelations } from '../infra/repository/dbBookmark'
 
 @injectable()
 export class UserDeletionService {
@@ -186,9 +187,7 @@ export class UserDeletionService {
     })
 
     // 再删除用户书签
-    const result = await this.prismaPg().sr_user_bookmark.deleteMany({
-      where: { user_id: userId }
-    })
+    const result = await deleteBookmarkRelations(this.prismaPg(), { user_id: userId })
     console.log(`Deleted ${result.count} user bookmarks`)
     // The fulltext relation mirror is not cascaded from PostgreSQL; remove it with the relations it mirrors.
     await this.searchRepo.deleteAllUserBookmarks(userId)

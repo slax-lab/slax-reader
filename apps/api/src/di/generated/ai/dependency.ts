@@ -4,7 +4,7 @@ import { lazy } from '../../../decorators/lazy'
 import { ContextManager } from '@/utils/context'
 import { DatabaseRegistry } from '../../data'
 import { provide as provideBucketClient } from '../../providers/BucketClient'
-import { provide as provideDeepSeekClient } from '../../providers/DeepSeekClient'
+import { provide as provideDEEPSEEK_CLIENT } from '../../providers/DEEPSEEK_CLIENT'
 import { provide as provideGEMINI_AGENT } from '../../providers/GEMINI_AGENT'
 import { provide as provideGEMINI_BATCH_PROVIDER } from '../../providers/GEMINI_BATCH_PROVIDER'
 import { provide as providePRISIMA_CLIENT } from '../../providers/PRISIMA_CLIENT'
@@ -20,6 +20,7 @@ import { provide as provideVectorSearchClient } from '../../providers/VectorSear
 import { provide as provideVectorSourceRepo } from '../../providers/VectorSourceRepo'
 import { AigcService } from '../../../domain/aigc'
 import {
+  DEEPSEEK_CLIENT,
   GEMINI_AGENT,
   GEMINI_BATCH_PROVIDER,
   PRISIMA_CLIENT,
@@ -63,7 +64,6 @@ import { BookmarkAiOrchestrator } from '../../../domain/orchestrator/bookmarkAi'
 import { BookmarkTranslationOrchestrator } from '../../../domain/orchestrator/bookmarkTranslation'
 import { BookmarkTranslationRepo } from '../../../infra/repository/dbBookmarkTranslation'
 import { RedisClient } from '../../../infra/repository/redisClient'
-import { DeepSeekClient } from '../../../infra/external/deepseekClient'
 import { ContentRecommendationOrchestrator } from '../../../domain/orchestrator/contentRecommendation'
 import { DiscoveryCacheRepo } from '../../../infra/repository/redisDiscoveryCache'
 import { HybridSearchOrchestrator } from '../../../domain/orchestrator/hybridSearch'
@@ -176,7 +176,7 @@ container.register(BookmarkTranslationOrchestrator, {
       container.resolve(BookmarkTranslationRepo),
       lazy(() => container.resolve(BucketClient)),
       lazy(() => container.resolve(RedisClient)),
-      container.resolve(DeepSeekClient),
+      container.resolve(DEEPSEEK_CLIENT),
       container.resolve(UserProfileService)
     )
 })
@@ -191,10 +191,6 @@ container.register(ContentRecommendationOrchestrator, {
 
 container.register(HybridSearchOrchestrator, {
   useFactory: container => new HybridSearchOrchestrator(container.resolve(HybridSearchService))
-})
-
-container.register(DeepSeekClient, {
-  useClass: DeepSeekClient
 })
 
 container.register(VectorEmbeddingClient, {
@@ -343,7 +339,7 @@ container.register(SearchController, {
 // Kept per module so two tiers loaded into one isolate never replace each other's providers.
 const registry = new DatabaseRegistry([
   provideBucketClient,
-  provideDeepSeekClient,
+  provideDEEPSEEK_CLIENT,
   provideGEMINI_AGENT,
   provideGEMINI_BATCH_PROVIDER,
   providePRISIMA_CLIENT,

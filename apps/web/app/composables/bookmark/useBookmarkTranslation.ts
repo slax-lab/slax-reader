@@ -2,14 +2,17 @@ import { request } from '~/utils/request'
 
 import { LineDecoder } from '@commons/frontend-utils/decoder'
 import { RequestMethodType } from '@commons/frontend-utils/request'
-import { BOOKMARK_TRANSLATION_PATH, type BookmarkTranslationEvent, type BookmarkTranslationRequest, type BookmarkTranslationUnit } from '@slax-reader/contracts/bookmark-translation'
+import type { BookmarkTranslationEvent, BookmarkTranslationRequest, BookmarkTranslationUnit } from '@slax-reader/contracts/bookmark-translation'
+import { RESTMethodPath } from '@slax-reader/contracts/const'
 
 export type BookmarkTranslationMode = 'original' | 'translation' | 'bilingual'
 
-type Status = 'idle' | 'loading' | Extract<BookmarkTranslationEvent, { type: 'done' }>['status']
+type Completion = Extract<BookmarkTranslationEvent, { type: 'done' }>
+type Status = 'idle' | 'loading' | Completion['status']
 
 export function useBookmarkTranslation(input: ComputedRef<BookmarkTranslationRequest | null>) {
   const status = ref<Status>('idle')
+  const completion = shallowRef<Completion>()
   const units = shallowRef(new Map<string, BookmarkTranslationUnit>())
   const language = ref('')
   const mode = ref<BookmarkTranslationMode>('original')
@@ -19,6 +22,7 @@ export function useBookmarkTranslation(input: ComputedRef<BookmarkTranslationReq
     active?.abort()
     active = undefined
     status.value = 'idle'
+    completion.value = undefined
     mode.value = 'original'
     units.value = new Map()
     language.value = ''
@@ -32,10 +36,11 @@ export function useBookmarkTranslation(input: ComputedRef<BookmarkTranslationReq
     const controller = new AbortController()
     active = controller
     status.value = 'loading'
+    completion.value = undefined
     const decoder = new LineDecoder()
     try {
       const receive = await request().stream({
-        url: BOOKMARK_TRANSLATION_PATH,
+        url: RESTMethodPath.BOOKMARK_TRANSLATION,
         method: RequestMethodType.post,
         headers: { 'Content-Type': 'application/json' },
         body: input.value,
@@ -49,12 +54,16 @@ export function useBookmarkTranslation(input: ComputedRef<BookmarkTranslationReq
         for (const line of lines) {
           if (!line.trim()) continue
           const event = JSON.parse(line) as BookmarkTranslationEvent
-          if (event.type === 'batch') {
+          if (event.type !== 'done' && event.language !== language.value) {
+            if (language.value && units.value.size) units.value = new Map()
             language.value = event.language
+          }
+          if (event.type === 'batch') {
             const next = new Map(units.value)
             for (const unit of event.units) next.set(unit.id, unit)
             units.value = next
           } else if (event.type === 'done') {
+            completion.value = event
             status.value = event.status
             if (event.status === 'stale' || event.status === 'unavailable') {
               mode.value = 'original'
@@ -69,9 +78,10 @@ export function useBookmarkTranslation(input: ComputedRef<BookmarkTranslationReq
       if (controller === active) {
         active = undefined
         if (status.value === 'loading') status.value = units.value.size ? 'partial' : 'failed'
+        if (!units.value.size) mode.value = 'original'
       }
     }
   }
 
-  return { status, units, language, mode, start }
+  return { status, completion, units, language, mode, start }
 }

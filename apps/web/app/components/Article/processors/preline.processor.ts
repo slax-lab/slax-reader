@@ -45,7 +45,7 @@ export class PreLineProcessor implements DOMProcessor {
     return true
   }
 
-  process(context: WebProcessorContext): void {
+  process(context: Pick<WebProcessorContext, 'container'>): void {
     const root = context.container.querySelector<HTMLElement>(':scope > .html-text')
     if (!root) return
 

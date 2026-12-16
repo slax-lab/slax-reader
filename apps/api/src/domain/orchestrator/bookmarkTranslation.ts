@@ -1,6 +1,7 @@
 import { parseHTML } from 'linkedom'
 import { isPdfContentKey } from '@slax-reader/contracts/pdf'
 import {
+  hasSnapshotTranslationProse,
   parseSnapshotTranslation,
   snapshotTranslationSource,
   snapshotTranslationTargets,
@@ -11,12 +12,13 @@ import {
 } from '@slax-reader/contracts/bookmark-translation'
 import { inject, injectable } from '@/decorators/di'
 import type { LazyInstance } from '@/decorators/lazy'
+import { DEEPSEEK_CLIENT } from '@/const/symbol'
 import { SubscriptionType, UserProfileService } from '@/domain/userProfile'
 import { BookmarkRepo } from '@/infra/repository/dbBookmark'
 import { BookmarkTranslationRepo } from '@/infra/repository/dbBookmarkTranslation'
 import { BucketClient } from '@/infra/repository/bucketClient'
 import { RedisClient } from '@/infra/repository/redisClient'
-import { DEEPSEEK_ARTICLE_MODEL, DeepSeekClient, DeepSeekError, type ArticleModelReply } from '@/infra/external/deepseekClient'
+import { DEEPSEEK_ARTICLE_MODEL, DeepSeekError, type ArticleModel, type ArticleModelReply } from '@/infra/external/deepseekClient'
 import type { ContextManager } from '@/utils/context'
 import { isProhibitedContentUrl } from '@/utils/prohibitedContentDetector'
 import { YOUTUBE_RE } from '@/utils/platformDetector'
@@ -24,19 +26,21 @@ import { classifyPodcastUrl } from '@/utils/podcastSource'
 
 type Unit = SnapshotTranslationSource<Element> & { id: string; occurrence: number }
 type Batch = { index: number; units: Unit[]; before: string; after: string }
-type Result = Extract<BookmarkTranslationEvent, { type: 'done' }>['status']
+type Done = Omit<Extract<BookmarkTranslationEvent, { type: 'done' }>, 'type'>
+type Result = Done['status'] | Done
 
-const FORMAT_VERSION = 1
+const FORMAT_VERSION = 2
 const MAX_BODY_BYTES = 2 * 1024 * 1024
 const MAX_UNIT_CHARS = 2400
 const MAX_BATCH_CHARS = 1800
 const MAX_BATCHES = 24
 const BATCH_CONCURRENCY = 4
-const MAX_RUN_MS = 110_000
 const MAX_ATTEMPT_MS = 12_000
+const MAX_DAILY_RUNS = 10
 
-function buildBatches(root: ParentNode): Batch[] {
+function buildBatches(root: ParentNode) {
   const batches: Batch[] = []
+  let skippedProse = false
   let pending: Unit[] = []
   let length = 0
   let before = ''
@@ -51,7 +55,10 @@ function buildBatches(root: ParentNode): Batch[] {
 
   for (const [index, element] of snapshotTranslationTargets(root).entries()) {
     const unit = snapshotTranslationSource(element)
-    if (!unit || unit.source.length > MAX_UNIT_CHARS) continue
+    if (!unit || unit.source.length > MAX_UNIT_CHARS) {
+      skippedProse ||= !!unit || hasSnapshotTranslationProse(element)
+      continue
+    }
     if (pending.length && (length + unit.source.length > MAX_BATCH_CHARS || pending.length === 8)) flush(unit.source.slice(0, 240))
     const occurrence = occurrences.get(unit.source) ?? 0
     occurrences.set(unit.source, occurrence + 1)
@@ -59,7 +66,7 @@ function buildBatches(root: ParentNode): Batch[] {
     length += unit.source.length
   }
   if (pending.length) flush('')
-  return batches
+  return { batches, skippedProse }
 }
 
 function validateBatch(batch: Batch, reply: ArticleModelReply): BookmarkTranslationUnit[] | null {
@@ -98,13 +105,13 @@ export class BookmarkTranslationOrchestrator {
     @inject(BookmarkTranslationRepo) private translations: BookmarkTranslationRepo,
     @inject(BucketClient) private bucket: LazyInstance<BucketClient>,
     @inject(RedisClient) private redis: LazyInstance<RedisClient>,
-    @inject(DeepSeekClient) private model: DeepSeekClient,
+    @inject(DEEPSEEK_CLIENT) private model: ArticleModel,
     @inject(UserProfileService) private profiles: UserProfileService
   ) {}
 
   public async translate(ctx: ContextManager, request: BookmarkTranslationRequest, publish: (event: BookmarkTranslationEvent) => Promise<void>, signal: AbortSignal) {
-    const result = await this.run(ctx, request, publish, AbortSignal.any([signal, AbortSignal.timeout(MAX_RUN_MS)]))
-    await publish({ type: 'done', status: result })
+    const result = await this.run(ctx, request, publish, signal)
+    await publish({ type: 'done', ...(typeof result === 'string' ? { status: result } : result) })
   }
 
   private async run(ctx: ContextManager, request: BookmarkTranslationRequest, publish: (event: BookmarkTranslationEvent) => Promise<void>, signal: AbortSignal): Promise<Result> {
@@ -132,11 +139,12 @@ export class BookmarkTranslationOrchestrator {
     const head = await bucket.headBookmarkBody(source.content_key)
     if (!head) return 'unavailable'
     if (head.version !== request.body_version) return 'stale'
-    if (head.size > MAX_BODY_BYTES) return 'unavailable'
+    if (head.size > MAX_BODY_BYTES) return { status: 'unavailable', reason: 'article_limit' }
 
     const key = { user_bookmark_id: relation.id, body_version: head.version, target_language: language, format_version: FORMAT_VERSION }
     const cached = await this.translations.find(key)
     if (cached) {
+      await publish({ type: 'start', language })
       await publish({ type: 'batch', units: cached, language })
       return 'complete'
     }
@@ -152,8 +160,10 @@ export class BookmarkTranslationOrchestrator {
     const podcastKind = classifyPodcastUrl(source.target_url)
     if (podcastKind && podcastKind !== 'feed') return 'unavailable'
 
-    const batches = buildBatches(document)
-    if (!batches.length || batches.length > MAX_BATCHES || signal.aborted) return 'unavailable'
+    const { batches, skippedProse } = buildBatches(document)
+    if (batches.length > MAX_BATCHES) return { status: 'unavailable', reason: 'article_limit' }
+    if (!batches.length) return skippedProse ? { status: 'unavailable', reason: 'unsupported_prose' } : 'unavailable'
+    if (signal.aborted) return 'failed'
 
     const lock = this.redis().bookmarkTranslationLock(relation.id, object.version, language, FORMAT_VERSION)
     const owner = { runId: crypto.randomUUID() }
@@ -161,11 +171,19 @@ export class BookmarkTranslationOrchestrator {
     try {
       const completed = await this.translations.find(key)
       if (completed) {
+        await publish({ type: 'start', language })
         await publish({ type: 'batch', units: completed, language })
         return 'complete'
       }
+      await publish({ type: 'start', language })
+      if (signal.aborted) return 'failed'
+      const runs = await this.redis().bookmarkTranslationRuns(userId).incrementWithInitialExpiry(86_400)
+      if (runs > MAX_DAILY_RUNS) return 'rate_limited'
       const units = await this.generate(batches, language, owner.runId, publish, signal)
-      if (units.length < batches.reduce((count, batch) => count + batch.units.length, 0)) return units.length ? 'partial' : 'failed'
+      if (signal.aborted) return 'failed'
+      const failed = units.length < batches.reduce((count, batch) => count + batch.units.length, 0)
+      if (failed) return units.length ? 'partial' : 'failed'
+      if (skippedProse) return { status: 'partial', reason: 'unsupported_prose', retryable: false }
       if ((await bucket.headBookmarkBody(source.content_key))?.version !== object.version) return 'stale'
       const current = await this.bookmarks.getUserBookmarkByUId(request.bookmark_uid, userId)
       if (!current || current.deleted_at || current.bookmark.moderation_result || current.bookmark.content_key !== source.content_key) return 'stale'
@@ -184,7 +202,8 @@ export class BookmarkTranslationOrchestrator {
     let firstBatchMs: number | undefined
     let inputTokens = 0
     let outputTokens = 0
-    const languageName = language === 'zh' ? 'Simplified Chinese' : new Intl.DisplayNames(['en'], { type: 'language' }).of(language)
+    const baseLanguage = new Intl.Locale(language).baseName
+    const languageName = baseLanguage === 'zh' ? 'Simplified Chinese' : (new Intl.DisplayNames(['en'], { type: 'language' }).of(baseLanguage) ?? baseLanguage)
     let pending = batches
     let terminalFailure = false
 

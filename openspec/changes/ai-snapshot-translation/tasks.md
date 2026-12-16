@@ -14,3 +14,9 @@
 - [x] 2.3 Verify both translated layouts at 320 px and 375 px, from first batch through completion. Check rich text, assets, mode switches without another translation request, and comment jumps and resume. Record human acceptance for both layouts before opening a pull request.
 - [x] 2.4 Exercise cross-paragraph Copy and Chat at narrow widths and regress Original highlight and comment behavior. Record the results.
 - [x] 2.5 Exercise the final header and bilingual comment flow on the running Web reader and record the results.
+
+## 3. Review follow-up
+
+- [x] 3.1 Fix stream lifetime, intentionally omitted prose reporting, and language handling.
+- [x] 3.2 Fix translated reading progress, outline targets, article formatting, and retry state.
+- [x] 3.3 Verify rendering, permanent deletion, bounded retry, and cache behavior, and record the results.

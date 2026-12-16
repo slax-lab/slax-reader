@@ -1,6 +1,3 @@
-import { injectable } from '@/decorators/di'
-
-/** Text-only JSON generation for articles. */
 export const DEEPSEEK_ARTICLE_MODEL = 'deepseek-flash'
 
 export type ArticleModelConfig = {
@@ -30,9 +27,8 @@ export class DeepSeekError extends Error {
   }
 }
 
-@injectable()
 export class DeepSeekClient implements ArticleModel {
-  constructor(private readonly env: Env) {}
+  constructor(private readonly env: Pick<Env, 'DEEPSEEK_API_KEY'>) {}
 
   async chat(contents: Parameters<ArticleModel['chat']>[0], config: ArticleModelConfig, options: { systemInstruction: string }): Promise<ArticleModelReply> {
     const key = this.env.DEEPSEEK_API_KEY?.trim()

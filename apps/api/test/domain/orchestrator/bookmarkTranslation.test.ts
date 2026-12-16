@@ -4,6 +4,7 @@ import { parseSnapshotTranslation, snapshotTranslationSource, type BookmarkTrans
 import { BookmarkTranslationOrchestrator } from '@/domain/orchestrator/bookmarkTranslation'
 import { BookmarkAiController } from '@/handler/http/bookmarkAiController'
 import type { ArticleModelReply } from '@/infra/external/deepseekClient'
+import { ContextManager } from '@/utils/context'
 
 const uuid = '12121212-1212-1212-1212-121212121212'
 const input = { bookmark_uid: uuid, body_version: 'version-1' }
@@ -11,7 +12,7 @@ const nested = '<p>Read ⟦A3⟧ and <a href="https://example.com/private-path">
 const padding = 'Paragraph text with sample terminology. '.repeat(33)
 const body = [nested, ...Array.from({ length: 3 }, (_, i) => `<p>Batch ${i + 2}. ${padding}</p>`)].join('')
 
-function fixture({ failAlways = false, stale = false, owner = 1, pro = true, html = body, target = 'https://example.com/post', language = 'zh-CN' } = {}) {
+function fixture({ failAlways = false, stale = false, owner = 1, pro = true, html = body, target = 'https://example.com/post', language = 'zh-CN', runs = 1 } = {}) {
   const counts = new Map<string, number>()
   const order: string[] = []
   const stream: BookmarkTranslationEvent[] = []
@@ -57,6 +58,7 @@ function fixture({ failAlways = false, stale = false, owner = 1, pro = true, htm
     })
   }
   const lock = { setIfAbsent: vi.fn(async () => true), deleteIfUnchanged: vi.fn(async () => true) }
+  const incrementWithInitialExpiry = vi.fn(async () => runs)
   const service = new BookmarkTranslationOrchestrator(
     { getUserBookmarkByUId: lookup } as never,
     repo as never,
@@ -64,7 +66,7 @@ function fixture({ failAlways = false, stale = false, owner = 1, pro = true, htm
       headBookmarkBody: async () => ({ size: html.length, etag: 'fixture-etag', version: stale ? 'version-2' : 'version-1' }),
       getBookmarkBody: async () => ({ version: 'version-1', text: async () => html, body: new ReadableStream() })
     })) as never,
-    (() => ({ bookmarkTranslationLock: () => lock })) as never,
+    (() => ({ bookmarkTranslationLock: () => lock, bookmarkTranslationRuns: () => ({ incrementWithInitialExpiry }) })) as never,
     model as never,
     {
       getUserInfo: async () => ({
@@ -76,7 +78,9 @@ function fixture({ failAlways = false, stale = false, owner = 1, pro = true, htm
       })
     } as never
   )
-  const ctx = { getUserId: () => 1, execution: { waitUntil: () => {} } } as never
+  const background: Promise<unknown>[] = []
+  const ctx = new ContextManager({ waitUntil: work => background.push(work) } as ExecutionContext, {} as Env)
+  ctx.setUserInfo(1, 1, '', 'en')
   const run = () =>
     service.translate(
       ctx,
@@ -86,7 +90,17 @@ function fixture({ failAlways = false, stale = false, owner = 1, pro = true, htm
       },
       new AbortController().signal
     )
-  return { run, stream, order, repo, model, service, ctx }
+  return { run, stream, order, repo, model, service, ctx, background, lock, incrementWithInitialExpiry }
+}
+
+function requestTranslation(service: BookmarkTranslationOrchestrator, ctx: ContextManager, signal?: AbortSignal) {
+  const controller = Object.assign(Object.create(BookmarkAiController.prototype), { bookmarkTranslation: service }) as BookmarkAiController
+  return controller.handleUserBookmarkTranslationRequest(ctx, new Request('https://example.com/v1/bookmark/translation', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(input),
+    signal
+  }))
 }
 
 describe('BookmarkTranslationOrchestrator', () => {
@@ -102,7 +116,8 @@ describe('BookmarkTranslationOrchestrator', () => {
     const f = fixture()
     await f.run()
     expect(f.order).toEqual(['p2', 'p3', 'p4', 'p3'])
-    expect(f.stream.map(event => (event.type === 'batch' ? event.units.at(-1)?.id : event.status))).toEqual(['p2', 'p4', 'p3', 'complete'])
+    expect(f.stream.map(event => event.type === 'batch' ? event.units.at(-1)?.id : event.type === 'start' ? event.language : event.status))
+      .toEqual(['zh-CN', 'p2', 'p4', 'p3', 'complete'])
     expect(f.repo.save).toHaveBeenCalledWith(
       expect.objectContaining({ target_language: 'zh-CN', user_bookmark_id: 16 }),
       'deepseek-flash',
@@ -110,6 +125,7 @@ describe('BookmarkTranslationOrchestrator', () => {
     )
     await f.run()
     expect(f.order).toHaveLength(4)
+    expect(f.incrementWithInitialExpiry).toHaveBeenCalledExactlyOnceWith(86_400)
     expect(f.stream.at(-1)).toEqual({ type: 'done', status: 'complete' })
   })
 
@@ -138,26 +154,88 @@ describe('BookmarkTranslationOrchestrator', () => {
     const f = fixture({ language: 'zh_TW' })
     await f.run()
     expect(f.repo.save).toHaveBeenCalledWith(expect.objectContaining({ target_language: 'zh-TW' }), 'deepseek-flash', expect.any(Array))
-    expect(f.stream[0]).toMatchObject({ type: 'batch', language: 'zh-TW' })
+    expect(f.stream[0]).toEqual({ type: 'start', language: 'zh-TW' })
   })
 
-  it('returns a private NDJSON stream through the bookmark controller', async () => {
+  it('uses a base language name in the prompt and preserves the full canonical locale for caching', async () => {
+    const f = fixture({ language: 'en-u-ca-gregory' })
+    await f.run()
+    expect(f.stream[0]).toEqual({ type: 'start', language: 'en-u-ca-gregory' })
+    expect(f.repo.save).toHaveBeenCalledWith(expect.objectContaining({ target_language: 'en-u-ca-gregory', format_version: 2 }), 'deepseek-flash', expect.any(Array))
+  })
+
+  it.each([
+    [`<p>${'a'.repeat(2400)}</p>`, true],
+    [`<p>${'a'.repeat(2401)}</p>`, false],
+    ['<p>Press <kbd>Enter</kbd> to continue.</p>', false],
+    ['<p><img src="/asset.png"><code>Promise</code></p><pre><code>console.log()</code></pre>', true]
+  ] as const)('classifies whether all prose was translated for %s', async (additional, complete) => {
+    const f = fixture({ html: `<p>Short heading.</p>${additional}` })
+    await f.run()
+    expect(f.stream.at(-1)).toEqual(complete
+      ? { type: 'done', status: 'complete' }
+      : { type: 'done', status: 'partial', reason: 'unsupported_prose', retryable: false })
+    expect(f.repo.save).toHaveBeenCalledTimes(complete ? 1 : 0)
+  })
+
+  it('reports the whole article limit without starting a model run', async () => {
+    const f = fixture({ html: '<p>' + 'a'.repeat(1800) + '</p>' + `<p>${'b'.repeat(1800)}</p>`.repeat(24) })
+    await f.run()
+    expect(f.stream).toEqual([{ type: 'done', status: 'unavailable', reason: 'article_limit' }])
+    expect(f.incrementWithInitialExpiry).not.toHaveBeenCalled()
+    expect(f.model.chat).not.toHaveBeenCalled()
+  })
+
+  it('stops fresh runs at the account quota and leaves duplicate requests outside that quota', async () => {
+    const f = fixture({ runs: 11 })
+    f.lock.setIfAbsent.mockResolvedValueOnce(false)
+    await f.run()
+    expect(f.stream.at(-1)).toEqual({ type: 'done', status: 'busy' })
+    expect(f.incrementWithInitialExpiry).not.toHaveBeenCalled()
+    await f.run()
+    expect(f.stream.at(-1)).toEqual({ type: 'done', status: 'rate_limited' })
+    expect(f.model.chat).not.toHaveBeenCalled()
+    expect(f.lock.deleteIfUnchanged).toHaveBeenCalledOnce()
+  })
+
+  it('returns private NDJSON and defers resource cleanup until the stream has drained', async () => {
     const f = fixture()
-    const controller = Object.assign(Object.create(BookmarkAiController.prototype), { bookmarkTranslation: f.service }) as BookmarkAiController
-    const response = await controller.handleUserBookmarkTranslationRequest(
-      f.ctx,
-      new Request('https://example.com/v1/bookmark/translation', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(input)
-      })
-    )
+    const release = vi.fn(async () => {})
+    f.ctx.onCleanup(release)
+    const response = await requestTranslation(f.service, f.ctx)
+    await f.ctx.cleanup()
+    expect(release).not.toHaveBeenCalled()
     expect(response.headers.get('Cache-Control')).toBe('private, no-store')
     const events = (await response.text())
       .trim()
       .split('\n')
       .map(line => JSON.parse(line) as BookmarkTranslationEvent)
-    expect(events[0]).toMatchObject({ type: 'batch', language: 'zh-CN' })
+    expect(events[0]).toMatchObject({ type: 'start', language: 'zh-CN' })
     expect(events.at(-1)).toEqual({ type: 'done', status: 'complete' })
+    await Promise.all(f.background)
+    expect(release).toHaveBeenCalledOnce()
+  })
+
+  it.each(['deadline', 'request', 'reader'])('releases resources with a backed-up writer after %s cancellation', async kind => {
+    const f = fixture()
+    const deadline = new AbortController()
+    const request = new AbortController()
+    const timeout = vi.spyOn(AbortSignal, 'timeout').mockReturnValueOnce(deadline.signal)
+    const release = vi.fn(async () => {})
+    f.ctx.onCleanup(release)
+    try {
+      const response = await requestTranslation(f.service, f.ctx, request.signal)
+      await f.ctx.cleanup()
+      await vi.waitFor(() => expect(f.lock.setIfAbsent).toHaveBeenCalledOnce())
+      if (kind === 'deadline') deadline.abort(new DOMException('Deadline', 'TimeoutError'))
+      else if (kind === 'request') request.abort()
+      else await response.body!.cancel()
+      await Promise.all(f.background)
+      expect(f.lock.deleteIfUnchanged).toHaveBeenCalledOnce()
+      expect(release).toHaveBeenCalledOnce()
+      expect(f.model.chat).not.toHaveBeenCalled()
+    } finally {
+      timeout.mockRestore()
+    }
   })
 })

@@ -83,6 +83,8 @@ describe('best-effort account cleanup', () => {
       {
         sr_user_report: { findMany: vi.fn().mockResolvedValue([]) },
         sr_user_collection: { findMany: vi.fn().mockResolvedValue([{ id: 3 }]), deleteMany: deletes },
+        sr_user_bookmark: { findMany: vi.fn().mockResolvedValue([{ id: 1 }]), deleteMany: deletes },
+        $transaction: (work: (tx: unknown) => Promise<unknown>): Promise<unknown> => work(prisma),
         $executeRaw: vi.fn().mockResolvedValue(1),
         $queryRaw: vi.fn().mockResolvedValue([])
       } as any,

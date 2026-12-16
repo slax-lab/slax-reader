@@ -10,6 +10,7 @@ import { LabRepo } from '@/infra/repository/dbLab'
 import { podcastInputFingerprint } from '@/utils/mediaSnapshot'
 import { DBSyncBatchOperation } from '@/infra/repository/dbSyncBatch'
 import { BookmarkRepo, queueStatus } from '@/infra/repository/dbBookmark'
+import { BookmarkTranslationRepo } from '@/infra/repository/dbBookmarkTranslation'
 import { CrawlService } from '@/domain/crawl'
 import { PodcastService } from '@/domain/podcast'
 import { BookmarkService } from '@/domain/bookmark'
@@ -1018,5 +1019,49 @@ describe.runIf(!!url)('Fork publication against PostgreSQL', () => {
     expect(await repo.setCaptureStatus(original!.id, original!.updated_at, 'failed')).toBe(false)
     expect(await repo.publishRevision(original!.id, original!.content_key, input().content, { expectedUpdatedAt: original!.updated_at, fields: { status: 'success' } })).toBe(false)
     expect((await repo.snapshot(original!.id))?.status).toBe('pending')
+  })
+
+  it('removes a translation that commits while permanent bulk deletion waits for the bookmark', async () => {
+    const now = new Date()
+    const raw = await client.sr_bookmark.create({
+      data: { target_url: `https://deleting.test/${crypto.randomUUID()}`, created_at: now, updated_at: now, published_at: now }
+    })
+    raws.push(raw.id)
+    const relation = await client.sr_user_bookmark.create({ data: { user_id: users[1], bookmark_id: raw.id, updated_at: now } })
+    const reachedWrite = Promise.withResolvers<void>()
+    const releaseWrite = Promise.withResolvers<void>()
+    const paused = client.$extends({
+      query: {
+        sr_user_bookmark_translation: {
+          async upsert({ args, query }) {
+            reachedWrite.resolve()
+            await releaseWrite.promise
+            return query(args)
+          }
+        }
+      }
+    })
+    const key = { user_bookmark_id: relation.id, body_version: 'v1', target_language: 'fr', format_version: 2 }
+    const saving = new BookmarkTranslationRepo(() => paused as unknown as PrismaClient).save(key, 'deepseek-flash', [
+      { id: 'p1', source: 'Saved article', occurrence: 0, text: 'Article enregistré' }
+    ])
+    await reachedWrite.promise
+    const bookmarks = new BookmarkRepo(() => ({}) as never, () => client)
+    const deleting = bookmarks.batchDeleteBookmarksByIds(users[1], [raw.id])
+    try {
+      await vi.waitFor(async () => {
+        const [row] = await client.$queryRaw<{ count: number }[]>`
+          SELECT count(*)::int AS count
+          FROM pg_stat_activity
+          WHERE datname = current_database() AND wait_event_type = 'Lock' AND query LIKE '%sr_user_bookmark%'
+        `
+        expect(row?.count).toBeGreaterThan(0)
+      }, { timeout: 3000 })
+    } finally {
+      releaseWrite.resolve()
+      await Promise.all([saving, deleting])
+    }
+    expect(await saving).toBe(true)
+    expect(await new BookmarkTranslationRepo(() => client).find(key)).toBeUndefined()
   })
 })

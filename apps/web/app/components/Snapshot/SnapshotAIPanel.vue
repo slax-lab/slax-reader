@@ -239,9 +239,19 @@ const handleAnchorClick = async (link: string) => {
   }
   // Search within the article body only; abort when it is absent instead of
   // falling back to document.body (which can match text inside this panel)
-  const contentEl = document.querySelector('.bookmark-article .html-text')
-  if (!contentEl) return
-  const result = findMatchingElement(refText, contentEl)
+  const locate = () => {
+    const content = props.outlineProse ? props.outlineProse() : document.querySelector('.bookmark-article .html-text')
+    if (!content) return null
+    const result = findMatchingElement(refText, content)
+    const range = result?.range
+    if (range && content.classList.contains('bookmark-translation-body') && Array.from(content.querySelectorAll('[data-translation-text]')).some(row => range.intersectsNode(row))) return null
+    return result
+  }
+  let result = locate()
+  if (!result && props.revealOutlineSource) {
+    await props.revealOutlineSource()
+    result = locate()
+  }
   if (result?.element && result.range) {
     const el = result.element as HTMLElement
     // 小屏先收起侧栏避免遮挡
@@ -258,6 +268,8 @@ const handleAnchorClick = async (link: string) => {
 }
 
 const props = defineProps({
+  outlineProse: Function as PropType<() => HTMLElement | undefined>,
+  revealOutlineSource: Function as PropType<() => Promise<void> | void>,
   pdf: { type: Boolean, default: false },
   bookmarkId: {
     type: Number,

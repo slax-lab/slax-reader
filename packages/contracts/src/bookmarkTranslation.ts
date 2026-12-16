@@ -1,11 +1,15 @@
-export const BOOKMARK_TRANSLATION_PATH = '/v1/bookmark/translation'
-
 export type BookmarkTranslationRequest = { bookmark_uid: string; body_version: string }
 export type BookmarkTranslationUnit = { id: string; source: string; occurrence: number; text: string }
 
 export type BookmarkTranslationEvent =
+  | { type: 'start'; language: string }
   | { type: 'batch'; units: BookmarkTranslationUnit[]; language: string }
-  | { type: 'done'; status: 'complete' | 'partial' | 'failed' | 'unavailable' | 'stale' | 'busy' }
+  | {
+      type: 'done'
+      status: 'complete' | 'partial' | 'failed' | 'unavailable' | 'stale' | 'busy' | 'rate_limited'
+      reason?: 'article_limit' | 'unsupported_prose'
+      retryable?: false
+    }
 
 export function parseBookmarkTranslationRequest(value: unknown): BookmarkTranslationRequest | null {
   if (!value || typeof value !== 'object') return null
@@ -56,6 +60,14 @@ export type SnapshotTranslationSource<T> = { source: string; markers: Map<string
 
 export function snapshotTranslationTargets<T extends TranslationElement>(root: { querySelectorAll(selector: string): ArrayLike<T> }): T[] {
   return Array.from(root.querySelectorAll(prose)).filter(node => !node.closest(excluded) && !node.querySelector(prose))
+}
+
+export function hasSnapshotTranslationProse(element: TranslationElement): boolean {
+  const visit = (node: TranslationNode): boolean => {
+    if (node.nodeType === 3) return /\p{L}/u.test((node.nodeValue ?? '').replace(/⟦[^⟧]*⟧/gu, ''))
+    return node.nodeType === 1 && !(node as TranslationElement).matches(excluded) && Array.from(node.childNodes).some(visit)
+  }
+  return visit(element)
 }
 
 export function snapshotTranslationSource<T extends TranslationElement>(element: T): SnapshotTranslationSource<T> | null {
