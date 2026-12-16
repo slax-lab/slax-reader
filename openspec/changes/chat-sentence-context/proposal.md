@@ -48,6 +48,7 @@ Hands-on feedback after implementation, on the running Web reader:
 
 - The hint's pointer arrow aimed at the Copy button and read as an instruction to press it, so the arrow was removed.
 - The composer quote was too busy. The explanatory line and the revert-to-selection action were removed; the selection is marked by a tint instead of bold and underline, and the quote is limited to two lines. The model still receives the selection and the sentence as separately labeled data.
+- The held-key preview used an accent tint with a thick accent underline. It was loud and looked like the comment underline. After trying tints, outlines, and hues in an interactive demo, the change requester chose a green tint with a dashed box (stronger in dark so the tint stays visible) and a black dashed box without tint in e-ink.
 - The composer repeated the same placeholder text in the input and beside the send button, and the change requester found the shortcut text inelegant. The input now shows a short question prompt and the shortcut text is removed, because Enter to send and Shift+Enter for a new line already match common chat conventions. This pre-existing text is changed here at the change requester's request.
 
 Conditions: the hint label color must meet contrast requirements using existing semantic tokens. Demo approval authorizes implementation only; post-implementation hands-on acceptance remains required.

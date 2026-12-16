@@ -187,8 +187,9 @@ export class DwebArticleSelection extends BaseArticleSelection {
         width: `${rect.width}px`,
         height: `${rect.height}px`,
         borderRadius: '3px',
-        background: 'color-mix(in srgb, var(--slax-accent) 14%, transparent)',
-        boxShadow: 'inset 0 -2px 0 var(--slax-accent)'
+        background: 'var(--slax-sentence-preview-bg)',
+        outline: '1px dashed var(--slax-sentence-preview-line)',
+        outlineOffset: '1px'
       })
       this.sentencePreviewLayer.appendChild(box)
     }
