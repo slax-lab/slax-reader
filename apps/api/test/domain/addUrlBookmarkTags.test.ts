@@ -16,10 +16,9 @@ function createService() {
   const bookmarkRepo = { getBookmark: vi.fn().mockResolvedValue(null) }
   const bookmarkData = {
     getBookmark: vi.fn().mockResolvedValue(null),
-    updateUserTagsDisplay: vi.fn().mockResolvedValue([
-      { id: 5, tag_name: '穿搭' },
-      { id: 6, tag_name: 'clitest' }
-    ]),
+    updateUserTagsDisplay: vi.fn().mockImplementation(async (_userId: number, names: string[]) =>
+      names.map((tag_name, i) => ({ id: i + 5, tag_name }))
+    ),
     upsertBookmarkTags: vi.fn().mockResolvedValue(undefined),
     touchUserTagsLastUsed: vi.fn().mockResolvedValue(undefined)
   }
@@ -65,10 +64,9 @@ describe('add_url bookmark tags', () => {
     expect(result).toMatchObject({ kind: 'completed', bookmark_uid: EXISTING_READER_UUID, bookmark_id: 88, disposition: 'already_saved' })
     expect(bookmarkData.updateUserTagsDisplay).toHaveBeenCalledWith(userId, ['穿搭'], true, 'mine')
     expect(bookmarkData.upsertBookmarkTags).toHaveBeenCalledWith(88, userId, [
-      { id: 5, tag_name: '穿搭' },
-      { id: 6, tag_name: 'clitest' }
+      { id: 5, tag_name: '穿搭' }
     ], 'user')
-    expect(bookmarkData.touchUserTagsLastUsed).toHaveBeenCalledWith(userId, [5, 6])
+    expect(bookmarkData.touchUserTagsLastUsed).toHaveBeenCalledWith(userId, [5])
   })
 
   test('更新已有数据：Reader 书签链接首次 fork（created）时 tags 打到新书签', async () => {
@@ -78,7 +76,21 @@ describe('add_url bookmark tags', () => {
     const result = await service.addUrlBookmark(createCtx(), { target_url: EXISTING_READER_URL, tags: ['穿搭'] }, callbackType.NOT_CALLBACK)
 
     expect(result).toMatchObject({ kind: 'completed', bookmark_id: 99, disposition: 'created' })
-    expect(bookmarkData.upsertBookmarkTags).toHaveBeenCalledWith(99, userId, expect.any(Array), 'user')
+    expect(bookmarkData.upsertBookmarkTags).toHaveBeenCalledWith(99, userId, [
+      { id: 5, tag_name: '穿搭' }
+    ], 'user')
+  })
+
+  test('更新已有数据：Reader 书签链接更新（updated）时 tags 打到对应书签', async () => {
+    const { service, bookmarkData, forkService } = createService()
+    forkService.admit.mockResolvedValue({ bookmark_uid: EXISTING_READER_UUID, bookmark_id: 97, disposition: 'updated' })
+
+    const result = await service.addUrlBookmark(createCtx(), { target_url: EXISTING_READER_URL, tags: ['更新标签'] }, callbackType.NOT_CALLBACK)
+
+    expect(result).toMatchObject({ kind: 'completed', bookmark_id: 97, disposition: 'updated' })
+    expect(bookmarkData.upsertBookmarkTags).toHaveBeenCalledWith(97, userId, [
+      { id: 5, tag_name: '更新标签' }
+    ], 'user')
   })
 
   test('更新已有数据：回调路径 forkService.fork 同样补打 tags', async () => {
@@ -87,7 +99,9 @@ describe('add_url bookmark tags', () => {
     await service.addUrlBookmark(createCtx(), { target_url: EXISTING_READER_URL, tags: ['穿搭'] }, callbackType.CALLBACK_TELEGRAM)
 
     expect(forkService.fork).toHaveBeenCalledWith(expect.anything(), EXISTING_READER_UUID)
-    expect(bookmarkData.upsertBookmarkTags).toHaveBeenCalledWith(89, userId, expect.any(Array), 'user')
+    expect(bookmarkData.upsertBookmarkTags).toHaveBeenCalledWith(89, userId, [
+      { id: 5, tag_name: '穿搭' }
+    ], 'user')
   })
 
   test('normalizes and dedupes tag names before writing', async () => {
@@ -125,5 +139,42 @@ describe('add_url bookmark tags', () => {
     await service.addUrlBookmarkItem(createCtx(), { target_url: targetUrl, tags: ['导入词'] })
 
     expect(bookmarkData.updateUserTagsDisplay).toHaveBeenCalledWith(userId, ['导入词'], true, 'auto')
+    expect(bookmarkData.upsertBookmarkTags).toHaveBeenCalledWith(bookmarkId, userId, [
+      { id: 5, tag_name: '导入词' }
+    ], 'user')
+  })
+
+  test('imported Reader bookmark link also normalizes tags as auto', async () => {
+    const { service, bookmarkData, forkService } = createService()
+
+    await service.addUrlBookmarkItem(createCtx(), { target_url: EXISTING_READER_URL, tags: ['  导入词 ', '导入词'] })
+
+    expect(forkService.fork).toHaveBeenCalled()
+    expect(bookmarkData.updateUserTagsDisplay).toHaveBeenCalledWith(userId, ['导入词'], true, 'auto')
+    expect(bookmarkData.upsertBookmarkTags).toHaveBeenCalledWith(89, userId, [
+      { id: 5, tag_name: '导入词' }
+    ], 'user')
+  })
+
+  test('/add path (addBookmark) also persists its tag field', async () => {
+    const { service, bookmarkData } = createService()
+
+    await service.addBookmark(createCtx(), { target_url: targetUrl, tag: ['  补充标签 ', '补充标签'] } as never)
+
+    expect(bookmarkData.updateUserTagsDisplay).toHaveBeenCalledWith(userId, ['补充标签'], true, 'mine')
+    expect(bookmarkData.upsertBookmarkTags).toHaveBeenCalledWith(bookmarkId, userId, [
+      { id: 5, tag_name: '补充标签' }
+    ], 'user')
+  })
+
+  test('logs invalid tags that were dropped before writing', async () => {
+    const { service, bookmarkData } = createService()
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+
+    await service.addUrlBookmark(createCtx(), { target_url: targetUrl, tags: [123, null, '  ', '穿搭'] as never }, callbackType.NOT_CALLBACK)
+
+    expect(warn).toHaveBeenCalledWith('attachUserTags dropped invalid tags', { bookmarkId, droppedNonString: 2, droppedEmpty: 1 })
+    expect(bookmarkData.updateUserTagsDisplay).toHaveBeenCalledWith(userId, ['穿搭'], true, 'mine')
+    warn.mockRestore()
   })
 })

@@ -4,10 +4,11 @@
 
 Run in `apps/api`:
 
-- `pnpm exec vitest run --config vitest.config.ts test/domain/addUrlBookmarkTags.test.ts` — 8 passed. Covers: new URL save with tags (zhihu reproduction link), existing Reader bookmark link (`already_saved`, `created`, callback `fork`), normalization/dedupe, empty/missing tags, tag-write failure isolation, import `auto` source.
-- `pnpm exec vitest run --config vitest.config.ts test/domain/addUrlBookmarkTags.test.ts test/domain/bookmarkFork.test.ts test/domain/privateBookmarkSave.test.ts` — 3 files, 100 passed.
-- `pnpm exec vitest run --config vitest.config.ts test/flow/addUrl test/domain` — 111 files, 2227 passed.
+- `pnpm exec vitest run --config vitest.config.ts test/domain/addUrlBookmarkTags.test.ts` — 12 passed. Covers: new URL save with tags (zhihu reproduction link), existing Reader bookmark link (`already_saved`, `created`, `updated`, callback `fork`), normalization/dedupe, empty/missing tags, tag-write failure isolation, dropped-invalid-tag logging, import `auto` source on both import branches, and the `/add` path tag field. Mock `updateUserTagsDisplay` now derives results from its input names so assertions verify the exact tag payload.
+- `pnpm exec vitest run --config vitest.config.ts test/domain/addUrlBookmarkTags.test.ts test/domain/bookmarkFork.test.ts test/domain/privateBookmarkSave.test.ts` — 3 files, 104 passed.
+- `pnpm exec vitest run --config vitest.config.ts test/flow/addUrl test/domain` — 111 files, 2231 passed.
 - `pnpm exec tsc --project tsconfig.json --noEmit` — passed.
+- `pnpm exec openspec validate --all --strict` — 196 passed, 0 failed.
 
 ## Running-environment verification (CLI against fixed code)
 
