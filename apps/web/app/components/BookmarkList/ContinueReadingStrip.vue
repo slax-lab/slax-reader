@@ -1,9 +1,12 @@
 <template>
   <section v-if="items.length" class="continue-reading" :aria-label="$t('page.bookmarks_index.continue_reading.title')">
-    <h2 class="cr-heading">{{ $t('page.bookmarks_index.continue_reading.title') }}</h2>
+    <div class="cr-header">
+      <h2 class="cr-heading">{{ $t('page.bookmarks_index.continue_reading.title') }}</h2>
+      <button type="button" class="cr-close" @click="hide">{{ $t('page.bookmarks_index.continue_reading.close') }}</button>
+    </div>
     <ul class="cr-list">
       <li v-for="item in items" :key="item.id" class="cr-card" :class="{ 'menu-open': openId === item.id }">
-        <NuxtLink class="cr-link" :to="eventEntryUrl(`/b/${item.id}`, 'bookmarks')" target="_blank" rel="noopener noreferrer">
+        <NuxtLink class="cr-link" :to="eventEntryUrl(`/b/${item.id}`, 'continue_reading')" target="_blank" rel="noopener noreferrer">
           <span class="cr-title">{{ item.title || $t('page.bookmarks_index.continue_reading.untitled') }}</span>
           <span class="cr-bar" aria-hidden="true"><i :style="{ width: `${item.percent}%` }" /></span>
           <span class="cr-meta">
@@ -38,6 +41,7 @@ import { type ComponentPublicInstance, nextTick, onBeforeUnmount, onMounted, ref
 
 import type { ContinueReadingItem } from '@/utils/continueReading'
 import { eventEntryUrl } from '@/utils/eventAttribution'
+import { eventLog } from '~/utils/analytics'
 
 import { useLocalBookmarks } from '@/composables/bookmark/useLocalBookmarks'
 import Toast, { ToastType } from '~/components/Toast'
@@ -45,7 +49,14 @@ import Toast, { ToastType } from '~/components/Toast'
 type Action = 'remove' | 'archive' | 'delete'
 const ACTIONS: Action[] = ['remove', 'archive', 'delete']
 
+const emit = defineEmits<{ (e: 'hide'): void }>()
 const { t, locale } = useI18n()
+
+const trackClick = (elementId: string) => eventLog({ event_name: 'element_clicked', properties: { screen_name: 'bookmarks', element_id: elementId } })
+const hide = () => {
+  trackClick('continue_reading_hide_button')
+  emit('hide')
+}
 const local = useLocalBookmarks()
 const { items } = local.watchContinueReading()
 
@@ -105,6 +116,7 @@ const DONE_KEY: Record<Action, string> = {
 
 const run = async (action: Action, item: ContinueReadingItem) => {
   closeMenu()
+  trackClick(`continue_reading_${action}_menu_item`)
   try {
     await apply(action, item.id)
   } catch {
@@ -129,8 +141,35 @@ const formatReadAt = (d: Date) => {
   margin-bottom: 24px;
 }
 
-.cr-heading {
+.cr-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
   margin: 0 0 10px;
+}
+
+.cr-close {
+  padding: 3px 6px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  font: inherit;
+  font-size: var(--slax-fs-tag);
+  color: var(--slax-text-light);
+  cursor: pointer;
+
+  &:hover {
+    background: var(--slax-accent-bg);
+    color: var(--slax-text);
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--slax-accent);
+  }
+}
+
+.cr-heading {
+  margin: 0;
   font-size: var(--slax-fs-aux);
   font-weight: 500;
   color: var(--slax-text-muted);
