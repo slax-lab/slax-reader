@@ -1462,13 +1462,15 @@ export class BookmarkService extends BookmarkReadService {
   public async addUrlBookmark(ctx: ContextManager, req: addUrlBookmarkReq, callback: callbackType, callbackPayload: any = {}) {
     assertExternalNewsletterTarget(req?.target_url)
     const source = readerBookmarkUuid(req?.target_url, [ctx.env.FRONT_END_URL])
-    if (source)
-      return {
-        kind: 'completed' as const,
-        ...(await (callback === callbackType.NOT_CALLBACK
-          ? this.forkService.admit(ctx, source, req.snapshot_save === true && !req.import_only)
-          : this.forkService.fork(ctx, source)))
-      }
+    if (source) {
+      const result =
+        callback === callbackType.NOT_CALLBACK
+          ? await this.forkService.admit(ctx, source, req.snapshot_save === true && !req.import_only)
+          : await this.forkService.fork(ctx, source)
+      // 自己已保存的书签 / 已 fork 过的书签（disposition=already_saved）也要能补打标签
+      await this.attachUserTags(ctx, result.bookmark_id, req.tags, 'mine')
+      return { kind: 'completed' as const, ...result }
+    }
     // Covers /add_url, Telegram and the CLI; the extension and iOS share go through addBookmark
     await this.labService.assertUrlAllowed(ctx, req.target_url)
     try {

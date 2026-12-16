@@ -5,6 +5,11 @@ import { callbackType } from '@/infra/queue/queueClient'
 const userId = 7
 const bookmarkId = 11
 const targetUrl = 'https://example.com/article'
+// 真实测试链接：新增数据（普通网页，走 createUrlBookmark）
+const NEW_SAVE_URL = 'https://www.zhihu.com/question/2115833257485001571/answer/2116445970800063621'
+// 真实测试链接：更新已有数据（Reader 书签链接，走 forkService.admit）
+const EXISTING_READER_URL = 'https://r.slax.com/b/b8c7f69d-b0af-4c72-a915-86d2cabf35da'
+const EXISTING_READER_UUID = 'b8c7f69d-b0af-4c72-a915-86d2cabf35da'
 
 function createService() {
   const createBookmarkBase = vi.fn().mockResolvedValue({ id: bookmarkId, private_user: userId, updated_at: new Date() })
@@ -20,29 +25,69 @@ function createService() {
   }
   const labService = { assertUrlAllowed: vi.fn().mockResolvedValue(undefined) }
   const crawlService = { createWorkflow: vi.fn().mockResolvedValue(undefined) }
+  const forkService = {
+    admit: vi.fn().mockResolvedValue({ bookmark_uid: EXISTING_READER_UUID, bookmark_id: 88, disposition: 'already_saved' }),
+    fork: vi.fn().mockResolvedValue({ bookmark_uid: EXISTING_READER_UUID, bookmark_id: 89, disposition: 'already_saved' })
+  }
   const service = Object.create(BookmarkService.prototype) as BookmarkService
-  Object.assign(service, { createBookmarkBase, bookmarkRepo, bookmarkData, labService, crawlService })
-  return { service, createBookmarkBase, bookmarkRepo, bookmarkData, labService, crawlService }
+  Object.assign(service, { createBookmarkBase, bookmarkRepo, bookmarkData, labService, crawlService, forkService })
+  return { service, createBookmarkBase, bookmarkRepo, bookmarkData, labService, crawlService, forkService }
 }
 
 function createCtx() {
-  return { getUserId: () => userId, env: { RUN_ENV: 'prod' } } as never
+  return { getUserId: () => userId, env: { RUN_ENV: 'prod', FRONT_END_URL: 'https://r.slax.com' } } as never
 }
 
 describe('add_url bookmark tags', () => {
   beforeEach(() => vi.clearAllMocks())
 
-  test('attaches tags supplied to addUrlBookmark as user tags', async () => {
+  test('新增数据：普通网页保存时把 tags 写成用户标签', async () => {
     const { service, bookmarkData } = createService()
 
-    await service.addUrlBookmark(createCtx(), { target_url: targetUrl, target_title: 'Article', tags: ['穿搭', 'clitest'] }, callbackType.NOT_CALLBACK)
+    const result = await service.addUrlBookmark(createCtx(), { target_url: NEW_SAVE_URL, target_title: 'Article', tags: ['穿搭', 'clitest'] }, callbackType.NOT_CALLBACK)
 
+    expect(result).toMatchObject({ info: { bookmarkId } })
     expect(bookmarkData.updateUserTagsDisplay).toHaveBeenCalledWith(userId, ['穿搭', 'clitest'], true, 'mine')
     expect(bookmarkData.upsertBookmarkTags).toHaveBeenCalledWith(bookmarkId, userId, [
       { id: 5, tag_name: '穿搭' },
       { id: 6, tag_name: 'clitest' }
     ], 'user')
     expect(bookmarkData.touchUserTagsLastUsed).toHaveBeenCalledWith(userId, [5, 6])
+  })
+
+  test('更新已有数据：保存已存在的 Reader 书签链接（already_saved）时补打 tags', async () => {
+    const { service, bookmarkData, forkService, createBookmarkBase } = createService()
+
+    const result = await service.addUrlBookmark(createCtx(), { target_url: EXISTING_READER_URL, tags: ['穿搭'] }, callbackType.NOT_CALLBACK)
+
+    expect(forkService.admit).toHaveBeenCalledWith(expect.anything(), EXISTING_READER_UUID, false)
+    expect(createBookmarkBase).not.toHaveBeenCalled()
+    expect(result).toMatchObject({ kind: 'completed', bookmark_uid: EXISTING_READER_UUID, bookmark_id: 88, disposition: 'already_saved' })
+    expect(bookmarkData.updateUserTagsDisplay).toHaveBeenCalledWith(userId, ['穿搭'], true, 'mine')
+    expect(bookmarkData.upsertBookmarkTags).toHaveBeenCalledWith(88, userId, [
+      { id: 5, tag_name: '穿搭' },
+      { id: 6, tag_name: 'clitest' }
+    ], 'user')
+    expect(bookmarkData.touchUserTagsLastUsed).toHaveBeenCalledWith(userId, [5, 6])
+  })
+
+  test('更新已有数据：Reader 书签链接首次 fork（created）时 tags 打到新书签', async () => {
+    const { service, bookmarkData, forkService } = createService()
+    forkService.admit.mockResolvedValue({ bookmark_uid: EXISTING_READER_UUID, bookmark_id: 99, disposition: 'created' })
+
+    const result = await service.addUrlBookmark(createCtx(), { target_url: EXISTING_READER_URL, tags: ['穿搭'] }, callbackType.NOT_CALLBACK)
+
+    expect(result).toMatchObject({ kind: 'completed', bookmark_id: 99, disposition: 'created' })
+    expect(bookmarkData.upsertBookmarkTags).toHaveBeenCalledWith(99, userId, expect.any(Array), 'user')
+  })
+
+  test('更新已有数据：回调路径 forkService.fork 同样补打 tags', async () => {
+    const { service, bookmarkData, forkService } = createService()
+
+    await service.addUrlBookmark(createCtx(), { target_url: EXISTING_READER_URL, tags: ['穿搭'] }, callbackType.CALLBACK_TELEGRAM)
+
+    expect(forkService.fork).toHaveBeenCalledWith(expect.anything(), EXISTING_READER_UUID)
+    expect(bookmarkData.upsertBookmarkTags).toHaveBeenCalledWith(89, userId, expect.any(Array), 'user')
   })
 
   test('normalizes and dedupes tag names before writing', async () => {
