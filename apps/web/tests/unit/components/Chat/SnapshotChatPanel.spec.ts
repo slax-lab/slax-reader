@@ -4,6 +4,9 @@ import { mockNuxtImport } from '@nuxt/test-utils/runtime'
 import { mountWithApp } from '~~/tests/setup/mount'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
+const loadKatexStyles = vi.hoisted(() => vi.fn())
+vi.mock('~/composables/useKatexStyles', () => ({ loadKatexStyles }))
+
 const { MockSnapshotChatBot, capturedCallback, mockBotChat, mockBotDestruct, mockBotInstance, mockUseI18n, mockT, mockAnalyticsLog, mockParseMarkdownText, mockGetUUID, mockHydrateMermaidDiagrams } =
   vi.hoisted(() => {
     const captured: { value: ((p: any) => void) | null } = { value: null }
@@ -60,6 +63,7 @@ const setChatting = (v: boolean) => mockBotInstance.value.chatStatusUpdateHandle
 
 describe('SnapshotChatPanel.vue', () => {
   beforeEach(() => {
+    loadKatexStyles.mockClear()
     mockBotChat.mockReset()
     mockBotDestruct.mockReset()
     mockUseI18n.mockReset().mockReturnValue({ locale: { value: 'en' }, t: mockT })
@@ -76,6 +80,15 @@ describe('SnapshotChatPanel.vue', () => {
     vi.restoreAllMocks()
     vi.unstubAllGlobals()
     vi.useRealTimers()
+  })
+
+  it('requests formula styles only when a streamed response contains math', () => {
+    mountPanel({ bookmarkId: 1 })
+    capturedCallback.value!({ type: 'CONTENT', data: { CONTENT: 'Text about katex' } })
+    expect(loadKatexStyles).not.toHaveBeenCalled()
+    mockParseMarkdownText.mockReturnValueOnce('<span class="katex">x</span>')
+    capturedCallback.value!({ type: 'CONTENT', data: { CONTENT: '$x$' } })
+    expect(loadKatexStyles).toHaveBeenCalledWith('markdown')
   })
 
   describe('A. 空态', () => {

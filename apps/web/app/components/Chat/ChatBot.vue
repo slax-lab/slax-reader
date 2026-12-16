@@ -72,13 +72,14 @@ import QuestionMessage from './QuestionMessage.vue'
 import TipsMessage from './TipsMessage.vue'
 import DotLoading from '~/components/DotLoading.vue'
 
-import { parseMarkdownText } from '@commons/frontend-utils/parse'
-import { getUUID } from '@commons/frontend-utils/random'
 import type { ChatBotParams } from '~/utils/chatbot'
 
 import 'highlight.js/styles/base16/equilibrium-gray-light.css'
 import type { BubbleMessageContent, BubbleMessageItem, MessageItem, QuestionMessageItem, QuoteData } from './type'
+import { parseMarkdownText } from '@commons/frontend-utils/parse'
+import { getUUID } from '@commons/frontend-utils/random'
 import { vOnKeyStroke } from '@vueuse/components'
+import { loadKatexStyles } from '~/composables/useKatexStyles'
 
 const { t } = useI18n()
 const props = defineProps({
@@ -751,7 +752,9 @@ const shakeTextarea = () => {
 }
 
 const getParsedText = (markdownText: string) => {
-  return parseMarkdownText(markdownText).replace(/<a/g, '<a target="_blank"') || ''
+  const html = parseMarkdownText(markdownText).replace(/<a/g, '<a target="_blank"') || ''
+  if (import.meta.client && html.includes('class="katex"')) void loadKatexStyles('markdown')
+  return html
 }
 
 const addQuoteData = (data: QuoteData) => {

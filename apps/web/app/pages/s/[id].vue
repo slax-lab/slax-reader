@@ -139,6 +139,7 @@
 
 <script lang="ts" setup>
 import BookmarkArticle from '~/components/Article/BookmarkArticle.vue'
+import ReaderAppearanceDialog from '~/components/Article/ReaderAppearanceDialog.vue'
 import ThemeSwitcher from '~/components/global/ThemeSwitcher.vue'
 import GoogleLoginButton from '~/components/GoogleLoginButton.vue'
 import SnapshotDetailLayout from '~/components/Layouts/SnapshotDetailLayout.vue'
@@ -148,8 +149,6 @@ import SnapshotBottomToolbar, { type BottomToolbarAction } from '~/components/Sn
 import SnapshotChatPanel from '~/components/Snapshot/SnapshotChatPanel.vue'
 import SnapshotCommentComposer from '~/components/Snapshot/SnapshotCommentComposer.vue'
 import SnapshotCommentList from '~/components/Snapshot/SnapshotCommentList.vue'
-import ReaderAppearanceDialog from '~/components/Article/ReaderAppearanceDialog.vue'
-import { hasReaderProse, useReaderAppearance } from '~/composables/useReaderAppearance'
 import SnapshotMoreMenu, { type MoreMenuAction } from '~/components/Snapshot/SnapshotMoreMenu.vue'
 import SnapshotRightEdgeToolbar from '~/components/Snapshot/SnapshotRightEdgeToolbar.vue'
 import SnapshotSharePopover from '~/components/Snapshot/SnapshotSharePopover.vue'
@@ -170,6 +169,8 @@ import type { SnapshotPanelId } from '~/components/Snapshot/panels'
 import Toast, { ToastType } from '~/components/Toast'
 import { useBookmark } from '~/composables/bookmark/useBookmark'
 import { useCommentPanel } from '~/composables/useCommentPanel'
+import { articleHasKatex, loadKatexStyles } from '~/composables/useKatexStyles'
+import { hasReaderProse, useReaderAppearance } from '~/composables/useReaderAppearance'
 import { useSnapshotLayout } from '~/composables/useSnapshotLayout'
 
 const { t } = useI18n()
@@ -363,7 +364,10 @@ const loadBookmarkDetail = async () => {
         query: { share_code: shareCode }
       })
 
-      data && (detail.value = data)
+      if (data) {
+        if (data.type !== 'pdf' && data.content && articleHasKatex(data.content)) await loadKatexStyles()
+        detail.value = data
+      }
     }
 
     await loadMarks()
@@ -380,6 +384,9 @@ const fetchServerData = async () => {
         share_code: shareCode
       }
     })
+    if (import.meta.client && response?.content && response.type !== 'pdf' && articleHasKatex(response.content)) {
+      await loadKatexStyles()
+    }
     if (import.meta.server && response) {
       const title = pdfTitlePreview(response)
       if (title) return title as ShareBookmarkDetail
