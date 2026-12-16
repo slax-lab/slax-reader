@@ -8,6 +8,7 @@ import { ensureLocaleCalibrationAlarm } from './localeAlarm'
 import { readLocaleUserInfo } from './localeApi'
 import { LocaleService } from './localeService'
 import { expireLocaleSession } from './localeSessionExpiry'
+import { cancelPdf, clearPdfAccount, pdfBookmark } from './pdfOperations'
 import { trackPopupInteraction } from './popupAnalytics'
 import { PopupNotifications } from './popupNotifications'
 import { AuthService } from '@/entrypoints/background/authService'
@@ -229,8 +230,10 @@ export default defineBackground(() => {
   }
 
   const readPopupBookmark = async (tabId: number, url: string, account: string | null): Promise<ActionPopupBookmark | undefined> => {
-    if (!/^https?:\/\//.test(url)) return { state: 'unsaved' }
+    const pdf = await pdfBookmark(tabId, url, account)
+    if (pdf && (pdf.state !== 'pdf' || !['queued', 'failed', 'cancelled'].includes(pdf.stage))) return pdf
     if (popupSaves.has(submissionKey(tabId, url, account))) return { state: 'saving' }
+    if (!/^https?:\/\//.test(url)) return pdf ?? { state: 'unsaved' }
     const acknowledged = await hasSaveReceipt(tabId, url, account)
     const lookup = await queryBookmarkRef(url)
     if (lookup.bookmark) {
@@ -238,12 +241,13 @@ export default defineBackground(() => {
       const canOpen = readable ?? (status === 'success')
       if (canOpen || status === 'failed') {
         if (acknowledged) await browser.storage.session.remove(receiptKey(tabId))
-        if (!canOpen) return { state: 'unsaved' }
+        if (!canOpen) return pdf && pdf.stage !== 'queued' ? pdf : { state: 'unsaved' }
         const currentReader = readerBookmarkUuid(url, [process.env.PUBLIC_BASE_URL, process.env.SHARE_BASE_URL])
         return currentReader === uuid.toLowerCase() ? { state: 'current-reader' } : { state: 'readable', id: uuid }
       }
-      return { state: 'saved' }
+      return pdf ?? { state: 'saved' }
     }
+    if (pdf) return pdf
     if (acknowledged) return { state: 'saved' }
     if (lookup.bridgeReady) return { state: 'unsaved' }
   }
@@ -355,7 +359,7 @@ export default defineBackground(() => {
         void localeService.invalidateSession(null).catch(error => console.warn('[locale] reset failed', error))
         void enqueueSessionTransition(async () => {
           await syncActionPopup()
-          await Promise.allSettled([storageService.clearUserData(), bridgeService.teardown()])
+          await Promise.allSettled([clearPdfAccount(), storageService.clearUserData(), bridgeService.teardown()])
         }).then(() => popupNotifications.refresh())
       }
       return
@@ -371,6 +375,7 @@ export default defineBackground(() => {
       if (!sameUser) {
         popupNotifications.reset()
         await Promise.allSettled([
+          clearPdfAccount(),
           localeService.invalidateSession(await getSessionAccountKey(changeInfo.cookie.value)),
           storageService.clearUserData(),
           bridgeService.teardown(),
@@ -479,7 +484,9 @@ export default defineBackground(() => {
       refreshLocale('open')
       // track() checks the session itself, so the heartbeat does not need the login gate that PDF dispatch removed.
       void metricService.track().catch(error => console.warn('[collect] metric failed:', error))
-      tab && BrowserService.openCollectPopup(tab, 'open_collect', collectAuth)
+      const token = await sessionService.getToken()
+      const account = token ? await getSessionAccountKey(token) : null
+      if (tab) await BrowserService.openCollectPopup(tab, 'open_collect', collectAuth, { account: account ?? undefined })
     }
   }
 
@@ -487,7 +494,7 @@ export default defineBackground(() => {
   browser.contextMenus.onClicked.addListener((info, tab) => {
     const action = menuActions[info.menuItemId]
     if (action) {
-      action(info, tab)
+      return action(info, tab)
     }
   })
 
@@ -518,7 +525,7 @@ export default defineBackground(() => {
         void popupNotifications.openNotification(message, checkPopupLogin).then(sendResponse, () => sendResponse(false))
         return true
       }
-      if (!['open', 'open-inbox', 'bookmark-state', 'open-bookmark', 'save'].includes(message.method)) return false
+      if (!['open', 'open-inbox', 'bookmark-state', 'open-bookmark', 'save', 'cancel-pdf'].includes(message.method)) return false
       void (async () => {
         const passiveOpen = message.method === 'open' && message.passive === true
         const passiveBookmarkState = message.method === 'bookmark-state' && message.interactive !== true
@@ -541,6 +548,9 @@ export default defineBackground(() => {
           return { ok: false }
         }
         const account = await getSessionAccountKey(token)
+        if (message.method === 'cancel-pdf') {
+          return { ok: typeof message.operation === 'string' && await cancelPdf(tabId, url, account, message.operation) }
+        }
         if (message.method === 'bookmark-state' || message.method === 'open-bookmark') {
           const bookmark = await readPopupBookmark(tabId, url, account)
           if (message.method === 'bookmark-state') return { ok: true, bookmark }
@@ -559,16 +569,14 @@ export default defineBackground(() => {
           if (await hasSaveReceipt(tabId, url, account)) return { ok: true, bookmark: { state: 'saved' } }
           refreshLocale('open')
           void metricService.track().catch(error => console.warn('[collect] metric failed:', error))
-          let operation: string | undefined
           const submission = await BrowserService.openCollectPopup(tab, 'open_collect', authService, {
-            openFallback: async source => {
-              const { initializePdfAction } = await import('./pdfOperations')
-              const result = await initializePdfAction(source)
-              if (typeof result.operation !== 'string') throw new Error('PDF source is no longer current')
-              operation = result.operation
-            }
+            account: account ?? undefined,
+            toolbar: true
           })
-          if (!submission) return { ok: true, operation }
+          if (!submission) {
+            const bookmark = await pdfBookmark(tabId, url, account)
+            return { ok: !!bookmark, bookmark }
+          }
           if (!submission.accepted) return { ok: false, labMessage: submission.labMessage, blockedUrl: submission.blockedUrl }
           if (account && (await browser.tabs.get(tabId).catch(() => undefined))?.url === url) {
             const currentToken = await sessionService.getToken()
@@ -618,8 +626,10 @@ export default defineBackground(() => {
           }
           return
         }
-        const result = await pdfOperationMessage(message, sender)
-        if (result.ok && message.method === 'complete') void changesCheckup(true)
+        const token = await sessionService.getToken()
+        const account = token ? await getSessionAccountKey(token) : null
+        const result = await pdfOperationMessage(message, sender, account)
+        if (result.ok && message.method === 'complete' && ['saved', 'queued'].includes(message.result)) void changesCheckup(true)
         sendResponse(result)
       }).catch(() => sendResponse({ error: 'source' }))
       return true

@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
+import PdfPermissionGuide from '@/components/PdfPermissionGuide.vue'
 import CollectFeedback from '@/components/CollectFeedback.vue'
+import type { PdfStage } from '@/config/message'
 import { request } from '@/bridge/request'
 import { getCurrentSessionToken } from '@/utils/session'
 import { initializeLocaleClient } from '@/utils/localeClient'
@@ -8,14 +10,16 @@ import { $t, getExtensionLocale } from '@/utils/locale'
 import { pdfBasename, readLocalPdf, readPdfTitle } from '@/utils/pdfFile'
 import { pdfMetadataTitle, type PdfUploadResult } from '@slax-reader/contracts/pdf'
 
-type State = 'ready' | 'preparing' | 'reading' | 'uploading' | 'saved' | 'queued' | 'permission' | 'labs' | 'login' | 'source' | 'unsupported' | 'size' | 'invalid' | 'read' | 'failed' | 'cancelled' | 'injection'
+type State = 'ready' | 'saved' | PdfStage
 const state = ref<State>('preparing')
 const source = ref('')
 const name = ref('')
 const busy = ref(false)
 const uid = ref('')
 let operation = new URL(location.href).searchParams.get('operation') || ''
-const inline = new URL(location.href).searchParams.get('surface') === 'inline'
+const surface = new URL(location.href).searchParams.get('surface')
+const inline = surface === 'inline'
+const toolbar = surface === 'toolbar'
 const owner = crypto.randomUUID()
 const locale = initializeLocaleClient()
 const local = computed(() => source.value.startsWith('file:'))
@@ -29,7 +33,11 @@ let checksInterrupted: 'cancelled' | 'login' | undefined
 const message = async (method: string, extra: Record<string, unknown> = {}) => {
   const result = await browser.runtime.sendMessage({ target: 'pdf-save', operation, owner, method, ...extra })
   if (!result?.ok) throw new Error('source')
-  return result as { sourceUrl: string; state: string; autoStart: boolean; surface: 'inline' | 'action' }
+  if (result.cancelled) {
+    controller?.abort()
+    throw new Error('cancelled')
+  }
+  return result as { sourceUrl: string; state: string; uid?: string; autoStart: boolean; surface: 'inline' | 'action' | 'toolbar' }
 }
 const checkSession = async () => {
   const current = await getCurrentSessionToken()
@@ -44,8 +52,22 @@ const fail = (error: unknown) => {
     ['source', 'login', 'size', 'invalid', 'read', 'permission'].includes(code) ? code as State : 'failed'
 }
 const checks = async (automatic = false) => {
-  let startSave = false
   if (busy.value) return
+  const receipt = await runChecks(automatic)
+  if (!receipt && (state.value === 'saved' || state.value === 'queued')) return
+  const result = receipt ?? { result: state.value }
+  try {
+    await message('complete', result)
+  } catch {
+    // A restarted worker may lose the acknowledgement. Reconcile the receipt only.
+    if (!toolbar) return
+    await message('complete', result)
+  }
+  if (toolbar) await message('close')
+}
+
+const runChecks = async (automatic: boolean) => {
+  let startSave = false
   checksInterrupted = undefined
   const explicitRetry = ['failed', 'cancelled'].includes(state.value)
   busy.value = true
@@ -59,7 +81,11 @@ const checks = async (automatic = false) => {
     if (local.value && !(await browser.extension.isAllowedFileSchemeAccess())) { state.value = 'permission'; return }
     session = await getCurrentSessionToken()
     if (!session) throw new Error('login')
-    if (result.state === 'saved' || result.state === 'queued') { state.value = result.state; return }
+    if (result.state === 'saved' || result.state === 'queued') {
+      uid.value = result.uid || ''
+      state.value = result.state
+      return
+    }
     if (result.state === 'submitted') {
       if (!explicitRetry) { state.value = 'failed'; return }
       await message('retry')
@@ -72,7 +98,7 @@ const checks = async (automatic = false) => {
     busy.value = false
     if (checksInterrupted) state.value = checksInterrupted
   }
-  if (startSave && !disposed && !checksInterrupted) await save()
+  if (startSave && !disposed && !checksInterrupted) return save()
 }
 const save = async () => {
   if (busy.value || !supported.value) return
@@ -90,13 +116,14 @@ const save = async () => {
       const labs = await request.get<{ features: { key: string; enabled: boolean }[] }>({ url: '/v1/user/labs', signal })
       if (!labs?.features?.some(item => item.key === 'pdf' && item.enabled === true)) { state.value = 'labs'; return }
       state.value = 'reading'
+      if (toolbar) await message('reading')
       file = await readLocalPdf(source.value, signal)
       name.value = await readPdfTitle(file, signal) || file.name.replace(/\.pdf$/i, '')
     }
     await message('check')
     const token = await checkSession()
     signal.throwIfAborted()
-    await message('submit')
+    await message('submit', { title: local.value ? name.value : undefined })
     signal.throwIfAborted()
     const headers = { Authorization: `Bearer ${token}` }
     state.value = 'uploading'
@@ -116,9 +143,9 @@ const save = async () => {
     }
     // The backend acknowledgement is authoritative. Background synchronization
     // must not turn a confirmed save into an uncertain request or replay it.
-    const result = state.value
+    const receipt = { result: state.value, uid: uid.value, title: local.value ? name.value : undefined }
     await checkSession().catch(() => { uid.value = ''; state.value = 'login' })
-    await message('complete', { result }).catch(() => {})
+    return receipt
   } catch (error) { fail(error) }
   finally {
     file = undefined
@@ -154,7 +181,7 @@ const start = async () => {
       if (result.inline) { window.close(); return }
       operation = result.operation
     }
-    if (inline) {
+    if (inline || toolbar) {
       const identity = await message('identify') as unknown as { bound: boolean; frameId: number; token: string }
       if (!identity.bound) {
         window.parent.postMessage({ type: 'slax-pdf-frame-ready', operation, frameId: identity.frameId, token: identity.token }, '*')
@@ -196,7 +223,7 @@ watch(state, value => {
 </script>
 
 <template>
-  <main :lang="getExtensionLocale()" :class="{ 'native-action': !inline }">
+  <main v-if="!toolbar" :lang="getExtensionLocale()" :class="{ 'native-action': !inline }">
     <CollectFeedback :title="name || $t('pdf_save.title')"
       :class="{ 'permission-feedback': state === 'permission' }"
       :status="state === 'permission' ? $t('pdf_save.permission_label') : $t(`pdf_save.${state}`)"
@@ -205,19 +232,7 @@ watch(state, value => {
       <template v-if="state === 'permission'" #title>
         <h1>{{ $t('pdf_save.permission_title') }}</h1>
       </template>
-      <div v-if="state === 'permission'" class="permission-guide">
-        <ol>
-          <li>{{ $t('pdf_save.permission_step_settings') }}</li>
-          <li>
-            <span>{{ $t('pdf_save.permission_step_toggle') }}</span>
-            <div class="switch-demo" role="img" :aria-label="$t('pdf_save.permission_image')">
-              <span class="switch-demo-label" aria-hidden="true">{{ $t('pdf_save.permission_toggle_label') }}</span>
-              <span class="switch-demo-track" aria-hidden="true"><span class="switch-demo-thumb"></span></span>
-            </div>
-          </li>
-          <li>{{ $t('pdf_save.permission_step_return') }}</li>
-        </ol>
-      </div>
+      <PdfPermissionGuide v-if="state === 'permission'" />
       <div class="actions" :class="{ 'permission-actions': state === 'permission' }">
         <button v-if="state === 'permission'" class="primary-action" @click="settings">{{ $t('pdf_save.settings') }}</button>
         <button v-if="busy" @click="cancel">{{ $t('pdf_save.cancel') }}</button>
@@ -255,21 +270,6 @@ main > .slax-popup.standalone .header button { box-sizing: content-box; padding:
 main .slax-popup.standalone { --collect-muted: #666; --collect-accent: #33709f; }
 main .slax-popup.standalone.permission-feedback { --collect-tint: #f5f5f5; }
 .permission-feedback h1 { margin: 0; font: inherit; font-size: 16px; font-weight: bold; line-height: 24px; }
-.permission-guide ol { list-style: none; padding: 0; margin: 12px 0 0; counter-reset: setup; display: grid; gap: 12px; }
-.permission-guide li { counter-increment: setup; display: grid; grid-template-columns: 22px 1fr; gap: 6px 10px; align-items: start; font-size: 13px; line-height: 22px; color: var(--collect-text); overflow-wrap: anywhere; }
-.permission-guide li::before { content: counter(setup); display: grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; background: var(--collect-tint); color: var(--collect-text); font-size: 12px; font-weight: 500; }
-.permission-guide .switch-demo { grid-column: 2; }
-/* DESIGN EXCEPTION (DESIGN.md section 9, third-party surface): this row imitates Chrome's own "Allow access to
-   file URLs" setting in its on state so users can recognise it. Its blue and shape intentionally follow Chrome,
-   not the Extension palette, and must not be reused for Extension controls. */
-.switch-demo {
-  --chrome-switch-on: #0b57d0;
-  display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 44px; padding: 0 12px;
-  border: 1px solid var(--collect-border); border-radius: 8px; background: var(--collect-surface);
-}
-.switch-demo-label { font-size: 13px; line-height: 18px; color: var(--collect-text); overflow-wrap: anywhere; }
-.switch-demo-track { position: relative; flex: none; width: 36px; height: 20px; border-radius: 10px; background: var(--chrome-switch-on); }
-.switch-demo-thumb { position: absolute; top: 3px; right: 3px; width: 14px; height: 14px; border-radius: 50%; background: #fff; }
 .permission-actions { display: flex; flex-direction: column; align-items: flex-start; gap: 0; margin-top: 12px; }
 .permission-actions button { padding: 0; color: var(--collect-muted); }
 .permission-actions .primary-action { color: var(--collect-accent); font-weight: 600; }

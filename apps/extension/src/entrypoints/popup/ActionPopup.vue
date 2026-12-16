@@ -3,9 +3,11 @@ import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 
 import NotificationText from './NotificationText.vue'
 import SaveBorderBeam from './SaveBorderBeam.vue'
+import PdfPermissionGuide from '@/components/PdfPermissionGuide.vue'
+import { pdfBasename } from '@/utils/pdfFile'
 import DotLoading from '@/components/DotLoading.vue'
 
-import { ACTION_POPUP_NOTIFICATIONS_KEY, type ActionPopupActionResponse, type ActionPopupBookmark, type ActionPopupNotificationsSnapshot } from '@/config/message'
+import { PDF_OPERATIONS_KEY, ACTION_POPUP_NOTIFICATIONS_KEY, type ActionPopupActionResponse, type ActionPopupBookmark, type ActionPopupNotificationsSnapshot } from '@/config/message'
 
 import { $t, getExtensionLocale } from '@/utils/locale'
 import { initializeLocaleClient } from '@/utils/localeClient'
@@ -21,12 +23,32 @@ const failure = ref<'action_popup.failed' | 'action_popup.save_failed' | 'action
 const labMessage = ref('')
 const labsUrl = `${process.env.PUBLIC_BASE_URL}/user#labs`
 const bookmark = ref<ActionPopupBookmark | { state: 'checking' | 'lookup-failed' }>({ state: 'checking' })
+const pdf = computed(() => bookmark.value.state === 'pdf' ? bookmark.value : undefined)
+const stage = computed(() => pdf.value?.stage)
+const savingPdf = computed(() => ['preparing', 'reading', 'uploading'].includes(stage.value || ''))
+const primaryState = computed(() => {
+  if (savingPdf.value) return 'saving'
+  if (stage.value === 'queued') return 'saved'
+  return bookmark.value.state
+})
+const help = computed(() => {
+  if (!stage.value || stage.value === 'permission') return ''
+  if (stage.value === 'uploading') return $t(source?.url.startsWith('file:') ? 'pdf_save.upload_file' : 'pdf_save.submit_url')
+  return $t(`pdf_save.${stage.value}`)
+})
 const fadeSaveStatus = ref(false)
-watch(() => bookmark.value.state, (state, previous) => {
+watch(primaryState, (state, previous) => {
   fadeSaveStatus.value = (previous === 'saving' && state === 'saved') || (previous === 'saved' && state === 'readable')
 })
-const saveDisabled = computed(() => working.value || !['unsaved', 'readable', 'lookup-failed'].includes(bookmark.value.state))
+const saveDisabled = computed(() => working.value || stage.value === 'unsupported' || !['unsaved', 'readable', 'lookup-failed', 'pdf'].includes(primaryState.value))
 const saveLabel = computed(() => {
+  if (savingPdf.value) return $t('action_popup.saving')
+  if (stage.value === 'queued') return $t('pdf_save.submitted')
+  if (stage.value === 'permission') return $t('pdf_save.settings')
+  if (stage.value === 'labs') return $t('open_labs_in_settings')
+  if (stage.value === 'login') return $t('pdf_save.sign_in')
+  if (stage.value === 'unsupported') return $t('action_popup.unsupported_page')
+  if (stage.value) return $t('pdf_save.retry')
   if (bookmark.value.state === 'lookup-failed') return $t('action_popup.retry_bookmark_lookup')
   if (bookmark.value.state === 'saving') return $t('action_popup.saving')
   if (bookmark.value.state === 'saved') return $t('action_popup.save_accepted')
@@ -53,13 +75,23 @@ const reminder = computed(() => {
   return first
 })
 const pageTitle = ref('')
+const title = computed(() => ('title' in bookmark.value && bookmark.value.title) || pageTitle.value)
 
 async function activeSource() {
   if (source) return source
   const [tab] = await browser.tabs.query({ active: true, currentWindow: true })
-  pageTitle.value = tab?.title || tab?.url || ''
+  pageTitle.value = tab?.url?.startsWith('file:') ? pdfBasename(tab.url, true) : tab?.title || tab?.url || ''
   if (tab?.id != null && tab.url) source = { tabId: tab.id, url: tab.url }
   return source
+}
+
+function showSaved() {
+  // Keep the acknowledgement visible when sync has already caught up.
+  bookmark.value = { state: 'saved' }
+  feedbackTimer = setTimeout(() => {
+    feedbackTimer = undefined
+    void refreshBookmark()
+  }, 600)
 }
 
 async function refreshBookmark(interactive = false) {
@@ -76,7 +108,9 @@ async function refreshBookmark(interactive = false) {
       return
     }
     if (!response?.ok) return
-    if (response.bookmark) bookmark.value = response.bookmark
+    if (response.bookmark?.state === 'readable' && bookmark.value.state === 'pdf' && savingPdf.value && tab.url.startsWith('file:')) {
+      showSaved()
+    } else if (response.bookmark) bookmark.value = response.bookmark
     else if (bookmark.value.state === 'saving') bookmark.value = { state: 'unsaved' }
   } catch {
     // A temporary lookup failure shouldn't reset feedback for an accepted save.
@@ -121,6 +155,7 @@ function acknowledgeToolbarDot(candidates: PopupNotificationTarget[] | undefined
 }
 
 const onStorageChanged = (changes: Record<string, Browser.storage.StorageChange>, area: string) => {
+  if (area === 'session' && changes[PDF_OPERATIONS_KEY] && (pdf.value || bookmark.value.state === 'saving' || bookmark.value.state === 'checking')) void refreshBookmark()
   const change = changes[ACTION_POPUP_NOTIFICATIONS_KEY]
   if (area !== 'session' || !change) return
   const snapshot = change.newValue as ActionPopupNotificationsSnapshot | undefined
@@ -177,7 +212,24 @@ onUnmounted(() => {
   locale.dispose()
 })
 
+async function cancelPdf() {
+  if (!pdf.value || !source) return
+  const response = await browser.runtime.sendMessage({
+    target: 'action-popup', method: 'cancel-pdf', ...source, operation: pdf.value.operation
+  })
+  if (!response?.ok) await refreshBookmark()
+}
+
 function onPrimaryAction() {
+  if (stage.value === 'permission') {
+    const scheme = navigator.userAgent.includes('Edg/') ? 'edge' : 'chrome'
+    void browser.tabs.create({ url: scheme + '://extensions/?id=' + browser.runtime.id })
+    return
+  }
+  if (stage.value === 'labs' || stage.value === 'login') {
+    void browser.tabs.create({ url: stage.value === 'labs' ? labsUrl : process.env.PUBLIC_BASE_URL + '/login?from=extension' })
+    return
+  }
   if (bookmark.value.state === 'lookup-failed') {
     source = undefined
     bookmark.value = { state: 'checking' }
@@ -214,18 +266,8 @@ async function act(method: 'save' | 'open-inbox' | 'open-bookmark') {
       return
     }
     if (response.bookmark) {
-      bookmark.value = response.bookmark
-      if (!disposed && response.bookmark.state === 'saved') {
-        // Keep the acknowledgement visible when sync has already caught up.
-        feedbackTimer = setTimeout(() => {
-          feedbackTimer = undefined
-          void refreshBookmark()
-        }, 600)
-      }
-    } else if (response.operation) {
-      const url = new URL(browser.runtime.getURL('/pdf-save.html'))
-      url.searchParams.set('operation', response.operation)
-      location.replace(url.href)
+      if (response.bookmark.state === 'saved') showSaved()
+      else bookmark.value = response.bookmark
     } else window.close()
   } catch {
     if (disposed || version !== bookmarkRead) return
@@ -234,7 +276,7 @@ async function act(method: 'save' | 'open-inbox' | 'open-bookmark') {
   } finally {
     if (version === bookmarkRead) {
       working.value = false
-      if (failure.value && bookmark.value.state === 'checking') void refreshBookmark()
+      if (pdf.value || (failure.value && bookmark.value.state === 'checking')) void refreshBookmark()
     }
   }
 }
@@ -270,18 +312,22 @@ async function open(item: PopupNotification) {
     <section class="page-card">
       <div class="page-heading">
         <span class="i-ic-outline-language icon" aria-hidden="true" />
-        <span class="page-title" :title="pageTitle">{{ pageTitle }}</span>
+        <span class="page-title" :title="title">{{ title }}</span>
       </div>
+      <section v-if="stage === 'permission'" class="permission">
+        <h1>{{ $t('pdf_save.permission_title') }}</h1>
+        <PdfPermissionGuide />
+      </section>
       <div v-if="bookmark.state === 'checking'" class="action-primary" aria-hidden="true" />
       <button v-else class="action action-primary" type="button" :disabled="saveDisabled" @click="onPrimaryAction">
-        <span class="sr-only" aria-live="polite">{{ saveLabel }}</span>
+        <span class="sr-only" :aria-live="help ? 'off' : 'polite'">{{ saveLabel }}</span>
         <Transition name="save-status" :mode="fadeSaveStatus ? 'out-in' : 'default'" :css="fadeSaveStatus">
-          <span :key="bookmark.state" class="action-primary-content" :data-state="bookmark.state" aria-hidden="true">
-            <template v-if="bookmark.state === 'saving'">
+          <span :key="primaryState" class="action-primary-content" :data-state="primaryState" aria-hidden="true">
+            <template v-if="primaryState === 'saving'">
               <SaveBorderBeam />
               <DotLoading class="action-loading" />
             </template>
-            <span v-else-if="bookmark.state === 'saved'" class="i-solar-check-circle-linear icon" />
+            <span v-else-if="primaryState === 'saved'" class="i-solar-check-circle-linear icon" />
             <span v-else-if="bookmark.state === 'unsaved'" class="i-solar-bookmark-linear icon" />
             <span class="action-primary-label">{{ saveLabel }}</span>
             <span v-if="bookmark.state === 'readable'" class="chevron" />
@@ -289,6 +335,14 @@ async function open(item: PopupNotification) {
         </Transition>
       </button>
 
+      <div v-if="pdf" class="pdf-feedback">
+        <span role="status">{{ help }}</span>
+        <button v-if="savingPdf" class="action" type="button" @click="cancelPdf">{{ $t('pdf_save.cancel') }}</button>
+        <button v-else-if="['permission', 'labs', 'login'].includes(pdf.stage)" class="action" type="button" @click="act('save')">
+          {{ $t(stage === 'permission' ? 'pdf_save.permission_retry' : 'pdf_save.retry') }}
+        </button>
+      </div>
+      <p v-if="stage === 'queued' || (stage === 'failed' && !source?.url.startsWith('file:'))" class="pdf-help">{{ $t('pdf_save.protected') }}</p>
       <button class="action action-inbox" type="button" :disabled="working" @click="act('open-inbox')">
         {{ $t('action_popup.inbox') }}
         <span class="chevron" aria-hidden="true" />
@@ -327,6 +381,40 @@ async function open(item: PopupNotification) {
   padding: 16px 14px 12px 12px;
   color: var(--popup-primary);
   font: 14px/20px 'PingFang SC', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+}
+
+.permission {
+  --collect-tint: #f5f5f5;
+  --collect-text: var(--popup-primary);
+  --collect-border: #00000014;
+  --collect-surface: white;
+}
+
+.permission h1 {
+  margin: 0;
+  font-size: 15px;
+}
+
+.pdf-feedback,
+.pdf-help {
+  margin: 0;
+  color: var(--popup-muted);
+  font-size: 13px;
+  line-height: 18px;
+}
+
+.pdf-feedback {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.pdf-feedback .action {
+  flex: none;
+  min-height: 32px;
+  padding-inline: 4px;
+  color: var(--popup-accent);
 }
 
 .brand {

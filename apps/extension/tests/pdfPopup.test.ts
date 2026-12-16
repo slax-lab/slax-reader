@@ -214,3 +214,21 @@ test('confirmed upload during an account change shows login instead of uncertain
   expect(popup.uid.value).toBe('')
   expect(browser.runtime.sendMessage).toHaveBeenCalledWith(expect.objectContaining({ method: 'complete', result: 'saved' }))
 })
+
+test('a toolbar frame reconciles a lost completion response without another upload', async () => {
+  source = 'file:///private/test.pdf'
+  vi.stubGlobal('location', { href: 'chrome-extension://test/pdf-save.html?operation=test-operation&surface=toolbar' })
+  const receipts: string[] = []
+  vi.mocked(browser.runtime.sendMessage).mockImplementation(async (message: any) => {
+    if (message.method === 'complete') {
+      receipts.push(message.uid)
+      if (receipts.length === 1) throw new Error('Worker restarted')
+    }
+    return { ok: true, sourceUrl: source, state: 'ready', autoStart: true, surface: 'toolbar' }
+  })
+  const popup = view()
+  await popup.checks(true)
+  expect(receipts).toEqual(['uid', 'uid'])
+  expect(fixture.post).toHaveBeenCalledOnce()
+  expect(browser.runtime.sendMessage).toHaveBeenLastCalledWith(expect.objectContaining({ method: 'close' }))
+})

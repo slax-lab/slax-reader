@@ -2,7 +2,7 @@ import { beforeEach, afterEach, expect, test, vi } from 'vitest'
 import { File } from 'node:buffer'
 import { pdfBasename, readLocalPdf, validatePdfFile } from '../src/utils/pdfFile'
 import { PDF_MAX_BYTES } from '@slax-reader/contracts/pdf'
-import { openPdfSave, pdfOperationMessage, invalidatePdfSource, PDF_OPERATIONS_KEY } from '../src/entrypoints/background/pdfOperations'
+import { cancelPdf, clearPdfAccount, pdfBookmark, openPdfSave, pdfOperationMessage, invalidatePdfSource, PDF_OPERATIONS_KEY } from '../src/entrypoints/background/pdfOperations'
 
 let stored: Record<string, any>
 const source = { id: 1, url: 'file:///private/test.pdf', status: 'complete' }
@@ -50,7 +50,7 @@ test('only the isolated source controller can bind the actual PDF iframe', async
   expect((await call('begin')).ok).toBe(true)
   expect(await call('begin')).toEqual({ error: 'busy' })
   expect((await call('submit')).ok).toBe(true)
-  expect((await call('complete', { result: 'saved' })).ok).toBe(true)
+  expect((await call('complete', { result: 'saved', uid: 'reader' })).ok).toBe(true)
 })
 
 test('source navigation stops submission without applying results to a replacement page', async () => {
@@ -137,4 +137,77 @@ test('only a newly claimed operation may automatically start saving', async () =
   expect((await call('claim')).autoStart).toBe(false)
   await call('begin')
   expect((await call('claim', { owner: 'reloaded' })).autoStart).toBe(false)
+})
+
+test.each([true, false])('receipts stay scoped after the initiating surface closes (toolbar=%s)', async toolbar => {
+  await openPdfSave(source as any, { account: 'account', toolbar })
+  const id = current().id
+  await openPdfSave(source as any, { account: 'account', toolbar: !toolbar })
+  expect(current().id).toBe(id)
+  expect(current().surface).toBe(toolbar ? 'toolbar' : 'inline')
+  await bind()
+  const send = (method: string, extra = {}) => pdfOperationMessage({ operation: id, method, owner: 'page', ...extra }, sender() as any, 'account')
+  expect(await call('claim')).toEqual({ error: 'source' })
+  await send('claim')
+  await send('begin')
+  await send('submit')
+  expect(await send('complete', { owner: 'other', result: 'queued' })).toEqual({ error: 'source' })
+  expect(await send('complete', { result: 'saved', uid: 'reader' })).toEqual({ ok: true })
+  await send('close')
+  vi.mocked(browser.storage.session.set).mockClear()
+  expect(await pdfBookmark(1, source.url, 'account')).toMatchObject({ state: 'readable', id: 'reader' })
+  expect(await pdfBookmark(1, source.url, 'other')).toBeUndefined()
+  expect(browser.storage.session.set).not.toHaveBeenCalled()
+  if (!toolbar) {
+    await openPdfSave(source as any, { account: 'account' })
+    await bind()
+    expect(await send('claim', { owner: 'next' })).toMatchObject({ autoStart: false, state: 'saved', uid: 'reader' })
+  }
+  await invalidatePdfSource(1)
+  expect(await pdfBookmark(1, source.url, 'account')).toBeUndefined()
+})
+
+test('only the matching active operation can be cancelled', async () => {
+  await openPdfSave(source as any, { account: 'account', toolbar: true })
+  await bind()
+  const id = current().id
+  const send = (method: string) => pdfOperationMessage({ operation: id, method, owner: 'page' }, sender() as any, 'account')
+  await send('claim')
+  await send('begin')
+  expect(await cancelPdf(1, source.url, 'other', id)).toBe(false)
+  expect(await cancelPdf(2, source.url, 'account', id)).toBe(false)
+  expect(await cancelPdf(1, source.url, 'account', id)).toBe(true)
+  expect(await send('submit')).toMatchObject({ cancelled: true })
+  current().expires = 0
+  expect(await pdfBookmark(1, source.url, 'account')).toBeUndefined()
+})
+
+test('sign-in preserves a signed-out overlay for explicit retry, then scopes it to the account', async () => {
+  await openPdfSave(source as any)
+  await bind()
+  await call('claim')
+  await call('complete', { result: 'login' })
+  await clearPdfAccount()
+  const operation = current().id
+  const retry = await pdfOperationMessage({ method: 'claim', owner: 'page', operation }, sender() as any, 'account')
+  expect(retry).toMatchObject({ ok: true, autoStart: false, sourceUrl: source.url })
+  expect(current().account).toBe('account')
+  await clearPdfAccount()
+  expect(current()).toBeUndefined()
+  expect(browser.tabs.sendMessage).toHaveBeenLastCalledWith(1, expect.objectContaining({ operation, method: 'close' }), { frameId: 0 })
+})
+
+test('only the source controller can report a missing toolbar executor and allow retry', async () => {
+  await openPdfSave(source as any, { toolbar: true, account: 'account' })
+  const id = current().id
+  const controller = { id: 'test', frameId: 0, tab: { id: 1 }, url: source.url }
+  expect(await call('bind-timeout')).toEqual({ error: 'source' })
+  expect(await call('bind-timeout', {}, controller)).toEqual({ ok: true })
+  expect(await pdfBookmark(1, source.url, 'account')).toMatchObject({ stage: 'injection' })
+  expect(await call('identify')).toEqual({ error: 'source' })
+  await openPdfSave(source as any, { toolbar: true, account: 'account' })
+  expect(current().id).not.toBe(id)
+  await bind()
+  expect(await call('bind-timeout', {}, controller)).toEqual({ error: 'source' })
+  expect(current().stage).toBe('preparing')
 })
