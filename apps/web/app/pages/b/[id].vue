@@ -279,6 +279,7 @@ import YoutubeAiArticle from '~/components/Snapshot/YoutubeAiArticle.vue'
 import YoutubeArticleBar from '~/components/Snapshot/YoutubeArticleBar.vue'
 
 import { eventLog } from '@/utils/analytics'
+import { CONTINUE_READING_MAX_PERCENT } from '@/utils/continueReading'
 import { extractFirstContentImage } from '@/utils/ogImage'
 import { sortBookmarkTags } from '@/utils/tags'
 import { youtubeArticleView as pickYoutubeArticleView, youtubeBodyHasArticle as bodyHasYoutubeArticle } from '@/utils/youtubeBody'
@@ -552,6 +553,9 @@ const readingPosition = useReadingPosition(uuid, {
   },
   load: () => local.value?.getReadingPosition(uuid) ?? Promise.resolve(null),
   save: anchor => local.value?.setReadingPosition(uuid, anchor),
+  savePercent: percent => {
+    if (percent >= CONTINUE_READING_MAX_PERCENT) return local.value?.setReadingPercent(uuid, percent)
+  },
   clear: () => local.value?.clearReadingPosition(uuid)
 })
 
@@ -885,6 +889,7 @@ const translationReady = computed(() => translationMatched.value > 0 && translat
 
 const showTranslation = async (mode: BookmarkTranslationMode, anchor = bookmarkArticle.value?.translationAnchor() ?? null) => {
   if (mode === translationMode.value) return
+  cancelReaderRestore()
   translationResume.value = undefined
   translationMode.value = mode
   await nextTick()

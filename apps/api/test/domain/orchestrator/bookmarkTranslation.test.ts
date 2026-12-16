@@ -192,6 +192,36 @@ describe('BookmarkTranslationOrchestrator', () => {
     expect(f.repo.save).toHaveBeenCalledTimes(complete ? 1 : 0)
   })
 
+  it.each([
+    ['<article><h2>Title</h2><div>Body text</div></article>', 'Title'],
+    ['<main>Lead text<p>Body paragraph</p></main>', 'Body paragraph'],
+    ['<h2>Title</h2><blockquote>Quoted body</blockquote>', 'Title']
+  ])('returns partial when the snapshot has visible text outside translated units in %s', async (html, source) => {
+    const f = fixture({ html })
+    await f.run()
+    await f.run()
+    expect(f.stream.find(event => event.type === 'batch')).toMatchObject({ units: [{ source }] })
+    expect(f.stream.filter(event => event.type === 'done')).toEqual([
+      { type: 'done', status: 'partial', reason: 'unsupported_prose', retryable: false },
+      { type: 'done', status: 'partial', reason: 'unsupported_prose', retryable: false }
+    ])
+    expect(f.repo.save).not.toHaveBeenCalled()
+  })
+
+  it('keeps protected content and document metadata out of the coverage check', async () => {
+    const f = fixture({ html: '<html><head><title>Document title</title></head><body><main><div hidden>Hidden sibling</div><p>Body text</p><table><tr><td>Protected cell</td></tr></table></main></body></html>' })
+    await f.run()
+    expect(f.stream.at(-1)).toEqual({ type: 'done', status: 'complete' })
+    expect(f.repo.save).toHaveBeenCalledOnce()
+  })
+
+  it('reports a snapshot with uncovered prose and no supported units as unavailable', async () => {
+    const f = fixture({ html: '<article><div>Unsupported body text</div></article>' })
+    await f.run()
+    expect(f.stream).toEqual([{ type: 'done', status: 'unavailable', reason: 'unsupported_prose' }])
+    expect(f.model.chat).not.toHaveBeenCalled()
+  })
+
   it('reports the whole article limit without starting a model run', async () => {
     const f = fixture({ html: '<p>' + 'a'.repeat(1800) + '</p>' + `<p>${'b'.repeat(1800)}</p>`.repeat(24) })
     await f.run()

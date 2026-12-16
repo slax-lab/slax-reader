@@ -21,9 +21,10 @@ interface ReadingPositionOptions {
   ready?: () => boolean
   skipRestore?: () => boolean
   bodyVersion?: () => string | undefined
-  captureOverride?: (headerOffset: number) => ReadingAnchor | null | undefined
+  captureOverride?: (headerOffset: number) => Omit<ReadingAnchor, 'percent'> | null | undefined
   load: () => Promise<ReadingAnchor | null>
   save: (anchor: ReadingAnchor) => Promise<unknown> | void
+  savePercent?: (percent: number) => Promise<unknown> | void
   clear: () => Promise<unknown> | void
 }
 
@@ -61,9 +62,12 @@ export function useReadingPosition(uuid: string, options: ReadingPositionOptions
       return
     }
 
+    const max = getMaxScroll()
+    const percent = max > 0 ? Math.min(1, scrollY / max) : 0
     const override = options.captureOverride?.(headerOffset)
     if (override !== undefined) {
-      if (override) void options.save(override)
+      if (override) void options.save({ ...override, percent })
+      else void options.savePercent?.(percent)
       return
     }
 
@@ -82,8 +86,7 @@ export function useReadingPosition(uuid: string, options: ReadingPositionOptions
       }
     }
 
-    const max = getMaxScroll()
-    void options.save({ index, ratio, percent: max > 0 ? scrollY / max : 0 })
+    void options.save({ index, ratio, percent })
   }
   const throttledCapture = useThrottleFn(capture, 400, true)
 

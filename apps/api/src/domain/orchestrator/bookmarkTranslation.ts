@@ -1,7 +1,6 @@
 import { parseHTML } from 'linkedom'
 import { isPdfContentKey } from '@slax-reader/contracts/pdf'
 import {
-  hasSnapshotTranslationProse,
   hasUncoveredSnapshotProse,
   parseSnapshotTranslation,
   snapshotTranslationSource,
@@ -38,9 +37,9 @@ const MAX_BATCHES = 24
 const BATCH_CONCURRENCY = 4
 const MAX_ATTEMPT_MS = 12_000
 
-function buildBatches(root: ParentNode) {
+function buildBatches(root: Document) {
   const batches: Batch[] = []
-  let skippedProse = hasUncoveredSnapshotProse(root)
+  const covered = new Set<Element>()
   let pending: Unit[] = []
   let length = 0
   let before = ''
@@ -55,10 +54,8 @@ function buildBatches(root: ParentNode) {
 
   for (const [index, element] of snapshotTranslationTargets(root).entries()) {
     const unit = snapshotTranslationSource(element)
-    if (!unit || unit.source.length > MAX_UNIT_CHARS) {
-      skippedProse ||= !!unit || hasSnapshotTranslationProse(element)
-      continue
-    }
+    if (!unit || unit.source.length > MAX_UNIT_CHARS) continue
+    covered.add(element)
     if (pending.length && (length + unit.source.length > MAX_BATCH_CHARS || pending.length === 8)) flush(unit.source.slice(0, 240))
     const occurrence = occurrences.get(unit.source) ?? 0
     occurrences.set(unit.source, occurrence + 1)
@@ -66,7 +63,7 @@ function buildBatches(root: ParentNode) {
     length += unit.source.length
   }
   if (pending.length) flush('')
-  return { batches, skippedProse }
+  return { batches, skippedProse: hasUncoveredSnapshotProse(root, covered) }
 }
 
 function validateBatch(batch: Batch, reply: ArticleModelReply): BookmarkTranslationUnit[] | null {

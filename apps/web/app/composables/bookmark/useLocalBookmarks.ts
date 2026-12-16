@@ -408,6 +408,9 @@ export const useLocalBookmarks = (database?: PowerSyncDatabase) => {
 
   const clearReadingPosition = (uuid: string) => db.execute('DELETE FROM local_reading_state WHERE id = ?', [uuid])
 
+  const setReadingPercent = (uuid: string, percent: number) =>
+    db.execute(`UPDATE ps_data_local__local_reading_state SET data = json_set(data, '$.percent', ?) WHERE id = ?`, [percent, uuid])
+
   // The next setReadingPosition replaces the JSON and drops dismissed_at, so a dismissed bookmark qualifies again once read further.
   const dismissContinueReading = (uuid: string) =>
     db.execute(`UPDATE ps_data_local__local_reading_state SET data = json_set(data, '$.dismissed_at', ?) WHERE id = ?`, [nowIso(), uuid])
@@ -433,6 +436,7 @@ export const useLocalBookmarks = (database?: PowerSyncDatabase) => {
     getReadingPosition,
     setReadingPosition,
     clearReadingPosition,
+    setReadingPercent,
     watchContinueReading,
     dismissContinueReading
   }

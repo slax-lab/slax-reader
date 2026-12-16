@@ -89,6 +89,12 @@ Slax Reader SHALL publish only validated batches, retry only batches still faili
 - **THEN** the reader SHALL show the parent prose in the original language and report a partial translation
 - **AND** the service SHALL keep the result outside the complete translation cache
 
+#### Scenario: An unsupported wrapper contains visible prose
+
+- **WHEN** a heading or paragraph is translated but visible prose outside the supported units remains untranslated
+- **THEN** the reader SHALL keep that prose in the original language and indicate a partial result
+- **AND** the service SHALL keep the result outside the complete translation cache
+
 #### Scenario: Retry after changing the AI response language
 
 - **WHEN** the server confirms a different target language for a retry
@@ -98,6 +104,17 @@ Slax Reader SHALL publish only validated batches, retry only batches still faili
 
 - **WHEN** the reader leaves a translated layout and reopens the same snapshot body
 - **THEN** saved reading progress SHALL resolve at the corresponding original paragraph even when several paragraphs share one top-level container
+
+#### Scenario: Finish reading in a translated layout
+
+- **WHEN** the reader reaches the bottom in either translated layout
+- **THEN** the bookmark SHALL stop qualifying for Continue reading
+- **AND** when the viewport has no mappable prose, the existing source paragraph position SHALL remain available for restore
+
+#### Scenario: Change mode before startup restoration settles
+
+- **WHEN** the reader changes translation mode while corrections for the startup reading position are pending
+- **THEN** the reader SHALL use the mode switch paragraph anchor and cancel the pending corrections
 
 #### Scenario: Follow an outline reference from a translated layout
 

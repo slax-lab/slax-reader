@@ -294,7 +294,7 @@ function translationReadingBlocks(translated = translationVisible.value) {
   })
 }
 
-function translatedReadingPosition(boundary: number, bodyVersion: string): ReadingAnchor | null {
+function translatedReadingPosition(boundary: number, bodyVersion: string): Omit<ReadingAnchor, 'percent'> | null {
   const original = articleProse.value
   const translated = translationDetail.value?.querySelector<HTMLElement>(':scope > .html-text')
   if (!translationVisible.value || !original || !translated) return null
@@ -308,8 +308,7 @@ function translatedReadingPosition(boundary: number, bodyVersion: string): Readi
   const derivedBlocks = translationReadingBlocks()
   const current = derivedBlocks.find(({ node }) => visibleBlock.contains(node) && isAtReadingPosition(node))
   if (!current) return null
-  const originalBlocks = translationReadingBlocks(false)
-  const sourceBlocks = originalBlocks.filter(block => block.key === current.key)
+  const sourceBlocks = translationReadingBlocks(false).filter(block => block.key === current.key)
   if (sourceBlocks.length !== derivedBlocks.filter(block => block.key === current.key).length) return null
   const source = sourceBlocks[current.occurrence]
   if (!source) return null
@@ -326,7 +325,6 @@ function translatedReadingPosition(boundary: number, bodyVersion: string): Readi
   return {
     index,
     ratio,
-    percent: (originalBlocks.indexOf(source) + paragraphRatio) / originalBlocks.length,
     paragraph: { index: source.index, ratio: paragraphRatio, bodyVersion }
   }
 }

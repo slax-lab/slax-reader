@@ -58,25 +58,20 @@ type Marker<T> =
 
 export type SnapshotTranslationSource<T> = { source: string; markers: Map<string, Marker<T>> }
 
-function snapshotProseElements<T extends TranslationElement>(root: { querySelectorAll(selector: string): ArrayLike<T> }): T[] {
-  return Array.from(root.querySelectorAll(prose)).filter(node => !node.closest(excluded))
-}
-
 export function snapshotTranslationTargets<T extends TranslationElement>(root: { querySelectorAll(selector: string): ArrayLike<T> }): T[] {
-  return snapshotProseElements(root).filter(node => !node.querySelector(prose))
+  return Array.from(root.querySelectorAll(prose)).filter(node => !node.closest(excluded) && !node.querySelector(prose))
 }
 
-export function hasSnapshotTranslationProse(element: TranslationElement, ignoreNestedProse = false): boolean {
-  const excludedChildren = ignoreNestedProse ? `${excluded},${prose}` : excluded
-  const visit = (node: TranslationNode): boolean => {
-    if (node.nodeType === 3) return /\p{L}/u.test((node.nodeValue ?? '').replace(/⟦[^⟧]*⟧/gu, ''))
-    return node.nodeType === 1 && !(node as TranslationElement).matches(excludedChildren) && Array.from(node.childNodes).some(visit)
+export function hasUncoveredSnapshotProse(root: TranslationNode, covered: ReadonlySet<TranslationNode>): boolean {
+  const excludedFromCoverage = `${excluded},head,title`
+  const pending = Array.from(root.childNodes)
+  while (pending.length) {
+    const node = pending.pop()!
+    if (node.nodeType === 3 && /\p{L}/u.test((node.nodeValue ?? '').replace(/⟦[^⟧]*⟧/gu, ''))) return true
+    if (node.nodeType !== 1 || covered.has(node) || (node as TranslationElement).matches(excludedFromCoverage)) continue
+    for (const child of Array.from(node.childNodes)) pending.push(child)
   }
-  return !element.matches(excluded) && Array.from(element.childNodes).some(visit)
-}
-
-export function hasUncoveredSnapshotProse<T extends TranslationElement>(root: { querySelectorAll(selector: string): ArrayLike<T> }): boolean {
-  return snapshotProseElements(root).some(node => node.querySelector(prose) && hasSnapshotTranslationProse(node, true))
+  return false
 }
 
 export function snapshotTranslationSource<T extends TranslationElement>(element: T): SnapshotTranslationSource<T> | null {
