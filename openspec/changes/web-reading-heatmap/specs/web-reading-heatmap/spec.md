@@ -2,12 +2,19 @@
 
 ### Requirement: Archived bookmarks in the library calendar
 
-The Web library SHALL display a five-level reading heatmap by default below the expanded desktop navigation. Each non-deleted bookmark with a valid archive timestamp SHALL contribute one count to its current local calendar date. The five daily intensity levels SHALL represent zero, one, two, three, and four or more archived bookmarks.
+The Web library SHALL display a five-level reading heatmap by default below the expanded desktop navigation at 921 CSS px or wider when the current account's local bookmarks are readable after initial synchronization. Each non-deleted bookmark with a valid archive timestamp SHALL contribute one count to its current local calendar date. The five daily intensity levels SHALL represent zero, one, two, three, and four or more archived bookmarks.
 
 #### Scenario: Opening the library
 
-- **WHEN** a signed-in reader opens the library with the heatmap enabled
-- **THEN** the calendar opens on the current month and waits for the current account's local data before displaying counts
+- **WHEN** a signed-in reader opens the desktop library with the heatmap enabled and readable local bookmarks
+- **THEN** the calendar opens on the current month, including when the readable cache has zero archived bookmarks
+
+#### Scenario: Local bookmark availability changes
+
+- **WHEN** Local First is disabled, the current account has not completed its first synchronization, or the local bookmark query fails
+- **THEN** the calendar and its data subscription are absent
+- **WHEN** the sync connection drops and the same account's previously synchronized local bookmarks remain readable
+- **THEN** the calendar continues to display local data
 
 #### Scenario: Moving a bookmark out of the archive
 
@@ -16,7 +23,7 @@ The Web library SHALL display a five-level reading heatmap by default below the 
 
 ### Requirement: Date navigation and visibility
 
-The library SHALL support selecting a day to see its count. Selecting the displayed month label SHALL open an anchored picker with 12 color-coded month totals and year navigation. Readers SHALL be able to collapse the calendar and control visibility in Preferences per account on the current browser.
+The library SHALL support selecting a day to see its count. Selecting the displayed 14 px month label SHALL open an anchored picker with 12 color-coded month totals and year navigation. Readers SHALL be able to collapse the calendar and control visibility in Preferences per account on the current browser.
 
 #### Scenario: Folding the Reading calendar module
 
@@ -41,9 +48,9 @@ The library SHALL support selecting a day to see its count. Selecting the displa
 
 ### Requirement: Calendar interaction measurement
 
-The Web library SHALL emit the registered Q9 click events on genuine activations. It SHALL emit at most one grid hover event per account per list entry after 300 milliseconds of continuous mouse presence on a loaded visible date grid. Events SHALL exclude archive counts, bookmark identifiers, and selected dates.
+The Web library SHALL emit the registered Q9 click events on genuine activations. Events SHALL exclude archive counts, bookmark identifiers, and selected dates.
 
-#### Scenario: Brief pointer crossing
+#### Scenario: Pointer rests on a date cell
 
-- **WHEN** a mouse pointer leaves the date grid before 300 milliseconds or the grid becomes unavailable
-- **THEN** the pending hover is cancelled
+- **WHEN** a reader points at a date cell without activating it
+- **THEN** the calendar emits no Q9 event

@@ -1,5 +1,13 @@
 # Verification
 
+## Local availability and click-only follow-up
+
+- Web typecheck, strict OpenSpec validation, and 169 focused tests passed. Targeted ESLint reported zero errors and existing warnings.
+- In the running Nuxt bookmarks page, Chromium loaded seeded bookmarks through browser PowerSync SQLite. The fixture substituted a local API and synthetic sign-in, and drove sync status and read-failure conditions. The calendar stayed visible when disconnected with a readable cache. Before first sync, with Local First disabled, or when the local bookmark query failed, the module was absent. The month watch closed when availability was lost and reopened when reads recovered. A readable cache with zero archives still showed the zero-count grid.
+- At 921 CSS px the calendar was visible. It was absent at 920, 768, and 390 CSS px. The month label computed to 14 px in light, dark, and e-ink. The matched 1280 px light-theme screenshots use the same seeded page. The before image applies the target branch's 16 px month-label rule.
+- The browser captured local first-party requests. Hovering a date cell for 550 ms emitted no calendar event. Activating the date cell and opening the month picker each emitted its existing click ID. Live PowerSync service and event-warehouse ingestion were outside this run.
+- On 2026-12-16 the change requester exercised the running bookmarks preview and approved opening the follow-up pull request. The preview covered the 14 px month label, a readable cache during disconnect, hiding on local read failure, and showing the calendar again after recovery.
+
 ## Pre-pull request checks
 
 - On the branch updated to the current `dev` base, Web typecheck, targeted ESLint on the changed Web code, the Nuxt development-profile build with documented placeholders, and strict OpenSpec validation passed. OpenSpec validated all 231 items.

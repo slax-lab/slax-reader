@@ -154,6 +154,7 @@ export const useBookmarkData = (
       localSyncOwner.value === localOwner.value &&
       localOwner.value === getTokenUserId(getUserToken())
   )
+  const localBookmarkDataReady = computed(() => localAccountSynced.value && localList !== null && !localList.isLoading.value && !localList.error.value)
 
   const onboardingReady = computed(() => {
     if (loading.value || isTransitioning.value) return false
@@ -516,8 +517,7 @@ export const useBookmarkData = (
     ending,
     isTransitioning,
     isFirstLoad,
-    localAvailable: canUseLocal,
-    localAccountSynced,
+    localBookmarkDataReady,
     onboardingReady,
     confirmOnboardingEmpty,
     groupedBookmarks,

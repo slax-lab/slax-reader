@@ -4,9 +4,9 @@ Readers want to see how their archived reading is distributed across days and mo
 
 ## What Changes
 
-- Add Reading calendar, a collapsible archive calendar below the desktop library navigation, and an account-scoped visibility switch in Web Preferences.
-- Show five intensity levels for both daily and monthly counts. Selecting the current month label opens the anchored month picker, which supports switching years.
-- Count currently archived, non-deleted bookmarks by the local calendar date of their PowerSync `archived_at` value. Reuse the existing Q9 first-party events for clicks and 300 ms mouse hover.
+- Add Reading calendar, a collapsible archive calendar below the desktop library navigation, and an account-scoped visibility switch in Web Preferences. Show it when the current account's local bookmark data is ready, including during a disconnect if the cache remains readable.
+- Show five intensity levels for both daily and monthly counts. Selecting the 14 px month label opens the anchored month picker, which supports switching years.
+- Count currently archived, non-deleted bookmarks by the local calendar date of their PowerSync `archived_at` value. Use Q9 first-party click events to measure active use.
 
 ## Non-goals
 
@@ -45,3 +45,5 @@ On 2026-12-15, the change requester approved implementing the interactive sideba
 The requester refined the module so its shared hover tint follows the heading button rather than the entire pointer area. Moving into the calendar restores the normal module surface.
 
 On 2026-12-15 the requester chose the UI name Reading calendar (阅读日历) and authorized publishing the module and updated screenshots in the existing pull request.
+
+On 2026-12-16 the requester confirmed the follow-up scope after using the merged calendar. Q9 drops hover as a usage signal, the year and month label uses 14 px, and the module appears only in the desktop sidebar when local bookmarks are readable. The requester confirmed that a readable cache for the current account remains eligible during a disconnect.
