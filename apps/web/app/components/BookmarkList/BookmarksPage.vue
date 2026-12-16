@@ -71,6 +71,11 @@
             @code-update="(code: string) => (filterCollectionCode = code)"
           />
 
+          <!-- Continue reading: global to the Inbox, above the subscribed-collection avatars -->
+          <ClientOnly>
+            <ContinueReadingStrip v-if="showContinueReading" />
+          </ClientOnly>
+
           <!-- 切换器：星标/回收站隐藏，强制文字；专栏 feed 也隐藏。归档和收件箱一样可切卡片 -->
           <ListLayoutSwitcher
             v-if="showFeedSwitcher || showListToolbar"
@@ -200,6 +205,7 @@ import BookmarksContentHeader from '~/components/BookmarkList/BookmarksContentHe
 import BookmarksEmptyState from '~/components/BookmarkList/BookmarksEmptyState.vue'
 import BookmarksFab from '~/components/BookmarkList/BookmarksFab.vue'
 import CollectionFeedList from '~/components/BookmarkList/CollectionFeedList.vue'
+import ContinueReadingStrip from '~/components/BookmarkList/ContinueReadingStrip.vue'
 import FeedSwitcher from '~/components/BookmarkList/FeedSwitcher.vue'
 import ListBottomStatus from '~/components/BookmarkList/ListBottomStatus.vue'
 import ListLayoutSwitcher from '~/components/BookmarkList/ListLayoutSwitcher.vue'
@@ -398,6 +404,9 @@ const collectionSession = ref<string>()
 const subQuery = localCollections ? localCollections.watchSubscribedCollections() : null
 const subscribedCollections = subQuery ? subQuery.items : restSubscribedCollections
 const showFeedSwitcher = computed(() => canCollections && filterStatus.value === 'inbox' && !searchText.value && subscribedCollections.value.length > 0)
+const showContinueReading = computed(
+  () => import.meta.client && isLocalFirstEnabled() && !!$powersync && !rssActive.value && filterStatus.value === 'inbox' && !searchText.value && !sourceFilter.value
+)
 const showListToolbar = computed(
   () =>
     !searchText.value &&
