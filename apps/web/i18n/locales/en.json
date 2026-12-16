@@ -1042,7 +1042,12 @@
         "remove": "Remove from Continue reading",
         "archive": "Archive",
         "delete": "Delete",
-        "removed": "Removed from Continue reading"
+        "removed": "Removed from Continue reading",
+        "close": "Close",
+        "closed": "Continue reading is closed. You can turn it back on in Settings.",
+        "go_settings": "Go to Settings",
+        "show_setting": "Show Continue reading",
+        "show_setting_description": "List partially read articles at the top of the Inbox"
       }
     },
     "c_detail": {

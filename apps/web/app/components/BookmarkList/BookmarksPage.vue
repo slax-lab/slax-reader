@@ -67,7 +67,7 @@
 
           <!-- Continue reading: global to the Inbox, above the subscribed-collection avatars -->
           <ClientOnly>
-            <ContinueReadingStrip v-if="showContinueReading" />
+            <ContinueReadingStrip v-if="showContinueReading" @hide="hideContinueReading" />
           </ClientOnly>
 
           <!-- 切换器：星标/回收站隐藏，强制文字；专栏 feed 也隐藏。归档和收件箱一样可切卡片 -->
@@ -225,6 +225,7 @@ import { useMediaQuery } from '@vueuse/core'
 import { showFeedbackModal } from '~/components/Modal'
 import Toast from '~/components/Toast'
 import { useBookmarkFilter } from '~/composables/bookmark/useBookmarkFilter'
+import { useContinueReadingVisibility } from '~/composables/bookmark/useContinueReadingVisibility'
 import { useInboxOnboardingState } from '~/composables/bookmark/useInboxOnboardingState'
 import { useListLayoutMode } from '~/composables/bookmark/useListLayoutMode'
 import { useReadingHeatmapVisibility } from '~/composables/bookmark/useReadingHeatmapVisibility'
@@ -287,10 +288,20 @@ const kocFlow = useKocPromotionFlow()
 const account = useAccountContext()
 const heatmapAccountKey = account.accountKey
 const { visible: readingHeatmapVisible, restore: restoreReadingHeatmapVisibility } = useReadingHeatmapVisibility(heatmapAccountKey)
+const { visible: continueReadingVisible, setVisible: setContinueReadingVisible, restore: restoreContinueReadingVisibility } = useContinueReadingVisibility(heatmapAccountKey)
+const hideContinueReading = () => {
+  setContinueReadingVisible(false)
+  Toast.showToast({
+    text: t('page.bookmarks_index.continue_reading.closed'),
+    action: { text: t('page.bookmarks_index.continue_reading.go_settings'), onClick: () => void navigateTo('/user#continue-reading-setting') },
+    duration: 5000
+  })
+}
 const { collapsed: sidebarCollapsed } = useSidebarCollapsed()
 const heatmapPageActive = ref(true)
 onActivated(() => {
   restoreReadingHeatmapVisibility()
+  restoreContinueReadingVisibility()
   heatmapPageActive.value = true
 })
 onDeactivated(() => {
@@ -390,7 +401,7 @@ const subQuery = localCollections ? localCollections.watchSubscribedCollections(
 const subscribedCollections = subQuery ? subQuery.items : restSubscribedCollections
 const showFeedSwitcher = computed(() => canCollections && filterStatus.value === 'inbox' && !searchText.value && subscribedCollections.value.length > 0)
 const showContinueReading = computed(
-  () => import.meta.client && isLocalFirstEnabled() && !!$powersync && !rssActive.value && filterStatus.value === 'inbox' && !searchText.value && !sourceFilter.value
+  () => import.meta.client && continueReadingVisible.value && isLocalFirstEnabled() && !!$powersync && !rssActive.value && filterStatus.value === 'inbox' && !searchText.value && !sourceFilter.value
 )
 const showListToolbar = computed(
   () =>

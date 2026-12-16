@@ -1043,7 +1043,12 @@
         "remove": "从继续阅读中移出",
         "archive": "归档",
         "delete": "删除",
-        "removed": "已从继续阅读中移出"
+        "removed": "已从继续阅读中移出",
+        "close": "关闭",
+        "closed": "已关闭继续阅读，可在设置中重新打开",
+        "go_settings": "去设置",
+        "show_setting": "显示继续阅读",
+        "show_setting_description": "在收件箱顶部列出读到一半的文章"
       }
     },
     "c_detail": {
