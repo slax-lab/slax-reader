@@ -6,6 +6,11 @@ import { useQuery } from '@powersync/vue'
 
 type ArchiveDateRow = { archived_at: string }
 
+export const useReadingHeatmapAvailability = () => {
+  const { isLoading, error } = useQuery('SELECT archived_at FROM sr_user_bookmark LIMIT 1')
+  return computed(() => !isLoading.value && !error.value)
+}
+
 const archiveDatesSql = `
   SELECT archived_at FROM sr_user_bookmark
   WHERE deleted_at IS NULL AND archived_at >= ? AND archived_at < ?

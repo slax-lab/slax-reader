@@ -1,5 +1,5 @@
 <template>
-  <section class="reading-heatmap" :class="{ expanded }" :aria-label="t('component.reading_heatmap.title')">
+  <section v-if="available" class="reading-heatmap" :class="{ expanded }" :aria-label="t('component.reading_heatmap.title')">
     <h2 class="heatmap-heading">
       <button class="heatmap-disclosure" type="button" :aria-expanded="expanded" :aria-controls="expanded ? calendarId : undefined" @click="toggle">
         <span class="heatmap-disclosure-icon" aria-hidden="true"></span>
@@ -97,9 +97,10 @@ import ReadingHeatmapDays from '~/components/BookmarkList/ReadingHeatmapDays.vue
 import { eventLog } from '~/utils/analytics'
 
 import { onClickOutside, useEventListener } from '@vueuse/core'
-import { useReadingHeatmapYear } from '~/composables/bookmark/useReadingHeatmap'
+import { useReadingHeatmapAvailability, useReadingHeatmapYear } from '~/composables/bookmark/useReadingHeatmap'
 
 const { t, locale } = useI18n()
+const available = useReadingHeatmapAvailability()
 const readYear = useReadingHeatmapYear()
 const localToday = () => {
   const date = new Date()
@@ -225,6 +226,10 @@ const retryYear = () => {
   yearAttempt.value++
   trackClick('retry_button')
 }
+
+watch(available, ready => {
+  if (!ready) closePicker()
+})
 
 watch([pickerOpen, pickerYear, yearAttempt], async ([open, year], _, onCleanup) => {
   if (!open) return

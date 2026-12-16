@@ -37,7 +37,7 @@
           <img :loading="isDesktopSidebar ? 'eager' : 'lazy'" src="@internal/images/tips-receive-subscribe-en.png" alt="" v-else />
         </div>
         <ClientOnly>
-          <div v-if="heatmapPageActive && isDesktopSidebar && heatmapAccountKey && localBookmarkDataReady" :key="heatmapAccountKey">
+          <div v-if="heatmapPageActive && isDesktopSidebar && heatmapAccountKey && localAccountSynced" :key="heatmapAccountKey">
             <Transition name="heatmap-visibility" appear>
               <ReadingHeatmap v-if="!sidebarCollapsed && readingHeatmapVisible" />
             </Transition>
@@ -333,7 +333,7 @@ const {
   ending,
   isTransitioning,
   isFirstLoad,
-  localBookmarkDataReady,
+  localAccountSynced,
   onboardingReady,
   confirmOnboardingEmpty,
   groupedBookmarks,

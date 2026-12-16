@@ -87,12 +87,12 @@ it.each([
   query.emit({ data: [], isLoading: false, isFetching: false })
   await nextTick()
   expect(data.onboardingReady.value).toBe(false)
-  expect(data.localBookmarkDataReady.value).toBe(false)
+  expect(data.localAccountSynced.value).toBe(false)
   emitStatus({ hasSynced: true, connected: false })
   await nextTick()
   expect(data.onboardingReady.value).toBe(true)
   expect(data.isDataEmpty.value).toBe(true)
-  expect(data.localBookmarkDataReady.value).toBe(true)
+  expect(data.localAccountSynced.value).toBe(true)
   env.states.get('powersync-owner').value = null
   await nextTick()
   env.states.get('powersync-owner').value = owner
@@ -101,12 +101,11 @@ it.each([
   query.emit({ data: [], isLoading: false, isFetching: false, error: Error('read failed') })
   await nextTick()
   expect(data.onboardingReady.value).toBe(false)
-  expect(data.localBookmarkDataReady.value).toBe(false)
+  expect(data.localAccountSynced.value).toBe(true)
   query.emit({ data: [{ id: 'a', archive_status: 0, created_at: '2026-01-01', updated_at: '2026-01-01' }], isLoading: false, isFetching: false })
   await nextTick()
   expect(data.onboardingReady.value).toBe(true)
   expect(data.isDataEmpty.value).toBe(false)
-  expect(data.localBookmarkDataReady.value).toBe(true)
   env.states.get('koc-promotion').value.sessionOwner = null
   await nextTick()
   expect(data.onboardingReady.value).toBe(true)
@@ -114,7 +113,7 @@ it.each([
   env.token.value = `x.${btoa(JSON.stringify({ id: 'another-owner' }))}.x`
   await nextTick()
   expect(data.onboardingReady.value).toBe(false)
-  expect(data.localBookmarkDataReady.value).toBe(false)
+  expect(data.localAccountSynced.value).toBe(false)
   env.token.value = 'invalid-token'
   await nextTick()
   expect(data.onboardingReady.value).toBe(false)
@@ -124,6 +123,10 @@ it.each([
   env.token.value = `x.${btoa(JSON.stringify({ ...claims, iat: 2 }))}.x`
   await nextTick()
   expect(data.onboardingReady.value).toBe(true)
+  filter.filterStatus.value = 'archive'
+  await nextTick()
+  expect(queries.some(query => query.sql.includes('archive_status = 1'))).toBe(true)
+  expect(data.localAccountSynced.value).toBe(true)
   env.states.get('powersync-owner').value = '8'
   await nextTick()
   expect(data.onboardingReady.value).toBe(false)

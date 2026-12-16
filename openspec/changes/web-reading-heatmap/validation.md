@@ -8,6 +8,11 @@
 - The browser captured local first-party requests. Hovering a date cell for 550 ms emitted no calendar event. Activating the date cell and opening the month picker each emitted its existing click ID. Live PowerSync service and event-warehouse ingestion were outside this run.
 - On 2026-12-16 the change requester exercised the running bookmarks preview and approved opening the follow-up pull request. The preview covered the 14 px month label, a readable cache during disconnect, hiding on local read failure, and showing the calendar again after recovery.
 
+### Active-tab regression from PR review
+
+- In the same scoped Nuxt preview, Chromium selected a past month and switched to Archive with its list query held, then to Starred with an injected list-only failure. The month watch and selection stayed active. Switching to Inbox with the calendar folded preserved its folded state and the selected month on reopening. Tab switches triggered zero additional availability reads.
+- A separate fault in the fixed bookmark readability query hid the module and released the month watch. A bookmark table change after restoring reads remounted the grid on the previously selected month. Disconnecting with readable data kept the calendar visible. At 920 px, the availability query stopped observing bookmark writes.
+
 ## Pre-pull request checks
 
 - On the branch updated to the current `dev` base, Web typecheck, targeted ESLint on the changed Web code, the Nuxt development-profile build with documented placeholders, and strict OpenSpec validation passed. OpenSpec validated all 231 items.

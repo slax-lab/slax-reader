@@ -11,10 +11,15 @@ The Web library SHALL display a five-level reading heatmap by default below the 
 
 #### Scenario: Local bookmark availability changes
 
-- **WHEN** Local First is disabled, the current account has not completed its first synchronization, or the local bookmark query fails
-- **THEN** the calendar and its data subscription are absent
+- **WHEN** Local First is disabled, the current account has not completed its first synchronization, or the calendar cannot read the local bookmark cache
+- **THEN** the calendar and its month subscription are absent
 - **WHEN** the sync connection drops and the same account's previously synchronized local bookmarks remain readable
 - **THEN** the calendar continues to display local data
+
+#### Scenario: Switching library tabs
+
+- **WHEN** the reader changes tabs while the current account's local bookmark cache remains readable
+- **THEN** the calendar keeps its selected month and expanded or collapsed state
 
 #### Scenario: Moving a bookmark out of the archive
 
