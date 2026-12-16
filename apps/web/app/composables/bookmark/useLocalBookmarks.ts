@@ -1,5 +1,6 @@
 import { computed, type MaybeRef, toValue } from 'vue'
 
+import { type ContinueReadingRow, selectContinueReading } from '@/utils/continueReading'
 import { toUtcDate } from '@/utils/date'
 import { sortBookmarkTags } from '@/utils/tags'
 
@@ -268,6 +269,24 @@ export const useLocalBookmarks = (database?: PowerSyncDatabase) => {
     return { tags, isLoading }
   }
 
+  // Continue reading: reading rows joined to own, non-archived, non-trashed bookmarks; rules applied in selectContinueReading.
+  const watchContinueReading = (enabled: MaybeRef<boolean> = true) => {
+    const sql = computed(() =>
+      toValue(enabled)
+        ? `SELECT b.id AS id, b.alias_title AS alias_title,
+             JSON_EXTRACT(b.metadata, '$.bookmark.title') AS m_title,
+             JSON_EXTRACT(b.metadata, '$.bookmark.host_url') AS m_host_url,
+             JSON_EXTRACT(b.metadata, '$.bookmark.site_name') AS m_site_name,
+             r.percent AS percent, r.updated_at AS read_at, r.dismissed_at AS dismissed_at
+           FROM local_reading_state r JOIN sr_user_bookmark b ON b.id = r.id
+           WHERE b.archive_status = 0 AND b.deleted_at IS NULL`
+        : `SELECT id FROM local_reading_state WHERE 0`
+    )
+    const { data, isLoading } = useQuery<ContinueReadingRow>(sql, [])
+    const items = computed(() => selectContinueReading(data.value as ContinueReadingRow[]))
+    return { items, isLoading }
+  }
+
   // 该 uuid 是否在本地库（= owner，决定 /b 是否接管 local-first）
   const exists = async (uuid: string): Promise<boolean> => {
     const r = await db.getOptional<{ id: string }>('SELECT id FROM sr_user_bookmark WHERE id = ?', [uuid])
@@ -389,6 +408,10 @@ export const useLocalBookmarks = (database?: PowerSyncDatabase) => {
 
   const clearReadingPosition = (uuid: string) => db.execute('DELETE FROM local_reading_state WHERE id = ?', [uuid])
 
+  // The next setReadingPosition replaces the JSON and drops dismissed_at, so a dismissed bookmark qualifies again once read further.
+  const dismissContinueReading = (uuid: string) =>
+    db.execute(`UPDATE ps_data_local__local_reading_state SET data = json_set(data, '$.dismissed_at', ?) WHERE id = ?`, [nowIso(), uuid])
+
   return {
     watchList,
     watchDetail,
@@ -409,6 +432,8 @@ export const useLocalBookmarks = (database?: PowerSyncDatabase) => {
     createUserTag,
     getReadingPosition,
     setReadingPosition,
-    clearReadingPosition
+    clearReadingPosition,
+    watchContinueReading,
+    dismissContinueReading
   }
 }

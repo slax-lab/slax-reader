@@ -122,7 +122,7 @@ Merged `origin/dev` through `00f30c1e` and kept both the translation mode and th
 - The Playwright reader at 320 px light, 375 px dark, 768 px e-ink, and 1366 px light exercised multiline source text, source class isolation, blank sections, images, links, tables, and embedded markup. In both derived modes the reading position mapped to the same original block. Bilingual outline and comment jumps stayed in bilingual. Translation-only outline jumps opened Original and offered resume. The existing bilingual highlight and exact mixed-selection clipboard and Chat quote continued to work. A Chinese partial result followed by a French partial retry left only French translated nodes.
 - Seeded one fixture bookmark in the real local PowerSync SQLite database, scrolled in bilingual, independently queried the saved original child index and ratio, then reopened Original and verified the same paragraph was beneath the toolbar. The account, article, outline, marks, and NDJSON model results in the browser came from a loopback fixture.
 - Reviewed behavior, data and security boundaries, and OpenSpec compliance. The targeted suites passed 118 API tests including PostgreSQL and the layer architecture, and 209 Web tests. API and Web type checks, generated registration, targeted lint with four existing API warnings, strict OpenSpec validation, and the whitespace check passed.
-- Live DeepSeek was not repeated because no model credentials were available to this run. Production bindings, native mobile gestures, and the requester's hands-on acceptance of the follow-up preview remain unverified.
+- Live DeepSeek was not repeated because no model credentials were available to this run. Production bindings and native mobile gestures remain unverified.
 
 ### Second review follow-up
 
@@ -131,7 +131,13 @@ Merged `origin/dev` through `00f30c1e` and kept both the translation mode and th
 - The PostgreSQL integration suite held the bookmark row lock inside the actual translation repository before starting permanent deletion. The test observed the single and bulk delete statements waiting on that row, then released the write. In both routes the translation write succeeded, the bookmark was removed, and the independent lookup found no remaining translation.
 - Chrome at 320, 375, 768, and 1366 px exercised the real reader and the local PowerSync SQLite schema with fixture session, HTML, and translation stream. The twelve practice paragraphs shared one source container, with translations for the first six. Leaving through same-document browser Back preserved the recorded source paragraph. Opening the detail again in Original returned to paragraph seven from both translated layouts. Legacy progress and a saved anchor for a different body version restored using the original top-level fallback. The fixture showed the untranslated parent item, translated child, and partial status in the running reader.
 - The targeted suites passed 124 API tests and 216 Web tests. API and Web type checks, generated registrations, targeted lint, strict OpenSpec validation, and the whitespace check passed. Targeted API lint reports two existing warnings in the Redis repository.
-- The running acceptance preview uses local fixtures. The requester has not yet accepted this follow-up in the running reader. PR #838 did not receive these changes.
+- On 2026-12-16, the change requester approved updating PR #838 after receiving the running acceptance preview for reading-position restoration and nested-list fallback. The preview used a local Pro session and deterministic translation fixtures.
+
+### Integration with Inbox Continue reading
+
+- Merged `dev` through `ddbab059`. The local reading state retains both the translation paragraph anchor and the Inbox dismissal field. Translated progress is estimated from the original prose order, so multiple paragraphs in one wrapper still produce a usable Inbox percentage.
+- Chrome at 390 px in the light theme recorded progress from the bilingual fixture in actual local PowerSync SQLite. The new Inbox card displayed the stored progress percentage, and opening the card in a new tab restored Original at the same saved source paragraph. The account, snapshot, and translation stream used local fixtures.
+- After resolving the merge, the API and Web focused suites passed 124 and 221 tests, including Continue reading selection and PostgreSQL deletion. Web type checking, targeted ESLint, the whitespace check, and strict OpenSpec validation passed. The local Bugs, Security, and Compliance review covered the shared reading schema, source anchor and percentage, and translation cache behavior.
 
 ## Model reviews
 
