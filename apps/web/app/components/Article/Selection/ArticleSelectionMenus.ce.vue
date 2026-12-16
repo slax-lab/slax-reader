@@ -2,20 +2,31 @@
   <Transition name="opacity" @after-leave="onAfterLeave">
     <div :class="{ dark: dark }" v-show="appear">
       <div
-        class="article-selection-menus"
+        class="article-selection-popover"
         v-click-outside="{
           handler: handleClickOutside,
           exclude: () => [articleSelectionMenus]
         }"
         ref="articleSelectionMenus"
       >
-        <template v-for="(menu, index) in menus" :key="menu.id">
-          <span v-if="index > 0" class="menu-divider" aria-hidden="true"></span>
-          <button class="menu" @click="e => handleClick(menu.id, e)">
-            <span class="menu-icon" v-html="menu.icon"></span>
-            <span class="menu-label">{{ menu.name }}</span>
-          </button>
-        </template>
+        <div class="article-selection-menus">
+          <template v-for="(menu, index) in menus" :key="menu.id">
+            <span v-if="index > 0" class="menu-divider" aria-hidden="true"></span>
+            <button class="menu" @click="e => handleClick(menu.id, e)">
+              <span class="menu-icon" v-html="menu.icon"></span>
+              <span class="menu-label">{{ menu.name }}</span>
+            </button>
+          </template>
+        </div>
+        <div v-if="sentenceHintKey && !hintDismissed" class="sentence-hint" role="status">
+          <span class="sentence-hint-label">{{ t('common.operate.sentence_hint_label') }}</span>
+          <span class="sentence-hint-text">
+            {{ t('common.operate.sentence_hint_prefix') }}
+            <kbd>{{ sentenceHintKey }}</kbd>
+            {{ t('common.operate.sentence_hint_suffix') }}
+          </span>
+          <button type="button" class="sentence-hint-dismiss" @click.stop="dismissHint">{{ t('common.operate.sentence_hint_dismiss') }}</button>
+        </div>
       </div>
     </div>
   </Transition>
@@ -70,9 +81,21 @@ const props = defineProps({
   allowListen: {
     type: Boolean,
     required: false
+  },
+  // Key label for the key-assisted sentence selection hint; empty hides the hint
+  sentenceHintKey: {
+    type: String,
+    required: false,
+    default: ''
   }
 })
-const emits = defineEmits(['action', 'dismiss', 'noAction'])
+const emits = defineEmits(['action', 'dismiss', 'noAction', 'hintDismiss'])
+const hintDismissed = ref(false)
+
+const dismissHint = () => {
+  hintDismissed.value = true
+  emits('hintDismiss')
+}
 
 const vClickOutside = ClickOutside
 const articleSelectionMenus = useTemplateRef('articleSelectionMenus')
@@ -172,6 +195,58 @@ onUnmounted(() => {})
 // 本组件消费的 token（dark prop override 需全覆盖）：
 //   --slax-surface-solid, --slax-border, --slax-text, --slax-accent, --slax-accent-bg
 // 对齐 snapshot demo 的 .selection-tool：白底 + 细分隔线 + hover 反绿。
+
+.article-selection-popover {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+// Visually distinct from article text: accent tint, accent border, light shadow. No pointer arrow:
+// an arrow aimed at one toolbar button reads as an instruction to press that button.
+.sentence-hint {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  max-width: 360px;
+  padding: 5px 10px;
+  font-size: 12px;
+  line-height: 18px;
+  color: var(--slax-text);
+  background: color-mix(in srgb, var(--slax-accent) 10%, var(--slax-surface-solid));
+  border: 1px solid var(--slax-accent);
+  border-radius: var(--slax-radius-sm);
+  box-shadow: 0 2px 10px color-mix(in srgb, var(--slax-text) 12%, transparent);
+
+  .sentence-hint-label {
+    flex-shrink: 0;
+    font-weight: 600;
+    // Pure accent on the accent tint is 4.08:1 in light; mixing in text reaches AA (>= 5.0:1) in all themes.
+    color: color-mix(in srgb, var(--slax-accent) 80%, var(--slax-text));
+  }
+
+  kbd {
+    padding: 0 4px;
+    font-family: ui-monospace, Menlo, monospace;
+    font-size: 11px;
+    border: 1px solid var(--slax-border);
+    border-radius: 3px;
+    background: var(--slax-surface-solid);
+  }
+
+  .sentence-hint-dismiss {
+    flex-shrink: 0;
+    padding: 0;
+    border: none;
+    background: transparent;
+    color: var(--slax-text);
+    text-decoration: underline;
+    cursor: pointer;
+    font-size: inherit;
+  }
+}
 
 .article-selection-menus {
   display: inline-flex;

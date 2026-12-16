@@ -34,7 +34,11 @@
         <!-- 用户消息（右气泡 + 可选引用块） -->
         <template v-if="message.type === 'bubble' && message.direction === 'right'">
           <div v-if="message.quote && message.quote.data.length > 0" class="chat-msg-quote">
-            <span v-for="(item, index) in message.quote.data" :key="index">{{ item.type === 'image' ? '🖼️' : item.content }}</span>
+            <span v-if="message.quote.context">{{ message.quote.context.before }}</span>
+            <span v-for="(item, index) in message.quote.data" :key="index" :class="{ 'quote-selected': !!message.quote.context }">{{
+              item.type === 'image' ? '🖼️' : item.content
+            }}</span>
+            <span v-if="message.quote.context">{{ message.quote.context.after }}</span>
           </div>
           <div class="chat-msg-user">{{ bubbleText(message) }}</div>
         </template>
@@ -121,7 +125,11 @@
     <div class="chat-composer">
       <div class="chat-composer-quote" v-if="quoteInfo && quoteInfo.data.length > 0">
         <div class="chat-composer-quote-text">
-          <span v-for="(item, index) in quoteInfo.data" :key="index">{{ item.type === 'image' ? '🖼️' : item.content }}</span>
+            <span v-if="quoteInfo.context">{{ quoteInfo.context.before }}</span>
+            <span v-for="(item, index) in quoteInfo.data" :key="index" :class="{ 'quote-selected': !!quoteInfo.context }">{{
+              item.type === 'image' ? '🖼️' : item.content
+            }}</span>
+            <span v-if="quoteInfo.context">{{ quoteInfo.context.after }}</span>
         </div>
         <button class="chat-composer-quote-close" @click="closeQuote" aria-label="cancel quote">
           <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M18 6L6 18M6 6l12 12" /></svg>
@@ -132,11 +140,10 @@
         v-ime-guard
         v-model="inputText"
         v-on-key-stroke:Enter="[onKeyDown, { eventName: 'keydown' }]"
-        :placeholder="textareaPlaceholder"
+        :placeholder="$t('component.chat_bot.input_placeholder')"
         @input="handleInput"
       ></textarea>
       <div class="chat-composer-actions">
-        <span class="chat-composer-hint">{{ textareaPlaceholder }}</span>
         <button class="chat-send-btn" :disabled="!sendable" @click="sendMessage()">{{ $t('common.operate.send') }}</button>
       </div>
     </div>
@@ -319,7 +326,6 @@ bot.chatStatusUpdateHandler = (chatting: boolean) => {
 }
 
 const isMac = /Mac/i.test(navigator.platform || navigator.userAgent)
-const textareaPlaceholder = t('component.chat_bot.{alias}_placeholder', { alias: isMac ? 'cmd' : 'ctrl' })
 const isInited = ref(false)
 const chat = ref<HTMLDivElement>()
 const messages = ref<HTMLDivElement>()
@@ -1061,6 +1067,13 @@ defineExpose({ addQuoteData, focusTextarea })
     -webkit-line-clamp: 3;
     -webkit-box-orient: vertical;
     overflow: hidden;
+
+    .quote-selected {
+      color: var(--slax-text);
+      background: color-mix(in srgb, var(--slax-accent) 18%, transparent);
+      border-radius: 3px;
+      padding: 0 2px;
+    }
   }
 
   // AI 消息
@@ -1453,6 +1466,14 @@ defineExpose({ addQuoteData, focusTextarea })
         -webkit-line-clamp: 2;
         -webkit-box-orient: vertical;
         overflow: hidden;
+
+        // The selection is marked with a tint; the completed sentence stays muted around it
+        .quote-selected {
+          color: var(--slax-text);
+          background: color-mix(in srgb, var(--slax-accent) 18%, transparent);
+          border-radius: 3px;
+          padding: 0 2px;
+        }
       }
 
       .chat-composer-quote-close {
@@ -1488,14 +1509,8 @@ defineExpose({ addQuoteData, focusTextarea })
     .chat-composer-actions {
       display: flex;
       align-items: center;
-      justify-content: space-between;
+      justify-content: flex-end;
       margin-top: 8px;
-
-      .chat-composer-hint {
-        font-size: 11px;
-        font-weight: 300;
-        color: var(--slax-text-light);
-      }
 
       .chat-send-btn {
         display: flex;
