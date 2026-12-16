@@ -37,7 +37,7 @@ const message = async (method: string, extra: Record<string, unknown> = {}) => {
     controller?.abort()
     throw new Error('cancelled')
   }
-  return result as { sourceUrl: string; state: string; uid?: string; autoStart: boolean; surface: 'inline' | 'action' | 'toolbar' }
+  return result as { sourceUrl: string; state: string; uid?: string; title?: string; autoStart: boolean; surface: 'inline' | 'action' | 'toolbar' }
 }
 const checkSession = async () => {
   const current = await getCurrentSessionToken()
@@ -51,6 +51,34 @@ const fail = (error: unknown) => {
   state.value = code === 'source' ? 'source' : !session || code === 'Not login' || code === 'login' ? 'login' : reason instanceof Error && reason.message === 'timeout' ? 'failed' : controller?.signal.aborted ? 'cancelled' : errorName === 'LAB_FEATURE_DISABLED' ? 'labs' :
     ['source', 'login', 'size', 'invalid', 'read', 'permission'].includes(code) ? code as State : 'failed'
 }
+// Keep only the result until the background records it and removes this frame.
+let pendingCompletion: Record<string, unknown> | undefined
+const reportCompletion = async (result: Record<string, unknown>) => {
+  try { await message('complete', result) }
+  catch { pendingCompletion = result }
+}
+const reconcile = (request: Record<string, unknown>, sender: Browser.runtime.MessageSender, respond: (value: unknown) => void) => {
+  if (sender.id !== browser.runtime.id || sender.tab || request.target !== 'pdf-save' ||
+    request.method !== 'reconcile' || request.operation !== operation) return false
+  respond({ ready: true })
+  if (pendingCompletion) {
+    const result = pendingCompletion
+    pendingCompletion = undefined
+    void reportCompletion(result)
+  }
+  return false
+}
+// Notify an open popup when the executor unloads. A crash can skip pagehide,
+// so the background also checks the bound frame when the user returns.
+const interrupted = () => {
+  if (!busy.value || state.value === 'saved' || state.value === 'queued') return
+  void message('complete', { result: state.value === 'uploading' ? 'failed' : 'injection' }).catch(() => {})
+}
+if (toolbar) {
+  browser.runtime.onMessage.addListener(reconcile)
+  window.addEventListener('pagehide', interrupted)
+}
+
 const checks = async (automatic = false) => {
   if (busy.value) return
   const receipt = await runChecks(automatic)
@@ -60,10 +88,8 @@ const checks = async (automatic = false) => {
     await message('complete', result)
   } catch {
     // A restarted worker may lose the acknowledgement. Reconcile the receipt only.
-    if (!toolbar) return
-    await message('complete', result)
+    if (toolbar) await reportCompletion(result)
   }
-  if (toolbar) await message('close')
 }
 
 const runChecks = async (automatic: boolean) => {
@@ -83,6 +109,7 @@ const runChecks = async (automatic: boolean) => {
     if (!session) throw new Error('login')
     if (result.state === 'saved' || result.state === 'queued') {
       uid.value = result.uid || ''
+      if (result.title) name.value = result.title
       state.value = result.state
       return
     }
@@ -200,6 +227,10 @@ const start = async () => {
 onMounted(() => { browser.cookies.onChanged.addListener(cookieChanged); void start() })
 onUnmounted(() => {
   disposed = true
+  if (toolbar) {
+    browser.runtime.onMessage.removeListener(reconcile)
+    window.removeEventListener('pagehide', interrupted)
+  }
   controller?.abort()
   clearInterval(interval)
   clearTimeout(closeTimer)

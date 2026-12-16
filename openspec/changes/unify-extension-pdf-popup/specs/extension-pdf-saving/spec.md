@@ -70,6 +70,10 @@ A save operation SHALL remain bound to the initiating tab and navigation across 
 - **WHEN** toolbar, Alt+Y, or context-menu save is invoked repeatedly for the same active source operation
 - **THEN** the original operation continues with at most one active upload or URL submission and its initiating feedback surface is preserved
 
+#### Scenario: Reuse a local upload from the context menu
+- **WHEN** the same account invokes the context menu on the same document while the toolbar's confirmed local receipt is valid
+- **THEN** the overlay shows the saved result for that UID without reading or uploading the file again or extending the receipt lifetime
+
 #### Scenario: Dismiss during preparation or local upload
 - **WHEN** the user closes the popup or switches tabs after choosing Save during permission or eligibility checks, file reading or upload
 - **AND** the original document, account, access and eligibility remain valid

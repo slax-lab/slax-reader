@@ -23,6 +23,7 @@ const requests = []
 let enabled = true
 const token = 'x.' + btoa(JSON.stringify({ id: 'test' })) + '.x'
 let hold = ''
+let pauseBody = false
 let release
 let bookmark = null
 let rejectUrl = false
@@ -47,7 +48,7 @@ const server = http.createServer(async (req, res) => {
   const chunks = []
   for await (const chunk of req) {
     chunks.push(chunk)
-    if (chunks.length === 1 && url.pathname === '/v1/bookmark/upload_pdf' && hold === url.pathname) {
+    if (pauseBody && chunks.length === 1 && url.pathname === '/v1/bookmark/upload_pdf' && hold === url.pathname) {
       assert.ok(chunk.length < bytes.length)
       console.log('Paused PDF body at', chunk.length, 'of', bytes.length, 'bytes')
       await new Promise(resolve => { release = resolve })
@@ -155,6 +156,7 @@ try {
   const resumeSave = async (source, endpoint, result) => {
     const before = context.pages().length
     const initial = requests.length
+    pauseBody = true
     hold = endpoint
     const popup = await saveFromAction(source)
     await waitFor(() => !!release, 'fixture received ' + endpoint)
@@ -176,6 +178,7 @@ try {
     assert.equal(await restored.popupValue("document.querySelector('.action-primary').disabled"), true)
     await close(restored)
     await settings.bringToFront()
+    pauseBody = false
     hold = ''
     release()
     release = undefined
@@ -309,6 +312,59 @@ try {
   await session(token)
   assert.equal(requests.filter(r => r.path.endsWith('upload_pdf')).length, 3)
   console.log('PASS switching account during checks discards the attempt')
+  for (const isLocal of [true, false]) {
+    const source = isLocal ? local : await context.newPage()
+    if (isLocal) await source.reload()
+    else await source.goto(origin + '/document.pdf?lost=1')
+    const before = requests.length
+    hold = isLocal ? '/v1/bookmark/upload_pdf' : '/v1/bookmark/add_url'
+    const popup = await saveFromAction(source)
+    await waitFor(() => !!release, 'received submission before frame loss')
+    await expectText(popup, /Saving|收藏中/)
+    if (isLocal) await close(popup)
+    await source.locator('slax-reader-modal iframe[hidden]').evaluate(frame => frame.remove())
+    hold = ''
+    release()
+    release = undefined
+    const recovery = isLocal ? await open(source, /uncertain|尚不确定/) : popup
+    await expectText(recovery, /uncertain|尚不确定/)
+    assert.equal(requests.length, before + 1)
+    await recovery.popupValue("document.querySelector('.action-primary').click()")
+    await expectText(recovery, isLocal ? /View details|查看详情/ : /Submitted|链接已提交/)
+    assert.equal(requests.length, before + 2)
+    await close(recovery)
+    if (!isLocal) await source.close()
+    console.log('PASS bound executor lost after submission, no replay and one explicit retry', isLocal ? 'local' : 'online')
+  }
+
+  await local.reload()
+  const beforeReceipt = requests.length
+  hold = '/v1/bookmark/upload_pdf'
+  const pending = await saveFromAction(local)
+  await waitFor(() => !!release, 'received local upload before completion')
+  await close(pending)
+  const executor = local.frames().find(frame => frame.url().includes('/pdf-save.html?operation='))
+  await executor.evaluate(() => {
+    // Drop only the two completion messages. Keep the real upload and popup lifecycle.
+    const send = chrome.runtime.sendMessage.bind(chrome.runtime)
+    window.dropped = 0
+    chrome.runtime.sendMessage = (message, ...args) => {
+      if (message.method === 'complete' && window.dropped < 2) {
+        window.dropped++
+        return Promise.reject(new Error('Simulated worker interruption'))
+      }
+      return send(message, ...args)
+    }
+  })
+  hold = ''
+  release()
+  release = undefined
+  await waitFor(() => executor.evaluate(() => window.dropped === 2), 'two lost completion messages')
+  await close(await open(local, /View details|查看详情/))
+  await local.locator('slax-reader-modal iframe').waitFor({ state: 'detached', timeout: 10000 })
+  assert.equal(requests.length, beforeReceipt + 1)
+  console.log('PASS reopening reconciles a retained local receipt without another upload')
+  await local.reload()
   const longFile = path.join(scratch, 'Example '.repeat(16) + '长文件名.pdf')
   await writeFile(longFile, bytes)
   const longPage = await context.newPage()

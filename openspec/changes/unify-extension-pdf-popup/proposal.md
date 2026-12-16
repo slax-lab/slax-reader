@@ -7,7 +7,7 @@ Saving a PDF from the toolbar closes the new popup and moves feedback into the d
 ## What Changes
 
 - Keep the current toolbar popup open after Save on an online or already-open local PDF, including entry via Alt+Y. Use the existing primary button, saving animation, Inbox and reminder layout. Show no additional page overlay for this flow.
-- Continue preparation, URL submission and file upload when the popup closes or focus changes. Reopening on the same document and account shows current progress, completion or recovery. Repeated actions share one active submission. Only an explicit Cancel requests cancellation.
+- Continue preparation, URL submission and file upload when the popup closes or focus changes. Reopening on the same document and account shows current progress, completion or recovery. Repeated actions share one active submission. After a successful local upload, the context menu can show the valid receipt without sending the file again. Only an explicit Cancel requests cancellation.
 - For online PDFs, show Submitted while processing and offer View details once the synced bookmark is readable. For local uploads, show Saved after a valid acknowledgement and open the returned reader UID, even while text extraction continues.
 - Keep file permission instructions, Labs guidance, sign-in recovery, cancellation and explicit retry accessible from the popup. Preserve local path privacy, source binding and the current upload limits.
 - Keep ordinary webpage collection and the existing context-menu overlay. Closing or navigating the source document and restarting the browser remain distinct from dismissing the popup. This change adds no durable upload queue or cross-session local file history.

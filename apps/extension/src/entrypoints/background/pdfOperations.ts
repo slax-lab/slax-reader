@@ -56,9 +56,29 @@ function active(item: PdfOperation) {
   return item.stage === 'preparing' || item.stage === 'reading' || item.stage === 'uploading'
 }
 
+// Only check the bound executor on demand. An absent frame cannot consume a cancellation.
+async function reconcilePdf(item: PdfOperation) {
+  if (item.surface !== 'toolbar' || item.pageFrameId == null || !active(item)) return item
+  const response = await browser.tabs.sendMessage(item.sourceTabId, {
+    target: 'pdf-save', method: 'reconcile', operation: item.id
+  }, { frameId: item.pageFrameId }).catch(() => undefined)
+  if (response?.ready) return item
+  return serialized(async () => {
+    const operations = await read()
+    const current = operations.find(op => op.id === item.id && !op.invalid)
+    if (!current || !active(current) || current.pageFrameId !== item.pageFrameId) return current
+    current.stage = current.state === 'submitted' ? 'failed' : 'injection'
+    delete current.pageFrameId
+    await write(operations)
+    return current
+  })
+}
+
 export async function pdfBookmark(tabId: number, url: string, account: string | null): Promise<ActionPopupBookmark | undefined> {
   if (!account) return
-  const item = (await read()).find(op => !op.invalid && op.sourceTabId === tabId && op.sourceUrl === url && op.account === account)
+  const receipt = (await read()).find(op => !op.invalid && op.sourceTabId === tabId && op.sourceUrl === url && op.account === account)
+  if (!receipt) return
+  const item = await reconcilePdf(receipt)
   if (item?.state === 'saved' && item.uid) return { state: 'readable', id: item.uid, title: item.title }
   if (item?.stage) return { state: 'pdf', stage: item.stage, operation: item.id, title: item.title }
 }
@@ -80,8 +100,17 @@ async function prepare(tab: Browser.tabs.Tab, surface: PdfOperation['surface'], 
   if (current.url !== tab.url) return
   const operations = await read()
   const existing = operations.find(item => !item.invalid && item.sourceTabId === tab.id && item.sourceUrl === tab.url &&
-    item.account === account && (active(item) || (surface !== 'toolbar' && item.surface === surface)))
-  if (existing) return existing
+    item.account === account)
+  if (existing && (active(existing) || (surface !== 'toolbar' && existing.surface === surface))) return existing
+  if (existing?.state === 'saved' && existing.uid && tab.url?.startsWith('file:') && surface !== 'action') {
+    if (surface === 'inline') {
+      existing.surface = 'inline'
+      delete existing.owner
+      delete existing.pageFrameId
+      await write(operations)
+    }
+    return existing
+  }
   const operation: PdfOperation = {
     id: crypto.randomUUID(), sourceTabId: tab.id, sourceUrl: tab.url || '', surface,
     expires: Date.now() + PDF_OPERATION_TTL, state: 'ready',
@@ -97,7 +126,7 @@ export function openPdfSave(
   return serialized(async () => {
     if (toolbar && !account) throw new Error('Cannot identify the current PDF account')
     const operation = await prepare(tab, toolbar ? 'toolbar' : 'inline', account, failure)
-    if (!operation || failure || operation.pageFrameId != null) return
+    if (!operation || failure || operation.pageFrameId != null || (toolbar && operation.state === 'saved')) return
     try {
       const response = await browser.tabs.sendMessage(operation.sourceTabId, {
         action: MessageTypeAction.ShowPdfCollectPopup, operation: operation.id, hidden: operation.surface === 'toolbar'
@@ -109,7 +138,7 @@ export function openPdfSave(
         await write(operations.map(item => item.id === operation.id ? { ...item, stage: 'injection' } : item))
         return
       }
-      await write((await read()).filter(item => item.id !== operation.id))
+      if (operation.state !== 'saved') await write((await read()).filter(item => item.id !== operation.id))
       throw error
     }
   })
@@ -208,6 +237,7 @@ export function pdfOperationMessage(message: Record<string, unknown>, sender: Br
       }
       if (typeof message.title === 'string') operation.title = message.title
       await write(operations)
+      if (operation.surface === 'toolbar') await closePdfSurface(operation)
       return { ok: true }
     }
     if (message.method === 'resize' || message.method === 'close') {
@@ -260,6 +290,6 @@ export function pdfOperationMessage(message: Record<string, unknown>, sender: Br
     }
     if (message.method === 'release' && operation.state === 'busy') operation.state = 'ready'
     await write(operations)
-    return { ok: true, sourceUrl: operation.sourceUrl, state: operation.state, autoStart, surface: operation.surface, uid: operation.uid }
+    return { ok: true, sourceUrl: operation.sourceUrl, state: operation.state, autoStart, surface: operation.surface, uid: operation.uid, title: operation.title }
   })
 }
