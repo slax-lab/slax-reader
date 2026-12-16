@@ -14,9 +14,6 @@
       :aria-busy="isLoading || undefined"
       :aria-label="isLoading ? t('component.reading_heatmap.loading') : undefined"
       :role="isLoading ? 'status' : undefined"
-      @pointerenter="startHover"
-      @pointerleave="cancelHover"
-      @pointercancel="cancelHover"
     >
       <span v-for="blank in leading" :key="`blank-${blank}`" aria-hidden="true"></span>
       <template v-for="(count, index) in counts" :key="index">
@@ -48,16 +45,14 @@
 </template>
 
 <script setup lang="ts">
-import { useEventListener } from '@vueuse/core'
 import { useReadingHeatmapMonth } from '~/composables/bookmark/useReadingHeatmap'
 
 const props = defineProps<{
   year: number
   month: number
   today: Date
-  hoverEnabled: boolean
 }>()
-const emit = defineEmits<{ select: []; hover: []; retry: [] }>()
+const emit = defineEmits<{ select: []; retry: [] }>()
 const { t, locale } = useI18n()
 const { counts, isLoading, error } = useReadingHeatmapMonth(props.year, props.month)
 const selected = ref<number | null>(null)
@@ -80,27 +75,6 @@ const selectDay = (day: number) => {
   selected.value = day
   emit('select')
 }
-
-let hoverTimer: ReturnType<typeof setTimeout> | undefined
-const cancelHover = () => {
-  clearTimeout(hoverTimer)
-  hoverTimer = undefined
-}
-const startHover = (event: PointerEvent) => {
-  if (event.pointerType !== 'mouse' || isLoading.value || !props.hoverEnabled || document.hidden) return
-  hoverTimer = setTimeout(() => {
-    hoverTimer = undefined
-    if (!isLoading.value && props.hoverEnabled && !document.hidden) emit('hover')
-  }, 300)
-}
-watch(
-  () => props.hoverEnabled && !error.value,
-  enabled => {
-    if (!enabled) cancelHover()
-  }
-)
-useEventListener(document, 'visibilitychange', cancelHover)
-onScopeDispose(cancelHover)
 </script>
 
 <style scoped>

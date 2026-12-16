@@ -1,5 +1,5 @@
 <template>
-  <section class="reading-heatmap" :class="{ expanded }" :aria-label="t('component.reading_heatmap.title')">
+  <section v-if="available" class="reading-heatmap" :class="{ expanded }" :aria-label="t('component.reading_heatmap.title')">
     <h2 class="heatmap-heading">
       <button class="heatmap-disclosure" type="button" :aria-expanded="expanded" :aria-controls="expanded ? calendarId : undefined" @click="toggle">
         <span class="heatmap-disclosure-icon" aria-hidden="true"></span>
@@ -10,88 +10,81 @@
     <Transition name="heatmap-panel">
       <div v-if="expanded" :id="calendarId" class="heatmap-panel">
         <div class="heatmap-panel-body">
-          <template v-if="ready">
-            <div ref="toolbar" class="heatmap-toolbar" @focusout="onToolbarFocusOut" @keydown.esc="onPickerEscape">
-              <button
-                ref="pickerTrigger"
-                class="heatmap-period"
-                type="button"
-                :aria-expanded="pickerOpen"
-                :aria-controls="pickerOpen ? pickerId : undefined"
-                @click="togglePicker"
-              >
-                <span class="heatmap-period-label">{{ monthTitle }}</span>
-                <span class="heatmap-chevron" :class="pickerOpen ? 'up' : 'down'" aria-hidden="true"></span>
-              </button>
-              <Transition name="heatmap-popover">
-                <div v-if="pickerOpen" :id="pickerId" class="heatmap-picker" :aria-label="t('component.reading_heatmap.choose_month')" role="group">
-                  <div class="heatmap-year-navigation">
-                    <span class="heatmap-picker-year" aria-live="polite">{{ pickerYear }}</span>
-                    <button class="heatmap-step" type="button" :aria-label="t('component.reading_heatmap.previous_year')" @click="moveYear(-1)">
-                      <span class="heatmap-chevron left" aria-hidden="true"></span>
-                    </button>
-                    <button
-                      class="heatmap-step"
-                      type="button"
-                      :aria-label="t('component.reading_heatmap.next_year')"
-                      :disabled="pickerYear >= today.getFullYear()"
-                      @click="moveYear(1)"
-                    >
-                      <span class="heatmap-chevron right" aria-hidden="true"></span>
-                    </button>
-                  </div>
-                  <div v-if="yearFailed" class="heatmap-feedback">
-                    <p role="status">{{ t('component.reading_heatmap.error') }}</p>
-                    <button class="heatmap-text-action" type="button" @click="retryYear">{{ t('component.reading_heatmap.retry') }}</button>
-                  </div>
-                  <p v-else-if="!yearCounts" class="heatmap-message" role="status">
-                    {{ t('component.reading_heatmap.loading') }}
-                  </p>
-                  <div v-else class="heatmap-months">
-                    <button
-                      v-for="(count, month) in yearCounts"
-                      :key="month"
-                      class="heatmap-cell"
-                      type="button"
-                      :data-level="monthLevel(count)"
-                      :aria-label="
-                        t('component.reading_heatmap.month_count', {
-                          month: monthNames[month],
-                          count
-                        })
-                      "
-                      :aria-pressed="pickerYear === selected.getFullYear() && month === selected.getMonth()"
-                      :aria-current="pickerYear === today.getFullYear() && month === today.getMonth() ? 'date' : undefined"
-                      :disabled="pickerYear === today.getFullYear() && month > today.getMonth()"
-                      @click="pickMonth(month)"
-                    >
-                      {{ monthNames[month] }}
-                    </button>
-                  </div>
+          <div ref="toolbar" class="heatmap-toolbar" @focusout="onToolbarFocusOut" @keydown.esc="onPickerEscape">
+            <button
+              ref="pickerTrigger"
+              class="heatmap-period"
+              type="button"
+              :aria-expanded="pickerOpen"
+              :aria-controls="pickerOpen ? pickerId : undefined"
+              @click="togglePicker"
+            >
+              <span class="heatmap-period-label">{{ monthTitle }}</span>
+              <span class="heatmap-chevron" :class="pickerOpen ? 'up' : 'down'" aria-hidden="true"></span>
+            </button>
+            <Transition name="heatmap-popover">
+              <div v-if="pickerOpen" :id="pickerId" class="heatmap-picker" :aria-label="t('component.reading_heatmap.choose_month')" role="group">
+                <div class="heatmap-year-navigation">
+                  <span class="heatmap-picker-year" aria-live="polite">{{ pickerYear }}</span>
+                  <button class="heatmap-step" type="button" :aria-label="t('component.reading_heatmap.previous_year')" @click="moveYear(-1)">
+                    <span class="heatmap-chevron left" aria-hidden="true"></span>
+                  </button>
+                  <button
+                    class="heatmap-step"
+                    type="button"
+                    :aria-label="t('component.reading_heatmap.next_year')"
+                    :disabled="pickerYear >= today.getFullYear()"
+                    @click="moveYear(1)"
+                  >
+                    <span class="heatmap-chevron right" aria-hidden="true"></span>
+                  </button>
                 </div>
-              </Transition>
-            </div>
-            <Transition name="heatmap-calendar">
-              <div :key="`${selected.getFullYear()}-${selected.getMonth()}-${monthAttempt}`">
-                <ReadingHeatmapDays
-                  :year="selected.getFullYear()"
-                  :month="selected.getMonth()"
-                  :today="today"
-                  :hover-enabled="hoverEnabled && !pickerOpen"
-                  @select="trackClick('day_cell')"
-                  @hover="emit('hover')"
-                  @retry="retryMonth"
-                >
-                  <template v-if="!currentMonth" #action>
-                    <button class="heatmap-text-action" type="button" @click="goToCurrentMonth">{{ t('component.reading_heatmap.current_month') }}</button>
-                  </template>
-                </ReadingHeatmapDays>
+                <div v-if="yearFailed" class="heatmap-feedback">
+                  <p role="status">{{ t('component.reading_heatmap.error') }}</p>
+                  <button class="heatmap-text-action" type="button" @click="retryYear">{{ t('component.reading_heatmap.retry') }}</button>
+                </div>
+                <p v-else-if="!yearCounts" class="heatmap-message" role="status">
+                  {{ t('component.reading_heatmap.loading') }}
+                </p>
+                <div v-else class="heatmap-months">
+                  <button
+                    v-for="(count, month) in yearCounts"
+                    :key="month"
+                    class="heatmap-cell"
+                    type="button"
+                    :data-level="monthLevel(count)"
+                    :aria-label="
+                      t('component.reading_heatmap.month_count', {
+                        month: monthNames[month],
+                        count
+                      })
+                    "
+                    :aria-pressed="pickerYear === selected.getFullYear() && month === selected.getMonth()"
+                    :aria-current="pickerYear === today.getFullYear() && month === today.getMonth() ? 'date' : undefined"
+                    :disabled="pickerYear === today.getFullYear() && month > today.getMonth()"
+                    @click="pickMonth(month)"
+                  >
+                    {{ monthNames[month] }}
+                  </button>
+                </div>
               </div>
             </Transition>
-          </template>
-          <p v-else class="heatmap-message" role="status">
-            {{ t(available ? 'component.reading_heatmap.loading' : 'component.reading_heatmap.unavailable') }}
-          </p>
+          </div>
+          <Transition name="heatmap-calendar">
+            <div :key="`${selected.getFullYear()}-${selected.getMonth()}-${monthAttempt}`">
+              <ReadingHeatmapDays
+                :year="selected.getFullYear()"
+                :month="selected.getMonth()"
+                :today="today"
+                @select="trackClick('day_cell')"
+                @retry="retryMonth"
+              >
+                <template v-if="!currentMonth" #action>
+                  <button class="heatmap-text-action" type="button" @click="goToCurrentMonth">{{ t('component.reading_heatmap.current_month') }}</button>
+                </template>
+              </ReadingHeatmapDays>
+            </div>
+          </Transition>
         </div>
       </div>
     </Transition>
@@ -104,15 +97,10 @@ import ReadingHeatmapDays from '~/components/BookmarkList/ReadingHeatmapDays.vue
 import { eventLog } from '~/utils/analytics'
 
 import { onClickOutside, useEventListener } from '@vueuse/core'
-import { useReadingHeatmapYear } from '~/composables/bookmark/useReadingHeatmap'
+import { useReadingHeatmapAvailability, useReadingHeatmapYear } from '~/composables/bookmark/useReadingHeatmap'
 
-const props = defineProps<{
-  ready: boolean
-  available: boolean
-  hoverEnabled: boolean
-}>()
-const emit = defineEmits<{ hover: [] }>()
 const { t, locale } = useI18n()
+const available = useReadingHeatmapAvailability()
 const readYear = useReadingHeatmapYear()
 const localToday = () => {
   const date = new Date()
@@ -239,12 +227,9 @@ const retryYear = () => {
   trackClick('retry_button')
 }
 
-watch(
-  () => props.ready,
-  ready => {
-    if (!ready) closePicker()
-  }
-)
+watch(available, ready => {
+  if (!ready) closePicker()
+})
 
 watch([pickerOpen, pickerYear, yearAttempt], async ([open, year], _, onCleanup) => {
   if (!open) return
@@ -375,7 +360,7 @@ watch([pickerOpen, pickerYear, yearAttempt], async ([open, year], _, onCleanup) 
 
 .heatmap-period-label {
   color: var(--slax-text);
-  font-size: var(--slax-fs-body);
+  font-size: var(--slax-fs-meta);
   font-weight: 600;
   font-variant-numeric: tabular-nums;
   line-height: 1.25;

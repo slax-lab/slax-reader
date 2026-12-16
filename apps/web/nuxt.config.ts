@@ -129,6 +129,7 @@ const themedAgreements = embeddedAgreements.flatMap(path => [`${path}/app-light`
 // 站点根 URL（结构化/OG 用）
 const siteBaseUrl = `${(envConfig.PUBLIC_BASE_URL as string) || ''}`.replace(/\/$/, '')
 const loginAssetPreloads: string[] = []
+const articleKatexStyles = { file: '' }
 
 // 首页 ssr:false 空壳，结构化
 // 数据须静态注入 app.head
@@ -291,6 +292,7 @@ export default defineNuxtConfig({
 
   runtimeConfig: {
     loginAssetPreloads: [] as string[],
+    articleKatexStyles: { file: '' },
     loginLocalePreloads: [] as string[],
     assetMirrorUrl: profile.assetMirrorUrl,
     public: {
@@ -668,7 +670,15 @@ export default defineNuxtConfig({
       files.clear()
       collect('pages/login.vue')
       loginAssetPreloads.splice(0, loginAssetPreloads.length, ...[...files].filter(file => !entryFiles.has(file)))
-      for (const chunk of Object.values(manifest)) chunk.prefetch = false
+      for (const chunk of Object.values(manifest)) {
+        chunk.prefetch = false
+        // The article or Markdown panel adds this link when it needs the styles.
+        if (/^katex\.[\w-]+\.css$/.test(chunk.file)) {
+          chunk.preload = false
+          articleKatexStyles.file = chunk.file
+        }
+      }
+      if (!articleKatexStyles.file) throw new Error('Missing KaTeX stylesheet in the client build manifest')
     },
     'nitro:init': nitro => {
       if (nitro.options.dev) return
@@ -676,10 +686,11 @@ export default defineNuxtConfig({
         /^\/_i18n\/[a-f0-9]+\/[a-zA-Z0-9-]+\/messages\.json$/.test(path)
       )
       nitro.options.runtimeConfig.loginAssetPreloads = loginAssetPreloads
+      nitro.options.runtimeConfig.articleKatexStyles = articleKatexStyles
       nitro.options.runtimeConfig.loginLocalePreloads = loginLocalePreloads
       // The prerenderer creates a separate Nitro instance from its own config.
       nitro.hooks.hook('prerender:config', config => {
-        config.runtimeConfig = { ...config.runtimeConfig, loginAssetPreloads, loginLocalePreloads }
+        config.runtimeConfig = { ...config.runtimeConfig, loginAssetPreloads, loginLocalePreloads, articleKatexStyles }
       })
       // Register on Nitro itself, after the Pages preset's output writers.
       nitro.hooks.hook('compiled', async nitro => {

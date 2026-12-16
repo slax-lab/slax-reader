@@ -1,4 +1,4 @@
-import { type ActionPopupSubmission, type CollectionResume, MessageTypeAction } from '@/config/message'
+import { type ActionPopupSubmission, type CollectionResume, type PdfFailure, MessageTypeAction } from '@/config/message'
 
 import { $t } from '@/utils/locale'
 import type { ScriptPublicPath } from 'wxt/utils/inject-script'
@@ -321,18 +321,24 @@ export class BrowserService {
     tab: Browser.tabs.Tab,
     command = 'open_collect',
     authService: CollectAuthSession,
-    { openFallback, resume }: { openFallback?: (source: Browser.tabs.Tab) => Promise<void>; resume?: CollectionResume } = {}
+    { toolbar = false, resume, account }: {
+      toolbar?: boolean
+      resume?: CollectionResume
+      account?: string
+    } = {}
   ): Promise<ActionPopupSubmission | void> {
     if (command !== 'open_collect' || (resume && tab.url !== resume.url)) return
     tab = { ...tab }
     try {
       const { openPdfAction, openPdfSave } = await import('./pdfOperations')
-      const fallback = openFallback ?? openPdfAction
+      const fallback = (failure: PdfFailure) => toolbar
+        ? openPdfSave(tab, { account, toolbar, failure })
+        : openPdfAction(tab)
       if (tab.url?.startsWith('file:') && !(await browser.extension.isAllowedFileSchemeAccess())) {
-        await fallback(tab)
+        await fallback('permission')
         return
       }
-      if (!/^(https?:\/\/|file:)/.test(tab.url || '')) { await fallback(tab); return }
+      if (!/^(https?:\/\/|file:)/.test(tab.url || '')) { await fallback('unsupported'); return }
       let ready = await this.waitForContentScript(tab)
       if (!ready && tab.id != null) {
         try {
@@ -341,24 +347,24 @@ export class BrowserService {
         } catch { /* Restricted sources still use the anchored toolbar recovery UI. */ }
       }
       if (!ready) {
-        if (!resume) await fallback(tab)
+        if (!resume) await fallback('injection')
         return
       }
       const probe = await browser.tabs.sendMessage(tab.id!, { action: MessageTypeAction.ContentScriptReady })
       if (resume && probe?.kind !== 'html') return
-      if (probe?.kind === 'pdf' || tab.url?.startsWith('file:')) { await openPdfSave(tab); return }
+      if (probe?.kind === 'pdf' || tab.url?.startsWith('file:')) { await openPdfSave(tab, { account, toolbar }); return }
       if (!(await authService.checkLogin(tab))) return
       const showPopup = { action: MessageTypeAction.ShowCollectPopup }
-      const response = openFallback
+      const response = toolbar
         ? await browser.tabs.sendMessage(tab.id!, { action: MessageTypeAction.SaveFromActionPopup, url: tab.url }, { frameId: 0 })
         : resume
           ? await browser.tabs.sendMessage(tab.id!, { ...showPopup, resume }, { frameId: 0 })
           : await browser.tabs.sendMessage(tab.id!, showPopup)
       analytics.track('click_extension_collect')
-      if (openFallback) return response ?? { accepted: false }
+      if (toolbar) return response ?? { accepted: false }
     } catch (error) {
       logTabMessageError('[collect] failed to open popup:', error)
-      if (openFallback) throw error
+      if (toolbar) throw error
     }
   }
 

@@ -8,19 +8,13 @@
 import { ref, watch } from 'vue'
 
 import { parseMarkdownText } from '@commons/frontend-utils/parse'
+import { loadKatexStyles } from '~/composables/useKatexStyles'
 
 const props = defineProps<{ text: string }>()
 const emits = defineEmits(['anchorClick'])
 
 const markdownTextContainer = ref<HTMLDivElement>()
 const markdownHTMLText = ref('')
-
-watch(
-  () => props.text,
-  () => {
-    update()
-  }
-)
 
 const parseHTML = (html: string) => {
   const reg = new RegExp(/\<a href\=\"(anchor_.+?)\" rel\=\"noopener\"\>(.+?)\<\/a\>/g)
@@ -41,17 +35,21 @@ const parseHTML = (html: string) => {
   return html
 }
 
-const update = () => {
-  const rawHTML = parseMarkdownText(props.text)
+watch(() => props.text, async (text, _, onCleanup) => {
+  const rawHTML = parseMarkdownText(text)
+  if (import.meta.client && rawHTML.includes('class="katex"')) {
+    let cancelled = false
+    onCleanup(() => { cancelled = true })
+    await loadKatexStyles('markdown')
+    if (cancelled) return
+  }
   const parsedHTML = parseHTML(rawHTML)
 
   markdownHTMLText.value = parsedHTML
   nextTick(() => {
-    handleAnchors()
+    if (markdownTextContainer.value) handleAnchors()
   })
-}
-
-update()
+}, { immediate: true })
 
 const handleAnchors = () => {
   Array.from(markdownTextContainer.value!.querySelectorAll('.markdown-content .slax_link')).forEach(dom => {

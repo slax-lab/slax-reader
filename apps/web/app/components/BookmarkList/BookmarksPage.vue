@@ -37,15 +37,9 @@
           <img :loading="isDesktopSidebar ? 'eager' : 'lazy'" src="@internal/images/tips-receive-subscribe-en.png" alt="" v-else />
         </div>
         <ClientOnly>
-          <div v-if="heatmapPageActive && isDesktopSidebar && heatmapAccountKey" :key="heatmapAccountKey">
+          <div v-if="heatmapPageActive && isDesktopSidebar && heatmapAccountKey && localAccountSynced" :key="heatmapAccountKey">
             <Transition name="heatmap-visibility" appear>
-              <ReadingHeatmap
-                v-if="!sidebarCollapsed && readingHeatmapVisible"
-                :available="localAvailable"
-                :ready="localAccountSynced"
-                :hover-enabled="!heatmapHoveredAccounts.has(heatmapAccountKey)"
-                @hover="trackReadingHeatmapHover"
-              />
+              <ReadingHeatmap v-if="!sidebarCollapsed && readingHeatmapVisible" />
             </Transition>
           </div>
         </ClientOnly>
@@ -289,21 +283,13 @@ const heatmapAccountKey = account.accountKey
 const { visible: readingHeatmapVisible, restore: restoreReadingHeatmapVisibility } = useReadingHeatmapVisibility(heatmapAccountKey)
 const { collapsed: sidebarCollapsed } = useSidebarCollapsed()
 const heatmapPageActive = ref(true)
-const heatmapHoveredAccounts = reactive(new Set<string>())
 onActivated(() => {
   restoreReadingHeatmapVisibility()
   heatmapPageActive.value = true
 })
 onDeactivated(() => {
   heatmapPageActive.value = false
-  heatmapHoveredAccounts.clear()
 })
-const trackReadingHeatmapHover = () => {
-  const key = heatmapAccountKey.value
-  if (!key || heatmapHoveredAccounts.has(key)) return
-  heatmapHoveredAccounts.add(key)
-  eventLog({ event_name: 'element_hovered', properties: { screen_name: 'bookmarks', element_id: 'reading_heatmap_grid' } })
-}
 const showReceiveSubscribe = ref(false)
 const ordinaryModalOpen = ref(false)
 
@@ -347,7 +333,6 @@ const {
   ending,
   isTransitioning,
   isFirstLoad,
-  localAvailable,
   localAccountSynced,
   onboardingReady,
   confirmOnboardingEmpty,

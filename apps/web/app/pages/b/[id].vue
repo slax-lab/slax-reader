@@ -308,6 +308,7 @@ import Toast, { ToastType } from '~/components/Toast'
 import { useBookmark } from '~/composables/bookmark/useBookmark'
 import { useCommentPanel } from '~/composables/useCommentPanel'
 import { isLocallyFirstStar, useFirstStarCollectionCue } from '~/composables/useFirstStarCollectionDiscovery'
+import { articleHasKatex, loadKatexStyles } from '~/composables/useKatexStyles'
 import { hasReaderProse, useReaderAppearance } from '~/composables/useReaderAppearance'
 import { useShareCollectInfo } from '~/composables/useShareCollectInfo'
 import { useSnapshotLayout } from '~/composables/useSnapshotLayout'
@@ -383,6 +384,10 @@ const {
       if (response.status === 401 && !contentRequestHeaders?.authorization) rejectedTokenVersion.value = requestTokenVersion
     }
   })
+
+  if (import.meta.client && res?.body && res.metadata.type !== 'pdf' && articleHasKatex(res.body)) {
+    await loadKatexStyles()
+  }
 
   if (import.meta.server && res?.body) {
     const articleProcessStartedAt = performance.now()

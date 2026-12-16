@@ -109,6 +109,10 @@ On 2026-12-16, the requester approved AI translation as the feature name, Transl
 
 Chrome verified the matching tooltip and accessible name, the locked entry and both upgrade strings, and the working first-batch flow in Chinese and English. Checks used 375, 390, 768, and 1120 px across light, dark, and e-ink. The fixture substituted for the account and translation service. The refreshed PR visuals cover the 390 px bilingual reader and the 1120 px Pro dialog in the light theme. The three focused Web suites passed 17 tests and strict OpenSpec validation passed 193 items.
 
+### Reader merge with on-demand KaTeX styles
+
+Merged `origin/dev` through `00f30c1e` and kept both the translation mode and the upstream KaTeX stylesheet loader in the article component. Chrome fixture checks confirmed that an ordinary snapshot loaded no KaTeX stylesheet in Original or Paragraph bilingual. A snapshot with saved formula markup received its stylesheet in the server-rendered HTML and showed one formula after switching to Paragraph bilingual. The Original and Paragraph bilingual Chat checks passed at 320, 375, 768, and 1366 px using a loopback response stub. Five focused Web suites passed 121 tests. Web type checking, targeted ESLint, staged whitespace checks, and strict OpenSpec validation passed.
+
 ## Model reviews
 
 - **DeepSeek Flash**, quick change review. No Important findings reported. Generated route and provider registration were checked against existing generator output and the per-request provider pattern. Matching now uses source content and occurrence. The partial status remains the expected UI for locally unmatched text.

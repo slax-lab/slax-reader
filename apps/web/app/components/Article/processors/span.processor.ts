@@ -12,7 +12,8 @@ export class SpanProcessor implements DOMProcessor {
 
     spans.forEach(span => {
       if (span.textContent?.replace(/ /g, '').trim().length === 0 && !span.querySelector('img[src], video[src], picture:has(source[srcset]), svg, canvas, br')) {
-        span.style.display = 'none'
+        // KaTeX uses empty spans for spacing and vertical alignment.
+        if (!span.closest('.katex')) span.style.display = 'none'
       }
     })
   }
