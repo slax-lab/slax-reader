@@ -1,9 +1,11 @@
 import { isServerTimingEnabled } from '../utils/serverTiming'
 
 import type { CollectionDiscovery } from '@slax-reader/contracts/collections'
-import { createError, getCookie, setResponseHeader } from 'h3'
+import { appendResponseHeader, createError, getCookie, getRequestHeader, setResponseHeader } from 'h3'
 
 type ApiBody = { code?: number; data?: CollectionDiscovery }
+
+const speedtestOrigin = 'https://global.fakeoai.me'
 
 const rejected = (status: number, body: ApiBody | null) => [401, 403].includes(status) || [401, 403].includes(body?.code ?? 0)
 
@@ -29,6 +31,19 @@ export default defineEventHandler(async event => {
   if (result.status !== 200 || result.body?.code !== 200 || !result.body.data) throw createError({ statusCode: 502, message: 'discovery upstream error' })
 
   setResponseHeader(event, 'Cache-Control', 'private, no-store')
+  appendResponseHeader(event, 'Vary', 'Origin')
+  // A rejected session can fall back to a public feed. Keep that request outside the grant too.
+  if (
+    event.method === 'GET' &&
+    getRequestHeader(event, 'origin') === speedtestOrigin &&
+    !token &&
+    !getRequestHeader(event, 'authorization') &&
+    result.body.data.signed_in === false &&
+    result.body.data.personalized === false
+  ) {
+    setResponseHeader(event, 'Access-Control-Allow-Origin', speedtestOrigin)
+    setResponseHeader(event, 'Timing-Allow-Origin', speedtestOrigin)
+  }
   // The API reports its stages outside production; pass them on for diagnosis
   if (result.timing && isServerTimingEnabled(event)) setResponseHeader(event, 'Server-Timing', result.timing)
   return result.body.data

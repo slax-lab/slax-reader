@@ -43,10 +43,48 @@ const headerOf = (response: PlainResponse, name: string) => new Headers(response
 const bodyOf = (response: PlainResponse) => JSON.parse(typeof response.body === 'string' ? response.body : new TextDecoder().decode(response.body as Uint8Array))
 
 describe('/api/discovery', () => {
+  const origin = 'https://global.fakeoai.me'
+  const request = (headers: Record<string, string>) => handler({ method: 'GET', path: '/api/discovery', headers })
+  const expectNoGrant = (response: PlainResponse) => {
+    for (const name of ['access-control-allow-origin', 'timing-allow-origin', 'access-control-allow-credentials']) {
+      expect(headerOf(response, name)).toBeUndefined()
+    }
+  }
+
+  it('lets the speed test read and time anonymous public data', async () => {
+    fetchMock.mockResolvedValue(api({ code: 200, data: page(false) }))
+    const response = await request({ origin })
+    expect(bodyOf(response)).toEqual(page(false))
+    expect(headerOf(response, 'access-control-allow-origin')).toBe(origin)
+    expect(headerOf(response, 'timing-allow-origin')).toBe(origin)
+    expect(headerOf(response, 'access-control-allow-credentials')).toBeUndefined()
+    expect(headerOf(response, 'cache-control')).toBe('private, no-store')
+    expect(headerOf(response, 'vary')).toContain('Origin')
+  })
+
+  it.each(['http://global.fakeoai.me', 'https://global.fakeoai.me.example.org', 'https://fakeoai.me', 'null'])('does not grant access to %s', async other => {
+    fetchMock.mockResolvedValue(api({ code: 200, data: page(false) }))
+    const response = await request({ origin: other })
+    expectNoGrant(response)
+    expect(headerOf(response, 'vary')).toContain('Origin')
+  })
+
+  it('keeps credentialed requests private even if the backend returns public data', async () => {
+    fetchMock.mockResolvedValueOnce(api({ code: 401 }, 401)).mockResolvedValue(api({ code: 200, data: page(false) }))
+    expectNoGrant(await request({ origin, cookie: 'token=expired' }))
+    expectNoGrant(await request({ origin, authorization: 'Bearer test' }))
+  })
+
+  it.each([page(true), { ...page(false), personalized: true }])('does not expose a non-public result', async data => {
+    fetchMock.mockResolvedValue(api({ code: 200, data }))
+    expectNoGrant(await request({ origin }))
+  })
+
   it('loads the anonymous page from the public API without an Authorization header', async () => {
     fetchMock.mockResolvedValue(api({ code: 200, data: page(false) }))
     const response = await call()
     expect(response.status).toBe(200)
+    expectNoGrant(response)
     expect(bodyOf(response)).toEqual(page(false))
     expect(fetchMock).toHaveBeenCalledExactlyOnceWith('https://api.reader.test/v1/recommendations/discovery', { headers: {} })
   })
@@ -83,6 +121,8 @@ describe('/api/discovery', () => {
 
   it('reports an upstream failure as 502', async () => {
     fetchMock.mockResolvedValue(api({ code: 500, data: 'SERVER_ERROR' }, 500))
-    expect((await call()).status).toBe(502)
+    const response = await request({ origin })
+    expect(response.status).toBe(502)
+    expectNoGrant(response)
   })
 })
