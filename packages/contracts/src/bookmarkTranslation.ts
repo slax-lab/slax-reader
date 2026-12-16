@@ -6,7 +6,7 @@ export type BookmarkTranslationEvent =
   | { type: 'batch'; units: BookmarkTranslationUnit[]; language: string }
   | {
       type: 'done'
-      status: 'complete' | 'partial' | 'failed' | 'unavailable' | 'stale' | 'busy' | 'rate_limited'
+      status: 'complete' | 'partial' | 'failed' | 'unavailable' | 'stale' | 'busy'
       reason?: 'article_limit' | 'unsupported_prose'
       retryable?: false
     }
@@ -58,16 +58,25 @@ type Marker<T> =
 
 export type SnapshotTranslationSource<T> = { source: string; markers: Map<string, Marker<T>> }
 
-export function snapshotTranslationTargets<T extends TranslationElement>(root: { querySelectorAll(selector: string): ArrayLike<T> }): T[] {
-  return Array.from(root.querySelectorAll(prose)).filter(node => !node.closest(excluded) && !node.querySelector(prose))
+function snapshotProseElements<T extends TranslationElement>(root: { querySelectorAll(selector: string): ArrayLike<T> }): T[] {
+  return Array.from(root.querySelectorAll(prose)).filter(node => !node.closest(excluded))
 }
 
-export function hasSnapshotTranslationProse(element: TranslationElement): boolean {
+export function snapshotTranslationTargets<T extends TranslationElement>(root: { querySelectorAll(selector: string): ArrayLike<T> }): T[] {
+  return snapshotProseElements(root).filter(node => !node.querySelector(prose))
+}
+
+export function hasSnapshotTranslationProse(element: TranslationElement, ignoreNestedProse = false): boolean {
+  const excludedChildren = ignoreNestedProse ? `${excluded},${prose}` : excluded
   const visit = (node: TranslationNode): boolean => {
     if (node.nodeType === 3) return /\p{L}/u.test((node.nodeValue ?? '').replace(/⟦[^⟧]*⟧/gu, ''))
-    return node.nodeType === 1 && !(node as TranslationElement).matches(excluded) && Array.from(node.childNodes).some(visit)
+    return node.nodeType === 1 && !(node as TranslationElement).matches(excludedChildren) && Array.from(node.childNodes).some(visit)
   }
-  return visit(element)
+  return !element.matches(excluded) && Array.from(element.childNodes).some(visit)
+}
+
+export function hasUncoveredSnapshotProse<T extends TranslationElement>(root: { querySelectorAll(selector: string): ArrayLike<T> }): boolean {
+  return snapshotProseElements(root).some(node => node.querySelector(prose) && hasSnapshotTranslationProse(node, true))
 }
 
 export function snapshotTranslationSource<T extends TranslationElement>(element: T): SnapshotTranslationSource<T> | null {

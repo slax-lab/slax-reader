@@ -280,21 +280,21 @@ const findQuote = (quote: QuoteData) => (props.detail.pdf ? pdfSelection.value?.
 const translationBody = ref<InstanceType<typeof BookmarkTranslationBody>>()
 
 function translationReadingBlocks(translated = translationVisible.value) {
-  const current = translated ? translationDetail.value : articleDetail.value
+  const current = translated ? translationDetail.value : articleProse.value
   if (!current) return []
   const occurrences = new Map<string, number>()
-  return snapshotTranslationTargets(current).flatMap(node => {
+  return snapshotTranslationTargets(current).flatMap((node, index) => {
     const source = translated ? translationBody.value?.sourceText(node) : node.textContent
     const text = source?.replace(/\s+/gu, ' ').trim()
     if (!text) return []
     const key = `${node.localName}:${text}`
     const occurrence = occurrences.get(key) ?? 0
     occurrences.set(key, occurrence + 1)
-    return [{ node, key, occurrence }]
+    return [{ node, index, key, occurrence }]
   })
 }
 
-function translatedReadingPosition(boundary: number): ReadingAnchor | null {
+function translatedReadingPosition(boundary: number, bodyVersion: string): ReadingAnchor | null {
   const original = articleProse.value
   const translated = translationDetail.value?.querySelector<HTMLElement>(':scope > .html-text')
   if (!translationVisible.value || !original || !translated) return null
@@ -319,9 +319,15 @@ function translatedReadingPosition(boundary: number): ReadingAnchor | null {
   }
   const index = Array.from(original.children).indexOf(topLevel(source.node, original))
   if (index < 0) return null
-  const { top, height } = visibleBlock.getBoundingClientRect()
-  const ratio = height > 0 ? Math.min(1, Math.max(0, (boundary - top) / height)) : 0
-  return { index, ratio, percent: (index + ratio) / original.children.length }
+  const { top, height } = current.node.getBoundingClientRect()
+  const paragraphRatio = Math.min(1, Math.max(0, (boundary - top) / height))
+  const ratio = current.node === visibleBlock ? paragraphRatio : 0
+  return {
+    index,
+    ratio,
+    percent: (index + ratio) / original.children.length,
+    paragraph: { index: source.index, ratio: paragraphRatio, bodyVersion }
+  }
 }
 
 function outlineProse() {

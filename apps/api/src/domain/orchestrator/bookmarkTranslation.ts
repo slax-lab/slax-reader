@@ -2,6 +2,7 @@ import { parseHTML } from 'linkedom'
 import { isPdfContentKey } from '@slax-reader/contracts/pdf'
 import {
   hasSnapshotTranslationProse,
+  hasUncoveredSnapshotProse,
   parseSnapshotTranslation,
   snapshotTranslationSource,
   snapshotTranslationTargets,
@@ -36,11 +37,10 @@ const MAX_BATCH_CHARS = 1800
 const MAX_BATCHES = 24
 const BATCH_CONCURRENCY = 4
 const MAX_ATTEMPT_MS = 12_000
-const MAX_DAILY_RUNS = 10
 
 function buildBatches(root: ParentNode) {
   const batches: Batch[] = []
-  let skippedProse = false
+  let skippedProse = hasUncoveredSnapshotProse(root)
   let pending: Unit[] = []
   let length = 0
   let before = ''
@@ -177,8 +177,6 @@ export class BookmarkTranslationOrchestrator {
       }
       await publish({ type: 'start', language })
       if (signal.aborted) return 'failed'
-      const runs = await this.redis().bookmarkTranslationRuns(userId).incrementWithInitialExpiry(86_400)
-      if (runs > MAX_DAILY_RUNS) return 'rate_limited'
       const units = await this.generate(batches, language, owner.runId, publish, signal)
       if (signal.aborted) return 'failed'
       const failed = units.length < batches.reduce((count, batch) => count + batch.units.length, 0)

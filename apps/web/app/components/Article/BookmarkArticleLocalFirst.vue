@@ -110,7 +110,7 @@ provide(ArticleSelectionAdaptersKey, {
 const inner = ref<InstanceType<typeof BookmarkArticle>>()
 defineExpose({
   revealTranslationMark: (id: string) => inner.value?.revealTranslationMark(id) ?? false,
-  translatedReadingPosition: (boundary: number) => inner.value?.translatedReadingPosition(boundary) ?? null,
+  translatedReadingPosition: (boundary: number, bodyVersion: string) => inner.value?.translatedReadingPosition(boundary, bodyVersion) ?? null,
   outlineProse: () => inner.value?.outlineProse(),
   translationAnchor: () => inner.value?.translationAnchor() ?? null,
   restoreTranslationAnchor: (anchor: ReturnType<InstanceType<typeof BookmarkArticle>['translationAnchor']>) => inner.value?.restoreTranslationAnchor(anchor),

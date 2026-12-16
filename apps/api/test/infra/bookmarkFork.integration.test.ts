@@ -1021,13 +1021,14 @@ describe.runIf(!!url)('Fork publication against PostgreSQL', () => {
     expect((await repo.snapshot(original!.id))?.status).toBe('pending')
   })
 
-  it('removes a translation that commits while permanent bulk deletion waits for the bookmark', async () => {
+  it.each(['bulk', 'single'] as const)('removes a translation that commits while permanent %s deletion waits for the bookmark', async mode => {
     const now = new Date()
     const raw = await client.sr_bookmark.create({
       data: { target_url: `https://deleting.test/${crypto.randomUUID()}`, created_at: now, updated_at: now, published_at: now }
     })
     raws.push(raw.id)
     const relation = await client.sr_user_bookmark.create({ data: { user_id: users[1], bookmark_id: raw.id, updated_at: now } })
+    await client.sr_user_delete_bookmark.create({ data: { user_id: relation.user_id, bookmark_id: raw.id, deleted_at: now } })
     const reachedWrite = Promise.withResolvers<void>()
     const releaseWrite = Promise.withResolvers<void>()
     const paused = client.$extends({
@@ -1046,22 +1047,28 @@ describe.runIf(!!url)('Fork publication against PostgreSQL', () => {
       { id: 'p1', source: 'Saved article', occurrence: 0, text: 'Article enregistré' }
     ])
     await reachedWrite.promise
-    const bookmarks = new BookmarkRepo(() => ({}) as never, () => client)
-    const deleting = bookmarks.batchDeleteBookmarksByIds(users[1], [raw.id])
+    const connectionName = `translation_delete_${relation.id}`
+    const deletionClient = new PrismaClient({ adapter: new PrismaPg({ connectionString: url, application_name: connectionName }) })
+    const bookmarks = new BookmarkRepo(() => ({}) as never, () => deletionClient)
+    const deleting = mode === 'single' ? bookmarks.deleteUserBookmark(relation.bookmark_id, relation.user_id)
+      : bookmarks.batchDeleteBookmarksByIds(relation.user_id, [relation.bookmark_id])
     try {
       await vi.waitFor(async () => {
         const [row] = await client.$queryRaw<{ count: number }[]>`
           SELECT count(*)::int AS count
           FROM pg_stat_activity
-          WHERE datname = current_database() AND wait_event_type = 'Lock' AND query LIKE '%sr_user_bookmark%'
+          WHERE application_name = ${connectionName} AND wait_event_type = 'Lock'
+            AND query LIKE 'DELETE FROM %."sr_user_bookmark" WHERE%'
         `
         expect(row?.count).toBeGreaterThan(0)
       }, { timeout: 3000 })
     } finally {
       releaseWrite.resolve()
-      await Promise.all([saving, deleting])
+      await Promise.all([saving, deleting]).finally(() => deletionClient.$disconnect())
     }
     expect(await saving).toBe(true)
+    if (mode === 'single') expect(await deleting).toBeNull()
+    expect(await client.sr_user_bookmark.findUnique({ where: { id: relation.id } })).toBeNull()
     expect(await new BookmarkTranslationRepo(() => client).find(key)).toBeUndefined()
   })
 })

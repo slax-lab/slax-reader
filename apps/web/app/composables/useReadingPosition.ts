@@ -2,6 +2,7 @@ import { onBeforeUnmount, onMounted } from 'vue'
 
 import type { ReaderNavigation } from '~/utils/readerStartup'
 
+import { snapshotTranslationTargets } from '@slax-reader/contracts/bookmark-translation'
 import { useEventListener, useThrottleFn } from '@vueuse/core'
 
 const TOP_DEAD_ZONE = 240
@@ -11,6 +12,7 @@ export interface ReadingAnchor {
   index: number
   ratio: number
   percent: number
+  paragraph?: { index: number; ratio: number; bodyVersion: string }
 }
 
 interface ReadingPositionOptions {
@@ -18,6 +20,7 @@ interface ReadingPositionOptions {
   enabled?: () => boolean
   ready?: () => boolean
   skipRestore?: () => boolean
+  bodyVersion?: () => string | undefined
   captureOverride?: (headerOffset: number) => ReadingAnchor | null | undefined
   load: () => Promise<ReadingAnchor | null>
   save: (anchor: ReadingAnchor) => Promise<unknown> | void
@@ -87,6 +90,14 @@ export function useReadingPosition(uuid: string, options: ReadingPositionOptions
   const computeTarget = (saved: ReadingAnchor): number => {
     const headerOffset = getHeaderOffset()
     const container = document.querySelector<HTMLElement>(HTML_TEXT_SELECTOR)
+    const paragraph = saved.paragraph
+    if (container && paragraph && paragraph.bodyVersion === options.bodyVersion?.()) {
+      const target = snapshotTranslationTargets(container)[paragraph.index]
+      if (target instanceof HTMLElement && target.offsetHeight > 0) {
+        const top = target.getBoundingClientRect().top + window.scrollY
+        return Math.max(0, top + paragraph.ratio * target.offsetHeight - headerOffset)
+      }
+    }
     const el = saved.index >= 0 ? (container?.children[saved.index] as HTMLElement | undefined) : undefined
     if (el) {
       const top = el.getBoundingClientRect().top + window.scrollY

@@ -38,3 +38,5 @@ On 2026-12-15, the requester accepted the implemented Copy and Chat flow, then a
 After reviewing the revised header, the requester asked for a warm accent on the non-Pro translation icon, the Pro name on the paid card, and an explicit AI translation benefit in the existing subscription dialog.
 
 The requester approved the PR #838 review fixes in conversation. The reader will preserve the existing modes, annotations, and selection actions while fixing progress, outline navigation, source formatting, and language changes during retry. The API will distinguish unsupported prose from complete results, bound stream cleanup to the run lifetime, and verify the existing PostgreSQL deletion paths.
+
+After the second review, the requester approved withdrawing the ten-run account allowance, correcting nested prose coverage and exact paragraph restore, and verifying concurrent translation writes with single permanent deletion. They requested a local acceptance preview before updating PR #838.

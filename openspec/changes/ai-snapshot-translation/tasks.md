@@ -20,3 +20,10 @@
 - [x] 3.1 Fix stream lifetime, intentionally omitted prose reporting, and language handling.
 - [x] 3.2 Fix translated reading progress, outline targets, article formatting, and retry state.
 - [x] 3.3 Verify rendering, permanent deletion, bounded retry, and cache behavior, and record the results.
+
+## 4. Second review follow-up
+
+- [x] 4.1 Remove the fresh-run allowance and keep overlap protection and bounded retries.
+- [x] 4.2 Classify untranslated prose on a nested parent as incomplete before cache persistence.
+- [x] 4.3 Save the exact original paragraph before teardown and restore it after reopening.
+- [x] 4.4 Exercise single permanent deletion during a translation write and prepare the running acceptance preview.

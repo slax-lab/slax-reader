@@ -179,6 +179,7 @@ export const local_reading_state = new Table(
     anchor_index: column.integer,
     anchor_ratio: column.real,
     percent: column.real,
+    paragraph_anchor: column.text,
     updated_at: column.text
   },
   { localOnly: true }

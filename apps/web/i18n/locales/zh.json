@@ -1751,7 +1751,6 @@
     "unavailable": "当前快照暂不可翻译。",
     "article_limit": "这篇快照太长，超出了翻译上限。",
     "unsupported_prose": "暂不支持翻译这篇快照的正文格式。",
-    "rate_limited": "已达到每日翻译上限，请稍后再试。",
     "stale": "快照内容已更新。",
     "retry": "重试翻译",
     "refresh": "重新加载快照"

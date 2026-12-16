@@ -12,7 +12,7 @@ const nested = '<p>Read ⟦A3⟧ and <a href="https://example.com/private-path">
 const padding = 'Paragraph text with sample terminology. '.repeat(33)
 const body = [nested, ...Array.from({ length: 3 }, (_, i) => `<p>Batch ${i + 2}. ${padding}</p>`)].join('')
 
-function fixture({ failAlways = false, stale = false, owner = 1, pro = true, html = body, target = 'https://example.com/post', language = 'zh-CN', runs = 1 } = {}) {
+function fixture({ failAlways = false, stale = false, owner = 1, pro = true, html = body, target = 'https://example.com/post', language = 'zh-CN' } = {}) {
   const counts = new Map<string, number>()
   const order: string[] = []
   const stream: BookmarkTranslationEvent[] = []
@@ -58,7 +58,6 @@ function fixture({ failAlways = false, stale = false, owner = 1, pro = true, htm
     })
   }
   const lock = { setIfAbsent: vi.fn(async () => true), deleteIfUnchanged: vi.fn(async () => true) }
-  const incrementWithInitialExpiry = vi.fn(async () => runs)
   const service = new BookmarkTranslationOrchestrator(
     { getUserBookmarkByUId: lookup } as never,
     repo as never,
@@ -66,7 +65,7 @@ function fixture({ failAlways = false, stale = false, owner = 1, pro = true, htm
       headBookmarkBody: async () => ({ size: html.length, etag: 'fixture-etag', version: stale ? 'version-2' : 'version-1' }),
       getBookmarkBody: async () => ({ version: 'version-1', text: async () => html, body: new ReadableStream() })
     })) as never,
-    (() => ({ bookmarkTranslationLock: () => lock, bookmarkTranslationRuns: () => ({ incrementWithInitialExpiry }) })) as never,
+    (() => ({ bookmarkTranslationLock: () => lock })) as never,
     model as never,
     {
       getUserInfo: async () => ({
@@ -90,7 +89,7 @@ function fixture({ failAlways = false, stale = false, owner = 1, pro = true, htm
       },
       new AbortController().signal
     )
-  return { run, stream, order, repo, model, service, ctx, background, lock, incrementWithInitialExpiry }
+  return { run, stream, order, repo, model, service, ctx, background, lock }
 }
 
 function requestTranslation(service: BookmarkTranslationOrchestrator, ctx: ContextManager, signal?: AbortSignal) {
@@ -125,7 +124,6 @@ describe('BookmarkTranslationOrchestrator', () => {
     )
     await f.run()
     expect(f.order).toHaveLength(4)
-    expect(f.incrementWithInitialExpiry).toHaveBeenCalledExactlyOnceWith(86_400)
     expect(f.stream.at(-1)).toEqual({ type: 'done', status: 'complete' })
   })
 
@@ -178,24 +176,39 @@ describe('BookmarkTranslationOrchestrator', () => {
     expect(f.repo.save).toHaveBeenCalledTimes(complete ? 1 : 0)
   })
 
+  it.each([
+    ['Parent text', false, ['Child text']],
+    ['<strong>Parent text</strong>', false, ['Child text']],
+    ['', true, ['Child text']],
+    ['<span hidden>Hidden text</span><code>Protected code</code>', true, ['Child text']],
+    ['<p>Wrapped parent text</p>', true, ['Wrapped parent text', 'Child text']]
+  ] as const)('classifies nested list coverage for %s', async (parentText, complete, sources) => {
+    const f = fixture({ html: `<ul><li>${parentText}<ul><li>Child text</li></ul></li></ul>` })
+    await f.run()
+    expect(f.stream.find(event => event.type === 'batch')).toMatchObject({ units: sources.map(source => ({ source })) })
+    expect(f.stream.at(-1)).toEqual(complete
+      ? { type: 'done', status: 'complete' }
+      : { type: 'done', status: 'partial', reason: 'unsupported_prose', retryable: false })
+    expect(f.repo.save).toHaveBeenCalledTimes(complete ? 1 : 0)
+  })
+
   it('reports the whole article limit without starting a model run', async () => {
     const f = fixture({ html: '<p>' + 'a'.repeat(1800) + '</p>' + `<p>${'b'.repeat(1800)}</p>`.repeat(24) })
     await f.run()
     expect(f.stream).toEqual([{ type: 'done', status: 'unavailable', reason: 'article_limit' }])
-    expect(f.incrementWithInitialExpiry).not.toHaveBeenCalled()
     expect(f.model.chat).not.toHaveBeenCalled()
   })
 
-  it('stops fresh runs at the account quota and leaves duplicate requests outside that quota', async () => {
-    const f = fixture({ runs: 11 })
+  it('rejects overlapping work and allows later runs for incomplete translations', async () => {
+    const f = fixture({ html: '<ul><li>Parent text<ul><li>Child text</li></ul></li></ul>' })
     f.lock.setIfAbsent.mockResolvedValueOnce(false)
     await f.run()
     expect(f.stream.at(-1)).toEqual({ type: 'done', status: 'busy' })
-    expect(f.incrementWithInitialExpiry).not.toHaveBeenCalled()
-    await f.run()
-    expect(f.stream.at(-1)).toEqual({ type: 'done', status: 'rate_limited' })
     expect(f.model.chat).not.toHaveBeenCalled()
-    expect(f.lock.deleteIfUnchanged).toHaveBeenCalledOnce()
+    for (let run = 0; run < 11; run++) await f.run()
+    expect(f.stream.filter(event => event.type === 'done' && event.status === 'partial')).toHaveLength(11)
+    expect(f.model.chat).toHaveBeenCalledTimes(11)
+    expect(f.lock.deleteIfUnchanged).toHaveBeenCalledTimes(11)
   })
 
   it('returns private NDJSON and defers resource cleanup until the stream has drained', async () => {

@@ -83,6 +83,12 @@ Slax Reader SHALL publish only validated batches, retry only batches still faili
 - **THEN** the reader SHALL keep the unprocessed prose in its original form and indicate that the result is incomplete
 - **AND** the service SHALL skip complete-cache persistence and SHALL NOT suggest retrying unless a sent batch failed
 
+#### Scenario: A nested list item contains its own unsupported prose
+
+- **WHEN** a parent list item's own prose stays untranslated while its child items receive translations
+- **THEN** the reader SHALL show the parent prose in the original language and report a partial translation
+- **AND** the service SHALL keep the result outside the complete translation cache
+
 #### Scenario: Retry after changing the AI response language
 
 - **WHEN** the server confirms a different target language for a retry
@@ -90,16 +96,11 @@ Slax Reader SHALL publish only validated batches, retry only batches still faili
 
 #### Scenario: Resume ordinary reading after using a translated layout
 
-- **WHEN** the reader exits a translated layout and reopens the snapshot
-- **THEN** saved reading progress SHALL resolve in the original article layout
+- **WHEN** the reader leaves a translated layout and reopens the same snapshot body
+- **THEN** saved reading progress SHALL resolve at the corresponding original paragraph even when several paragraphs share one top-level container
 
 #### Scenario: Follow an outline reference from a translated layout
 
 - **WHEN** the reader selects an AI outline reference
 - **THEN** the reader SHALL locate visible original text
 - **AND** the reader SHALL be able to resume the prior translated layout when the jump opens Original
-
-#### Scenario: Open a translation after reaching the fresh-run limit
-
-- **WHEN** a reader has started ten new translation runs within the current 24-hour allowance window
-- **THEN** the service SHALL defer new runs and SHALL still serve eligible cached translations

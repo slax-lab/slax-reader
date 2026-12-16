@@ -531,11 +531,6 @@ if (import.meta.client) watch(accountGeneration, () => {
   stopWaitingForLocalRow = null
   if (!recoveringSession.value && navigator.onLine) void refreshContent().then(() => initializeClientDetail(false)).catch(() => {})
 }, { flush: 'sync' })
-onBeforeUnmount(() => {
-  clearContent()
-  clearNuxtState(`snapshot-rejected-session-${uuid}`)
-})
-
 const forkCardHeight = ref(0)
 const forkReadingHeight = ref(0)
 
@@ -549,12 +544,21 @@ const readingPosition = useReadingPosition(uuid, {
   enabled: () => localFirst.value && !detail.value?.pdf,
   ready: () => localReady.value && positionReady.value,
   skipRestore: () => !!route.query.highlight || !!route.hash,
-  captureOverride: headerOffset => translationMode.value !== 'original' && translationUnits.value.size
-    ? bookmarkArticle.value?.translatedReadingPosition(headerOffset) ?? null
-    : undefined,
-  load: () => local.value?.getReadingPosition(uuid).then(r => (r ? { index: r.anchor_index, ratio: r.anchor_ratio, percent: r.percent } : null)) ?? Promise.resolve(null),
+  bodyVersion: () => pageData.value?.bodyVersion,
+  captureOverride: headerOffset => {
+    if (translationMode.value === 'original' || !translationUnits.value.size) return undefined
+    const version = translationInput.value?.body_version
+    return version ? bookmarkArticle.value?.translatedReadingPosition(headerOffset, version) ?? null : null
+  },
+  load: () => local.value?.getReadingPosition(uuid) ?? Promise.resolve(null),
   save: anchor => local.value?.setReadingPosition(uuid, anchor),
   clear: () => local.value?.clearReadingPosition(uuid)
+})
+
+// Record the visible reading position before resetting the translation and removing its content.
+onBeforeUnmount(() => {
+  clearContent()
+  clearNuxtState(`snapshot-rejected-session-${uuid}`)
 })
 
 // A late switch keeps REST marks until local rows cover them, or until the reader edits marks on this page.
