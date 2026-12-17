@@ -34,4 +34,4 @@ On 2026-12-17 the change requester reviewed the implemented Popup states, reques
 
 ## Sequencing
 
-`unify-extension-pdf-popup` is merged on `dev` but still active and carries a delta for the same `extension-action-popup` capability. Archive it before this change so the `View details` to `Open snapshot` update applies after the PDF delta.
+`unify-extension-pdf-popup` is merged on `dev` but still active and carries a delta for the same `extension-action-popup` capability. Archive it before this change. This change's delta also modifies the PDF requirement to replace `View details` with `Open snapshot` and `Saved` with `Already saved`, so that update applies after the PDF delta.

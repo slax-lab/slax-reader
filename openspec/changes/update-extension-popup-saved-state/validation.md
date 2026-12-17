@@ -6,7 +6,7 @@
 - `pnpm --filter @apps/slax-reader-extensions build` passed for Chrome MV3.
 - `pnpm --filter @apps/slax-reader-extensions test` passed: 33 files, 178 tests.
 - `pnpm exec eslint src/entrypoints/popup/ActionPopup.vue src/entrypoints/popup/NotificationText.vue` passed.
-- `pnpm exec openspec validate update-extension-popup-saved-state --type change --strict` passed.
+- `pnpm exec openspec validate update-extension-popup-saved-state --type change --strict` passed. The PDF requirement MODIFIED delta is intentionally ordered to apply after `unify-extension-pdf-popup` is archived.
 
 ## Running environment
 
