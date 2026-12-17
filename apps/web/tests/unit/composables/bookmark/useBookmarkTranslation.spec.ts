@@ -1,16 +1,18 @@
 import { computed, effectScope } from 'vue'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 
 import type { BookmarkTranslationEvent } from '@slax-reader/contracts/bookmark-translation'
 import { useBookmarkTranslation } from '~/composables/bookmark/useBookmarkTranslation'
-import { expect, it, vi } from 'vitest'
 
 const stream = vi.hoisted(() => vi.fn())
 vi.mock('~/utils/request', () => ({ request: () => ({ stream }) }))
 
-const language = 'zh-CN'
+const language = 'zh-Hans'
 const start = { type: 'start', language } as const
-const done = { type: 'done', status: 'partial' } as const
-const unit = { id: 'p1', source: 'Saved paragraph.', occurrence: 0, text: '已保存的段落。' }
+const complete = { type: 'done', status: 'complete' } as const
+const first = { id: 'p1', source: 'Saved paragraph.', occurrence: 0, markers: [] }
+const later = { id: 'p2', source: 'Later paragraph.', occurrence: 0, markers: [] }
+const echo = (unit: typeof first, text: string) => ({ type: 'batch', language, units: [{ ...unit, text }] }) as const
 
 function reply(...events: BookmarkTranslationEvent[]) {
   stream.mockResolvedValueOnce(async (receive: (text: string, done: boolean) => void) => {
@@ -19,41 +21,54 @@ function reply(...events: BookmarkTranslationEvent[]) {
   })
 }
 
-it('replaces stale IDs when the same language resumes with a new unit mapping', async () => {
+function fixture() {
   const scope = effectScope()
   const translation = scope.run(() => useBookmarkTranslation(computed(() => ({ bookmark_uid: 'test-bookmark', body_version: 'v1' }))))!
-  try {
-    reply(start, { type: 'batch', language, units: [unit] }, done)
-    await translation.start()
-    expect([...translation.units.value.keys()]).toEqual(['p1'])
+  const nodes = [first, later].map((unit, index) => {
+    const node = document.createElement('p')
+    document.body.appendChild(node)
+    const bounds = vi.spyOn(node, 'getBoundingClientRect').mockReturnValue({ top: 100 + index * 100, bottom: 150 + index * 100, height: 50, width: 150 } as DOMRect)
+    return { node, unit, bounds, hints: [] }
+  })
+  translation.selectLanguage(language)
+  translation.mode.value = 'bilingual'
+  return { ...translation, nodes, stop: () => { scope.stop(); nodes.forEach(({ node }) => node.remove()) } }
+}
 
-    reply(start,
-      { type: 'batch', language, units: [{ ...unit, id: 'p2' }] },
-      { type: 'batch', language, units: [{ ...unit, id: 'p3', source: 'New paragraph.' }] },
-      { type: 'done', status: 'complete' })
-    await translation.start()
-    expect([...translation.units.value.keys()]).toEqual(['p2', 'p3'])
-    expect(translation.status.value).toBe('complete')
-  } finally {
-    scope.stop()
-  }
+beforeEach(() => { vi.useFakeTimers(); stream.mockReset() })
+afterEach(() => vi.useRealTimers())
+
+it('sends visible missing units and keeps earlier results on scroll back', async () => {
+  const view = fixture()
+  try {
+    view.nodes[1]!.bounds.mockReturnValueOnce({ top: window.innerHeight + 10, bottom: window.innerHeight + 50, height: 40, width: 100 } as DOMRect)
+    reply(start, echo(first, '已保存的段落。'), complete)
+    view.setVisible(view.nodes)
+    await vi.advanceTimersByTimeAsync(65)
+    expect(stream.mock.calls[0][0].body.units.map(({ id }: { id: string }) => id)).toEqual(['p1'])
+
+    reply(start, echo(later, '后面的段落。'), complete)
+    view.setVisible([view.nodes[1]!])
+    await vi.advanceTimersByTimeAsync(65)
+    expect([...view.units.value.keys()]).toEqual(['p1', 'p2'])
+
+    view.setVisible([view.nodes[0]!])
+    await vi.advanceTimersByTimeAsync(65)
+    expect(stream).toHaveBeenCalledTimes(2)
+  } finally { view.stop() }
 })
 
-it('returns to Original and removes previous units when the snapshot already matches the target language', async () => {
-  const scope = effectScope()
-  const translation = scope.run(() => useBookmarkTranslation(computed(() => ({ bookmark_uid: 'test-bookmark', body_version: 'v1' }))))!
+it('retains a successful paragraph after a partial response and retries only the missing paragraph', async () => {
+  const view = fixture()
   try {
-    reply(start, { type: 'batch', language, units: [unit] }, done)
-    await translation.start()
-    translation.mode.value = 'bilingual'
-
-    const alreadySame = { type: 'done', status: 'complete', reason: 'same_language' } as const
-    reply(start, alreadySame)
-    await translation.start()
-    expect(translation.completion.value).toEqual(alreadySame)
-    expect(translation.units.value.size).toBe(0)
-    expect(translation.mode.value).toBe('original')
-  } finally {
-    scope.stop()
-  }
+    reply(start, echo(first, '已保存的段落。'), { type: 'done', status: 'partial', failed_ids: ['p2'] })
+    view.setVisible(view.nodes)
+    await vi.advanceTimersByTimeAsync(65)
+    expect(view.paragraphs.value.get('p2')).toBe('failed')
+    reply(start, echo(later, '后面的段落。'), complete)
+    view.retry('p2')
+    await vi.advanceTimersByTimeAsync(65)
+    expect(stream.mock.calls[1][0].body.units.map(({ id }: { id: string }) => id)).toEqual(['p2'])
+    expect(view.units.value.size).toBe(2)
+  } finally { view.stop() }
 })

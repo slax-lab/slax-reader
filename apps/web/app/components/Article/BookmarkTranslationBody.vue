@@ -13,10 +13,13 @@ import { clearTranslationHighlights, projectTranslationHighlights, translationHi
 import {
   type BookmarkTranslationUnit,
   parseSnapshotTranslation,
+  SNAPSHOT_TRANSLATION_MAX_CHARS,
+  SNAPSHOT_TRANSLATION_MAX_CONTEXT,
+  snapshotTranslationMarkers,
   type SnapshotTranslationSource,
   snapshotTranslationSource,
-  snapshotTranslationTargets
-} from '@slax-reader/contracts/bookmark-translation'
+  snapshotTranslationTargets} from '@slax-reader/contracts/bookmark-translation'
+import { type BookmarkTranslationParagraphStatus, type BookmarkTranslationTarget,isVisibleTranslationTarget } from '~/composables/bookmark/useBookmarkTranslation'
 
 const props = defineProps<{
   html: string
@@ -24,17 +27,18 @@ const props = defineProps<{
   units: ReadonlyMap<string, BookmarkTranslationUnit>
   targetUrl: string
   visible: boolean
-  bilingual: boolean
+  paragraphs?: ReadonlyMap<string, BookmarkTranslationParagraphStatus>
   originalProse?: HTMLElement
   highlightLabel?: string
+  loadingLabel?: string
+  retryLabel?: string
 }>()
-const emit = defineEmits<{ matched: [count: number]; openMark: [id: string] }>()
+const emit = defineEmits<{ visibleTargets: [targets: BookmarkTranslationTarget[]]; retry: [id: string]; openMark: [id: string] }>()
 const body = ref<HTMLElement>()
 const idPrefix = `translation-${useId()}-`
 const presentationFlags = `template.${PRELINE_FLAG_CLASS}, template.${BLANK_FLAG_CLASS}`
-type Target = { node: Element; source: SnapshotTranslationSource<Element>; applied?: string; sourceCopy?: HTMLElement }
-const targets = new Map<string, Target[]>()
-const originalChildren = new Map<Target, ChildNode[]>()
+type Target = BookmarkTranslationTarget & { source: SnapshotTranslationSource<Element>; sourceCopy: HTMLElement; output: HTMLElement; applied?: string }
+const targets: Target[] = []
 const sourceText = new WeakMap<Element, string>()
 const highlightProjection = { rows: new WeakMap<Element, string>(), marks: new WeakMap<Element, string>() }
 let held: DocumentFragment | undefined
@@ -55,8 +59,7 @@ watch([body, () => props.html], ([root, html]) => {
   container.appendChild(prose)
   prose.appendChild(held)
   root.replaceChildren()
-  targets.clear()
-  originalChildren.clear()
+  targets.length = 0
   prose.querySelectorAll(`script, ${presentationFlags}`).forEach(node => node.remove())
   new ClassIsolationProcessor().process({ container })
   const ids = new Set<string>()
@@ -83,35 +86,50 @@ watch([body, () => props.html], ([root, html]) => {
     anchor.target = '_blank'
     anchor.rel = 'noopener noreferrer'
   }
-  for (const node of snapshotTranslationTargets(prose)) {
+  const occurrences = new Map<string, number>()
+  const nodes = snapshotTranslationTargets<Element>(prose)
+  const extracted = nodes.map(node => {
     sourceText.set(node, node.textContent ?? '')
-    const source = snapshotTranslationSource(node)
-    if (!source) continue
-    const sameSource = targets.get(source.source)
-    if (sameSource) sameSource.push({ node, source })
-    else targets.set(source.source, [{ node, source }])
-  }
-  // Match the original text before adding reader-owned presentation markers.
+    return snapshotTranslationSource(node)
+  })
   new BlankMarkProcessor().process({ container })
   new PreLineProcessor().process({ container })
+  for (const [index, node] of nodes.entries()) {
+    const source = extracted[index]
+    if (!source) continue
+    const occurrence = occurrences.get(source.source) ?? 0
+    occurrences.set(source.source, occurrence + 1)
+    const sourceCopy = document.createElement('span')
+    sourceCopy.className = 'translation-source'
+    const output = document.createElement('span')
+    output.className = 'translation-output'
+    const hints = [node.closest('[lang]')?.getAttribute('lang') ?? '']
+    for (const marker of source.markers.values()) {
+      if (marker.kind === 'open') hints.push(marker.node.getAttribute('lang') ?? '')
+    }
+    for (const child of Array.from(node.childNodes)) {
+      if (!(child instanceof Element && child.matches(presentationFlags))) sourceCopy.appendChild(child)
+    }
+    node.appendChild(sourceCopy)
+    node.appendChild(output)
+    targets.push({
+      node, source, sourceCopy, output, hints,
+      unit: {
+        id: `p${index + 1}`, source: source.source, occurrence, markers: snapshotTranslationMarkers(source),
+        before: extracted[index - 1]?.source.slice(-SNAPSHOT_TRANSLATION_MAX_CONTEXT),
+        after: extracted[index + 1]?.source.slice(0, SNAPSHOT_TRANSLATION_MAX_CONTEXT)
+      }
+    })
+  }
   for (const child of Array.from(prose.childNodes)) held.appendChild(child)
   apply()
   display()
+  observeTargets()
 }, { flush: 'post' })
 
-watch(() => props.units, apply, { flush: 'post' })
-watch(() => props.visible, display, { flush: 'post' })
-watch(() => props.bilingual, () => {
-  if (!props.bilingual) {
-    if (body.value) clearTranslationHighlights(body.value, highlightProjection.marks)
-    if (held) clearTranslationHighlights(held, highlightProjection.marks)
-    highlightProjection.rows = new WeakMap()
-  }
-  for (const matches of targets.values()) for (const target of matches) showSource(target)
-  refreshHighlights()
-}, { flush: 'post' })
-
-watch([() => props.originalProse, () => props.visible && props.bilingual], ([original, active], _, onCleanup) => {
+watch([() => props.units, () => props.paragraphs, () => props.language], apply, { flush: 'post' })
+watch(() => props.visible, () => { display(); observeTargets() }, { flush: 'post' })
+watch([() => props.originalProse, () => props.visible], ([original, active], _, onCleanup) => {
   if (!original || !active) return
   const observer = new MutationObserver(refreshHighlights)
   observer.observe(original, { childList: true, subtree: true, attributes: true, attributeFilter: ['data-uuid', 'class'] })
@@ -119,14 +137,29 @@ watch([() => props.originalProse, () => props.visible && props.bilingual], ([ori
   refreshHighlights()
 }, { flush: 'post', immediate: true })
 
+let viewportObserver: IntersectionObserver | undefined
+
+function observeTargets() {
+  viewportObserver?.disconnect()
+  if (!props.visible || typeof IntersectionObserver === 'undefined') return
+  const eligible = targets.filter(target => target.unit.source.length <= SNAPSHOT_TRANSLATION_MAX_CHARS)
+  const boundary = Math.max(0, Math.round(document.querySelector('.snapshot-topbar')?.getBoundingClientRect().bottom ?? 0))
+  const notify = () => emit('visibleTargets', eligible.filter(target => isVisibleTranslationTarget(target.sourceCopy)).map(target => ({ ...target, node: target.sourceCopy })))
+  viewportObserver = new IntersectionObserver(notify, { rootMargin: `-${boundary}px 0px 0px`, threshold: [0, 0.05] })
+  for (const target of eligible) viewportObserver.observe(target.sourceCopy)
+  notify()
+}
+
+onScopeDispose(() => viewportObserver?.disconnect())
+
 function refreshHighlights() {
-  if (!body.value || !props.originalProse || !props.visible || !props.bilingual || !props.highlightLabel) return
+  if (!body.value || !props.originalProse || !props.visible || !props.highlightLabel) return
   projectTranslationHighlights(props.originalProse, body.value, sourceText, highlightProjection, props.highlightLabel)
 }
 
 function clickedMarkId(event: Event) {
   const target = event.target
-  if (!props.bilingual || !(target instanceof Element)) return
+  if (!(target instanceof Element)) return
   const mark = target.closest('[data-translation-mark]')
   if (mark) return highlightProjection.marks.get(mark)
 }
@@ -148,7 +181,7 @@ function onMarkKey(event: KeyboardEvent) {
 
 let flashed: HTMLElement[] = []
 function revealMark(id: string) {
-  if (!props.visible || !props.bilingual || !body.value) return false
+  if (!props.visible || !body.value) return false
   const marks = translationHighlightNodes(body.value, id, highlightProjection.marks)
   if (!marks.length) return false
   clearTimeout(highlightTimer)
@@ -163,13 +196,42 @@ function revealMark(id: string) {
   return true
 }
 
-defineExpose({ sourceText: (node: Element) => sourceText.get(node), revealMark })
+function resolveSourceRange(range: Range) {
+  const original = props.originalProse
+  if (!original) return
+  const target = targets.find(({ sourceCopy }) => sourceCopy.contains(range.startContainer) && sourceCopy.contains(range.endContainer))
+  if (!target) return
+  const text = sourceText.get(target.node)
+  const sameText = (node: Element, value: string | null | undefined) => node.localName === target.node.localName && value === text
+  const sourceMatches = snapshotTranslationTargets(original).filter(node => sameText(node, node.textContent))
+  const targetMatches = targets.filter(entry => sameText(entry.node, sourceText.get(entry.node)))
+  const source = sourceMatches[targetMatches.indexOf(target)]
+  if (!source || sourceMatches.length !== targetMatches.length || target.sourceCopy.textContent !== text) return
 
-function showSource(target: Target) {
-  if (!target.sourceCopy) return
-  if (props.bilingual) target.node.insertBefore(target.sourceCopy, target.node.firstChild)
-  else target.sourceCopy.remove()
+  const prefix = document.createRange()
+  prefix.selectNodeContents(target.sourceCopy)
+  prefix.setEnd(range.startContainer, range.startOffset)
+  const start = prefix.toString().length
+  const end = start + range.toString().length
+  const walker = document.createTreeWalker(source, NodeFilter.SHOW_TEXT)
+  const mapped = document.createRange()
+  let consumed = 0
+  let began = false
+  for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+    const next = consumed + (node as Text).length
+    if (!began && start < next) {
+      mapped.setStart(node, start - consumed)
+      began = true
+    }
+    if (began && end <= next) {
+      mapped.setEnd(node, end - consumed)
+      return mapped.toString() === range.toString() ? mapped : undefined
+    }
+    consumed = next
+  }
 }
+
+defineExpose({ sourceText: (node: Element) => sourceText.get(node), revealMark, resolveSourceRange })
 
 function display() {
   const root = body.value
@@ -186,75 +248,96 @@ function display() {
 }
 
 function apply() {
-  // A matched paragraph may keep the source DOM when the model echoed it exactly.
-  const matched = new Map<Target, boolean>()
-  for (const unit of props.units.values()) {
-    // Match content as well as its occurrence, so one parser repair cannot shift later paragraphs.
-    const target = targets.get(unit.source)?.[unit.occurrence]
-    if (!target) continue
-    if (unit.text === target.source.source) {
-      matched.set(target, false)
-      continue
-    }
-    if (target.applied === unit.text) {
-      matched.set(target, true)
-      continue
-    }
-    const tokens = parseSnapshotTranslation(target.source, unit.text)
-    if (!tokens) continue
-    const flags = Array.from(target.node.children).filter(child => child.matches(presentationFlags))
-    if (!target.sourceCopy) {
-      clearTranslationHighlights(target.node, highlightProjection.marks)
-      highlightProjection.rows.delete(target.node)
-      const sourceCopy = document.createElement('span')
-      sourceCopy.className = 'translation-source'
-      const children = Array.from(target.node.childNodes)
-      originalChildren.set(target, children)
-      for (const child of children) {
-        if (!(child instanceof Element && child.matches(presentationFlags))) sourceCopy.appendChild(child.cloneNode(true))
+  const boundary = document.querySelector('.snapshot-topbar')?.getBoundingClientRect().bottom ?? 0
+  const anchor = props.visible ? targets.find(({ sourceCopy }) => isVisibleTranslationTarget(sourceCopy))?.sourceCopy : undefined
+  const anchorTop = anchor?.getBoundingClientRect().top
+  const bySource = new Map(Array.from(props.units.values(), unit => [JSON.stringify([unit.source, unit.occurrence]), unit]))
+  for (const target of targets) {
+    const unit = bySource.get(JSON.stringify([target.unit.source, target.unit.occurrence]))
+    const text = unit && unit.text !== target.source.source ? unit.text : undefined
+    const progress = props.paragraphs?.get(target.unit.id)
+    const signature = JSON.stringify([props.language, text, progress])
+    if (target.applied === signature) continue
+    target.applied = signature
+    target.output.replaceChildren()
+    if (text) {
+      const tokens = parseSnapshotTranslation(target.source, text)
+      if (!tokens) continue
+      const translation = document.createElement('span')
+      translation.dataset.translationText = ''
+      translation.lang = props.language
+      const parents: Element[] = [translation]
+      for (const token of tokens) {
+        const parent = parents[parents.length - 1]!
+        if (typeof token === 'string' || token.kind === 'literal') {
+          parent.appendChild(document.createTextNode(typeof token === 'string' ? token : token.text))
+        } else if (token.kind === 'close') {
+          parents.pop()
+        } else {
+          const node = token.node.cloneNode(token.kind === 'keep') as Element
+          node.removeAttribute('id')
+          parent.appendChild(node)
+          if (token.kind === 'open') parents.push(node)
+        }
       }
-      for (const node of sourceCopy.querySelectorAll('[id]')) node.removeAttribute('id')
-      target.sourceCopy = sourceCopy
+      target.output.appendChild(translation)
+    } else if (progress === 'loading') {
+      const indicator = document.createElement('span')
+      indicator.className = 'translation-pending'
+      indicator.setAttribute('role', 'status')
+      const spinner = document.createElement('span')
+      spinner.className = 'i-svg-spinners:90-ring'
+      spinner.setAttribute('aria-hidden', 'true')
+      indicator.appendChild(spinner)
+      indicator.appendChild(document.createTextNode(props.loadingLabel ?? ''))
+      target.output.appendChild(indicator)
+    } else if (progress === 'failed') {
+      const button = document.createElement('button')
+      button.className = 'translation-retry'
+      button.type = 'button'
+      button.textContent = props.retryLabel ?? ''
+      button.addEventListener('click', () => emit('retry', target.unit.id))
+      target.output.appendChild(button)
     }
-    const translation = document.createElement('span')
-    translation.dataset.translationText = ''
-    translation.lang = props.language
-    const parents: Element[] = [translation]
-    for (const token of tokens) {
-      const parent = parents[parents.length - 1]!
-      if (typeof token === 'string' || token.kind === 'literal') {
-        parent.appendChild(document.createTextNode(typeof token === 'string' ? token : token.text))
-      } else if (token.kind === 'close') {
-        parents.pop()
-      } else {
-        const node = token.node.cloneNode(token.kind === 'keep') as Element
-        parent.appendChild(node)
-        if (token.kind === 'open') parents.push(node)
-      }
-    }
-    target.node.replaceChildren(translation, ...flags)
-    showSource(target)
-    target.applied = unit.text
-    matched.set(target, true)
   }
-  for (const [target, children] of originalChildren) {
-    if (matched.get(target)) continue
-    target.node.replaceChildren(...children)
-    target.applied = undefined
-    target.sourceCopy = undefined
-    originalChildren.delete(target)
+  if (anchor && anchorTop !== undefined && anchor.getBoundingClientRect().bottom > boundary) {
+    const delta = anchor.getBoundingClientRect().top - anchorTop
+    if (delta) window.scrollBy({ top: delta, behavior: 'instant' })
   }
-  emit('matched', matched.size)
   refreshHighlights()
 }
 </script>
 
 <style scoped>
-.article-body .html-text :deep(.translation-source) {
+.html-text :deep(.translation-source) {
   display: block;
-  margin-block-end: 0.35em;
   line-height: inherit;
   overflow-wrap: anywhere;
+}
+@media (prefers-reduced-motion: reduce) {
+  .html-text :deep(.translation-pending > span) { animation: none; }
+}
+.html-text :deep(.translation-output:not(:empty)) {
+  display: block;
+  margin-block-start: 0.35em;
+  overflow-anchor: none;
+}
+.html-text :deep(.translation-pending),
+.html-text :deep(.translation-retry) {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4em;
+  font: var(--slax-font-size-sm, 13px)/1.5 var(--slax-font-sans);
+  color: var(--slax-accent);
+}
+.html-text :deep(.translation-retry) {
+  background: transparent;
+  border: 0;
+  cursor: pointer;
+  padding: 0;
+}
+:global([data-slax-theme='eink'] .translation-pending .i-svg-spinners\:90-ring) {
+  animation: none;
 }
 .html-text :deep(.translation-mark[role='button']) {
   cursor: pointer;

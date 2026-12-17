@@ -72,6 +72,54 @@ export class BookmarkTranslationRepo {
     })
   }
 
+  async findParagraphs(key: TranslationKey, fingerprints: string[]) {
+    const row = await this.prismaPg().sr_user_bookmark_translation.findUnique({
+      where: { user_bookmark_id_body_version_target_language_format_version: key },
+      select: { payload: true }
+    })
+    const units = this.paragraphUnits(row?.payload)
+    return new Map(
+      fingerprints.flatMap(fingerprint => {
+        const text = units[fingerprint]
+        return typeof text === 'string' ? [[fingerprint, text] as const] : []
+      })
+    )
+  }
+
+  async mergeParagraphs(key: TranslationKey, model: string, generated: ReadonlyMap<string, string>) {
+    const canonical = new Map(generated)
+    const live = await this.withLiveBookmark(key, async tx => {
+      const where = { user_bookmark_id_body_version_target_language_format_version: key }
+      const row = await tx.sr_user_bookmark_translation.findUnique({ where, select: { payload: true } })
+      const units = this.paragraphUnits(row?.payload)
+      let length = JSON.stringify(units).length
+      let changed = false
+      for (const [fingerprint, text] of generated) {
+        const previous = units[fingerprint]
+        if (typeof previous === 'string') {
+          canonical.set(fingerprint, previous)
+          continue
+        }
+        const entryLength = fingerprint.length + JSON.stringify(text).length + 4
+        if (length + entryLength > 1_000_000) continue
+        units[fingerprint] = text
+        length += entryLength
+        changed = true
+      }
+      if (!changed) return
+      const payload = { units }
+      await tx.sr_user_bookmark_translation.upsert({ where, create: { ...key, model, payload }, update: { payload } })
+    })
+    return live ? canonical : null
+  }
+
+  private paragraphUnits(payload: Prisma.JsonValue | undefined) {
+    if (!payload || typeof payload !== 'object' || Array.isArray(payload)) return {}
+    const { units } = payload
+    if (!units || typeof units !== 'object' || Array.isArray(units)) return {}
+    return { ...units }
+  }
+
   private async withLiveBookmark(key: TranslationKey, write: (tx: Prisma.TransactionClient) => Promise<void>) {
     return this.prismaPg().$transaction(async tx => {
       const rows = await tx.$queryRaw<{ id: number }[]>`

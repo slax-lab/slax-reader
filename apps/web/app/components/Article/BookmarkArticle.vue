@@ -47,20 +47,23 @@
       <div ref="articleProse" class="html-text" lang="en" v-article-html="articleHTML"
         :data-reader-size="appearance?.size !== 'standard' ? appearance?.size : undefined"></div>
     </div>
-    <div v-if="translationUnits?.size" v-show="translationVisible" ref="translationDetail" class="article-detail article-body" :class="{ [articleStyle]: true, 'newsletter-body': isNewsletterBookmarkTarget(detail.target_url) }">
+    <div v-if="translationLanguage && translationUnits" v-show="translationVisible" ref="translationDetail" class="article-detail article-body" :class="{ [articleStyle]: true, 'newsletter-body': isNewsletterBookmarkTarget(detail.target_url) }">
       <BookmarkTranslationBody
         :key="translationLanguage"
         :html="articleHTML"
         ref="translationBody"
         :visible="translationVisible"
-        :bilingual="translationMode === 'bilingual'"
         :language="translationLanguage"
         :units="translationUnits"
+        :paragraphs="translationParagraphs"
+        :loading-label="t('snapshot_translation.loading')"
+        :retry-label="t('snapshot_translation.retry')"
         :target-url="detail.target_url"
         :original-prose="articleProse"
         :highlight-label="t('snapshot_translation.open_highlight')"
         :data-reader-size="appearance?.size !== 'standard' ? appearance?.size : undefined"
-        @matched="emits('translationMatched', $event)"
+        @visible-targets="emits('translationVisibleTargets', $event)"
+        @retry="emits('translationRetry', $event)"
         @open-mark="openTranslationMark"
       />
       <TranslationSelectionMenu
@@ -68,6 +71,7 @@
         :key="`${translationMode}:${translationLanguage}`"
         :container="translationDetail"
         :allow-chatbot="adapters.allowChatbot ?? true"
+        :resolve-annotation="resolveTranslationAnnotation"
         @quote="emits('chatBotQuote', $event)"
       />
     </div>
@@ -103,7 +107,7 @@ import { type BookmarkTranslationUnit, snapshotTranslationTargets } from '@slax-
 import type { QuoteData } from '~/components/Chat/type'
 import { useArticleDetail } from '~/composables/bookmark/useArticle'
 import { useArticleSelection } from '~/composables/bookmark/useArticleSelection'
-import type { BookmarkTranslationMode } from '~/composables/bookmark/useBookmarkTranslation'
+import type { BookmarkTranslationMode, BookmarkTranslationParagraphStatus } from '~/composables/bookmark/useBookmarkTranslation'
 import { useArticleKatexStyles } from '~/composables/useKatexStyles'
 import type { ReadingAnchor } from '~/composables/useReadingPosition'
 import { useReflowAnchor } from '~/composables/useReflowAnchor'
@@ -114,6 +118,7 @@ const props = defineProps({
   translationMode: { type: String as PropType<BookmarkTranslationMode>, default: 'original' },
   translationUnits: Object as PropType<ReadonlyMap<string, BookmarkTranslationUnit>>,
   translationLanguage: { type: String, default: '' },
+  translationParagraphs: Object as PropType<ReadonlyMap<string, BookmarkTranslationParagraphStatus>>,
   detail: {
     type: Object as PropType<BookmarkArticleDetail>,
     required: true
@@ -151,7 +156,7 @@ const props = defineProps({
   appearance: Object as PropType<ReaderTypography>
 })
 
-const emits = defineEmits(['translationMatched', 'openTranslationMark', 'screenLockUpdate', 'chatBotQuote', 'retryPdf'])
+const emits = defineEmits(['translationVisibleTargets', 'translationRetry', 'openTranslationMark', 'screenLockUpdate', 'chatBotQuote', 'retryPdf'])
 
 // 行为注入，默认空=现状
 const adapters = inject(ArticleSelectionAdaptersKey, {})
@@ -159,7 +164,7 @@ const adapters = inject(ArticleSelectionAdaptersKey, {})
 const { t } = useI18n()
 const appConfig = useAppConfig()
 const { detail, translationMode } = toRefs(props)
-const translationVisible = computed(() => translationMode.value !== 'original' && Boolean(props.translationUnits?.size))
+const translationVisible = computed(() => translationMode.value === 'bilingual')
 const bookmarkArticle = ref<HTMLDivElement>()
 const articleDetail = ref<HTMLDivElement>()
 const articleProse = ref<HTMLDivElement>()
@@ -354,6 +359,12 @@ const restoreTranslationAnchor = (anchor: ReturnType<typeof translationAnchor>) 
   const { top, height } = target.node.getBoundingClientRect()
   const offset = anchor.offset < 0 ? -height * anchor.progress : anchor.offset
   window.scrollBy({ top: top - translationBoundary() - offset, behavior: 'instant' })
+}
+
+function resolveTranslationAnnotation(range: Range) {
+  if (!(adapters.allowActionOverride ?? allowAction.value)) return
+  const original = translationBody.value?.resolveSourceRange(range)
+  if (original) return articleSelectionRef.value?.describeTranslationSelection(original)
 }
 
 const revealTranslationMark = (id: string) => translationBody.value?.revealMark(id) ?? false

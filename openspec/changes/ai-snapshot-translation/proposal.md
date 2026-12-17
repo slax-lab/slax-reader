@@ -2,18 +2,16 @@
 
 ## Why
 
-Pro readers need to read saved snapshots in their account's AI response language while keeping their original notes and reading position.
+Pro readers should be able to translate the part of a saved article they are reading, in a language they explicitly select, while retaining existing highlights, comments, and reading position.
 
 ## What Changes
 
-- Offer on-demand translation on eligible private Web bookmark details, including personal forks. Start in Original and open Paragraph bilingual when the first requested batch is readable. Offer all three modes from an icon to the left of Share.
-- Show the same compact icon to eligible non-Pro owners and open the existing subscription flow on activation.
-- Use AI translation as the feature name and Translate article for the header action. Describe the Pro benefit as translating saved articles with AI.
-- Translate validated paragraph batches with DeepSeek Flash, publish usable batches as they arrive, and retry only failed batches in up to two follow-up rounds.
-- Cache complete translations by owned bookmark, language, body version, and format. Preserve images, block code, unsupported structures, and original annotation anchors.
-- Let readers copy selected text or quote it in Chat from either translated layout, preserving the selected text and line breaks across paragraphs.
-- Display existing highlights on the source line in Paragraph bilingual and keep the reader in that mode when a comment has a matching visible highlight.
-- Keep YouTube, podcasts, PDF, and visitor views on their existing paths.
+- Offer Simplified Chinese and English on eligible owned Web snapshots. Order the choices by the browser's preferred language, with Chinese first for other preferences. Keep the compact entry next to Share and the existing non-Pro subscription flow.
+- Display source paragraphs with their translations below. Let the reader turn translation off from the same control.
+- Identify and encode visible source paragraphs in the browser. Load the existing ELD Extrasmall detector asynchronously in a browser worker. Skip confident matches and preserve eligibility for uncertain, mixed-language, and script-conversion cases.
+- Send only visible, eligible paragraph batches to DeepSeek Flash. Show pending and failed state under the affected source paragraph. Retry failures in up to two follow-up attempts.
+- Reuse the existing PostgreSQL cache and merge validated paragraphs without overwriting previously saved results. Keep PDF, YouTube, podcasts, and visitor views on their existing paths.
+- Preserve the original annotation tree, projected source highlights, comment jumps, and Copy and Chat. Map annotation actions on the bilingual source back to the original.
 
 ## Capabilities
 
@@ -23,7 +21,7 @@ Pro readers need to read saved snapshots in their account's AI response language
 
 ## Impact
 
-Web bookmark details, the AI Worker, and a PostgreSQL migration.
+Web bookmark details, the AI Worker, the shared translation contract, and the existing PostgreSQL cache. This revision uses a distinct payload format within the existing table.
 
 ## Requirements discovery
 
@@ -50,3 +48,7 @@ The requester then approved persisting validated partial progress and continuing
 On 2026-12-17, the requester tried the local continuation preview, accepted the result, and authorized updating PR #838.
 
 The requester approved the Extrasmall language detection follow-up on 2026-12-17 after reviewing the Worker benchmark for English mixed with Spanish and French. The service keeps confidently same-language text in the original, retains uncertain and mixed blocks for translation, and preserves the existing partial cache and retry behavior. The requester asked to exercise the implementation and prepare a local preview before any push. On 2026-12-17, the requester accepted the running preview and authorized updating PR #838.
+
+## Viewport translation approval
+
+On 2026-12-17, the change requester accepted the standalone viewport-translation preview in conversation. The prototype used a long mixed-language article with nested formatting inside links and existing comments. The demonstrated scope was choosing either target language, loading only visible paragraphs, revisiting paragraphs from the in-page and service caches, editing a source mark while a translation was pending, and jumping from a comment without leaving bilingual reading. The preview was exercised in Chrome at 320 px, 390 px, 768 px and desktop. After prototype review, the requester asked to prioritize the browser's preferred Chinese or English in the language menu, accepted that adjustment, and authorized the worktree implementation and local verification preview. The revised scope replaces the earlier three-mode, whole-article interaction described in the historical approvals above. Implemented UI acceptance is recorded separately.

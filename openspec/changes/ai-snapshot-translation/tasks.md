@@ -45,3 +45,10 @@
 - [x] 7.1 Detect confidently same-language prose before model batching while preserving cache reuse, coverage, and bounded retries.
 - [x] 7.2 Report an all-same-language result in the existing reader control and retain existing display behavior on mixed snapshots.
 - [x] 7.3 Run the targeted regressions, exercise the local translation and reader flows, record evidence, and prepare the acceptance preview and reviews.
+
+## 8. Viewport translation
+
+- [x] 8.1 Update the shared batch contract and implement browser-provided input, server validation, bounded retries and atomic paragraph cache merging.
+- [x] 8.2 Move same-language detection to the asynchronous browser worker and implement viewport scheduling, language selection and inline status.
+- [x] 8.3 Retain bilingual source annotation and comment behavior, exact Copy and Chat selection, and reading position.
+- [x] 8.4 Run focused API and Web checks and record the running acceptance preview and validation evidence.

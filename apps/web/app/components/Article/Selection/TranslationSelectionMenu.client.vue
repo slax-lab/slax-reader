@@ -5,6 +5,7 @@
 </template>
 
 <script setup lang="ts">
+import type { DwebArticleSelection } from './DwebArticleSelection'
 import { ArticleSelectionMenusElement } from './modal'
 import { MenuType } from './type'
 import { copyText } from '@commons/frontend-utils/string'
@@ -12,13 +13,15 @@ import { useEventListener } from '@vueuse/core'
 import type { QuoteData } from '~/components/Chat/type'
 import Toast, { ToastType } from '~/components/Toast'
 
-const props = defineProps<{ container: HTMLElement; allowChatbot: boolean }>()
+type Annotation = ReturnType<DwebArticleSelection['describeTranslationSelection']>
+const props = defineProps<{ container: HTMLElement; allowChatbot: boolean; resolveAnnotation?: (range: Range) => Annotation }>()
 const emit = defineEmits<{ quote: [data: QuoteData] }>()
 const { t } = useI18n()
 const host = useTemplateRef<HTMLElement>('host')
 
 let menu: InstanceType<typeof ArticleSelectionMenusElement> | undefined
-let draft: { range: Range; text: string } | undefined
+let draft: { range: Range; text: string; annotation?: Annotation } | undefined
+let menuKind = ''
 let selectionTimer: ReturnType<typeof setTimeout> | undefined
 let mouseDown = false
 
@@ -33,6 +36,7 @@ function dismiss() {
   draft = undefined
   menu?.remove()
   menu = undefined
+  menuKind = ''
 }
 
 function placeMenu() {
@@ -61,6 +65,7 @@ async function onAction(event: Event) {
   if (!draft) return
   const current = selectedRange()
   const text = current?.selection.toString() ?? draft.text
+  const annotation = draft.annotation
   dismiss()
   current?.selection.removeAllRanges()
 
@@ -73,6 +78,8 @@ async function onAction(event: Event) {
     } catch {
       Toast.showToast({ text: t('common.tips.operate_failed'), type: ToastType.Error })
     }
+  } else if (type === MenuType.Stroke || type === MenuType.Stroke_Delete || type === MenuType.Comment) {
+    annotation?.run(type)
   }
 }
 
@@ -86,9 +93,18 @@ function readSelection() {
     return
   }
 
-  draft = { range: current.range.cloneRange(), text }
+  const annotation = props.resolveAnnotation?.(current.range)
+  const kind = annotation ? `source:${annotation.isStroked}:${annotation.hideComment}` : 'translation'
+  if (menu && menuKind !== kind) dismiss()
+  draft = { range: current.range.cloneRange(), text, annotation }
   if (!menu) {
-    menu = new ArticleSelectionMenusElement({ allowAction: false, allowChatbot: props.allowChatbot })
+    menuKind = kind
+    menu = new ArticleSelectionMenusElement({
+      allowAction: !!annotation,
+      allowChatbot: props.allowChatbot,
+      isStroked: annotation?.isStroked,
+      hideComment: annotation?.hideComment
+    })
     menu.classList.add('translation-selection-actions')
     menu.addEventListener('action', onAction)
     menu.addEventListener('noAction', dismiss)

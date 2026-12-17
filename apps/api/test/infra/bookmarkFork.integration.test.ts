@@ -1046,6 +1046,27 @@ describe.runIf(!!url)('Fork publication against PostgreSQL', () => {
     expect(await translations.findProgress(key)).toEqual([])
   })
 
+  it('merges two viewport writes without replacing an existing paragraph', async () => {
+    const now = new Date()
+    const raw = await client.sr_bookmark.create({
+      data: { target_url: `https://viewport-merge.test/${crypto.randomUUID()}`, created_at: now, updated_at: now, published_at: now }
+    })
+    raws.push(raw.id)
+    const relation = await client.sr_user_bookmark.create({ data: { user_id: users[1], bookmark_id: raw.id, updated_at: now } })
+    const translations = new BookmarkTranslationRepo(() => client)
+    const key = { user_bookmark_id: relation.id, body_version: 'v1', target_language: 'en', format_version: 3 }
+    await translations.mergeParagraphs(key, 'deepseek-flash', new Map([['existing', 'Original cached value']]))
+    const [left, right] = await Promise.all([
+      translations.mergeParagraphs(key, 'deepseek-flash', new Map([['first', 'First paragraph'], ['existing', 'Replacement A']])),
+      translations.mergeParagraphs(key, 'deepseek-flash', new Map([['second', 'Second paragraph'], ['existing', 'Replacement B']]))
+    ])
+    expect(left?.get('existing')).toBe('Original cached value')
+    expect(right?.get('existing')).toBe('Original cached value')
+    expect(await translations.findParagraphs(key, ['first', 'second', 'existing'])).toEqual(new Map([
+      ['first', 'First paragraph'], ['second', 'Second paragraph'], ['existing', 'Original cached value']
+    ]))
+  })
+
   it.each(['bulk', 'single'] as const)('removes a translation that commits while permanent %s deletion waits for the bookmark', async mode => {
     const now = new Date()
     const raw = await client.sr_bookmark.create({
@@ -1067,10 +1088,9 @@ describe.runIf(!!url)('Fork publication against PostgreSQL', () => {
         }
       }
     })
-    const key = { user_bookmark_id: relation.id, body_version: 'v1', target_language: 'fr', format_version: 2 }
-    const saving = new BookmarkTranslationRepo(() => paused as unknown as PrismaClient).save(key, 'deepseek-flash', [
-      { id: 'p1', source: 'Saved article', occurrence: 0, text: 'Article enregistré' }
-    ])
+    const key = { user_bookmark_id: relation.id, body_version: 'v1', target_language: 'en', format_version: 3 }
+    const paragraphs = new Map([['p1', 'Saved article']])
+    const saving = new BookmarkTranslationRepo(() => paused as unknown as PrismaClient).mergeParagraphs(key, 'deepseek-flash', paragraphs)
     await reachedWrite.promise
     const connectionName = `translation_delete_${relation.id}`
     const deletionClient = new PrismaClient({ adapter: new PrismaPg({ connectionString: url, application_name: connectionName }) })
@@ -1091,7 +1111,7 @@ describe.runIf(!!url)('Fork publication against PostgreSQL', () => {
       releaseWrite.resolve()
       await Promise.all([saving, deleting]).finally(() => deletionClient.$disconnect())
     }
-    expect(await saving).toBe(true)
+    expect(await saving).toEqual(paragraphs)
     if (mode === 'single') expect(await deleting).toBeNull()
     expect(await client.sr_user_bookmark.findUnique({ where: { id: relation.id } })).toBeNull()
     expect(await new BookmarkTranslationRepo(() => client).find(key)).toBeUndefined()

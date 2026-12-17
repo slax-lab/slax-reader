@@ -1,5 +1,23 @@
-export type BookmarkTranslationRequest = { bookmark_uid: string; body_version: string }
-export type BookmarkTranslationUnit = { id: string; source: string; occurrence: number; text: string }
+export type BookmarkTranslationLanguage = 'zh-Hans' | 'en'
+export type BookmarkTranslationInput = { bookmark_uid: string; body_version: string }
+type WireMarker = { id: string; parent: string | null; kind: Marker<unknown>['kind']; needsContent?: boolean }
+export type BookmarkTranslationSourceUnit = {
+  id: string
+  source: string
+  occurrence: number
+  markers: WireMarker[]
+  before?: string
+  after?: string
+}
+export type BookmarkTranslationRequest = BookmarkTranslationInput & {
+  target_language: BookmarkTranslationLanguage
+  units: BookmarkTranslationSourceUnit[]
+}
+export type BookmarkTranslationUnit = { id: string; source: string; occurrence: number; text: string; origin?: 'cache' | 'generated' }
+
+export const SNAPSHOT_TRANSLATION_MAX_UNITS = 8
+export const SNAPSHOT_TRANSLATION_MAX_CHARS = 2400
+export const SNAPSHOT_TRANSLATION_MAX_CONTEXT = 240
 
 export type BookmarkTranslationEvent =
   | { type: 'start'; language: string }
@@ -9,14 +27,44 @@ export type BookmarkTranslationEvent =
       status: 'complete' | 'partial' | 'failed' | 'unavailable' | 'stale' | 'busy'
       reason?: 'article_limit' | 'unsupported_prose' | 'same_language'
       retryable?: false
+      failed_ids?: string[]
     }
+
+function parseSourceUnit(value: unknown): BookmarkTranslationSourceUnit | null {
+  if (!value || typeof value !== 'object') return null
+  const { id, source, occurrence, markers, before, after } = value as Partial<BookmarkTranslationSourceUnit>
+  if (typeof id !== 'string' || !/^p[1-9][0-9]{0,6}$/.test(id) ||
+      typeof source !== 'string' || !source.length || source.length > SNAPSHOT_TRANSLATION_MAX_CHARS ||
+      typeof occurrence !== 'number' || !Number.isSafeInteger(occurrence) || occurrence < 0 ||
+      !Array.isArray(markers) || markers.length > 120 ||
+      [before, after].some(context => context !== undefined && (typeof context !== 'string' || context.length > SNAPSHOT_TRANSLATION_MAX_CONTEXT))) return null
+
+  const clean: WireMarker[] = []
+  for (const marker of markers) {
+    if (!marker || typeof marker.id !== 'string' || !/^\/?[ABIFCUSL][1-9][0-9]{0,3}$/.test(marker.id) ||
+        (marker.parent !== null && (typeof marker.parent !== 'string' || !/^[ABIFUS][1-9][0-9]{0,3}$/.test(marker.parent)))) return null
+    const { id, parent, kind } = marker
+    if (kind === 'open' && /^[ABIFUS]/.test(id) && typeof marker.needsContent === 'boolean') clean.push({ id, parent, kind, needsContent: marker.needsContent })
+    else if (kind === 'close' && id === '/' + parent && parent && /^[ABIFUS]/.test(parent)) clean.push({ id, parent, kind })
+    else if ((kind === 'keep' && id.startsWith('C')) || (kind === 'literal' && id.startsWith('L'))) clean.push({ id, parent, kind })
+    else return null
+  }
+  const unit = { id, source, occurrence, markers: clean, before, after }
+  const parsed = wireSnapshotTranslationSource(unit)
+  return parsed.markers.size === clean.length && parseSnapshotTranslation(parsed, source) ? unit : null
+}
 
 export function parseBookmarkTranslationRequest(value: unknown): BookmarkTranslationRequest | null {
   if (!value || typeof value !== 'object') return null
-  const { bookmark_uid, body_version } = value as Partial<BookmarkTranslationRequest>
+  const { bookmark_uid, body_version, target_language, units } = value as Partial<BookmarkTranslationRequest>
   if (typeof bookmark_uid !== 'string' || !/^[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}$/i.test(bookmark_uid)) return null
   if (typeof body_version !== 'string' || !/^[\w-]{1,128}$/.test(body_version)) return null
-  return { bookmark_uid, body_version }
+  if ((target_language !== 'en' && target_language !== 'zh-Hans') || !Array.isArray(units) || !units.length || units.length > SNAPSHOT_TRANSLATION_MAX_UNITS) return null
+  const parsed = units.map(parseSourceUnit)
+  if (parsed.some(unit => !unit) || new Set(parsed.map(unit => unit!.id)).size !== units.length) return null
+  const sourceUnits = parsed as BookmarkTranslationSourceUnit[]
+  if (sourceUnits.reduce((length, unit) => length + unit.source.length, 0) > SNAPSHOT_TRANSLATION_MAX_CHARS) return null
+  return { bookmark_uid, body_version, target_language, units: sourceUnits }
 }
 
 const prose = 'h1,h2,h3,h4,h5,h6,p,li,figcaption,dt,dd'
@@ -57,6 +105,26 @@ type Marker<T> =
   | { kind: 'literal'; text: string; parent: string | null }
 
 export type SnapshotTranslationSource<T> = { source: string; markers: Map<string, Marker<T>> }
+
+export function snapshotTranslationMarkers(unit: SnapshotTranslationSource<unknown>): WireMarker[] {
+  return Array.from(unit.markers, ([id, marker]) => ({
+    id,
+    parent: marker.parent,
+    kind: marker.kind,
+    ...(marker.kind === 'open' ? { needsContent: marker.needsContent } : {})
+  }))
+}
+
+export function wireSnapshotTranslationSource(unit: BookmarkTranslationSourceUnit): SnapshotTranslationSource<null> {
+  return {
+    source: unit.source,
+    markers: new Map<string, Marker<null>>(unit.markers.map(({ id, parent, kind, needsContent }) => {
+      if (kind === 'open') return [id, { kind, parent, node: null, needsContent: !!needsContent }]
+      if (kind === 'literal') return [id, { kind, parent, text: '' }]
+      return [id, { kind, parent, node: null }]
+    }))
+  }
+}
 
 export function snapshotTranslationTargets<T extends TranslationElement>(root: { querySelectorAll(selector: string): ArrayLike<T> }): T[] {
   return Array.from(root.querySelectorAll(prose)).filter(node => !node.closest(excluded) && !node.querySelector(prose))

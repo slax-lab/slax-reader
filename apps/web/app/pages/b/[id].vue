@@ -35,17 +35,17 @@
                 @card-height="updateForkCardHeight"
               />
               <SnapshotTranslationBar
-                v-if="translationCandidate && (subscriptionStatus === 'active' || subscriptionStatus === 'inactive')"
+                v-if="translationCandidate && ((subscriptionStatus === 'active' && translationPrepared) || subscriptionStatus === 'inactive')"
                 :locked="subscriptionStatus === 'inactive'"
                 :status="translationStatus"
                 :completion="translationCompletion"
                 :mode="translationMode"
-                :resume-mode="translationResume?.mode"
-                :ready="translationReady"
-                :has-unmatched-units="translationMatched < translationUnits.size"
-                @show="showTranslation"
+                :can-resume="!!translationResume"
+                :language="translationLanguage"
+                @choose="requestTranslation"
+                @stop="showTranslation('original')"
                 @resume="resumeTranslation"
-                @start="requestTranslation"
+                @retry="retryTranslation()"
                 @refresh="refreshContent()"
                 @upgrade="checkSubscriptionExpired(t('snapshot_translation.pro_description'))"
               />
@@ -73,7 +73,9 @@
         :translation-mode="translationMode"
         :translation-language="translationLanguage"
         :translation-units="translationUnits"
-        @translation-matched="translationMatched = $event"
+        :translation-paragraphs="translationParagraphs"
+        @translation-visible-targets="setTranslationVisible"
+        @translation-retry="retryTranslation"
         :local-first="localFirst"
         :local-database="lateLocalSources?.database ?? undefined"
         :local-tags="!lateLocalSources"
@@ -300,6 +302,7 @@ import type { MarkDetail, SnapshotBookmarkDetail, SnapshotMetadata } from '@comm
 import { isClient, isServer } from '@commons/frontend-utils/is'
 import { extractHTMLTextContent } from '@commons/frontend-utils/text'
 import type { PowerSyncDatabase } from '@powersync/web'
+import type { BookmarkTranslationLanguage } from '@slax-reader/contracts/bookmark-translation'
 import { RESTMethodPath } from '@slax-reader/contracts/const'
 import type { PodcastTranslation as PodcastTranslationContent } from '@slax-reader/contracts/interface'
 import { BookmarkParseStatus } from '@slax-reader/contracts/interface'
@@ -547,7 +550,7 @@ const readingPosition = useReadingPosition(uuid, {
   skipRestore: () => !!route.query.highlight || !!route.hash,
   bodyVersion: () => pageData.value?.bodyVersion,
   captureOverride: headerOffset => {
-    if (translationMode.value === 'original' || !translationUnits.value.size) return undefined
+    if (translationMode.value === 'original') return undefined
     const version = translationInput.value?.body_version
     return version ? bookmarkArticle.value?.translatedReadingPosition(headerOffset, version) ?? null : null
   },
@@ -869,23 +872,18 @@ const translationCandidate = computed(() => {
   const metadata = pageData.value?.metadata
   if (!bodyVersion || !bookmarkUid.value || !detail.value?.content || !isOwner.value ||
       metadata?.type !== 'article' || metadata.status !== BookmarkParseStatus.SUCCESS || metadata.trashed_at ||
-      isYoutube.value || isPodcast.value) return null
+      isYoutube.value || isPodcast.value || bodyHasYoutubeArticle(detail.value.content) || /class="slax-pod-article"/.test(detail.value.content)) return null
   return { bookmark_uid: bookmarkUid.value, body_version: bodyVersion }
 })
 const translationInput = computed(() => isPro.value ? translationCandidate.value : null)
-const { status: translationStatus, completion: translationCompletion, units: translationUnits, language: translationLanguage, mode: translationMode, start: startTranslation } =
-  useBookmarkTranslation(translationInput)
+const {
+  status: translationStatus, completion: translationCompletion, units: translationUnits,
+  paragraphs: translationParagraphs, language: translationLanguage, mode: translationMode,
+  ready: translationPrepared, selectLanguage, setVisible: setTranslationVisible, retry: retryTranslation
+} = useBookmarkTranslation(translationInput)
 type TranslationAnchor = ReturnType<InstanceType<typeof BookmarkArticleLocalFirst>['translationAnchor']>
-const translationResume = shallowRef<{ mode: Exclude<BookmarkTranslationMode, 'original'>; anchor: TranslationAnchor }>()
-const translationMatched = ref(0)
-let openBilingualWhenReady = false
-watch(translationUnits, units => {
-  if (units.size) return
-  openBilingualWhenReady = false
-  translationMatched.value = 0
-  translationResume.value = undefined
-}, { flush: 'sync' })
-const translationReady = computed(() => translationMatched.value > 0 && translationUnits.value.size > 0)
+const translationResume = shallowRef<{ anchor: TranslationAnchor }>()
+watch(() => translationInput.value?.body_version, () => { translationResume.value = undefined })
 
 const showTranslation = async (mode: BookmarkTranslationMode, anchor = bookmarkArticle.value?.translationAnchor() ?? null) => {
   if (mode === translationMode.value) return
@@ -896,26 +894,20 @@ const showTranslation = async (mode: BookmarkTranslationMode, anchor = bookmarkA
   bookmarkArticle.value?.restoreTranslationAnchor(anchor)
 }
 
-function requestTranslation() {
-  if (!translationInput.value || translationStatus.value === 'loading') return
-  openBilingualWhenReady = !translationReady.value
-  void startTranslation()
-}
-
-watch(translationReady, ready => {
-  if (!ready || !openBilingualWhenReady) return
-  openBilingualWhenReady = false
+function requestTranslation(language: BookmarkTranslationLanguage) {
+  if (!translationInput.value) return
+  selectLanguage(language)
   void showTranslation('bilingual')
-})
+}
 
 const resumeTranslation = () => {
   const saved = translationResume.value
-  if (saved) return showTranslation(saved.mode, saved.anchor)
+  if (saved) return showTranslation('bilingual', saved.anchor)
 }
 
 const revealOriginalForReference = () => {
   if (translationMode.value === 'original') return
-  translationResume.value = { mode: translationMode.value, anchor: bookmarkArticle.value?.translationAnchor() ?? null }
+  translationResume.value = { anchor: bookmarkArticle.value?.translationAnchor() ?? null }
   translationMode.value = 'original'
   return nextTick()
 }

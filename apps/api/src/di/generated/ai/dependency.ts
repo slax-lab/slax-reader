@@ -177,7 +177,8 @@ container.register(BookmarkTranslationOrchestrator, {
       lazy(() => container.resolve(BucketClient)),
       lazy(() => container.resolve(RedisClient)),
       container.resolve(DEEPSEEK_CLIENT),
-      container.resolve(UserProfileService)
+      container.resolve(UserProfileService),
+      container.resolve(BookmarkForkRepo)
     )
 })
 

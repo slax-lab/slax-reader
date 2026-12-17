@@ -60,6 +60,7 @@
     "canvas-confetti": "^1.9.4",
     "dompurify": "^3.4.14",
     "easy-dom2img": "^1.0.2",
+    "eld": "2.1.1",
     "firebase": "^12.18.0",
     "h3": "1.15.11",
     "highlight.js": "^11.12.0",

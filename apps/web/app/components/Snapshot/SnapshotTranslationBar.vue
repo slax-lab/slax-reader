@@ -4,41 +4,39 @@
       ref="trigger"
       type="button"
       class="translation-trigger"
-      :class="{ 'is-loading': waiting, 'is-locked': locked }"
+      :class="{ 'is-locked': locked, 'is-translating': mode === 'bilingual' }"
       :title="triggerLabel"
       :aria-label="triggerLabel"
       :aria-haspopup="locked ? 'dialog' : undefined"
-      :aria-expanded="canOpen ? isOpen : undefined"
+      :aria-expanded="!locked ? isOpen : undefined"
       :aria-controls="isOpen ? panelId : undefined"
-      :aria-busy="waiting || undefined"
-      :disabled="waiting"
       @click.stop="activate"
     >
       <SnapshotTranslationIcon class="translation-trigger-icon" name="ai" />
     </button>
     <span v-if="!locked" class="sr-only" role="status">{{ message ? t(message) : '' }}</span>
     <Transition name="translation-popover">
-      <div v-if="isOpen && canOpen" class="translation-popover-wrap">
+      <div v-if="isOpen && !locked" class="translation-popover-wrap">
         <div :id="panelId" v-on-click-outside="[close, { ignore: [trigger] }]" class="translation-popover">
-          <div v-if="ready" class="translation-modes" role="group" :aria-label="t('snapshot_translation.display_mode')">
-            <button
-              v-for="option in modes"
-              :key="option.mode"
-              type="button"
-              class="translation-item translation-mode"
-              :aria-pressed="mode === option.mode"
-              @click="chooseMode(option.mode)"
-            >
-              <SnapshotTranslationIcon class="translation-mode-icon" :name="option.mode" />
-              <span>{{ t(option.label) }}</span>
+          <div class="translation-modes" role="group" :aria-label="t('snapshot_translation.target_language')">
+            <button v-for="option in choices" :key="option" type="button" class="translation-item"
+              :aria-pressed="mode === 'bilingual' && language === option"
+              @click="run(() => emit('choose', option))">
+              <SnapshotTranslationIcon class="translation-mode-icon" name="bilingual" />
+              <span>{{ option === 'en' ? 'English' : '简体中文' }}</span>
+            </button>
+            <button v-if="mode === 'bilingual'" type="button" class="translation-item"
+              @click="run(() => emit('stop'))">
+              <SnapshotTranslationIcon class="translation-mode-icon" name="original" />
+              <span>{{ t('snapshot_translation.stop') }}</span>
             </button>
           </div>
           <p v-if="message" class="translation-status">{{ t(message) }}</p>
-          <button v-if="resumeMode && mode === 'original' && ready" class="translation-item translation-recovery" type="button" @click="run('resume')">
-            {{ t(resumeMode === 'bilingual' ? 'snapshot_translation.resume_bilingual' : 'snapshot_translation.resume_translation') }}
+          <button v-if="canResume" class="translation-item translation-recovery" type="button" @click="run(() => emit('resume'))">
+            {{ t('snapshot_translation.resume_bilingual') }}
           </button>
-          <button v-if="retryable" class="translation-item translation-recovery" type="button" @click="run('start')">{{ t('snapshot_translation.retry') }}</button>
-          <button v-if="status === 'stale'" class="translation-item translation-recovery" type="button" @click="run('refresh')">{{ t('snapshot_translation.refresh') }}</button>
+          <button v-if="retryable" class="translation-item translation-recovery" type="button" @click="run(() => emit('retry'))">{{ t('snapshot_translation.retry') }}</button>
+          <button v-if="status === 'stale'" class="translation-item translation-recovery" type="button" @click="run(() => emit('refresh'))">{{ t('snapshot_translation.refresh') }}</button>
         </div>
       </div>
     </Transition>
@@ -48,7 +46,7 @@
 <script setup lang="ts">
 import SnapshotTranslationIcon from './SnapshotTranslationIcon.vue'
 
-import type { BookmarkTranslationEvent } from '@slax-reader/contracts/bookmark-translation'
+import type { BookmarkTranslationEvent, BookmarkTranslationLanguage } from '@slax-reader/contracts/bookmark-translation'
 import { vOnClickOutside } from '@vueuse/components'
 import type { BookmarkTranslationMode } from '~/composables/bookmark/useBookmarkTranslation'
 import { useExclusivePopover } from '~/composables/useExclusivePopover'
@@ -56,55 +54,47 @@ import { useExclusivePopover } from '~/composables/useExclusivePopover'
 const props = defineProps<{
   locked: boolean
   status: 'idle' | 'loading' | Extract<BookmarkTranslationEvent, { type: 'done' }>['status']
-  ready: boolean
   mode: BookmarkTranslationMode
-  resumeMode?: Exclude<BookmarkTranslationMode, 'original'>
-  hasUnmatchedUnits: boolean
+  language: BookmarkTranslationLanguage | ''
+  canResume: boolean
   completion?: Extract<BookmarkTranslationEvent, { type: 'done' }>
 }>()
-const emit = defineEmits<{ start: []; show: [mode: BookmarkTranslationMode]; resume: []; refresh: []; upgrade: [] }>()
-const modes = [
-  { mode: 'original', label: 'snapshot_translation.original' },
-  { mode: 'bilingual', label: 'snapshot_translation.bilingual' },
-  { mode: 'translation', label: 'snapshot_translation.translated' }
-] as const
+const emit = defineEmits<{ choose: [language: BookmarkTranslationLanguage]; stop: []; resume: []; retry: []; refresh: []; upgrade: [] }>()
 const { t } = useI18n()
 const trigger = useTemplateRef<HTMLButtonElement>('trigger')
 const panelId = useId()
 const { isOpen, open, toggle, close } = useExclusivePopover()
-const retryable = computed(() => props.completion?.retryable !== false && ['partial', 'failed', 'busy'].includes(props.status))
-const waiting = computed(() => !props.locked && props.status === 'loading' && !props.ready)
-const canOpen = computed(() => !props.locked && (props.ready || (props.status !== 'idle' && !waiting.value)))
-const triggerLabel = computed(() => t(
-  props.locked ? 'snapshot_translation.pro_required' :
-    waiting.value ? 'snapshot_translation.loading' :
-    canOpen.value ? 'snapshot_translation.display_mode' : 'snapshot_translation.action'
-))
+const choices = shallowRef<BookmarkTranslationLanguage[]>(['zh-Hans', 'en'])
+const retryable = computed(() => props.mode === 'bilingual' && ['partial', 'failed', 'busy'].includes(props.status))
+const triggerLabel = computed(() => t(props.locked ? 'snapshot_translation.pro_required' : 'snapshot_translation.action'))
 const message = computed(() => {
-  if (props.status === 'loading') return props.ready ? 'snapshot_translation.continuing' : 'snapshot_translation.loading'
+  if (props.mode === 'original') return ''
   if (props.completion?.reason === 'same_language') return 'snapshot_translation.same_language'
-  if (props.status === 'complete') return props.hasUnmatchedUnits ? (props.ready ? 'snapshot_translation.partial' : 'snapshot_translation.unavailable') : ''
   if (props.completion?.reason === 'article_limit') return 'snapshot_translation.article_limit'
-  if (props.status === 'unavailable' && props.completion?.reason === 'unsupported_prose') return 'snapshot_translation.unsupported_prose'
-  return props.status === 'idle' ? '' : `snapshot_translation.${props.status}`
+  return ['idle', 'complete', 'loading'].includes(props.status) ? '' : `snapshot_translation.${props.status}`
 })
 
-watch(canOpen, available => { if (!available) close() })
-watch(() => props.completion?.reason, reason => {
-  if (reason === 'same_language' && canOpen.value) open()
-}, { flush: 'post' })
 onBeforeUnmount(close)
 
+function orderLanguages() {
+  choices.value = navigator.language.toLowerCase().split('-')[0] === 'en' ? ['en', 'zh-Hans'] : ['zh-Hans', 'en']
+}
+
 function activate(event: MouseEvent) {
-  if (props.locked) emit('upgrade')
-  else if (canOpen.value) {
-    if (event instanceof PointerEvent && event.pointerType === 'mouse' && window.matchMedia('(hover: hover)').matches) open()
-    else toggle()
-  } else if (!waiting.value) emit('start')
+  if (props.locked) {
+    emit('upgrade')
+    return
+  }
+  orderLanguages()
+  if (event instanceof PointerEvent && event.pointerType === 'mouse' && window.matchMedia('(hover: hover)').matches) open()
+  else toggle()
 }
 
 function onPointerEnter(event: PointerEvent) {
-  if (canOpen.value && event.pointerType === 'mouse' && window.matchMedia('(hover: hover)').matches) open()
+  if (!props.locked && event.pointerType === 'mouse' && window.matchMedia('(hover: hover)').matches) {
+    orderLanguages()
+    open()
+  }
 }
 
 function onPointerLeave(event: PointerEvent) {
@@ -121,17 +111,10 @@ function onEscape() {
   trigger.value?.focus()
 }
 
-function chooseMode(mode: BookmarkTranslationMode) {
+function run(action: () => void) {
   close()
   trigger.value?.focus({ preventScroll: true })
-  emit('show', mode)
-}
-
-function run(action: 'resume' | 'start' | 'refresh') {
-  close()
-  if (action === 'resume') emit('resume')
-  else if (action === 'refresh') emit('refresh')
-  else emit('start')
+  action()
 }
 </script>
 
@@ -150,7 +133,7 @@ function run(action: 'resume' | 'start' | 'refresh') {
   padding: 0;
   border-radius: 8px;
   background: transparent;
-  color: var(--slax-text-light);
+  color: var(--slax-accent);
   cursor: pointer;
   transition: background-color var(--slax-dur-fast), color var(--slax-dur-fast);
 }
@@ -158,26 +141,12 @@ function run(action: 'resume' | 'start' | 'refresh') {
   background: var(--slax-accent-bg);
   color: var(--slax-text);
 }
-.translation-trigger.is-locked { color: var(--slax-accent); }
 .translation-trigger-icon { inline-size: 17px; block-size: 17px; }
 .translation-trigger:focus-visible,
 .translation-item:focus-visible {
   outline: 2px solid var(--slax-accent);
   outline-offset: -2px;
 }
-.translation-trigger:disabled { cursor: progress; }
-.translation-trigger.is-loading::after {
-  content: '';
-  position: absolute;
-  inset: 3px;
-  border: 2.5px solid transparent;
-  border-block-start-color: var(--slax-accent);
-  border-inline-end-color: var(--slax-accent);
-  border-radius: 50%;
-  animation: translation-spin 0.9s linear infinite;
-}
-@keyframes translation-spin { to { transform: rotate(360deg); } }
-
 .translation-popover-wrap {
   position: absolute;
   z-index: 200;
@@ -231,9 +200,7 @@ function run(action: 'resume' | 'start' | 'refresh') {
 @media (max-width: 768px) { .translation-item { min-block-size: 44px; } }
 @media (prefers-reduced-motion: reduce) {
   .translation-trigger, .translation-popover-enter-active, .translation-popover-leave-active { transition: none; }
-  .translation-trigger.is-loading::after { animation: none; }
 }
 :global([data-slax-theme='eink'] .translation-popover) { box-shadow: none; }
 :global([data-slax-theme='eink'] :is(.translation-trigger, .translation-popover-enter-active, .translation-popover-leave-active)) { transition: none; }
-:global([data-slax-theme='eink'] .translation-trigger.is-loading::after) { animation: none; }
 </style>

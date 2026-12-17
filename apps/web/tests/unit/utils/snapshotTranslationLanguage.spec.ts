@@ -1,12 +1,13 @@
-import { parseHTML } from 'linkedom'
 import { describe, expect, it } from 'vitest'
 import { snapshotTranslationSource } from '@slax-reader/contracts/bookmark-translation'
-import { isAlreadyInTranslationLanguage } from '@/utils/snapshotTranslationLanguage'
+import { isAlreadyInTranslationLanguage } from '~/utils/snapshotTranslationLanguage'
 
 function shouldSkip(html: string, target: string) {
-  const element = parseHTML(html).document.querySelector('p')!
-  const unit = snapshotTranslationSource(element)!
-  return isAlreadyInTranslationLanguage(unit, element, new Intl.Locale(target))
+  const root = document.createElement('div')
+  root.innerHTML = html
+  const unit = snapshotTranslationSource(root.querySelector('p')!)!
+  const hints = Array.from(root.querySelectorAll('[lang]'), node => node.getAttribute('lang')!)
+  return isAlreadyInTranslationLanguage(unit.source, hints, new Intl.Locale(target))
 }
 
 describe('snapshot translation language detection', () => {

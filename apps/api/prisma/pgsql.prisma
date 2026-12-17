@@ -639,6 +639,7 @@ model sr_user_bookmark_translation {
     user_bookmark_id Int
     body_version     String
     target_language  String
+    // Versions 1–2 store legacy complete/negative progress rows. Version 3 stores a viewport paragraph map.
     format_version   Int
     model            String
     payload          Json

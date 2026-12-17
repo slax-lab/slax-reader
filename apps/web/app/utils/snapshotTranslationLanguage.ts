@@ -1,9 +1,7 @@
 /// <reference lib="es2022.intl" />
 
-import { eld } from 'eld/extrasmall'
-import type { SnapshotTranslationSource } from '@slax-reader/contracts/bookmark-translation'
-
 import { simplifiedOnly, traditionalOnly } from './snapshotTranslationScriptData'
+import { eld } from 'eld/extrasmall'
 
 const sentences = new Intl.Segmenter('en', { granularity: 'sentence' })
 const wordPattern = /\p{L}+(?:['’]\p{L}+)*/gu
@@ -91,19 +89,15 @@ function isChinese(text: string, script: string | undefined) {
   })
 }
 
-export function isAlreadyInTranslationLanguage(unit: SnapshotTranslationSource<Element>, element: Element, locale: Intl.Locale) {
+export function isAlreadyInTranslationLanguage(source: string, hints: readonly string[], locale: Intl.Locale) {
   const { language } = locale
   if (language !== 'en' && language !== 'zh') return false
-  const text = detectionText(unit.source)
+  const text = detectionText(source)
   if (!text || !isReliableLanguage(text, language)) return false
 
   // A publisher's language hint can prevent a skip, but visible text must confirm a match.
   const script = language === 'zh' ? locale.maximize().script : undefined
   if (language === 'zh' && script !== 'Hans' && script !== 'Hant') return false
-  const hints = [element.closest('[lang]')?.getAttribute('lang')]
-  for (const marker of unit.markers.values()) {
-    if (marker.kind === 'open') hints.push(marker.node.getAttribute('lang'))
-  }
   for (const raw of hints) {
     if (!raw?.trim()) continue
     const hint = raw.trim().replaceAll('_', '-')
@@ -117,5 +111,5 @@ export function isAlreadyInTranslationLanguage(unit: SnapshotTranslationSource<E
       }
     }
   }
-  return language === 'en' ? isEnglish(text, unit.source) : isChinese(text, script)
+  return language === 'en' ? isEnglish(text, source) : isChinese(text, script)
 }

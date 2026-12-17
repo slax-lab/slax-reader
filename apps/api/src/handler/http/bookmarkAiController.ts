@@ -114,7 +114,8 @@ export class BookmarkAiController {
 
   @Post('/translation')
   public async handleUserBookmarkTranslationRequest(ctx: ContextManager, request: Request): Promise<Response> {
-    const input = parseBookmarkTranslationRequest(await RequestUtils.json<unknown>(request))
+    if (Number(request.headers.get('Content-Length')) > 128 * 1024) return Failed(ErrorParam())
+    const input = parseBookmarkTranslationRequest(await RequestUtils.json<unknown>(request).catch(() => null))
     if (!input) return Failed(ErrorParam())
 
     const controller = new AbortController()

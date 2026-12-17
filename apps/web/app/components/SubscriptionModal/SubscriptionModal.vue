@@ -52,7 +52,7 @@
           <!-- 专业版 -->
           <div class="sub-plan sub-plan-pro">
             <span class="sub-badge">{{ t('component.subscription.badge_popular') }}</span>
-            <div class="sub-plan-name">Pro</div>
+            <div class="sub-plan-name">{{ t('component.subscription.pro_plan_title') }}</div>
             <div class="sub-plan-price">
               <span class="sub-plan-price-num"> <span class="sub-plan-price-currency">$</span>{{ proPrice }} </span>
               <span class="sub-plan-price-unit">{{ t('component.plan_card.plans.2.period') }}</span>

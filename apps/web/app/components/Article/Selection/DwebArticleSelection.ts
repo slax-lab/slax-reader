@@ -1,10 +1,10 @@
-import { getElementFullSelector } from '@commons/frontend-utils/dom'
 import { listenStartOf, seekTo } from '~/utils/podcastMedia'
 
 import type { MarkModal } from './modal'
 import { caretPointAt, hasMultipleWords, isMacPlatform, sentenceContextOf, sentenceRangeAt, unionRange } from './sentence'
 import { retireSentenceHint, takeSentenceHint } from './sentenceHint'
 import { getUUID } from './tools'
+import { getElementFullSelector } from '@commons/frontend-utils/dom'
 import { ArticleSelection as BaseArticleSelection, type IMarkModal } from '@slax-reader/selection'
 import type { IUserProvider, SelectionDependencies } from '@slax-reader/selection/adapters'
 import type { MarkItemInfo, MarkPathItem, MarkSelectContent, MenuType, QuoteData, SelectionConfig, SelectTextInfo } from '@slax-reader/selection/types'
@@ -340,22 +340,7 @@ export class DwebArticleSelection extends BaseArticleSelection {
       const currentMark = this.currentMarkItemInfo.value
       if (currentMark?.id === '' && this.manager.checkMarkSourceIsSame(currentMark.source, source)) return
       this.manager.updateCurrentMarkItemInfo({ id: '', source, comments: [], stroke: [], approx })
-      this.manager.clearSelectContent()
-
-      list.forEach((item: SelectTextInfo) => {
-        const lastContent = this.selectContent.value[this.selectContent.value.length - 1]
-        const newContent: MarkSelectContent = {
-          type: item.type,
-          text: item.type === 'text' ? item.text : '',
-          src: item.type === 'image' ? item.src : ''
-        }
-        newContent.text = newContent.text.replace(/\n/g, '')
-        if (lastContent?.type === 'text' && item.type === 'text') {
-          lastContent.text += item.text
-        } else {
-          this.manager.pushSelectContent(newContent)
-        }
-      })
+      this.setSelectedContent(list)
 
       let menusY = 0
       this.rememberMenuSelection(range)
@@ -531,6 +516,49 @@ export class DwebArticleSelection extends BaseArticleSelection {
         this.clearSelection()
       }
     })
+  }
+
+  private setSelectedContent(list: SelectTextInfo[]) {
+    this.manager.clearSelectContent()
+
+    list.forEach((item: SelectTextInfo) => {
+      const lastContent = this.selectContent.value[this.selectContent.value.length - 1]
+      const newContent: MarkSelectContent = {
+        type: item.type,
+        text: item.type === 'text' ? item.text : '',
+        src: item.type === 'image' ? item.src : ''
+      }
+      newContent.text = newContent.text.replace(/\n/g, '')
+      if (lastContent?.type === 'text' && item.type === 'text') {
+        lastContent.text += item.text
+      } else {
+        this.manager.pushSelectContent(newContent)
+      }
+    })
+  }
+
+  describeTranslationSelection(range: Range) {
+    const { list, approx } = this.manager.getElementInfo(range)
+    if (!list?.length || !approx) return
+    const source = this.getMarkPathItems(list)
+    if (!source) return
+    const existing = this.markItemInfos.value.find(info => this.manager.checkMarkSourceIsSame(info.source, source))
+    return {
+      isStroked: !!existing?.stroke.some(stroke => stroke.userId === this.userProvider.getUserId()),
+      hideComment: existing ? this.hasOwnComment(existing) : false,
+      run: (type: 'stroke' | 'stroke_delete' | 'comment') => {
+        const info = existing ?? { id: getUUID(), source, approx, comments: [], stroke: [] }
+        this.setSelectedContent(list)
+        if (type === 'stroke') void this.manager.strokeSelection({ info })
+        else if (type === 'stroke_delete' && existing) void this.manager.deleteStroke(existing)
+        else if (type === 'comment') {
+          const detail = existing
+            ? { kind: 'existing', infoId: info.id, info, compose: true }
+            : { kind: 'new', info, quote: { source: { paths: source }, data: this.createQuote(source, approx) } }
+          window.dispatchEvent(new CustomEvent('slax:open-comment-panel', { detail }))
+        }
+      }
+    }
   }
 
   /** 本人是否已对该划线发过根评论 */
