@@ -47,3 +47,5 @@ The requester refined the module so its shared hover tint follows the heading bu
 On 2026-12-15 the requester chose the UI name Reading calendar (阅读日历) and authorized publishing the module and updated screenshots in the existing pull request.
 
 On 2026-12-16 the requester confirmed the follow-up scope after using the merged calendar. Q9 drops hover as a usage signal, the year and month label uses 14 px, and the module appears only in the desktop sidebar when local bookmarks are readable. The requester confirmed that a readable cache for the current account remains eligible during a disconnect.
+
+On 2026-12-17 the requester asked to remove the month trigger chevron, reduce the calendar glyph, match the desktop navigation text and hover colors, and keep the expanded surface steady when the pointer returns to the heading.

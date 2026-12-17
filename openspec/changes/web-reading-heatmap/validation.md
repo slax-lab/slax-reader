@@ -1,5 +1,14 @@
 # Verification
 
+## Sidebar styling follow-up
+
+- In Chromium on the running Nuxt bookmarks page, the calendar heading matched the adjacent navigation button's text color at rest and on hover, hover background while collapsed, and row height. Its 16 px glyph fit the existing 18 px slot. Hovering the expanded heading kept the shared surface color and the heading's transparent background in light, dark, and e-ink.
+- The text-only month trigger measured 14 px. Enter opened the picker, Escape closed it and restored focus, and pointer selection switched years and months. The module was visible at 921 px and absent at 920, 768, and 390 px.
+- Captured matching before-and-after screenshots at a 1280 px viewport in light mode with the pointer on the heading in each state. The before images show the unmodified target branch. The preview used real browser PowerSync SQLite with seeded bookmarks, a synthetic account, and local API responses.
+- Targeted ESLint completed with zero errors and one existing scoped-style warning. Strict OpenSpec validation passed.
+- A broader local bookmark unit run exceeded its setup timeout and was stopped. The Chromium checks above cover the changed sidebar interaction.
+- On 2026-12-17 the requester exercised the local bookmarks preview and approved opening the pull request. The preview covered the text-only month trigger, the smaller icon, matching sidebar colors while collapsed, and the steady surface while expanded. The requester asked for calendar screenshots in the pull request.
+
 ## Local availability and click-only follow-up
 
 - Web typecheck, strict OpenSpec validation, and 169 focused tests passed. Targeted ESLint reported zero errors and existing warnings.
