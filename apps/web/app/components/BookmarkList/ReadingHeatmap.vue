@@ -20,7 +20,6 @@
               @click="togglePicker"
             >
               <span class="heatmap-period-label">{{ monthTitle }}</span>
-              <span class="heatmap-chevron" :class="pickerOpen ? 'up' : 'down'" aria-hidden="true"></span>
             </button>
             <Transition name="heatmap-popover">
               <div v-if="pickerOpen" :id="pickerId" class="heatmap-picker" :aria-label="t('component.reading_heatmap.choose_month')" role="group">
@@ -265,10 +264,6 @@ watch([pickerOpen, pickerYear, yearAttempt], async ([open, year], _, onCleanup) 
   outline-color: var(--slax-border);
 }
 
-.reading-heatmap:has(.heatmap-disclosure:hover) {
-  background-color: color-mix(in srgb, var(--slax-surface-solid), var(--slax-accent) 3%);
-}
-
 .heatmap-heading {
   margin: 0;
   font: inherit;
@@ -320,11 +315,17 @@ watch([pickerOpen, pickerYear, yearAttempt], async ([open, year], _, onCleanup) 
   color: var(--slax-text);
 }
 
+.reading-heatmap:not(.expanded) .heatmap-disclosure:hover {
+  background-color: var(--slax-accent-bg);
+}
+
 .heatmap-disclosure-icon {
   --at-apply: 'i-solar:calendar-linear';
   flex: none;
-  width: 18px;
-  height: 18px;
+  width: 16px;
+  height: 16px;
+  margin-inline: 1px;
+  opacity: 0.8;
 }
 
 .heatmap-disclosure-label {
@@ -353,9 +354,8 @@ watch([pickerOpen, pickerYear, yearAttempt], async ([open, year], _, onCleanup) 
 }
 
 .heatmap-period {
-  gap: 8px;
   max-width: 100%;
-  padding: 0 7px 0 6px;
+  padding: 0 6px;
 }
 
 .heatmap-period-label {
@@ -377,7 +377,6 @@ watch([pickerOpen, pickerYear, yearAttempt], async ([open, year], _, onCleanup) 
 }
 
 .heatmap-chevron.down { transform: translateY(-1px) rotate(45deg); }
-.heatmap-chevron.up { transform: translateY(1px) rotate(225deg); }
 .heatmap-chevron.left { transform: translateX(1px) rotate(135deg); }
 .heatmap-chevron.right { transform: translateX(-1px) rotate(-45deg); }
 
