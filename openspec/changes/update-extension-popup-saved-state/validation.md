@@ -15,14 +15,19 @@ The built MV3 `popup.html` was served locally and opened in Chrome through Playw
 ## Exercised and recorded
 
 - Saved but not processed: the disabled primary button measures 302 by 40 at (28, 101), uses `#99999914` with the label centered at (158, 111), and renders no icon, divider, Open snapshot label or chevron.
-- Readable: the enabled primary button keeps the muted surface and renders Already saved at (119.5, 111), a 1 by 12 divider at (171.5, 115), Open snapshot at (182.5, 111), and a 3.5 by 6 gray chevron at (246.5, 118). Clicking it sends `open-bookmark`.
+- Readable (Simplified Chinese): the enabled primary button keeps the muted surface and renders 已收藏 at (119.5, 111), a 1 by 12 divider at (171.5, 115), 打开快照 at (182.5, 111), and a 3.5 by 6 gray chevron at (246.5, 118). Clicking it sends `open-bookmark`.
+- Readable (English): Already saved renders at (74.11, 111), the divider at (174.73, 115), Open snapshot at (185.73, 111), and the chevron at (291.89, 118), all within the 302 by 40 button.
 - Current reader: the disabled primary area renders only Already saved in the muted style.
 - Reminder row: at 360 CSS pixels the dot is at (68.7, 228), subject at (82.7, 222) in `#4d4d4d`, status at (235.45, 222) in `#b45837`, and chevron at (287.78, 228) in `#e4b894`. Long subjects keep a middle ellipsis and retain the status; the accessible full text remains present. The row does not overflow the 360 pixel popup.
-- Empty reminders still collapse the popup height to 214 CSS pixels. The unsaved dark button remains unchanged. English readable state renders the full Already saved, divider and Open snapshot row within 360 pixels.
+- Empty reminders still collapse the popup height to 214 CSS pixels. The unsaved dark button remains unchanged.
+
+## Acceptance
+
+- Pre-PR hands-on acceptance: Yaojunchang (requester) accepted the implemented Popup states on 2026-12-17 after reviewing them in the prepared environment and requested the left-top brand read `Slax Reader`; the build and attached after screenshots use `Slax Reader`, and no further adjustments were requested.
 
 ## Not verified
 
-- The real browser toolbar extension with production PowerSync and API data was not exercised in this session; the popup was rendered from the built extension page with mocked browser APIs. The change requester asked to review the implementation and open this pull request with the per-state screenshots on 2026-12-17; no further adjustments were requested.
+- The real browser toolbar extension with production PowerSync and API data was not exercised in this session; the popup was rendered from the built extension page with mocked browser APIs.
 
 ## Version decision
 
