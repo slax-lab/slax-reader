@@ -120,16 +120,24 @@ export const bylineParserHandle = (url: URL, rawByline: string, document: Docume
   return byline
 }
 
+const TITLE_SEPARATOR = '[-–—|·:｜：•]'
+const escapeRegExp = (value: string) => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+
+// A site-level og:title is the site name, or the site name followed by a separator (a slogan).
+// Single-page apps often keep it on every page and only update document.title.
+const isSiteLevelTitle = (ogTitle: string, siteName: string) =>
+  !!ogTitle && !!siteName && (ogTitle.toLowerCase() === siteName.toLowerCase() || new RegExp(`^${escapeRegExp(siteName)}\\s*${TITLE_SEPARATOR}`, 'i').test(ogTitle))
+
+const stripSiteSuffix = (title: string, siteName: string) => title.replace(new RegExp(`\\s*${TITLE_SEPARATOR}\\s*${escapeRegExp(siteName)}\\s*$`, 'i'), '').trim() || title
+
 // 文章标题提取
 export const titleParserHandle = (url: URL, rawDocument: Document, title?: string, rawTitle?: string): string => {
-  return (
-    rawDocument.querySelector('meta[property="og:title"]')?.getAttribute('content') ||
-    rawDocument.querySelector('meta[name="title"]')?.getAttribute('content') ||
-    rawDocument.querySelector('title')?.textContent ||
-    rawTitle ||
-    title ||
-    ''
-  )
+  const ogTitle = rawDocument.querySelector('meta[property="og:title"]')?.getAttribute('content')?.trim() || ''
+  const siteName = rawDocument.querySelector('meta[property="og:site_name"]')?.getAttribute('content')?.trim() || ''
+  const fallback = rawDocument.querySelector('meta[name="title"]')?.getAttribute('content') || rawDocument.querySelector('title')?.textContent || rawTitle || title || ''
+
+  if (!isSiteLevelTitle(ogTitle, siteName)) return ogTitle || fallback
+  return stripSiteSuffix(fallback.trim(), siteName) || ogTitle
 }
 
 export const publishedTimeParserHandle = (url: URL, rawPublishedTime: string, document: Document): string => {
