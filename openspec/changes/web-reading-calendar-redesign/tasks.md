@@ -20,7 +20,7 @@
 
 ## 4. Verification
 
-- [ ] 4.1 Run web lint, type check, unit tests, and `openspec validate --all --strict`.
-- [ ] 4.2 Exercise every scenario in a running Web environment in light, dark, and e-ink, in Chinese and English, checking that no header line wraps; record evidence and `/events` payloads in `validation.md`.
-- [ ] 4.3 Record human hands-on acceptance per `DESIGN.md` §10.2 before opening the pull request.
-- [ ] 4.4 Run the `REVIEW.md` local pre-push review and resolve Important findings.
+- [x] 4.1 Run web lint, type check, unit tests, and `openspec validate --all --strict`.
+- [x] 4.2 Exercise every scenario in a running Web environment in light, dark, and e-ink, in Chinese and English, checking that no header line wraps; record evidence and `/events` payloads in `validation.md`.
+- [x] 4.3 Record human hands-on acceptance per `DESIGN.md` §10.2 before opening the pull request.
+- [x] 4.4 Run the `REVIEW.md` local pre-push review and resolve Important findings.

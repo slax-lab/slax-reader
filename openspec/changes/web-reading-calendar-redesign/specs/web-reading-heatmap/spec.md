@@ -67,6 +67,13 @@ The calendar header SHALL have a title showing the displayed month and year, whi
 - **WHEN** the reader clicks anywhere outside the open picker
 - **THEN** the picker closes
 
+#### Scenario: Revealing the close control
+
+- **WHEN** the pointer is outside the calendar and keyboard focus is not inside it
+- **THEN** the header's text close control is not visible and keeps its space, so the header does not shift
+- **WHEN** the pointer moves over the calendar or keyboard focus enters it, or the device has no hover capability
+- **THEN** the close control is visible
+
 #### Scenario: Closing the calendar
 
 - **WHEN** the reader activates the header's text close control

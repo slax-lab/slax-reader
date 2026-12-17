@@ -54,3 +54,4 @@ Decisions from the demo:
 - Spacing and type separate the subtitle from the weekday header, and the weekday header from the date numbers.
 - Dismissal matches Continue reading: a text "关闭" / "Close" control, immediate hide, and the shared top notice with "去设置" / "Go to Settings".
 - Clicking anywhere outside the open month picker closes it.
+- During hands-on review the close control read as an invitation to close. It now uses the quieter Continue reading close style and stays hidden until the pointer is over the calendar or keyboard focus is inside it; devices without hover always show it.

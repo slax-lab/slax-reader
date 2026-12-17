@@ -307,11 +307,23 @@ watch([pickerOpen, pickerYear, yearAttempt], async ([open, year], _, onCleanup) 
 
 .reading-heatmap .heatmap-close {
   flex: none;
-  min-height: 28px;
+  min-height: 24px;
   margin-inline-start: auto;
-  padding: 0 6px;
-  color: var(--slax-text-muted);
-  font-size: var(--slax-fs-aux);
+  padding: 3px 6px;
+  color: var(--slax-text-light);
+  font-size: var(--slax-fs-tag);
+  opacity: 0;
+}
+
+/* Keep the close control out of sight until the reader engages with the calendar; it keeps its space so the header does not shift. */
+.reading-heatmap:is(:hover, :focus-within) .heatmap-close {
+  opacity: 1;
+}
+
+@media (hover: none) {
+  .reading-heatmap .heatmap-close {
+    opacity: 1;
+  }
 }
 
 .heatmap-period-label {
