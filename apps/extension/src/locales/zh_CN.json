@@ -223,12 +223,10 @@
   "action_popup": {
     "save": "收藏当前网页",
     "saving": "收藏中",
-    "save_accepted": "收藏成功",
-    "open_bookmark": "查看详情",
+    "open_bookmark": "打开快照",
     "already_saved": "已收藏",
     "retry_bookmark_lookup": "重新检查收藏状态",
     "inbox": "查看我的 Inbox",
-    "new_message": "新消息",
     "notifications": "通知",
     "empty": "暂无通知",
     "loading": "正在加载通知…",

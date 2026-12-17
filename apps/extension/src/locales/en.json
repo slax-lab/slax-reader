@@ -223,12 +223,10 @@
   "action_popup": {
     "save": "Save current page",
     "saving": "Saving",
-    "save_accepted": "Saved",
-    "open_bookmark": "View details",
+    "open_bookmark": "Open snapshot",
     "already_saved": "Already saved",
     "retry_bookmark_lookup": "Check save status again",
     "inbox": "View my Inbox",
-    "new_message": "New message",
     "notifications": "Notifications",
     "empty": "No notifications",
     "loading": "Loading notifications…",
