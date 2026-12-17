@@ -3,14 +3,15 @@ import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 
 import NotificationText from './NotificationText.vue'
 import SaveBorderBeam from './SaveBorderBeam.vue'
-import PdfPermissionGuide from '@/components/PdfPermissionGuide.vue'
-import { pdfBasename } from '@/utils/pdfFile'
 import DotLoading from '@/components/DotLoading.vue'
+import PdfPermissionGuide from '@/components/PdfPermissionGuide.vue'
 
-import { PDF_OPERATIONS_KEY, ACTION_POPUP_NOTIFICATIONS_KEY, type ActionPopupActionResponse, type ActionPopupBookmark, type ActionPopupNotificationsSnapshot } from '@/config/message'
+import type { ActionPopupActionResponse, ActionPopupBookmark, ActionPopupNotificationsSnapshot } from '@/config/message'
+import { ACTION_POPUP_NOTIFICATIONS_KEY, PDF_OPERATIONS_KEY } from '@/config/message'
 
 import { $t, getExtensionLocale } from '@/utils/locale'
 import { initializeLocaleClient } from '@/utils/localeClient'
+import { pdfBasename } from '@/utils/pdfFile'
 
 import type { PopupNotification, PopupNotificationResult, PopupNotificationTarget } from '@commons/frontend-types/frontend'
 
@@ -51,7 +52,7 @@ const saveLabel = computed(() => {
   if (stage.value) return $t('pdf_save.retry')
   if (bookmark.value.state === 'lookup-failed') return $t('action_popup.retry_bookmark_lookup')
   if (bookmark.value.state === 'saving') return $t('action_popup.saving')
-  if (bookmark.value.state === 'saved') return $t('action_popup.save_accepted')
+  if (bookmark.value.state === 'saved') return $t('action_popup.already_saved')
   if (bookmark.value.state === 'current-reader') return $t('action_popup.already_saved')
   return $t(bookmark.value.state === 'readable' ? 'action_popup.open_bookmark' : 'action_popup.save')
 })
@@ -308,7 +309,7 @@ async function open(item: PopupNotification) {
 
 <template>
   <main v-if="visible" class="action-popup" :lang="getExtensionLocale()">
-    <header class="brand">Slax reader</header>
+    <header class="brand">Slax Reader</header>
     <section class="page-card">
       <div class="page-heading">
         <span class="i-ic-outline-language icon" aria-hidden="true" />
@@ -327,10 +328,16 @@ async function open(item: PopupNotification) {
               <SaveBorderBeam />
               <DotLoading class="action-loading" />
             </template>
-            <span v-else-if="primaryState === 'saved'" class="i-solar-check-circle-linear icon" />
             <span v-else-if="bookmark.state === 'unsaved'" class="i-solar-bookmark-linear icon" />
-            <span class="action-primary-label">{{ saveLabel }}</span>
-            <span v-if="bookmark.state === 'readable'" class="chevron" />
+            <span v-if="bookmark.state === 'readable'" class="action-primary-saved">
+              <span class="action-primary-label">{{ $t('action_popup.already_saved') }}</span>
+              <span class="action-primary-divider" />
+              <span class="action-primary-label action-primary-open">{{ saveLabel }}</span>
+            </span>
+            <span v-else class="action-primary-label">{{ saveLabel }}</span>
+            <svg v-if="bookmark.state === 'readable'" class="chevron" viewBox="0 0 3.5 6" aria-hidden="true">
+              <path d="M0 0 L3.05710032 2.6203717 C3.26676324 2.80008277 3.29104401 3.11573277 3.11133293 3.32539569 C3.09467058 3.34483509 3.07653972 3.36296595 3.05710032 3.3796283 L0 6" />
+            </svg>
           </span>
         </Transition>
       </button>
@@ -345,7 +352,9 @@ async function open(item: PopupNotification) {
       <p v-if="stage === 'queued' || (stage === 'failed' && !source?.url.startsWith('file:'))" class="pdf-help">{{ $t('pdf_save.protected') }}</p>
       <button class="action action-inbox" type="button" :disabled="working" @click="act('open-inbox')">
         {{ $t('action_popup.inbox') }}
-        <span class="chevron" aria-hidden="true" />
+        <svg class="chevron" viewBox="0 0 3.5 6" aria-hidden="true">
+          <path d="M0 0 L3.05710032 2.6203717 C3.26676324 2.80008277 3.29104401 3.11573277 3.11133293 3.32539569 C3.09467058 3.34483509 3.07653972 3.36296595 3.05710032 3.3796283 L0 6" />
+        </svg>
       </button>
       <p v-if="failure" class="status error" role="alert">
         {{ labMessage || $t(failure) }}
@@ -354,9 +363,11 @@ async function open(item: PopupNotification) {
     </section>
 
     <button v-if="reminder" class="action notification" type="button" :disabled="!!opening" @click="open(reminder)">
-      <span class="notification-label">{{ $t('action_popup.new_message') }}</span>
+      <span class="notification-dot" aria-hidden="true" />
       <NotificationText :item="reminder" />
-      <span class="chevron" aria-hidden="true" />
+      <svg class="chevron" viewBox="0 0 3.5 6" aria-hidden="true">
+        <path d="M0 0 L3.05710032 2.6203717 C3.26676324 2.80008277 3.29104401 3.11573277 3.11133293 3.32539569 C3.09467058 3.34483509 3.07653972 3.36296595 3.05710032 3.3796283 L0 6" />
+      </svg>
     </button>
   </main>
 </template>
@@ -376,6 +387,11 @@ async function open(item: PopupNotification) {
   --popup-caption: #999;
   --popup-radius: 8px;
   --popup-primary: #1a1a1a;
+  --popup-disabled-surface: #99999914;
+  --popup-disabled-text: #4d4d4d99;
+  --popup-divider: #00000014;
+  --popup-reminder-subject: #4d4d4d;
+  --popup-reminder-accent: #e4b894;
   box-sizing: border-box;
   width: 360px;
   padding: 16px 14px 12px 12px;
@@ -482,7 +498,30 @@ async function open(item: PopupNotification) {
   font-weight: 500;
 }
 
-.action-primary-content:is([data-state='saved'], [data-state='current-reader']) {
+.action-primary-content:is([data-state='saved'], [data-state='current-reader'], [data-state='readable']) {
+  background: var(--popup-disabled-surface);
+  color: var(--popup-disabled-text);
+  font-weight: 400;
+}
+
+.action-primary-content[data-state='readable'] {
+  padding-inline-start: 11.5px;
+}
+
+.action-primary-saved {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.action-primary-divider {
+  flex: none;
+  width: 1px;
+  height: 12px;
+  background: var(--popup-divider);
+}
+
+.action-primary-open {
   color: var(--popup-accent);
 }
 
@@ -498,24 +537,35 @@ async function open(item: PopupNotification) {
   color: white;
 }
 
+.action-primary:not(:disabled) .action-primary-content[data-state='readable'] {
+  background: var(--popup-disabled-surface);
+  color: var(--popup-disabled-text);
+}
+
 .action-inbox {
   gap: 8px;
-  padding-inline-start: 12px;
+  padding-inline-start: 11.5px;
   border: 1px solid #0000000d;
   background: white;
 }
 
 .chevron {
+  display: block;
   flex: none;
-  box-sizing: border-box;
-  width: 5px;
-  height: 5px;
-  border: solid currentColor;
-  border-width: 1px 1px 0 0;
-  transform: rotate(45deg);
+  width: 3.5px;
+  height: 6px;
+  overflow: visible;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1;
+  stroke-linecap: round;
 }
 
 .action-inbox .chevron {
+  color: #999;
+}
+
+.action-primary-content[data-state='readable'] .chevron {
   color: #999;
 }
 
@@ -526,6 +576,10 @@ async function open(item: PopupNotification) {
 
 .action-primary:enabled:hover .action-primary-content {
   background: #333;
+}
+
+.action-primary:enabled:hover .action-primary-content[data-state='readable'] {
+  background: #99999924;
 }
 
 .action:focus-visible {
@@ -588,33 +642,27 @@ async function open(item: PopupNotification) {
 
 .notification {
   width: 100%;
-  min-height: 34px;
-  margin: 12px 1px 0;
+  min-height: 18px;
+  margin: 20px 1px 8px;
   padding: 0 8px;
-  gap: 12px;
+  gap: 0;
   color: var(--popup-accent);
   font-size: 13px;
   line-height: 18px;
 }
 
-.notification .chevron {
-  color: #e4b894;
-}
-
-.notification-label {
-  display: flex;
+.notification-dot {
   flex: none;
-  align-items: center;
-  gap: 8px;
-  color: var(--popup-caption);
-}
-
-.notification-label::before {
-  content: '';
   width: 6px;
   height: 6px;
+  margin-inline-end: 8px;
   border-radius: 50%;
-  background: #e4b894;
+  background: var(--popup-reminder-accent);
+}
+
+.notification .chevron {
+  margin-inline-start: 12px;
+  color: var(--popup-reminder-accent);
 }
 
 .error {
