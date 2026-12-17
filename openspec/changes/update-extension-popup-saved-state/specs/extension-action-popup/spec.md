@@ -129,7 +129,7 @@ The Extension SHALL present online and local PDF saves in the existing native to
 #### Scenario: Local upload succeeds
 
 - **WHEN** a local upload returns a valid bookmark ID and UID
-- **THEN** the card acknowledges Saved and enables View details for the returned UID without waiting for text extraction
+- **THEN** the card acknowledges Already saved and enables Open snapshot for the returned UID without waiting for text extraction
 - **AND** reopening on the same document and account while the session receipt is valid offers that reader without reading or uploading the file again
 
 #### Scenario: Reopen during or after a save
