@@ -2,7 +2,10 @@ import chalk from 'chalk'
 import { getApiKey, getApiBase } from './config.js'
 import type { ApiResponse } from '../types.js'
 
+declare const __VERSION__: string
+
 const API_TIMEOUT_MS = 10000
+const USER_AGENT = `reader-cli/${__VERSION__}`
 
 export class ApiError extends Error {
   constructor(
@@ -42,6 +45,7 @@ export async function request<T = unknown>(
   const headers: Record<string, string> = {
     'X-API-Key': apiKey,
     'Content-Type': 'application/json',
+    'User-Agent': USER_AGENT,
   }
 
   const res = await fetch(url, {
@@ -76,6 +80,7 @@ export async function requestText(
     headers: {
       'X-API-Key': apiKey,
       'Content-Type': 'application/json',
+      'User-Agent': USER_AGENT,
       ...options.headers,
     },
     body: options.body ? JSON.stringify(options.body) : undefined,
