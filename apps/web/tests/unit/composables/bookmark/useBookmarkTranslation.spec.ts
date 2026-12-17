@@ -38,3 +38,22 @@ it('replaces stale IDs when the same language resumes with a new unit mapping', 
     scope.stop()
   }
 })
+
+it('returns to Original and removes previous units when the snapshot already matches the target language', async () => {
+  const scope = effectScope()
+  const translation = scope.run(() => useBookmarkTranslation(computed(() => ({ bookmark_uid: 'test-bookmark', body_version: 'v1' }))))!
+  try {
+    reply(start, { type: 'batch', language, units: [unit] }, done)
+    await translation.start()
+    translation.mode.value = 'bilingual'
+
+    const alreadySame = { type: 'done', status: 'complete', reason: 'same_language' } as const
+    reply(start, alreadySame)
+    await translation.start()
+    expect(translation.completion.value).toEqual(alreadySame)
+    expect(translation.units.value.size).toBe(0)
+    expect(translation.mode.value).toBe('original')
+  } finally {
+    scope.stop()
+  }
+})

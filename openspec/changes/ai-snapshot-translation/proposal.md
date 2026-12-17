@@ -48,3 +48,5 @@ After the media fallback review, the requester approved correcting coverage for 
 The requester then approved persisting validated partial progress and continuing it on a later explicit translation request. Incomplete snapshots are reconciled against the current extraction rules, and existing complete-cache entries remain readable. Claude Opus 5.5 reviewed the design before implementation.
 
 On 2026-12-17, the requester tried the local continuation preview, accepted the result, and authorized updating PR #838.
+
+The requester approved the Extrasmall language detection follow-up on 2026-12-17 after reviewing the Worker benchmark for English mixed with Spanish and French. The service keeps confidently same-language text in the original, retains uncertain and mixed blocks for translation, and preserves the existing partial cache and retry behavior. The requester asked to exercise the implementation and prepare a local preview before any push. On 2026-12-17, the requester accepted the running preview and authorized updating PR #838.

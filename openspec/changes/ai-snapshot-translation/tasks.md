@@ -39,3 +39,9 @@
 
 - [x] 6.1 Persist validated progress and reuse it when retrying the same snapshot and target language.
 - [x] 6.2 Verify existing complete entries, deadline checkpointing, and changed extraction with a running translation endpoint.
+
+## 7. Keep same-language paragraphs in the original
+
+- [x] 7.1 Detect confidently same-language prose before model batching while preserving cache reuse, coverage, and bounded retries.
+- [x] 7.2 Report an all-same-language result in the existing reader control and retain existing display behavior on mixed snapshots.
+- [x] 7.3 Run the targeted regressions, exercise the local translation and reader flows, record evidence, and prepare the acceptance preview and reviews.

@@ -146,3 +146,25 @@ Slax Reader SHALL publish only validated batches, retry only batches still faili
 - **WHEN** the reader selects an AI outline reference
 - **THEN** the reader SHALL locate visible original text
 - **AND** the reader SHALL be able to resume the prior translated layout when the jump opens Original
+
+### Requirement: Keep confidently same-language text in the original
+
+The service SHALL leave a supported, confidently same-language paragraph in the original when there is no matching validated translation. The service SHALL keep short or uncertain paragraphs, paragraphs containing recognizable foreign phrases, and paragraphs requiring a simplified or traditional Chinese change eligible for model translation.
+
+#### Scenario: An English snapshot includes a short foreign phrase
+
+- **WHEN** an English-language target is selected for a snapshot that includes both confidently English prose and an English paragraph containing a detected Spanish or French phrase
+- **THEN** the service SHALL only send the paragraph needing translation and any other missing eligible paragraphs to the model
+- **AND** the reader SHALL show the skipped English paragraphs once, with their original content and matching source highlights in Paragraph bilingual
+
+#### Scenario: All covered prose already matches the target language
+
+- **WHEN** all supported paragraphs confidently match the target language and script and the snapshot has no uncovered prose
+- **THEN** the service SHALL complete without calling the model
+- **AND** the reader SHALL stay in Original and show the same-language result without offering translated layouts
+
+#### Scenario: Resume with validated translations and intentionally skipped text
+
+- **WHEN** a reader resumes a partial snapshot that contains matching validated units, same-language prose, and a block still needing translation
+- **THEN** the service SHALL replay the validated units and only translate the remaining eligible blocks
+- **AND** intentional skips SHALL NOT count as missing prose, while actual extraction omissions SHALL retain their existing partial or unavailable outcome

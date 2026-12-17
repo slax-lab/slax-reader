@@ -255,11 +255,69 @@ describe('BookmarkTranslationOrchestrator', () => {
     expect(f.stream).toEqual([{ type: 'done', status }])
   })
 
+  const english = 'Readers can find the saved article and open it again at any time.'
+  const englishWithSpanish = 'If a person knocks over some crates in your shop and you want to reassure them that it is not a problem, you would say no pasa nada.'
+
+  it('returns original when every extracted paragraph already matches the target language', async () => {
+    const f = fixture({ html: '<p>' + english + '</p>', language: 'en' })
+    await f.run()
+    expect(f.stream).toEqual([{ type: 'start', language: 'en' }, { type: 'done', status: 'complete', reason: 'same_language' }])
+    expect(f.model.chat).not.toHaveBeenCalled()
+    expect(f.repo.save).not.toHaveBeenCalled()
+
+    const uncovered = fixture({ html: '<p>' + english + '</p><div>Uncovered prose.</div>', language: 'en' })
+    await uncovered.run()
+    expect(uncovered.stream).toEqual([{ type: 'done', status: 'unavailable', reason: 'unsupported_prose' }])
+    expect(uncovered.model.chat).not.toHaveBeenCalled()
+  })
+
+  it('sends only the mixed paragraph, keeps its original ID, and reuses the complete cache', async () => {
+    const f = fixture({ html: '<p>' + english + '</p><p>' + englishWithSpanish + '</p><p>' + english + '</p>', language: 'en' })
+    await f.run()
+    expect(f.order).toEqual(['p2'])
+    expect(f.stream.at(-1)).toEqual({ type: 'done', status: 'complete' })
+    expect(f.repo.save).toHaveBeenCalledWith(expect.objectContaining({ format_version: 2 }), 'deepseek-flash', [
+      { id: 'p2', source: englishWithSpanish, occurrence: 0, text: englishWithSpanish }
+    ])
+    await f.run()
+    expect(f.order).toEqual(['p2'])
+  })
+
+  it('keeps source neighbors as context and preserves the occurrence after skipping a repeated paragraph', async () => {
+    const f = fixture({ html: '<p>' + english + '</p><p lang="es">' + english + '</p><p>' + english + '</p>', language: 'en' })
+    await f.run()
+    expect(f.order).toEqual(['p2'])
+    expect(JSON.parse(f.model.chat.mock.calls[0]![0][0]!.parts[0]!.text)).toEqual({
+      context_before: english,
+      context_after: english,
+      units: [{ id: 'p2', text: english }]
+    })
+    expect(f.stream[1]).toMatchObject({ type: 'batch', units: [{ id: 'p2', occurrence: 1 }] })
+  })
+
+  it('only resumes missing model work when same-language text and saved units share a snapshot', async () => {
+    const foreign = 'Los lectores pueden guardar una copia del artículo para leerlo más tarde. '.repeat(20)
+    const paragraphs = ['<p>' + english + '</p>', ...['Dos.', 'Tres.', 'Cuatro.'].map(prefix => '<p>' + prefix + ' ' + foreign + '</p>')]
+    const f = fixture({ html: paragraphs.join(''), failAlways: true, language: 'en' })
+    await f.run()
+    expect(f.order).toEqual(['p2', 'p3', 'p4', 'p3', 'p3'])
+    expect(f.stream.at(-1)).toEqual({ type: 'done', status: 'partial' })
+    expect(f.repo.saveProgress).toHaveBeenCalledTimes(1)
+    f.allowModelRepair()
+    f.order.length = 0
+    f.stream.length = 0
+    await f.run()
+    expect(f.order).toEqual(['p3'])
+    expect(f.stream[1]).toMatchObject({ type: 'batch', units: [{ id: 'p2' }, { id: 'p4' }] })
+    expect(f.stream.at(-1)).toEqual({ type: 'done', status: 'complete' })
+  })
+
   it('keeps a saved regional AI language in the generation and cache identity', async () => {
     const f = fixture({ language: 'zh_TW' })
     await f.run()
     expect(f.repo.save).toHaveBeenCalledWith(expect.objectContaining({ target_language: 'zh-TW' }), 'deepseek-flash', expect.any(Array))
     expect(f.stream[0]).toEqual({ type: 'start', language: 'zh-TW' })
+    expect(f.model.chat).toHaveBeenCalledWith(expect.any(Array), expect.any(Object), { systemInstruction: expect.stringContaining('Traditional Chinese') })
   })
 
   it('uses a base language name in the prompt and preserves the full canonical locale for caching', async () => {

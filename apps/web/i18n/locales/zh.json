@@ -1762,6 +1762,7 @@
     "resume_bilingual": "继续双语阅读",
     "loading": "正在翻译首批段落…",
     "continuing": "正在翻译其余段落…",
+    "same_language": "文章已是你设置的 AI 回应语言。",
     "partial": "部分段落仍显示原文。",
     "failed": "暂时无法加载译文。",
     "busy": "已有翻译正在进行，请稍后重试。",

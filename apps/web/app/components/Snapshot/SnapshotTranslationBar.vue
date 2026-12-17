@@ -82,6 +82,7 @@ const triggerLabel = computed(() => t(
 ))
 const message = computed(() => {
   if (props.status === 'loading') return props.ready ? 'snapshot_translation.continuing' : 'snapshot_translation.loading'
+  if (props.completion?.reason === 'same_language') return 'snapshot_translation.same_language'
   if (props.status === 'complete') return props.hasUnmatchedUnits ? (props.ready ? 'snapshot_translation.partial' : 'snapshot_translation.unavailable') : ''
   if (props.completion?.reason === 'article_limit') return 'snapshot_translation.article_limit'
   if (props.status === 'unavailable' && props.completion?.reason === 'unsupported_prose') return 'snapshot_translation.unsupported_prose'
@@ -89,6 +90,9 @@ const message = computed(() => {
 })
 
 watch(canOpen, available => { if (!available) close() })
+watch(() => props.completion?.reason, reason => {
+  if (reason === 'same_language' && canOpen.value) open()
+}, { flush: 'post' })
 onBeforeUnmount(close)
 
 function activate(event: MouseEvent) {

@@ -40,7 +40,7 @@ function highlightsIn(block: Element): Highlight[] {
   })
 }
 
-function drawHighlight(row: HTMLElement, { id, start, end, comment }: Highlight, label: string, projectedMarks: HighlightProjection['marks']) {
+function drawHighlight(row: Element, { id, start, end, comment }: Highlight, label: string, projectedMarks: HighlightProjection['marks']) {
   const doc = row.ownerDocument
   const walker = doc.createTreeWalker(row, NodeFilter.SHOW_TEXT)
   const slices: { node: Text; from: number; to: number }[] = []
@@ -55,7 +55,7 @@ function drawHighlight(row: HTMLElement, { id, start, end, comment }: Highlight,
     const mark = doc.createElement('span')
     mark.dataset.translationMark = id
     projectedMarks.set(mark, id)
-    mark.className = comment ? 'slax-mk-comment' : 'slax-mk-stroke'
+    mark.classList.add('translation-mark', comment ? 'slax-mk-comment' : 'slax-mk-stroke')
     mark.tabIndex = index === 0 ? 0 : -1
     mark.setAttribute('role', 'button')
     mark.setAttribute('aria-label', label)
@@ -63,6 +63,12 @@ function drawHighlight(row: HTMLElement, { id, start, end, comment }: Highlight,
     range.setStart(node, from)
     range.setEnd(node, to)
     range.surroundContents(mark)
+  }
+}
+
+export function clearTranslationHighlights(root: Pick<ParentNode, 'querySelectorAll'>, projectedMarks: HighlightProjection['marks']) {
+  for (const mark of root.querySelectorAll(highlightSelector)) {
+    if (projectedMarks.has(mark)) mark.replaceWith(...mark.childNodes)
   }
 }
 
@@ -78,16 +84,15 @@ export function projectTranslationHighlights(
   for (const [key, blocks] of translations) {
     const source = originals.get(key)
     for (const [index, block] of blocks.entries()) {
-      const row = block.querySelector<HTMLElement>(':scope > .translation-source')
+      const sourceCopy = block.querySelector<HTMLElement>(':scope > .translation-source')
+      const row = sourceCopy ?? (block.querySelector(':scope > [data-translation-text]') ? undefined : block)
       if (!row) continue
       // Equal text and occurrence counts keep repeated paragraphs from borrowing another mark.
       const matches = source?.length === blocks.length ? highlightsIn(source[index]!) : []
       const signature = JSON.stringify(matches)
       if (projection.rows.get(row) === signature) continue
       projection.rows.set(row, signature)
-      for (const mark of row.querySelectorAll(highlightSelector)) {
-        if (projection.marks.has(mark)) mark.replaceWith(...mark.childNodes)
-      }
+      clearTranslationHighlights(row, projection.marks)
       row.normalize()
       for (const match of matches) drawHighlight(row, match, label, projection.marks)
     }

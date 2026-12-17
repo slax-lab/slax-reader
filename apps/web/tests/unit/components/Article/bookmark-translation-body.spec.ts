@@ -120,3 +120,46 @@ it('uses the original occurrence and text offsets when projecting an existing co
     article.unmount()
   }
 })
+
+it('renders an unchanged model response once and restores the original after an earlier translation', async () => {
+  const source = 'An ⟦B1⟧English⟦/B1⟧ title.'
+  const translated = { id: 'p1', occurrence: 0, source, text: 'An ⟦B1⟧English⟦/B1⟧ heading.' }
+  const unchanged = { ...translated, text: source }
+  const originalProse = document.createElement('div')
+  originalProse.innerHTML = '<h2>An <strong><slax-mark data-uuid="title-note" class="slax-mk-comment">English</slax-mark></strong> title.</h2><p>One <slax-mark data-uuid="skipped-note" class="slax-mk-comment">paragraph</slax-mark> stays original.</p>'
+  const article = mount(BookmarkTranslationBody, {
+    props: {
+      html: '<h2>An <strong>English</strong> title.</h2><p>One paragraph stays original.</p>',
+      originalProse,
+      highlightLabel: 'Open highlight discussion',
+      visible: true,
+      bilingual: true,
+      targetUrl: 'https://example.test/article',
+      language: 'en',
+      units: new Map([['p1', translated]])
+    }
+  })
+  try {
+    await nextTick()
+    expect(article.findAll('.translation-source')).toHaveLength(1)
+    await article.setProps({ units: new Map([['p1', unchanged]]) })
+    expect(article.get('h2').text()).toBe('An English title.')
+    expect(article.get('h2 strong').text()).toBe('English')
+    expect(article.findAll('[data-translation-text]')).toHaveLength(0)
+    expect(article.emitted('matched')?.at(-1)).toEqual([1])
+    await article.get('h2 [data-translation-mark="title-note"]').trigger('click')
+    const skippedMark = article.get('p [data-translation-mark="skipped-note"]')
+    expect(skippedMark.classes()).toContain('translation-mark')
+    await skippedMark.trigger('click')
+    expect(article.emitted('openMark')).toEqual([['title-note'], ['skipped-note']])
+
+    await article.setProps({ bilingual: false, visible: false })
+    await article.setProps({ visible: true })
+    expect(article.findAll('[data-translation-mark]')).toHaveLength(0)
+    await article.setProps({ bilingual: true, units: new Map([['p1', translated]]) })
+    expect(article.findAll('h2 [data-translation-mark="title-note"]')).toHaveLength(1)
+    expect(article.findAll('[data-translation-text] [data-translation-mark]')).toHaveLength(0)
+  } finally {
+    article.unmount()
+  }
+})

@@ -9,7 +9,7 @@ import { BLANK_FLAG_CLASS, BlankMarkProcessor } from './processors/blank-mark.pr
 import { ClassIsolationProcessor } from './processors/class-isolation.processor'
 import { PRELINE_FLAG_CLASS, PreLineProcessor } from './processors/preline.processor'
 import { observeTableLayout } from './processors/table-layout.processor'
-import { projectTranslationHighlights, translationHighlightNodes } from './Selection/translationHighlights'
+import { clearTranslationHighlights, projectTranslationHighlights, translationHighlightNodes } from './Selection/translationHighlights'
 import {
   type BookmarkTranslationUnit,
   parseSnapshotTranslation,
@@ -102,6 +102,11 @@ watch([body, () => props.html], ([root, html]) => {
 watch(() => props.units, apply, { flush: 'post' })
 watch(() => props.visible, display, { flush: 'post' })
 watch(() => props.bilingual, () => {
+  if (!props.bilingual) {
+    if (body.value) clearTranslationHighlights(body.value, highlightProjection.marks)
+    if (held) clearTranslationHighlights(held, highlightProjection.marks)
+    highlightProjection.rows = new WeakMap()
+  }
   for (const matches of targets.values()) for (const target of matches) showSource(target)
   refreshHighlights()
 }, { flush: 'post' })
@@ -121,8 +126,8 @@ function refreshHighlights() {
 
 function clickedMarkId(event: Event) {
   const target = event.target
-  if (!(target instanceof Element)) return
-  const mark = target.closest('.translation-source [data-translation-mark]')
+  if (!props.bilingual || !(target instanceof Element)) return
+  const mark = target.closest('[data-translation-mark]')
   if (mark) return highlightProjection.marks.get(mark)
 }
 
@@ -181,19 +186,26 @@ function display() {
 }
 
 function apply() {
-  const matched = new Set<Target>()
+  // A matched paragraph may keep the source DOM when the model echoed it exactly.
+  const matched = new Map<Target, boolean>()
   for (const unit of props.units.values()) {
     // Match content as well as its occurrence, so one parser repair cannot shift later paragraphs.
     const target = targets.get(unit.source)?.[unit.occurrence]
     if (!target) continue
+    if (unit.text === target.source.source) {
+      matched.set(target, false)
+      continue
+    }
     if (target.applied === unit.text) {
-      matched.add(target)
+      matched.set(target, true)
       continue
     }
     const tokens = parseSnapshotTranslation(target.source, unit.text)
     if (!tokens) continue
     const flags = Array.from(target.node.children).filter(child => child.matches(presentationFlags))
     if (!target.sourceCopy) {
+      clearTranslationHighlights(target.node, highlightProjection.marks)
+      highlightProjection.rows.delete(target.node)
       const sourceCopy = document.createElement('span')
       sourceCopy.className = 'translation-source'
       const children = Array.from(target.node.childNodes)
@@ -223,10 +235,10 @@ function apply() {
     target.node.replaceChildren(translation, ...flags)
     showSource(target)
     target.applied = unit.text
-    matched.add(target)
+    matched.set(target, true)
   }
   for (const [target, children] of originalChildren) {
-    if (matched.has(target)) continue
+    if (matched.get(target)) continue
     target.node.replaceChildren(...children)
     target.applied = undefined
     target.sourceCopy = undefined
@@ -244,7 +256,7 @@ function apply() {
   line-height: inherit;
   overflow-wrap: anywhere;
 }
-.html-text :deep(.translation-source [data-translation-mark][role='button']) {
+.html-text :deep(.translation-mark[role='button']) {
   cursor: pointer;
   color: inherit;
   text-decoration: underline dashed;
@@ -252,13 +264,13 @@ function apply() {
   text-decoration-thickness: 1.5px;
   text-underline-offset: 6px;
 }
-.html-text :deep(.translation-source [data-translation-mark].slax-mk-comment) {
+.html-text :deep(.translation-mark.slax-mk-comment) {
   text-decoration-style: solid;
 }
-.html-text :deep(.translation-source [data-translation-mark]:is(:hover, .is-current)) {
+.html-text :deep(.translation-mark:is(:hover, .is-current)) {
   background: var(--slax-accent-bg);
 }
-.html-text :deep(.translation-source [data-translation-mark]:focus-visible) {
+.html-text :deep(.translation-mark:focus-visible) {
   outline: 2px solid var(--slax-accent);
   outline-offset: 2px;
 }

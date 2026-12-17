@@ -19,6 +19,7 @@
     "date-fns": "^3.6.0",
     "defuddle": "^0.19.1",
     "dotenv": "^17.2.3",
+    "eld": "2.1.1",
     "fast-diff": "1.3.0",
     "grammy": "^1.38.1",
     "hashids": "^2.3.0",

@@ -1760,6 +1760,7 @@
     "resume_bilingual": "Resume bilingual reading",
     "loading": "Translating the first paragraphs…",
     "continuing": "Translating the remaining paragraphs…",
+    "same_language": "The article is already in your AI response language.",
     "partial": "Some paragraphs are still in the original language.",
     "failed": "Translation could not be loaded.",
     "busy": "Translation is already running. Try again shortly.",

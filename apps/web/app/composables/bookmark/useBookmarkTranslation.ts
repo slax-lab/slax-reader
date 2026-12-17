@@ -68,7 +68,7 @@ export function useBookmarkTranslation(input: ComputedRef<BookmarkTranslationReq
           } else if (event.type === 'done') {
             completion.value = event
             status.value = event.status
-            if (event.status === 'stale' || event.status === 'unavailable') {
+            if (event.status === 'stale' || event.status === 'unavailable' || event.reason === 'same_language') {
               mode.value = 'original'
               units.value = new Map()
             }

@@ -7,7 +7,7 @@ export type BookmarkTranslationEvent =
   | {
       type: 'done'
       status: 'complete' | 'partial' | 'failed' | 'unavailable' | 'stale' | 'busy'
-      reason?: 'article_limit' | 'unsupported_prose'
+      reason?: 'article_limit' | 'unsupported_prose' | 'same_language'
       retryable?: false
     }
 
