@@ -92,7 +92,7 @@ describe('Discover page', () => {
     expect(wrapper.get('.dp-mast').text()).not.toContain('SLAX READER')
     expect(wrapper.get('.dp-dateline').text()).toContain('12 new articles this week')
     expect(wrapper.get('.dp-dateline').text()).not.toContain('collections')
-    expect(wrapper.get('.dp-lead-title a').attributes('href')).toBe('/b/lead')
+    expect(wrapper.get('.dp-lead-title a').attributes('href')).toBe('/b/lead?_slax_entry=discovery')
     // Secondary stories need a cover and come from Collections other than the lead's
     expect(wrapper.findAll('.dp-secondary .dp-story-title').map(title => title.text())).toEqual(['Story b1', 'Story d1', 'Story e1'])
     expect(wrapper.findAll('.dp-strip-item h3').map(title => title.text())).toEqual(['Story a2', 'Story c1', 'Story f1'])
@@ -106,7 +106,7 @@ describe('Discover page', () => {
   it('gives the slot of a cover that fails to the next article with a cover, and sets the failed article as a title card', async () => {
     const wrapper = await open()
     await wrapper.get('.dp-lead-art img').trigger('error')
-    expect(wrapper.get('.dp-lead-title a').attributes('href')).toBe('/b/a2')
+    expect(wrapper.get('.dp-lead-title a').attributes('href')).toBe('/b/a2?_slax_entry=discovery')
     expect(wrapper.findAll('.dp-secondary .dp-story-title').map(title => title.text())).toEqual(['Story b1', 'Story d1', 'Story e1'])
     expect(wrapper.findAll('.dp-strip-card').map(card => card.text())).toEqual(['Story lead', 'Story c1'])
     expect(wrapper.findAll('.dp-strip-title').map(title => title.text())).toEqual(['Story f1'])
@@ -117,7 +117,7 @@ describe('Discover page', () => {
     const wrapper = await open()
     expect(wrapper.get('.dp-lead').classes()).toContain('is-text')
     expect(wrapper.find('.dp-lead-art').exists()).toBe(false)
-    expect(wrapper.get('.dp-lead-title a').attributes('href')).toBe('/b/lead')
+    expect(wrapper.get('.dp-lead-title a').attributes('href')).toBe('/b/lead?_slax_entry=discovery')
     expect(wrapper.find('.dp-secondary').exists()).toBe(false)
   })
 
@@ -144,15 +144,18 @@ describe('Discover page', () => {
     await flushPromises()
     expect(collectionPage).toHaveBeenCalledWith('/api/collection/B')
     expect(panel.findAll('.dd-item-title').map(title => title.text())).toEqual(['Panel B'])
-    expect(panel.get('.dd-item').attributes('href')).toBe('/b/pb')
+    expect(panel.get('.dd-item').attributes('href')).toBe('/b/pb?_slax_entry=discovery')
+    // The test stub for NuxtLink renders its target as an attribute
+    expect(panel.get('.dd-all').attributes('to')).toBe('/c/B?_slax_entry=discovery')
     // The publication date, as on the Collection page
     expect(panel.get('.dd-item-meta').text()).toBe('Source · 2026-11-20')
-    expect(eventLog).toHaveBeenCalledWith({ event_name: 'element_clicked', properties: { screen_name: 'discovery', element_id: 'discovery_collection_open', collection_id: 'B' } })
+    expect(eventLog).toHaveBeenCalledWith({ event_name: 'element_clicked', properties: { screen_name: 'discovery', element_id: 'discovery_collection_open', collection_id: 'B', placement: 'wall' } })
     await panel.get('.subscribe-stub[data-code="B"]').trigger('click')
     expect(wrapper.get('.dp-wall .subscribe-stub[data-code="B"]').attributes('data-subscribed')).toBe('true')
     await wrapper.get('.dd-close').trigger('click')
     expect(wrapper.find('.dd-panel').exists()).toBe(false)
     expect(document.activeElement).toBe(opener.element)
+    expect(eventLog).toHaveBeenCalledWith({ event_name: 'discovery_panel_closed', properties: { screen_name: 'discovery', collection_id: 'B', duration_ms: expect.any(Number) } })
   })
 
   it('labels a personalized front page and recommended covers', async () => {
@@ -176,7 +179,10 @@ describe('Discover page', () => {
     const section = wrapper.get('.dp-suggest')
     expect(section.get('a').attributes('href')).toBe(`mailto:reader@slax.com?subject=${encodeURIComponent('Slax Reader collection topic suggestion')}`)
     await section.get('button').trigger('click')
-    expect(showLoginModal).toHaveBeenCalledWith({ redirect: window.location.href })
+    expect(showLoginModal).toHaveBeenCalledWith({
+      redirect: window.location.href,
+      authAttribution: { source_screen: 'discovery', presentation: 'modal', trigger_element_id: 'discovery_suggest_feedback' }
+    })
     expect(showFeedbackModal).not.toHaveBeenCalled()
   })
 
@@ -196,6 +202,200 @@ describe('Discover page', () => {
     expect(wrapper.find('.dp-no-match').exists()).toBe(true)
     await wrapper.get('.dp-no-match button').trigger('click')
     expect(wrapper.findAll('.dp-wall .discovery-cover')).toHaveLength(6)
+  })
+
+  describe('engagement events', () => {
+    const element = (elementId: string, patch: Record<string, unknown> = {}) => ({
+      event_name: 'element_clicked',
+      properties: { screen_name: 'discovery', element_id: elementId, ...patch }
+    })
+    // The test DOM would try to follow the link; the page's own listener runs first, in the capture phase
+    const keepPage = (event: Event) => event.preventDefault()
+    beforeEach(() => document.addEventListener('click', keepPage))
+    afterEach(() => document.removeEventListener('click', keepPage))
+
+    it('records which article opens, from where, including a middle click on the picture', async () => {
+      const wrapper = await open()
+      await wrapper.get('.dp-lead-title a').trigger('click')
+      expect(eventLog).toHaveBeenCalledWith(element('discovery_article_open', { bookmark_id: 'lead', collection_id: 'A', placement: 'lead', position: 0, match: false }))
+      eventLog.mockClear()
+      await wrapper.findAll('.dp-secondary .dp-story-art')[1]!.trigger('auxclick', { button: 1 })
+      expect(eventLog).toHaveBeenCalledWith(element('discovery_article_open', { bookmark_id: 'd1', collection_id: 'D', placement: 'secondary', position: 1, match: false }))
+      eventLog.mockClear()
+      // A right click opens the menu, not the article
+      await wrapper.get('.dp-strip-card a').trigger('auxclick', { button: 2 })
+      expect(eventLog).not.toHaveBeenCalled()
+      await wrapper.get('.dp-strip-card a').trigger('click')
+      expect(eventLog).toHaveBeenCalledWith(element('discovery_article_open', { bookmark_id: 'c1', collection_id: 'C', placement: 'strip', position: 1, match: false }))
+    })
+
+    it('marks an article chosen for the reader', async () => {
+      data.value = fixture({ signed_in: true, personalized: true, articles: [{ ...article('lead', 'A'), reason: 'interest' }] })
+      const wrapper = await open()
+      await wrapper.get('.dp-lead-title a').trigger('click')
+      expect(eventLog).toHaveBeenCalledWith(element('discovery_article_open', { bookmark_id: 'lead', collection_id: 'A', placement: 'lead', position: 0, match: true }))
+      expect(eventLog).toHaveBeenCalledWith({ event_name: 'screen_viewed', properties: { screen_name: 'discovery', signed_in: true, personalized: true } })
+    })
+
+    it('records an article opened from a Collection panel and the way on to the Collection page', async () => {
+      collectionPage.mockResolvedValue({ list: [{ title: 'Panel B', alias_title: '', bookmark_uuid: 'pb', site_name: 'Source', created_at: '2026-12-07T00:00:00.000Z' }] })
+      const wrapper = await open()
+      await wrapper.findAll('.dp-wall .dc-open')[1]!.trigger('click')
+      await flushPromises()
+      await wrapper.get('.dd-item').trigger('click')
+      expect(eventLog).toHaveBeenCalledWith(element('discovery_article_open', { bookmark_id: 'pb', collection_id: 'B', placement: 'panel', position: 0, match: false }))
+      await wrapper.get('.dd-all').trigger('click')
+      expect(eventLog).toHaveBeenCalledWith(element('discovery_collection_page_open', { collection_id: 'B' }))
+    })
+
+    it('records the Collection a chip opens and where the chip sits', async () => {
+      const wrapper = await open()
+      await wrapper.get('.dp-lead .dch-open').trigger('click')
+      expect(eventLog).toHaveBeenCalledWith(element('discovery_collection_open', { collection_id: 'A', placement: 'lead' }))
+      expect(wrapper.get('.dd-title').text()).toBe('Name A')
+    })
+
+    it('signs in from the top bar with Discover as the source', async () => {
+      const wrapper = await open()
+      await wrapper.get('.dp-topbar .dp-button.is-primary').trigger('click')
+      expect(eventLog).toHaveBeenCalledWith(element('discovery_sign_in_button'))
+      expect(showLoginModal).toHaveBeenCalledWith({
+        redirect: window.location.href,
+        authAttribution: { source_screen: 'discovery', presentation: 'modal', trigger_element_id: 'discovery_sign_in_button' }
+      })
+    })
+
+    it('records the suggestion actions and the inbox link', async () => {
+      data.value = fixture({ signed_in: true })
+      const wrapper = await open()
+      await wrapper.get('.dp-suggest a').trigger('click')
+      expect(eventLog).toHaveBeenCalledWith(element('discovery_suggest_email'))
+      await wrapper.get('.dp-suggest button').trigger('click')
+      expect(eventLog).toHaveBeenCalledWith(element('discovery_suggest_feedback'))
+      await wrapper.get('.dp-topbar .dp-button').trigger('click')
+      expect(eventLog).toHaveBeenCalledWith(element('discovery_inbox_button'))
+    })
+
+    it('records a filter once typing settles, with its length and result count but not the text', async () => {
+      vi.useFakeTimers()
+      try {
+        const wrapper = await open()
+        const input = wrapper.get('.dp-filter input')
+        await input.setValue('nam')
+        await input.setValue('Name c ')
+        vi.advanceTimersByTime(999)
+        expect(eventLog).not.toHaveBeenCalledWith(expect.objectContaining({ event_name: 'discovery_filter_used' }))
+        vi.advanceTimersByTime(1)
+        expect(eventLog).toHaveBeenCalledWith({ event_name: 'discovery_filter_used', properties: { screen_name: 'discovery', query_length: 6, result_count: 1 } })
+        expect(eventLog.mock.calls.filter(([call]) => call.event_name === 'discovery_filter_used')).toHaveLength(1)
+        // The same filter again, or an empty one, is not a new search
+        await input.setValue('')
+        vi.advanceTimersByTime(1000)
+        await input.setValue('Name c')
+        vi.advanceTimersByTime(1000)
+        expect(eventLog.mock.calls.filter(([call]) => call.event_name === 'discovery_filter_used')).toHaveLength(1)
+      } finally {
+        vi.useRealTimers()
+      }
+    })
+
+    it('records each scroll depth once, starting with what the first screen shows', async () => {
+      // Runs the frame at once; the id 0 means no frame is pending afterwards
+      vi.stubGlobal('requestAnimationFrame', (callback: FrameRequestCallback) => {
+        callback(0)
+        return 0
+      })
+      vi.spyOn(document.documentElement, 'scrollHeight', 'get').mockReturnValue(2400)
+      vi.spyOn(window, 'innerHeight', 'get').mockReturnValue(600)
+      const scrollY = vi.spyOn(window, 'scrollY', 'get').mockReturnValue(0)
+      const depths = () => eventLog.mock.calls.filter(([call]) => call.event_name === 'discovery_scroll_depth').map(([call]) => call.properties.depth)
+      try {
+        await open()
+        expect(depths()).toEqual([25])
+        scrollY.mockReturnValue(1200)
+        window.dispatchEvent(new Event('scroll'))
+        scrollY.mockReturnValue(1000)
+        window.dispatchEvent(new Event('scroll'))
+        scrollY.mockReturnValue(1790)
+        window.dispatchEvent(new Event('scroll'))
+        expect(depths()).toEqual([25, 50, 75, 100])
+      } finally {
+        vi.unstubAllGlobals()
+      }
+    })
+
+    it('records how far the article strip is swiped once it settles, ignoring what showed before any swipe', async () => {
+      // Strip items 100px wide every 120px, in a strip 230px wide: the first two show before any swipe
+      vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockImplementation(function (this: HTMLElement) {
+        return this.classList.contains('dp-strip-item') ? 100 : 0
+      })
+      vi.spyOn(HTMLElement.prototype, 'offsetLeft', 'get').mockImplementation(function (this: HTMLElement) {
+        return this.classList.contains('dp-strip-item') ? [...this.parentElement!.children].indexOf(this) * 120 : 0
+      })
+      vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockImplementation(function (this: HTMLElement) {
+        return this.classList.contains('dp-strip') ? 230 : 0
+      })
+      const strip = (scrollLeft: number) => {
+        const element = document.querySelector<HTMLElement>('.dp-strip')!
+        Object.defineProperty(element, 'scrollLeft', { configurable: true, value: scrollLeft })
+        element.dispatchEvent(new Event('scroll'))
+      }
+      const swipes = () => eventLog.mock.calls.filter(([call]) => call.event_name === 'discovery_strip_scrolled').map(([call]) => call.properties)
+      await open()
+      vi.useFakeTimers()
+      try {
+        strip(10)
+        vi.advanceTimersByTime(800)
+        expect(swipes()).toEqual([])
+        strip(60)
+        vi.advanceTimersByTime(400)
+        strip(130)
+        vi.advanceTimersByTime(799)
+        expect(swipes()).toEqual([])
+        vi.advanceTimersByTime(1)
+        expect(swipes()).toEqual([{ screen_name: 'discovery', max_position: 2, item_count: 3 }])
+        strip(0)
+        vi.advanceTimersByTime(800)
+        expect(swipes()).toHaveLength(1)
+      } finally {
+        vi.useRealTimers()
+      }
+    })
+
+    it('records each section once as it comes into view', async () => {
+      const observed: Element[] = []
+      let notify: (entries: Array<{ target: Element; isIntersecting: boolean }>) => void = () => {}
+      vi.stubGlobal(
+        'IntersectionObserver',
+        class {
+          constructor(callback: typeof notify) {
+            notify = callback
+          }
+          observe(target: Element) {
+            observed.push(target)
+          }
+          unobserve() {}
+          disconnect() {}
+        }
+      )
+      try {
+        await open()
+        expect(observed.map(target => (target as HTMLElement).dataset.discoverySection)).toEqual(['lead', 'secondary', 'strip', 'wall', 'suggest'])
+        const wall = observed[3]!
+        notify([
+          { target: wall, isIntersecting: false },
+          { target: observed[0]!, isIntersecting: true }
+        ])
+        notify([
+          { target: wall, isIntersecting: true },
+          { target: wall, isIntersecting: true }
+        ])
+        const sections = eventLog.mock.calls.filter(([call]) => call.event_name === 'discovery_section_viewed').map(([call]) => call.properties.section)
+        expect(sections).toEqual(['lead', 'wall'])
+      } finally {
+        vi.unstubAllGlobals()
+      }
+    })
   })
 
   it('explains an empty pool', async () => {

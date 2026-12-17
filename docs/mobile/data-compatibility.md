@@ -33,6 +33,6 @@ Normal Expo account cleanup remains account-isolated. Repository/cache objects h
 - `tests/data/compatibility.test.ts` covers minimal identity import, pending logout, malformed preferences and idempotence.
 - `tests/data/runtime-credentials.test.mjs` exercises actual runtime/session recovery and preservation of newly created offline writes after reset.
 - The guarded development entry `NativeAdoptionFixtureApp.tsx` now verifies reset, not adoption: it accepts only the old synthetic producer marker, starts the real new runtime with blocked loopback transport, verifies empty old queue/local rows, and checks logout/relogin. It writes `native-reset-report.json` inside that synthetic installation.
-- Standard check, bundle, native-resource and Android/iOS builds remain required. Host tests and synthetic session acceptance do not substitute for real provider/store/device acceptance. Current results and gaps belong in `openspec/changes/mobile-legacy-reset/validation.md`.
+- Standard check, bundle, native-resource and Android/iOS builds remain required. Host tests and synthetic session acceptance do not substitute for real provider/store/device acceptance. Current results and gaps belong in `openspec/changes/archive/2026-12-15-mobile-legacy-reset/validation.md`.
 
 Old fixture reports under `tests/data/adoption-fixtures/reports` are immutable historical evidence of the retired preservation implementation, not requirements or proof of current reset behavior. Old SDK producers remain useful for generating authentic local storage in isolated reset tests.

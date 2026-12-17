@@ -13,7 +13,7 @@ The system SHALL support email-code access on Web, iOS and Android, offer its lo
 
 - **WHEN** the API has a Resend API key
 - **THEN** the API makes email-code access available by default without an environment rollout gate
-- **AND** sending a code reports email-code access as unavailable when the Resend API key is missing
+- **AND** sending a code reports email-code access as unavailable when the Resend API key is missing, except for reserved `internal.invalid` login requests that use backend-log delivery
 
 #### Scenario: A new reader proves an unclaimed email address
 

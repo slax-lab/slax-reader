@@ -239,7 +239,11 @@
       "more": "更多",
       "send": "发送",
       "share_twitter": "分享到 X",
-      "listen_from_here": "从这里听"
+      "listen_from_here": "从这里听",
+      "sentence_hint_label": "小技巧",
+      "sentence_hint_prefix": "按住",
+      "sentence_hint_suffix": "单击选一句，拖动选多句",
+      "sentence_hint_dismiss": "知道了"
     },
     "payment": {
       "completed": "已完成支付",
@@ -321,6 +325,20 @@
     }
   },
   "component": {
+    "reading_heatmap": {
+      "title": "阅读日历",
+      "show_setting": "显示阅读日历",
+      "loading": "正在加载归档记录…",
+      "error": "无法加载归档记录。",
+      "retry": "重试",
+      "current_month": "回到本月",
+      "choose_month": "选择月份",
+      "previous_year": "上一年",
+      "next_year": "下一年",
+      "day_count": "{date}归档 {count} 篇",
+      "month_count": "{month}归档 {count} 篇",
+      "month_total": "已归档 {count} 篇"
+    },
     "add_url_top_modal": {
       "add_url": {
         "button": "添加",
@@ -401,6 +419,7 @@
       "bookmark_no_title": "无标题",
       "empty_desc": "与 AI 对话，深入理解文章内容。",
       "panel_title": "Chat",
+      "input_placeholder": "问点什么…",
       "search_bookmark_complete": "资料库搜索完成",
       "search_bookmark_failed": "资料库搜索失败",
       "search_bookmark_token": "搜索资料库",
@@ -1013,7 +1032,24 @@
       "search_history_title": "最近搜索",
       "search_placeholder": "搜索文章…",
       "sidebar_collapse": "收起侧栏",
-      "sidebar_expand": "展开侧栏"
+      "sidebar_expand": "展开侧栏",
+      "continue_reading": {
+        "title": "继续阅读",
+        "untitled": "无标题",
+        "progress": "读到 {percent}% · {time}",
+        "today": "今天 {time}",
+        "yesterday": "昨天 {time}",
+        "more_actions": "更多操作",
+        "remove": "从继续阅读中移出",
+        "archive": "归档",
+        "delete": "删除",
+        "removed": "已从继续阅读中移出",
+        "close": "关闭",
+        "closed": "已关闭继续阅读，可在设置中重新打开",
+        "go_settings": "去设置",
+        "show_setting": "显示继续阅读",
+        "show_setting_description": "在收件箱顶部列出读到一半的文章"
+      }
     },
     "c_detail": {
       "subscribe_text": "来自 {user} 的订阅收藏"

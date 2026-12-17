@@ -1,28 +1,35 @@
 import { inject, injectable } from '@/decorators/di'
 import type { LazyInstance } from '@/decorators/lazy'
+import type { DiscoveryPool } from '@/utils/discoveryRanking'
 import type { CollectionDiscovery } from '@slax-reader/contracts/collections'
 import { RedisClient } from './redisClient'
 
-// Keyed by environment, since a local or beta Worker may share a Redis database with production. Bump the version
-// when the cached page's shape changes, so a deploy never serves the old shape.
-const pageKey = (environment: string) => `discovery:anonymous:v3:${environment}`
-const refreshKey = (environment: string) => `discovery:anonymous:v3:${environment}:refresh`
+// `environment` names one deployment, such as `beta:prod`, since several may share a Redis database. Bump the version
+// when a cached shape changes, so a deploy never reads the old shape.
+const key = (kind: 'page' | 'pool' | 'refresh', environment: string) => `discovery:${kind}:v4:${environment}`
 
-/** The anonymous Discover page, identical for every visitor without a session. */
+/** The shared Discover copies: the anonymous page and the viewer-independent pool that signed-in pages start from. */
 @injectable()
 export class DiscoveryCacheRepo {
   constructor(@inject(RedisClient) private redis: LazyInstance<RedisClient>) {}
 
   getAnonymous(environment: string): Promise<CollectionDiscovery | null> {
-    return this.redis().key<CollectionDiscovery>(pageKey(environment)).get()
+    return this.redis().key<CollectionDiscovery>(key('page', environment)).get()
   }
 
-  saveAnonymous(environment: string, page: CollectionDiscovery, seconds: number): Promise<void> {
-    return this.redis().key<CollectionDiscovery>(pageKey(environment)).setWithExpire(page, seconds)
+  getPool(environment: string): Promise<DiscoveryPool | null> {
+    return this.redis().key<DiscoveryPool>(key('pool', environment)).get()
   }
 
-  /** True for the single caller allowed to rebuild the page during the next `seconds`. */
-  claimAnonymousRefresh(environment: string, seconds: number): Promise<boolean> {
-    return this.redis().key<number>(refreshKey(environment)).setIfAbsent(1, seconds)
+  async save(environment: string, copies: { page: CollectionDiscovery; pool: DiscoveryPool }, seconds: number): Promise<void> {
+    await Promise.all([
+      this.redis().key<CollectionDiscovery>(key('page', environment)).setWithExpire(copies.page, seconds),
+      this.redis().key<DiscoveryPool>(key('pool', environment)).setWithExpire(copies.pool, seconds)
+    ])
+  }
+
+  /** True for the single caller allowed to rebuild the copies during the next `seconds`. */
+  claimRefresh(environment: string, seconds: number): Promise<boolean> {
+    return this.redis().key<number>(key('refresh', environment)).setIfAbsent(1, seconds)
   }
 }

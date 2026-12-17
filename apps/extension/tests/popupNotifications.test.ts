@@ -52,12 +52,12 @@ test('first use suppresses history and a delayed Inbox event cannot undo newer s
   expect(afterClick.dismissedIds).toEqual(['processing'])
 })
 
-test('both kinds share the slots, otherwise one kind can fill both', () => {
+test('only the first subscription or, in its absence, the first save fills the slot', () => {
   const subscriptions = ['one', 'two'].map(code => ({ kind: 'subscription' as const, id: code, title: code, throughAt: '2026-11-26T12:00:00Z' }))
   const saves = ['first', 'second'].map(id => ({ kind: 'save' as const, id, title: id }))
-  expect(selectPopupNotifications(subscriptions, saves)).toEqual([subscriptions[0], saves[0]])
-  expect(selectPopupNotifications(subscriptions, [])).toEqual(subscriptions)
-  expect(selectPopupNotifications([], saves)).toEqual(saves)
+  expect(selectPopupNotifications(subscriptions, saves)).toEqual([subscriptions[0]])
+  expect(selectPopupNotifications(subscriptions, [])).toEqual([subscriptions[0]])
+  expect(selectPopupNotifications([], saves)).toEqual([saves[0]])
   expect(selectPopupNotifications([], [])).toEqual([])
 })
 
@@ -95,7 +95,7 @@ test.each([true, false])('the toolbar watch leaves save-only notifications in th
   subscriptions = [subscription]
   notifications.refresh(watchId)
   await vi.waitFor(() => expect(showDot).toHaveBeenLastCalledWith(true))
-  expect(storage.snapshot()?.result).toMatchObject({ state: 'ready', items: [subscription, saved] })
+  expect(storage.snapshot()?.result).toMatchObject({ state: 'ready', items: [subscription] })
   notifications.bridgeReady()
   await vi.waitFor(() => expect(startPopupWatch).toHaveBeenCalledTimes(2))
   notifications.reset()
@@ -135,13 +135,13 @@ test('opening acknowledges subscriptions and only a new subscription update can 
   expect(showDot).toHaveBeenLastCalledWith(true)
   await notifications.acknowledgeToolbarDot(accountKey, toolbarCandidates!)
   expect(showDot).toHaveBeenLastCalledWith(false)
-  expect(storage.snapshot()?.result).toMatchObject({ state: 'ready', items: [subscription, save] })
+  expect(storage.snapshot()?.result).toMatchObject({ state: 'ready', items: [subscription] })
 
   saves = [hidden]
   candidates = [subscriptionKey, hiddenKey]
   notifications = new PopupNotifications(session, bridge, showDot)
   await refresh()
-  expect(storage.snapshot()?.result).toMatchObject({ state: 'ready', items: [subscription, hidden] })
+  expect(storage.snapshot()?.result).toMatchObject({ state: 'ready', items: [subscription] })
   expect(showDot).toHaveBeenLastCalledWith(false)
 
   const newer = { ...subscription, throughAt: '2026-11-27T12:00:00Z' }
@@ -155,12 +155,12 @@ test('opening acknowledges subscriptions and only a new subscription update can 
 
   candidates = [...candidates, { kind: 'save', id: 'newly-readable' }]
   await refresh()
-  expect(storage.snapshot()?.result).toMatchObject({ state: 'ready', items: [newer, hidden] })
+  expect(storage.snapshot()?.result).toMatchObject({ state: 'ready', items: [newer] })
   expect(showDot).toHaveBeenLastCalledWith(false)
 
   candidates = [...candidates, { ...subscriptionKey, id: 'off-slot' }]
   await refresh()
-  expect(storage.snapshot()?.result).toMatchObject({ state: 'ready', items: [newer, hidden] })
+  expect(storage.snapshot()?.result).toMatchObject({ state: 'ready', items: [newer] })
   expect(showDot).toHaveBeenLastCalledWith(true)
 })
 
@@ -271,7 +271,7 @@ test('a still-visible save reminder opens Inbox after another item displaces it 
   await vi.waitFor(() => expect(storage.snapshot()?.result).toEqual({ state: 'ready', items: [saved] }))
   saves = [{ ...saved, id: 'higher' }, { ...saved, id: 'other' }]
   notifications.refresh()
-  await vi.waitFor(() => expect(storage.snapshot()?.result).toEqual({ state: 'ready', items: saves }))
+  await vi.waitFor(() => expect(storage.snapshot()?.result).toEqual({ state: 'ready', items: [saves[0]] }))
   const click = () => notifications.openNotification({ accountKey, kind: saved.kind, id: saved.id }, async () => true)
   storage.createTab.mockRejectedValueOnce(new Error('Tab unavailable'))
   await expect(click()).rejects.toThrow('Tab unavailable')

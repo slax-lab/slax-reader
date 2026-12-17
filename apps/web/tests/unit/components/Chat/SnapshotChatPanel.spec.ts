@@ -4,6 +4,9 @@ import { mockNuxtImport } from '@nuxt/test-utils/runtime'
 import { mountWithApp } from '~~/tests/setup/mount'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
+const loadKatexStyles = vi.hoisted(() => vi.fn())
+vi.mock('~/composables/useKatexStyles', () => ({ loadKatexStyles }))
+
 const { MockSnapshotChatBot, capturedCallback, mockBotChat, mockBotDestruct, mockBotInstance, mockUseI18n, mockT, mockAnalyticsLog, mockParseMarkdownText, mockGetUUID, mockHydrateMermaidDiagrams } =
   vi.hoisted(() => {
     const captured: { value: ((p: any) => void) | null } = { value: null }
@@ -60,6 +63,7 @@ const setChatting = (v: boolean) => mockBotInstance.value.chatStatusUpdateHandle
 
 describe('SnapshotChatPanel.vue', () => {
   beforeEach(() => {
+    loadKatexStyles.mockClear()
     mockBotChat.mockReset()
     mockBotDestruct.mockReset()
     mockUseI18n.mockReset().mockReturnValue({ locale: { value: 'en' }, t: mockT })
@@ -76,6 +80,15 @@ describe('SnapshotChatPanel.vue', () => {
     vi.restoreAllMocks()
     vi.unstubAllGlobals()
     vi.useRealTimers()
+  })
+
+  it('requests formula styles only when a streamed response contains math', () => {
+    mountPanel({ bookmarkId: 1 })
+    capturedCallback.value!({ type: 'CONTENT', data: { CONTENT: 'Text about katex' } })
+    expect(loadKatexStyles).not.toHaveBeenCalled()
+    mockParseMarkdownText.mockReturnValueOnce('<span class="katex">x</span>')
+    capturedCallback.value!({ type: 'CONTENT', data: { CONTENT: '$x$' } })
+    expect(loadKatexStyles).toHaveBeenCalledWith('markdown')
   })
 
   describe('A. 空态', () => {
@@ -199,6 +212,22 @@ describe('SnapshotChatPanel.vue', () => {
 
   describe('C. 引用块', () => {
     const quote = { source: {}, data: [{ type: 'text' as const, content: '引用片段' }] }
+    it('sentence context: composer shows the sentence with the selection marked and no extra note', async () => {
+      const wrapper = mountPanel()
+      ;(wrapper.vm as any).addQuoteData({ source: {}, data: [{ type: 'text', content: 'Anthropic' }], context: { before: 'As AI agents diffused, ', after: ' began producing more code.' } })
+      await nextTick()
+      expect(wrapper.find('.chat-composer-quote-text').text()).toBe('As AI agents diffused, Anthropic began producing more code.')
+      expect(wrapper.find('.chat-composer-quote-text .quote-selected').text()).toBe('Anthropic')
+      expect(wrapper.find('.chat-composer-quote-meta').exists()).toBe(false)
+    })
+
+    it('the composer shows a question prompt and no shortcut hint', async () => {
+      const wrapper = mountPanel()
+      await nextTick()
+      expect(wrapper.find('textarea').attributes('placeholder')).toBeTruthy()
+      expect(wrapper.find('.chat-composer-hint').exists()).toBe(false)
+    })
+
     it('C1: addQuoteData 后引用条出现', async () => {
       const wrapper = mountPanel({ bookmarkId: 1 })
       ;(wrapper.vm as any).addQuoteData(quote)

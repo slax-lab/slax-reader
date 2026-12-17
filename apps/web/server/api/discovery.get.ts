@@ -1,3 +1,5 @@
+import { isServerTimingEnabled } from '../utils/serverTiming'
+
 import type { CollectionDiscovery } from '@slax-reader/contracts/collections'
 import { createError, getCookie, setResponseHeader } from 'h3'
 
@@ -14,7 +16,7 @@ export default defineEventHandler(async event => {
   const load = async (authorization?: string) => {
     try {
       const response = await fetch(url, { headers: authorization ? { Authorization: authorization } : {} })
-      return { status: response.status, body: (await response.json().catch(() => null)) as ApiBody | null }
+      return { status: response.status, timing: response.headers.get('Server-Timing'), body: (await response.json().catch(() => null)) as ApiBody | null }
     } catch (error) {
       console.error('[discovery] API request failed:', error)
       throw createError({ statusCode: 502, message: 'discovery upstream error' })
@@ -27,5 +29,7 @@ export default defineEventHandler(async event => {
   if (result.status !== 200 || result.body?.code !== 200 || !result.body.data) throw createError({ statusCode: 502, message: 'discovery upstream error' })
 
   setResponseHeader(event, 'Cache-Control', 'private, no-store')
+  // The API reports its stages outside production; pass them on for diagnosis
+  if (result.timing && isServerTimingEnabled(event)) setResponseHeader(event, 'Server-Timing', result.timing)
   return result.body.data
 })

@@ -3,8 +3,12 @@
 // 关键约束：
 //  - parseMarkdownText 是 nuxt auto-import? 不，是显式 import from '@commons/frontend-utils/parse'，用 vi.mock
 //  - 代码块配色改由 styles/code-highlight.css 消费 --slax-code-* token，组件不再 import 第三方样式表
+import { flushPromises } from '@vue/test-utils'
 import { mountWithApp } from '~~/tests/setup/mount'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+
+const loadKatexStyles = vi.hoisted(() => vi.fn())
+vi.mock('~/composables/useKatexStyles', () => ({ loadKatexStyles }))
 
 const { mockParseMarkdownText } = vi.hoisted(() => ({
   mockParseMarkdownText: vi.fn((text: string) => `<p>${text}</p>`)
@@ -17,6 +21,7 @@ vi.mock('@commons/frontend-utils/parse', () => ({
 import MarkdownText from '~~/app/components/Markdown/MarkdownText.vue'
 
 beforeEach(() => {
+  loadKatexStyles.mockClear()
   mockParseMarkdownText.mockClear()
   mockParseMarkdownText.mockImplementation((text: string) => `<p>${text}</p>`)
 })
@@ -26,6 +31,28 @@ afterEach(() => {
 })
 
 describe('Markdown/MarkdownText', () => {
+  it('renders the math outline when styles are ready', async () => {
+    mockParseMarkdownText.mockReturnValueOnce('<span class="katex">x</span>')
+    const wrapper = mountWithApp(MarkdownText, { props: { text: '$x$' } })
+    await flushPromises()
+    expect(loadKatexStyles).toHaveBeenCalledWith('markdown')
+    expect(wrapper.get('.katex').text()).toBe('x')
+  })
+
+  it('waits for math styles without overwriting a newer outline', async () => {
+    let finish!: () => void
+    loadKatexStyles.mockReturnValueOnce(new Promise<void>(resolve => { finish = resolve }))
+    const wrapper = mountWithApp(MarkdownText, { props: { text: 'initial' } })
+    expect(loadKatexStyles).not.toHaveBeenCalled()
+    mockParseMarkdownText.mockReturnValueOnce('<span class="katex">x</span>')
+    await wrapper.setProps({ text: '$x$' })
+    expect(wrapper.find('.katex').exists()).toBe(false)
+    await wrapper.setProps({ text: 'updated' })
+    finish()
+    await flushPromises()
+    expect(wrapper.text()).toBe('updated')
+  })
+
   it('mount → 渲染 .markdown-text + .markdown-content + 调 parseMarkdownText', () => {
     const wrapper = mountWithApp(MarkdownText, { props: { text: 'hello' } })
     expect(wrapper.find('.markdown-text').exists()).toBe(true)

@@ -31,9 +31,11 @@ watch([width, subject, status, measure, measuredSubject], ([available, title, , 
 
 <template>
   <span ref="copy" class="notification-copy" :title="fullText">
-    <span class="sr-only">{{ fullText }}</span>
-    <span v-if="subject" class="notification-subject" aria-hidden="true">{{ visibleSubject }}</span>
-    <span class="notification-status" aria-hidden="true">{{ status }}</span>
+    <span class="notification-full">{{ fullText }}</span>
+    <span class="notification-line" aria-hidden="true">
+      <span v-if="subject" class="notification-subject">{{ visibleSubject }}</span>
+      <span class="notification-status">{{ status }}</span>
+    </span>
     <span v-if="subject" ref="measure" class="notification-measure" aria-hidden="true">
       <span ref="measuredSubject" class="notification-subject" />
       <span class="notification-status">{{ status }}</span>
@@ -42,7 +44,7 @@ watch([width, subject, status, measure, measuredSubject], ([available, title, , 
 </template>
 
 <style scoped>
-.notification-copy,
+.notification-line,
 .notification-measure {
   display: flex;
   align-items: baseline;
@@ -52,23 +54,28 @@ watch([width, subject, status, measure, measuredSubject], ([available, title, , 
 
 .notification-copy {
   position: relative;
-  flex: 1;
+  display: block;
   min-width: 0;
   overflow: hidden;
+}
+
+.notification-full {
+  opacity: 0;
+  white-space: nowrap;
+}
+
+.notification-line {
+  position: absolute;
+  inset: 0;
 }
 
 .notification-subject {
   min-width: 0;
   overflow: hidden;
-  font-weight: 500;
 }
 
 .notification-status {
   flex: none;
-  color: var(--popup-notification-status);
-  font-size: 12px;
-  font-weight: 400;
-  line-height: 16px;
 }
 
 .notification-measure {

@@ -14,6 +14,9 @@ import { flushPromises } from '@vue/test-utils'
 import { mountWithApp } from '~~/tests/setup/mount'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
+const loadKatexStyles = vi.hoisted(() => vi.fn())
+vi.mock('~/composables/useKatexStyles', () => ({ loadKatexStyles }))
+
 const { MockChatBot, capturedCallback, mockBotChat, mockBotDestruct, mockBotInstance, mockAnalyticsLog, mockUseI18n, mockT, mockParseMarkdownText, mockGetUUID } = vi.hoisted(
   () => {
     const captured: { value: any } = { value: null }
@@ -92,6 +95,15 @@ describe('ChatBot.vue', () => {
   afterEach(() => {
     vi.restoreAllMocks()
     vi.useRealTimers()
+  })
+
+  it('requests formula styles only when a streamed response contains math', () => {
+    mountChatBot({ bookmarkId: 1 })
+    capturedCallback.value!({ type: 'CONTENT', data: { CONTENT: 'Text about katex' } })
+    expect(loadKatexStyles).not.toHaveBeenCalled()
+    mockParseMarkdownText.mockReturnValueOnce('<span class="katex">x</span>')
+    capturedCallback.value!({ type: 'CONTENT', data: { CONTENT: '$x$' } })
+    expect(loadKatexStyles).toHaveBeenCalledWith('markdown')
   })
 
   // === A 类：挂载 + 基础渲染（C1-C4）===

@@ -36,6 +36,13 @@
           <img :loading="isDesktopSidebar ? 'eager' : 'lazy'" src="@internal/images/tips-receive-subscribe-cn.png" alt="" v-if="$i18n.locale === 'zh'" />
           <img :loading="isDesktopSidebar ? 'eager' : 'lazy'" src="@internal/images/tips-receive-subscribe-en.png" alt="" v-else />
         </div>
+        <ClientOnly>
+          <div v-if="heatmapPageActive && isDesktopSidebar && heatmapAccountKey && localAccountSynced" :key="heatmapAccountKey">
+            <Transition name="heatmap-visibility" appear>
+              <ReadingHeatmap v-if="!sidebarCollapsed && readingHeatmapVisible" />
+            </Transition>
+          </div>
+        </ClientOnly>
       </template>
       <template v-slot:content-header>
         <div v-show="!rssActive">
@@ -57,6 +64,11 @@
             @select-collect="selectCollection"
             @code-update="(code: string) => (filterCollectionCode = code)"
           />
+
+          <!-- Continue reading: global to the Inbox, above the subscribed-collection avatars -->
+          <ClientOnly>
+            <ContinueReadingStrip v-if="showContinueReading" @hide="hideContinueReading" />
+          </ClientOnly>
 
           <!-- 切换器：星标/回收站隐藏，强制文字；专栏 feed 也隐藏。归档和收件箱一样可切卡片 -->
           <ListLayoutSwitcher
@@ -187,16 +199,19 @@ import BookmarksContentHeader from '~/components/BookmarkList/BookmarksContentHe
 import BookmarksEmptyState from '~/components/BookmarkList/BookmarksEmptyState.vue'
 import BookmarksFab from '~/components/BookmarkList/BookmarksFab.vue'
 import CollectionFeedList from '~/components/BookmarkList/CollectionFeedList.vue'
+import ContinueReadingStrip from '~/components/BookmarkList/ContinueReadingStrip.vue'
 import FeedSwitcher from '~/components/BookmarkList/FeedSwitcher.vue'
 import ListBottomStatus from '~/components/BookmarkList/ListBottomStatus.vue'
 import ListLayoutSwitcher from '~/components/BookmarkList/ListLayoutSwitcher.vue'
 import LocalSyncProgress from '~/components/BookmarkList/LocalSyncProgress.vue'
+import ReadingHeatmap from '~/components/BookmarkList/ReadingHeatmap.vue'
 import StarredSharePrompt from '~/components/BookmarkList/StarredSharePrompt.vue'
 import TabsSidebar from '~/components/BookmarkList/TabsSidebar.vue'
 import FeedPanel from '~/components/FeedPanel.vue'
 import ReceiveSubscribeModal from '~/components/GetSubscribeModal.vue'
 import BookmarksLayout from '~/components/Layouts/BookmarksLayout.vue'
 
+import { eventLog } from '~/utils/analytics'
 import { isInboxPath } from '~/utils/promotionFlow'
 
 import { useBookmarkData } from '@/composables/bookmark/useBookmarkData'
@@ -210,9 +225,12 @@ import { useMediaQuery } from '@vueuse/core'
 import { showFeedbackModal } from '~/components/Modal'
 import Toast from '~/components/Toast'
 import { useBookmarkFilter } from '~/composables/bookmark/useBookmarkFilter'
+import { useContinueReadingVisibility } from '~/composables/bookmark/useContinueReadingVisibility'
 import { useInboxOnboardingState } from '~/composables/bookmark/useInboxOnboardingState'
 import { useListLayoutMode } from '~/composables/bookmark/useListLayoutMode'
+import { useReadingHeatmapVisibility } from '~/composables/bookmark/useReadingHeatmapVisibility'
 import { useRefreshIndicator } from '~/composables/bookmark/useRefreshIndicator'
+import { useSidebarCollapsed } from '~/composables/bookmark/useSidebarCollapsed'
 import { useKocPromotionFlow } from '~/composables/promotion/useKocPromotionFlow'
 import { useAccountContext } from '~/composables/useAccountContext'
 import { useUserStore } from '~/stores/user'
@@ -268,6 +286,27 @@ const currentActivityId = 'platform_0527'
 const currentActivityType = 'platform_0527'
 const kocFlow = useKocPromotionFlow()
 const account = useAccountContext()
+const heatmapAccountKey = account.accountKey
+const { visible: readingHeatmapVisible, restore: restoreReadingHeatmapVisibility } = useReadingHeatmapVisibility(heatmapAccountKey)
+const { visible: continueReadingVisible, setVisible: setContinueReadingVisible, restore: restoreContinueReadingVisibility } = useContinueReadingVisibility(heatmapAccountKey)
+const hideContinueReading = () => {
+  setContinueReadingVisible(false)
+  Toast.showToast({
+    text: t('page.bookmarks_index.continue_reading.closed'),
+    action: { text: t('page.bookmarks_index.continue_reading.go_settings'), onClick: () => void navigateTo('/user#continue-reading-setting') },
+    duration: 5000
+  })
+}
+const { collapsed: sidebarCollapsed } = useSidebarCollapsed()
+const heatmapPageActive = ref(true)
+onActivated(() => {
+  restoreReadingHeatmapVisibility()
+  restoreContinueReadingVisibility()
+  heatmapPageActive.value = true
+})
+onDeactivated(() => {
+  heatmapPageActive.value = false
+})
 const showReceiveSubscribe = ref(false)
 const ordinaryModalOpen = ref(false)
 
@@ -311,6 +350,7 @@ const {
   ending,
   isTransitioning,
   isFirstLoad,
+  localAccountSynced,
   onboardingReady,
   confirmOnboardingEmpty,
   groupedBookmarks,
@@ -360,6 +400,9 @@ const collectionSession = ref<string>()
 const subQuery = localCollections ? localCollections.watchSubscribedCollections() : null
 const subscribedCollections = subQuery ? subQuery.items : restSubscribedCollections
 const showFeedSwitcher = computed(() => canCollections && filterStatus.value === 'inbox' && !searchText.value && subscribedCollections.value.length > 0)
+const showContinueReading = computed(
+  () => import.meta.client && continueReadingVisible.value && isLocalFirstEnabled() && !!$powersync && !rssActive.value && filterStatus.value === 'inbox' && !searchText.value && !sourceFilter.value
+)
 const showListToolbar = computed(
   () =>
     !searchText.value &&

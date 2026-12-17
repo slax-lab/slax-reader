@@ -21,7 +21,8 @@ export default nitroApp => {
             })
           }
         },
-        OSS: { get: async key => ({ text: async () => Array.from({ length: 100 }, (_, index) => `<p id="passage-${index + 1}">Passage ${index + 1}. ${'A long readable paragraph lets us observe the same passage before and after delayed client startup. '.repeat(12)}</p>${index === 4 && key.includes('image') ? '<img src="/reader-delayed.svg" width="800" height="400" alt="Synthetic delayed image">' : ''}`).join('') }) }
+        // A uuid containing "youtube" gets a player with cues, as a saved YouTube bookmark has.
+        OSS: { get: async key => ({ text: async () => (key.includes('youtube') ? `<youtube-player data-video-id="dQw4w9WgXcQ" data-cues='[{"t":0,"text":"Synthetic cue one"},{"t":5,"text":"Synthetic cue two"}]'></youtube-player>` : '') + Array.from({ length: 100 }, (_, index) => `<p id="passage-${index + 1}">Passage ${index + 1}. ${'A long readable paragraph lets us observe the same passage before and after delayed client startup. '.repeat(12)}</p>${index === 4 && key.includes('image') ? '<img src="/reader-delayed.svg" width="800" height="400" alt="Synthetic delayed image">' : ''}`).join('') }) }
       }
     }
   })

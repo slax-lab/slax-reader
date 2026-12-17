@@ -23,4 +23,4 @@
 
 - **P2-11 — Labs guidance in the Mobile Add Content dialog.** On December 1, 2026, the requester accepted an interactive synthetic preview and later exercised the implemented flow on an iPhone 12. They approved the refined link style after it was aligned with View Original in the Reader header.
 
-See the [approved follow-up scope](../openspec/changes/fix-online-feedback-follow-up/proposal.md) and the [verification record](../openspec/changes/fix-online-feedback-follow-up/validation.md).
+See the [approved follow-up scope](../openspec/changes/archive/2026-12-15-fix-online-feedback-follow-up/proposal.md) and the [verification record](../openspec/changes/archive/2026-12-15-fix-online-feedback-follow-up/validation.md).

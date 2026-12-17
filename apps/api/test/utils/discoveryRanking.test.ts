@@ -2,11 +2,13 @@ import { describe, expect, test } from 'vitest'
 import {
   articleIdentity,
   decodeEntities,
+  decodeDiscoveryVectors,
   discoveryBaseScores,
   discoveryCover,
   discoveryExcerpt,
   discoveryPublishedAt,
   discoveryWeekStart,
+  encodeDiscoveryVectors,
   isDiscoveryEligible,
   minMax,
   orderDiscoveryCollections,
@@ -155,6 +157,21 @@ describe('Discover text and time cleanup', () => {
     expect(discoveryPublishedAt('2026-12-01 10:36', '2026-12-07T08:50:00Z').toISOString()).toBe('2026-12-01T02:36:00.000Z')
     expect(discoveryPublishedAt('2026-12-09 10:36', '2026-12-07T08:50:00Z').toISOString()).toBe('2026-12-07T08:50:00.000Z')
     expect(discoveryPublishedAt('正文摘要', '2026-12-07T08:50:00Z').toISOString()).toBe('2026-12-07T08:50:00.000Z')
+  })
+})
+
+describe('Discover pool vectors', () => {
+  test('round-trip through base64 Float32 at single precision', () => {
+    const vectors = new Map([
+      [20, [0.1, -0.25, 1]],
+      [30, [0, 0.5, -1]]
+    ])
+    const encoded = encodeDiscoveryVectors(vectors)
+    expect(Object.keys(encoded)).toEqual(['20', '30'])
+    const decoded = decodeDiscoveryVectors(JSON.parse(JSON.stringify(encoded)))
+    expect([...decoded.keys()]).toEqual([20, 30])
+    expect(decoded.get(20)!.map(value => Number(value.toFixed(6)))).toEqual([0.1, -0.25, 1])
+    expect(decoded.get(30)).toEqual([0, 0.5, -1])
   })
 })
 

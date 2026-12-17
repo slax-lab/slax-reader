@@ -146,16 +146,22 @@ export type ActionPopupNotificationsSnapshot = {
   result: PopupNotificationResult
 }
 
+export const PDF_OPERATIONS_KEY = 'pdf-save-operations'
+export const pdfFailures = ['permission', 'labs', 'login', 'source', 'unsupported', 'size', 'invalid', 'read', 'failed', 'cancelled', 'injection'] as const
+export type PdfFailure = typeof pdfFailures[number]
+export type PdfStage = 'preparing' | 'reading' | 'uploading' | 'queued' | PdfFailure
+export type PopupPdf = { state: 'pdf'; stage: PdfStage; operation: string; title?: string }
+
 export type ActionPopupBookmark =
+  | PopupPdf
   | { state: 'unsaved' | 'saving' | 'saved' | 'current-reader' }
-  | { state: 'readable'; id: string }
+  | { state: 'readable'; id: string; title?: string }
 
 export type ActionPopupSubmission = { accepted: boolean; labMessage?: string; blockedUrl?: true }
 
 export type ActionPopupActionResponse = {
   ok: boolean
   redirected?: boolean
-  operation?: string
   bookmark?: ActionPopupBookmark
   labMessage?: string
   blockedUrl?: true

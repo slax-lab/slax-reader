@@ -489,7 +489,7 @@ onMounted(() => {
   // is_curator / entry_page 服务端在这条通道上拿不到（不做 DB 往返、SPA 没进过服务端），只能由页面申报
   if (!isSsrEntry) trackCollection('collection_visit', { is_curator: isOwner.value, entry_page: page.value })
 
-  const openedFrom = consumeEventEntry(['external_link', 'inbox'] as const, 'external_link')
+  const openedFrom = consumeEventEntry(['external_link', 'inbox', 'discovery'] as const, 'external_link')
   let opened = false
   watch(() => !pending.value && !error.value && !notFound.value && !isClosed.value, usable => {
     if (!usable || opened) return

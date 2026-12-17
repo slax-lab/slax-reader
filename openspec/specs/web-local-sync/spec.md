@@ -139,35 +139,6 @@ The new build's own dependency index and complete runtime resource set SHALL be 
 - **THEN** publication still fails because of the current defect
 - **AND** no blanket error suppression converts the current defect into a warning
 
-### Requirement: Historical recovery failures warn without blocking publication
-
-Historical discovery/recovery failures SHALL NOT block publication of an otherwise valid current build. This includes unavailable or incomplete history listings, inaccessible snapshots/indexes, unsupported legacy inventory extraction, missing resources, HTML in place of executable content, and invalid historical digests or identities. Invalid candidates SHALL NOT be shipped. CI SHALL emit warning annotations and a release summary describing known gaps or unknown coverage, with affected historical runtime/resource and safe reason when known. Warnings alone SHALL NOT fail the release or require a manual override.
-
-#### Scenario: A historical resource cannot be recovered
-- **WHEN** a historical JS or WASM file within the target window is unavailable or invalid and current resources pass validation
-- **THEN** the file is skipped with a warning and publication proceeds
-- **AND** the release summary identifies the affected coverage without claiming complete retention
-
-#### Scenario: All historical discovery is unavailable
-- **WHEN** history listing or access fails so no historical set can be established, while existing release prerequisites and current resource validation pass
-- **THEN** publication proceeds with the valid current resources
-- **AND** CI reports unknown historical coverage rather than a verified empty history
-
-#### Scenario: Legacy inventory extraction is unsupported
-- **WHEN** an old runtime has no generated index and its exact original dependencies cannot be established by supported extraction or an available original artifact
-- **THEN** CI records the recovery gap and continues publication of a valid current build
-- **AND** waiting for that artifact is not a release prerequisite
-
-#### Scenario: Deployment succeeds but purge fails
-- **WHEN** a release is published with historical warnings and its subsequent purge fails
-- **THEN** the existing purge failure still fails the job
-- **AND** future retention still accounts for the published runtime
-
-#### Scenario: An older application is republished as a rollback
-- **WHEN** an authorized rollback uses the normal retention-aware publication procedure
-- **THEN** the rollback build's own resource defects block publication
-- **AND** verified historical dependencies are merged while historical gaps warn and continue under the same policy
-
 ### Requirement: Mutable Worker entries require revalidation
 
 Mutable production PowerSync Worker entry responses SHALL require revalidation and SHALL NOT advertise long-lived immutable caching. The mutable runtime dependency index SHALL follow the same cache policy. Content-hashed dependencies SHALL retain immutable caching and stable bytes. The repair SHALL preserve the existing Worker entry generation rather than introduce a new identity for ordinary application releases.
@@ -228,7 +199,7 @@ When a timed-out initialization later completes in a top-level page that was oth
 
 ### Requirement: Deferrable reader documents do not wait for local database startup
 
-A top-level document initially opened at `/b/[id]`, `/user`, or `/collection/manage`, outside the extension bridge, the anonymous public bypass, and snapshot session recovery, SHALL mount and become interactive without waiting for local database initialization, data-version migration, or account ownership checks. It SHALL start that startup in the background. Until the document's own startup completes those checks, every local-data consumer on it SHALL behave as when local mode is unavailable. Every other document SHALL keep its existing blocking startup.
+A top-level document initially opened at `/b/[id]`, `/user`, or `/collection/manage`, outside the extension bridge, the anonymous public bypass, and snapshot session recovery, SHALL mount and become interactive without waiting for local database initialization, data-version migration, or account ownership checks. It SHALL start that startup in the background. Until the document's own startup completes those checks, every local-data consumer on it SHALL behave as when local mode is unavailable. Every other document SHALL keep its existing blocking startup. A top-level document at the extension bridge path, with or without a trailing slash, which is only meaningful inside the extension frame, SHALL behave as when local mode is unavailable and SHALL NOT start local database startup or synchronization.
 
 #### Scenario: Local startup is slow on a reader document
 - **WHEN** a signed-in reader opens `/b/[id]` while local database initialization is delayed
@@ -244,12 +215,16 @@ A top-level document initially opened at `/b/[id]`, `/user`, or `/collection/man
 - **THEN** the document stays on REST for its lifetime and no local row is read
 
 #### Scenario: Other entry routes
-- **WHEN** a document initially opens at `/`, `/bookmarks`, the extension bridge, or a route not listed above
+- **WHEN** a document initially opens at `/`, `/bookmarks`, the extension bridge frame, or a route not listed above
 - **THEN** existing startup, recovery, ownership, onboarding readiness, and REST fallback behavior applies unchanged
+
+#### Scenario: Extension bridge opened outside a frame
+- **WHEN** a signed-in user opens `/x/ext-bridge` or `/x/ext-bridge/` directly as a top-level page
+- **THEN** no local database is opened and no synchronization connection is made
 
 ### Requirement: The snapshot detail page upgrades to local data only for a verified owner
 
-After deferred startup completes on a `/b/[id]` document, the page SHALL switch marks, title, archive and star state, and reading position to local data only when the current content response marks the reader as owner, the local database owner equals the current token's account, the account generation is unchanged since the page started waiting, and the bookmark exists locally. The switch SHALL NOT reload the article body. Otherwise the page SHALL remain on REST.
+After deferred startup completes on a `/b/[id]` document, the page SHALL switch marks, title, archive and star state, and reading position to local data only when the current content response marks the reader as owner, the local database owner equals the current token's account, the account generation is unchanged since the page started waiting, and the bookmark exists locally. The switch SHALL NOT reload the article body. Otherwise the page SHALL remain on REST. A switch that happens after the page has become readable SHALL restore the saved reading position once, as a switch before the page became readable does, unless the reader has already scrolled, navigated within the article, or opened it with a highlight or fragment; until the switch, the page SHALL NOT clear or overwrite the saved reading position.
 
 #### Scenario: Owner bookmark after readiness
 - **WHEN** deferred startup completes and every ownership condition holds
@@ -264,6 +239,19 @@ After deferred startup completes on a `/b/[id]` document, the page SHALL switch 
 - **THEN** the page keeps showing the REST highlights until the local rows cover them
 - **AND** a highlight the reader writes on the page appears from the local rows immediately
 
+#### Scenario: A highlight written before the switch
+- **WHEN** the reader adds or deletes a highlight or comment while the page still uses REST, and the page then switches to local rows that do not yet include that change
+- **THEN** the page keeps showing the change until the local rows cover it
+
+#### Scenario: Reading position after a late switch
+- **WHEN** the page becomes readable from REST, the reader does not scroll, and the switch to local data happens later
+- **THEN** the page scrolls once to the saved reading position after the switch
+- **AND** leaving the page before the switch keeps the saved reading position
+
+#### Scenario: Reader scrolls before a late switch
+- **WHEN** the reader scrolls before the switch to local data
+- **THEN** the switch does not move the page, and later captures save the reader's position
+
 #### Scenario: Visitor or another account
 - **WHEN** the reader does not own the bookmark, or the local database belongs to another account
 - **THEN** the page never switches to local data
@@ -274,7 +262,7 @@ After deferred startup completes on a `/b/[id]` document, the page SHALL switch 
 
 ### Requirement: Leaving a deferred document gives the destination normal startup
 
-When a deferred document navigates to a path outside the deferrable routes, the navigation SHALL load the destination as a new document so that it runs its normal startup, after waiting a bounded time for in-progress local startup. Navigation among deferrable routes SHALL stay client-side.
+When a deferred document navigates to a path outside the deferrable routes, the navigation SHALL load the destination as a new document so that it runs its normal startup, after waiting a bounded time for in-progress local startup. Navigation among deferrable routes SHALL stay client-side. A browser history traversal (Back or Forward) out of a deferred document SHALL reach its destination as well.
 
 #### Scenario: Reader returns to the Inbox
 - **WHEN** a deferred `/b/[id]` document navigates to `/bookmarks`
@@ -284,6 +272,10 @@ When a deferred document navigates to a path outside the deferrable routes, the 
 #### Scenario: Reader opens another article
 - **WHEN** a deferred `/b/[id]` document navigates to another `/b/[id]`
 - **THEN** the navigation stays client-side
+
+#### Scenario: Back after reloading an article
+- **WHEN** the reader opens an article from the Inbox, reloads it, and presses the browser Back button
+- **THEN** the Inbox loads as a new document with its normal local-first startup
 
 ### Requirement: The snapshot detail body stays server-rendered
 
@@ -333,3 +325,59 @@ A PowerSync SDK upgrade that changes the protocol between pages and the SharedWo
 - **WHEN** a user with an existing local database loads the upgraded release
 - **THEN** the same database file and data version are used
 - **AND** no reset, full re-download, or loss of pending local writes occurs
+
+### Requirement: The extension bridge path is framed only by the extension
+
+Every URL form that serves the extension bridge page, including a trailing slash, SHALL carry the `frame-ancestors` policy that allows only the configured extension.
+
+#### Scenario: Trailing-slash bridge URL
+- **WHEN** `/x/ext-bridge/` is requested
+- **THEN** the response carries the same `frame-ancestors` policy as `/x/ext-bridge`
+
+### Requirement: Recover pending library edits after session expiry
+
+The Web experience SHALL when authentication interrupts a local upload, tell the reader that edits await sign-in. Resume that owner's pending changes on verified same-account return.
+
+#### Scenario: Expired upload
+
+- **WHEN** a reader renames a saved article and authentication expires before that write uploads
+- **THEN** sign-in recovery explains that an edit awaits synchronization without exposing its contents on the signed-out screen
+
+#### Scenario: Same owner returns
+
+- **WHEN** the same account signs in after the interrupted upload
+- **THEN** the new title returns, the pending change uploads, and a second session reads the new title
+
+#### Scenario: Different owner returns
+
+- **WHEN** another account signs in or the original reader explicitly signs out
+- **THEN** the previous account's data and queue cannot appear or upload under the new identity
+
+### Requirement: Historical recovery failures warn without blocking a release
+
+Historical discovery/recovery failures SHALL NOT block publication of an otherwise valid current build. This includes unavailable or incomplete history listings, inaccessible snapshots/indexes, unsupported legacy inventory extraction, missing resources, HTML in place of executable content, and invalid historical digests or identities. Invalid candidates SHALL NOT be shipped. CI SHALL emit warning annotations and a release summary describing known gaps or unknown coverage, with affected historical runtime/resource and safe reason when known. Warnings alone SHALL NOT fail the release or require a manual override.
+
+#### Scenario: A historical resource cannot be recovered
+- **WHEN** a historical JS or WASM file within the target window is unavailable or invalid and current resources pass validation
+- **THEN** the file is skipped with a warning and publication proceeds
+- **AND** the release summary identifies the affected coverage without claiming complete retention
+
+#### Scenario: All historical discovery is unavailable
+- **WHEN** history listing or access fails so no historical set can be established, while existing release prerequisites and current resource validation pass
+- **THEN** publication proceeds with the valid current resources
+- **AND** CI reports unknown historical coverage rather than a verified empty history
+
+#### Scenario: Legacy inventory extraction is unsupported
+- **WHEN** an old runtime has no generated index and its exact original dependencies cannot be established by supported extraction or an available original artifact
+- **THEN** CI records the recovery gap and continues publication of a valid current build
+- **AND** waiting for that artifact is not a release prerequisite
+
+#### Scenario: A release with historical warnings is published
+- **WHEN** a release is published with historical warnings and Pages confirms the deployment
+- **THEN** the job succeeds without a cache purge step
+- **AND** future retention still accounts for the published runtime
+
+#### Scenario: An older application is republished as a rollback
+- **WHEN** an authorized rollback uses the normal retention-aware publication procedure
+- **THEN** the rollback build's own resource defects block publication
+- **AND** verified historical dependencies are merged while historical gaps warn and continue under the same policy

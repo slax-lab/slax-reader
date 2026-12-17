@@ -43,7 +43,7 @@
 
 ### Requirement: Bounded periodic refresh
 
-系统 SHALL 对已启用用户的订阅定期更新，正常情况下按 30 分钟目标间隔安排抓取，调度允许至多 5 分钟扫描延迟但不承诺故障期间的时效。系统 SHALL 使用 ETag/Last-Modified 条件请求、处理 304、限制响应体解压后大小为 5 MiB、单次 Feed 获取总时长为 30 秒，并限制每次解析与写入数量。用户 SHALL 可手动请求刷新，刷新间隔至少 5 分钟，且不得绕过源站要求的重试等待时间。
+系统 SHALL 对已启用用户的订阅定期更新，正常情况下按 30 分钟目标间隔安排抓取，调度允许至多 5 分钟扫描延迟但不承诺故障期间的时效。定时任务 SHALL 逐个领取并完成到期 Feed，同一次定时任务内不并发提交多个 Feed 的更新；单次定时任务的领取时长 SHALL 低于定时间隔，未处理完的到期 Feed 留给下一次定时任务。系统 SHALL 使用 ETag/Last-Modified 条件请求、处理 304、限制响应体解压后大小为 5 MiB、单次 Feed 获取总时长为 30 秒，并限制每次解析与写入数量。用户 SHALL 可手动请求刷新，刷新间隔至少 5 分钟，且不得绕过源站要求的重试等待时间。
 
 #### Scenario: Unchanged feed
 - **WHEN** 之前成功获取的 Feed 返回 304
@@ -56,6 +56,10 @@
 #### Scenario: Repeated refresh request
 - **WHEN** 多个客户端同时请求同一订阅刷新或后台重复投递任务
 - **THEN** 系统不并发提交同一订阅的重复更新，并告知客户端正在刷新或允许再次刷新的时间
+
+#### Scenario: More feeds due than one run can finish
+- **WHEN** 定时任务的领取时长用尽时仍有到期 Feed
+- **THEN** 系统停止领取，已领取的 Feed 正常完成，其余到期 Feed 由下一次定时任务按到期先后继续处理
 
 ### Requirement: Stable bounded article cache
 
@@ -129,50 +133,50 @@ Web SHALL 在顶部以 Collection 风格的来源头像呈现全部订阅和单�
 
 ### Requirement: Native application RSS user experience
 
-APP SHALL 使用原生 Compose 实现实验室设置、订阅管理和文章列表。每个 RSS 订阅源 SHALL 在 Inbox 顶部来源栏中与我的 Inbox、Collection 平级，以圆形图标直接切换内容，不使用独立 RSS 首页路由。文章 SHALL 通过现有 BookmarkRoutes / DetailScreen 的 RSS 来源模式打开，复用现有阅读器排版、平台滚动容器及图片查看；预览不创建书签，收藏仅由用户显式触发。
+The native app SHALL provide Labs settings, subscription management, and article lists through its existing native application surfaces. Each RSS subscription source SHALL appear beside My Inbox and Collections in the Inbox source rail with circular icons for direct content selection, without a separate RSS home route. Articles SHALL open through the existing shared bookmark reader in RSS source mode, retaining reader typography, platform scrolling, and image viewing. Preview SHALL not create bookmarks; saving SHALL require an explicit user action.
 
-来源栏 SHALL 在存在订阅时以固定首位提供“全部”来源，表示所有订阅的合并时间线，并作为默认选择；用户选择任一单一订阅后 SHALL 仍可返回“全部”。切换来源时，APP SHALL 在显示新来源前清除上一来源的滚动位置，新来源 SHALL 从顶部开始，且来源栏自身的横向位置不得因切换而重置。
+When subscriptions exist, the source rail SHALL keep an All source first, representing the merged timeline and serving as the default selection. Users SHALL be able to return to All after selecting one subscription. When changing sources, the app SHALL reset the incoming list's scroll position before displaying it; the source rail's own horizontal position SHALL not reset.
 
 #### Scenario: Shared bookmark reader
-- **WHEN** 用户在 Android 或 iOS 上从 RSS 列表打开含图片的文章
-- **THEN** 系统将后端净化的缓存 HTML 交给现有书签详情阅读器，复用正文渲染及图片查看，不启动书签同步、划线或 AI 操作
+- **WHEN** an Android or iOS user opens an RSS entry containing images
+- **THEN** the existing bookmark reader displays the backend-sanitized cached HTML using its existing layout, scrolling, and image viewer without starting bookmark synchronization, annotation, or AI operations
 
 #### Scenario: Select an RSS source beside collections
-- **WHEN** 用户在 Android 或 iOS 首页点击顶部某个 RSS 圆形来源图标
-- **THEN** 在同一首页显示该源文章，图标呈选中状态；点击我的 Inbox 或 Collection 直接切回对应内容，顶部不再出现第二排 RSS 来源选择，也不在 Inbox 下拉菜单增加 RSS 项
+- **WHEN** the user selects an RSS circular source icon on the native home screen
+- **THEN** its articles appear on the same home surface, the icon is selected, and choosing My Inbox or a Collection returns directly to that content without a second RSS source row or an additional Inbox dropdown item
 
 #### Scenario: Return to all sources after selecting one
-- **WHEN** 用户先选择某个 RSS 订阅，再点击来源栏首位的“全部”
-- **THEN** 页面显示所有订阅的合并时间线，“全部”图标呈选中状态，单一订阅图标不再选中
+- **WHEN** the user selects a subscription and then the leading All source
+- **THEN** the merged timeline appears, All is selected, and individual source icons are no longer selected
 
 #### Scenario: Switch sources while the previous source is scrolled
-- **WHEN** 用户在一个已滚动的 RSS 来源中点击另一个来源或“全部”
-- **THEN** 新来源从列表顶部开始显示，不恢复上一来源的滚动位置
-- **AND** 来源栏保持在用户当前的水平位置，不因列表切换而跳动
+- **WHEN** the user changes from a scrolled RSS source to another source or All
+- **THEN** the new source starts at the top without restoring the previous source's scroll position
+- **AND** the source rail keeps its current horizontal position
 
 #### Scenario: Add a source from the shared rail
-- **WHEN** 用户点击顶部来源栏末尾的添加 RSS
-- **THEN** 已开启实验室时显示底部订阅表单，未开启时前往设置；名称可修改，输入及错误在失败后保留，成功后关闭表单并选中新订阅
+- **WHEN** the user selects Add RSS at the end of the source rail
+- **THEN** confirmed RSS enablement opens the existing-style unified add dialog with Feed selected, while a disabled feature retains the existing Settings destination; the name remains optional and editable, failure retains input and error feedback, and success closes the dialog and selects the added subscription
 
 #### Scenario: Settings only controls the RSS experiment
-- **WHEN** 用户在 APP 设置中开启或关闭 RSS 实验室
-- **THEN** 设置页只读取和写入实验室状态，不加载 RSS 订阅或文章，不跳转到内容页；开启失败保留已确认状态并提供重试
+- **WHEN** the user enables or disables RSS in native Settings
+- **THEN** Settings only reads and writes Labs state without loading subscriptions or articles or navigating to content; a failed enable operation preserves the last confirmed state and offers retry
 
 #### Scenario: RSS uses Inbox feed components
-- **WHEN** 用户打开已启用的 RSS 内容页
-- **THEN** 页面复用 Inbox 顶部来源栏、导航、分隔线和圆角列表；RSS 采用网页的圆形站点图标、文字回退及名称，文章行显示来源时间、标题、摘要和右侧缩略图；订阅管理使用菜单和底部面板
+- **WHEN** the user opens enabled RSS content
+- **THEN** the app reuses the Inbox source rail, navigation, separators, and rounded list; sources use circular site icons, text fallback, and names, and rows show source/time, title, summary, and a right-hand thumbnail; existing subscription editing and removal retain their menus and bottom panels, while new subscriptions use the unified add dialog
 
 #### Scenario: Save before bookmark synchronization completes
-- **WHEN** 后端确认收藏而本地书签同步尚未完成
-- **THEN** APP 在当前 RSS 详情显示已收藏，并更新首页缓存及按钮状态，保持阅读位置，不等待 PowerSync 或自动跳转
+- **WHEN** the backend confirms a save before local bookmark synchronization completes
+- **THEN** the current RSS detail and home cache immediately reflect the saved state while preserving reading position, without waiting for synchronization or automatically navigating
 
 #### Scenario: Save actions in the shared reader
-- **WHEN** 用户阅读 RSS 文章
-- **THEN** 详情顶部显示收藏到 Inbox、打开原文按钮；正文和头部总高度超过当前视口时，文章末尾也显示收藏按钮，短文章不重复显示；图片加载或视口变化后更新测量，两处按钮共享忙碌和收藏状态
+- **WHEN** the user reads an RSS article
+- **THEN** the detail header offers Save to Inbox and Open original; long articles also show a save action at the end, short articles do not duplicate it, and image or viewport changes update measurements while both save controls share busy and saved state
 
 #### Scenario: Return to the source list
-- **WHEN** 用户从详情返回首页，或者在来源栏切换 RSS 与 Inbox
-- **THEN** 原列表保留缓存、选择和滚动位置，预览或收藏不会重新创建首页
+- **WHEN** the user returns from detail or switches between RSS and Inbox
+- **THEN** the original list retains its cache, selection, and scroll position without previewing or saving recreating the home page
 
 ### Requirement: Web 在 Inbox 中显示 RSS 并保留列表缓存
 Web SHALL always show a Feed entry immediately below Inbox and use the existing layout, search and list-mode components. Feed SHALL combine independently enabled RSS and Newsletter sources and retain the existing view=rss navigation link. Switching Feed and Inbox SHALL preserve list state. In RSS-only sessions with local data available, Web SHALL immediately render owned RSS sources and latest entries before a network round trip. With Newsletter enabled and owned local storage available, the unified Feed SHALL combine independent local RSS and Newsletter projections without switching healthy RSS lists to REST. REST mode SHALL retain per-source lists, cursors and loaded pages until replacement succeeds. Logout SHALL clear user state; disabling a feature SHALL hide and clear that kind's session/body state while preserving the other enabled kind.
@@ -255,14 +259,18 @@ Web 图标占位 SHALL 忽略名称开头的标点、书名号、数字和 emoji
 - **THEN** 占位分别显示 联 或 The，完整名称保持不变
 
 ### Requirement: Cloudflare Feed 商业回退
-RSS 抓取 SHALL 优先直连；识别 Cloudflare 挑战后 SHALL 在已有 Zyte 配置可用时进行一次商业回退。回退 SHALL 请求原始 HTTP 字节和响应头、保留 XML 解析流程，不使用网页正文提取或 browserHtml。新订阅、定时更新与用户手动历史抓取 SHALL 共用此行为。
+RSS 抓取 SHALL 优先直连；识别 Cloudflare 挑战、直连返回 2xx 与 304 以外的状态或直连连接失败后，SHALL 在已有 Zyte 配置可用时进行一次商业回退。回退 SHALL 请求原始 HTTP 字节和响应头、保留 XML 解析流程，不使用网页正文提取或 browserHtml。新订阅、定时更新与用户手动历史抓取 SHALL 共用此行为。
 
 #### Scenario: 第一页或历史页被挑战
 - **WHEN** 源返回 cf-mitigated: challenge、Cloudflare 的 403/503 或含 Cloudflare 挑战脚本的 HTML
 - **THEN** 系统在剩余时限内请求 Zyte 原始响应；只在得到合法 Feed 时发布缓存，Zyte 仍返回挑战则失败且不循环重试
 
+#### Scenario: 源拒绝直连请求
+- **WHEN** 源对直连返回 2xx 与 304 以外、且不是 429 也没有有效 Retry-After 的状态（例如 419 或 403），或直连无法建立连接
+- **THEN** 系统在剩余时限内请求一次 Zyte 原始响应；只在得到合法 Feed 时发布缓存，Zyte 仍失败则按原有失败处理且不循环重试
+
 #### Scenario: 限流或普通错误
-- **WHEN** 源返回 429、有效 Retry-After，或者没有挑战特征的无效 Feed
+- **WHEN** 源返回 429、有效 Retry-After，或者直连成功但内容是没有挑战特征的无效 Feed
 - **THEN** 系统不触发付费回退，遵守等待时间并保留旧缓存
 
 #### Scenario: 供应商重定向与资源限制

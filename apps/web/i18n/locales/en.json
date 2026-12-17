@@ -239,7 +239,11 @@
       "more": "More",
       "send": "Send",
       "share_twitter": "Share on X",
-      "listen_from_here": "Listen from here"
+      "listen_from_here": "Listen from here",
+      "sentence_hint_label": "Tip",
+      "sentence_hint_prefix": "Hold",
+      "sentence_hint_suffix": "and click to select a sentence, or drag to select several",
+      "sentence_hint_dismiss": "Got it"
     },
     "payment": {
       "completed": "Payment Completed",
@@ -321,6 +325,20 @@
     }
   },
   "component": {
+    "reading_heatmap": {
+      "title": "Reading calendar",
+      "show_setting": "Show reading calendar",
+      "loading": "Loading archive activity…",
+      "error": "Could not load archive activity.",
+      "retry": "Retry",
+      "current_month": "Back to this month",
+      "choose_month": "Choose a month",
+      "previous_year": "Previous year",
+      "next_year": "Next year",
+      "day_count": "{date}, archived bookmarks: {count}",
+      "month_count": "{month}, archived bookmarks: {count}",
+      "month_total": "Monthly archives: {count}"
+    },
     "add_url_top_modal": {
       "add_url": {
         "button": "Add",
@@ -401,6 +419,7 @@
       "bookmark_no_title": "No Title",
       "empty_desc": "Chat with AI to deeply understand the article.",
       "panel_title": "Chat",
+      "input_placeholder": "Ask anything…",
       "search_bookmark_complete": "Knowledge base search completed",
       "search_bookmark_failed": "Knowledge base search failed",
       "search_bookmark_token": "Searching knowledge base",
@@ -1012,7 +1031,24 @@
       "search_history_title": "Recent searches",
       "search_placeholder": "Search articles…",
       "sidebar_collapse": "Collapse sidebar",
-      "sidebar_expand": "Expand sidebar"
+      "sidebar_expand": "Expand sidebar",
+      "continue_reading": {
+        "title": "Continue reading",
+        "untitled": "Untitled",
+        "progress": "{percent}% read · {time}",
+        "today": "Today {time}",
+        "yesterday": "Yesterday {time}",
+        "more_actions": "More actions",
+        "remove": "Remove from Continue reading",
+        "archive": "Archive",
+        "delete": "Delete",
+        "removed": "Removed from Continue reading",
+        "close": "Close",
+        "closed": "Continue reading is closed. You can turn it back on in Settings.",
+        "go_settings": "Go to Settings",
+        "show_setting": "Show Continue reading",
+        "show_setting_description": "List partially read articles at the top of the Inbox"
+      }
     },
     "c_detail": {
       "subscribe_text": "Originally collected by {user}"

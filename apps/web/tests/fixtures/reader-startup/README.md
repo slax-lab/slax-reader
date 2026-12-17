@@ -98,3 +98,11 @@ without relying on a particular network speed. For a manual network smoke check,
 open the lab in Chrome, enable 3G and Disable cache in DevTools, choose a scenario,
 and activate Analysis or Chat before startup completes. The existing `startupDelay`
 query parameter can provide a longer manual observation window on a warm cache.
+
+`browser_initial_panel_check.mjs` checks which side panel the reader opens by itself for YouTube and
+ordinary bookmarks, with Node and the repository's `playwright-core`:
+
+```sh
+NODE_PATH=node_modules/.pnpm/playwright-core@1.62.1/node_modules \
+  node apps/web/tests/fixtures/reader-startup/browser_initial_panel_check.mjs http://127.0.0.1:3218 <chromium-executable>
+```

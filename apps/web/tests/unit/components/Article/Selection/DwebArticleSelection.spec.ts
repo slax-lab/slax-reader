@@ -67,6 +67,14 @@ vi.mock('@slax-reader/selection', () => {
     getSelection() {
       return window.getSelection()
     }
+    get window() {
+      return window
+    }
+    get document() {
+      return document
+    }
+    startMonitor() {}
+    closeMonitor() {}
     clearSelection = vi.fn()
     createQuote = vi.fn(() => [{ type: 'text', content: 'q' }])
     findQuote = vi.fn()
@@ -568,5 +576,188 @@ describe('DwebArticleSelection 播客「从这里听」', () => {
     const { modal } = trigger('<p data-start-ms="1000"><span class="target">abcdef</span></p>')
     await vi.runAllTimersAsync()
     expect((modal.showMenus.mock.calls[0]![0] as { allowListen: boolean }).allowListen).toBe(false)
+  })
+})
+
+// Key-assisted sentence selection, Chat sentence context, and the selection hint
+describe('sentence selection', () => {
+  const realTextNodes = (el: HTMLElement): Node[] => {
+    const out: Node[] = []
+    const walk = (n: Node) => {
+      if (n.nodeType === Node.TEXT_NODE) out.push(n)
+      else n.childNodes.forEach(walk)
+    }
+    walk(el)
+    return out
+  }
+
+  // Article with a `.html-text` root inside the monitored container
+  function setup() {
+    const config = buildConfig()
+    const html = document.createElement('div')
+    html.className = 'html-text'
+    html.innerHTML = '<p>Alpha beta. Gamma delta epsilon! Zeta eta.</p><p>Second para here. Done.</p>'
+    config.monitorDom!.appendChild(html)
+    mockRenderer.getAllTextNodes.mockImplementation(realTextNodes)
+    const modal = buildModal()
+    const inst = new DwebArticleSelection(config, buildDeps(), modal)
+    inst.startMonitor()
+    return { config, html, modal, inst }
+  }
+
+  // caretRangeFromPoint stub: x encodes [paragraph index, text offset] via a lookup table
+  function pointAt(html: HTMLElement, p: number, needle: string): { clientX: number; clientY: number } {
+    const text = html.querySelectorAll('p')[p]!.firstChild!
+    const key = p * 1000 + text.textContent!.indexOf(needle) + 1
+    return { clientX: key, clientY: 1 }
+  }
+  function stubCaret(html: HTMLElement) {
+    ;(document as unknown as { caretRangeFromPoint: (x: number) => Range }).caretRangeFromPoint = (x: number) => {
+      const r = document.createRange()
+      r.setStart(html.querySelectorAll('p')[Math.floor(x / 1000)]!.firstChild!, x % 1000)
+      return r
+    }
+  }
+
+  beforeEach(() => {
+    const store = new Map<string, string>()
+    Object.defineProperty(window, 'localStorage', {
+      configurable: true,
+      value: { getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => void store.set(k, v), removeItem: (k: string) => void store.delete(k), clear: () => store.clear() }
+    })
+  })
+  afterEach(() => {
+    delete (document as unknown as { caretRangeFromPoint?: unknown }).caretRangeFromPoint
+    mockRenderer.getAllTextNodes.mockImplementation(() => [])
+  })
+
+  it('Alt + press selects the whole sentence and Alt + drag extends by sentences across paragraphs', () => {
+    const { html } = setup()
+    stubCaret(html)
+    const target = html.querySelector('p')!
+    const down = new MouseEvent('mousedown', { bubbles: true, cancelable: true, altKey: true, button: 0, ...pointAt(html, 0, 'delta') })
+    target.dispatchEvent(down)
+    expect(down.defaultPrevented).toBe(true)
+    expect(window.getSelection()!.toString()).toBe('Gamma delta epsilon!')
+
+    document.dispatchEvent(new MouseEvent('mousemove', { altKey: true, ...pointAt(html, 1, 'para') }))
+    expect(window.getSelection()!.toString()).toBe('Gamma delta epsilon! Zeta eta.Second para here.')
+
+    document.dispatchEvent(new MouseEvent('mousemove', { altKey: true, ...pointAt(html, 0, 'beta') }))
+    expect(window.getSelection()!.toString()).toBe('Alpha beta. Gamma delta epsilon!')
+    document.dispatchEvent(new MouseEvent('mouseup'))
+  })
+
+  it('swallows the click that follows Alt + press so links are not downloaded', () => {
+    const { html } = setup()
+    stubCaret(html)
+    const p = html.querySelector('p')!
+    p.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true, altKey: true, button: 0, ...pointAt(html, 0, 'delta') }))
+    document.dispatchEvent(new MouseEvent('mouseup'))
+    const click = new MouseEvent('click', { bubbles: true, cancelable: true, altKey: true })
+    p.dispatchEvent(click)
+    expect(click.defaultPrevented).toBe(true)
+    const later = new MouseEvent('click', { bubbles: true, cancelable: true })
+    p.dispatchEvent(later)
+    expect(later.defaultPrevented).toBe(false)
+  })
+
+  it('a press without Alt leaves native selection alone', () => {
+    const { html } = setup()
+    stubCaret(html)
+    const down = new MouseEvent('mousedown', { bubbles: true, cancelable: true, button: 0, ...pointAt(html, 0, 'delta') })
+    html.querySelector('p')!.dispatchEvent(down)
+    expect(down.defaultPrevented).toBe(false)
+  })
+
+  it('Alt + click on an existing highlight does not open it', async () => {
+    setup()
+    const handler = mockRenderer.setMarkClickHandler.mock.calls.at(-1)![0] as (ele: HTMLElement, event: PointerEvent) => void
+    const mark = document.createElement('slax-mark')
+    mark.dataset.uuid = 'm1'
+    mockManager.markItemInfos.value = [{ id: 'm1', source: [], comments: [], stroke: [{}] }]
+    handler(mark, new MouseEvent('click', { altKey: true }) as PointerEvent)
+    await vi.runAllTimersAsync()
+    expect(mockManager.showPanel).not.toHaveBeenCalled()
+  })
+
+  function selectText(html: HTMLElement, p: number, from: string, to: string) {
+    const t = html.querySelectorAll('p')[p]!.firstChild!
+    const r = document.createRange()
+    r.setStart(t, t.textContent!.indexOf(from))
+    r.setEnd(t, t.textContent!.indexOf(to) + to.length)
+    window.getSelection()!.removeAllRanges()
+    window.getSelection()!.addRange(r)
+    return r
+  }
+
+  function primeMouseUp(html: HTMLElement) {
+    const node = html.querySelector('p')!.firstChild!
+    mockManager.getElementInfo.mockReturnValue({ list: [{ type: 'text', text: 'x', node, startOffset: 0, endOffset: 1 }], approx: {} })
+  }
+
+  it('Chat attaches the sentence context of a partial selection', async () => {
+    const { html, modal, inst, config } = setup()
+    primeMouseUp(html)
+    selectText(html, 0, 'delta', 'delta')
+    ;(inst as unknown as { handleMouseUp: (e: MouseEvent) => void }).handleMouseUp(new MouseEvent('mouseup'))
+    await vi.runAllTimersAsync()
+    mockManager.currentMarkItemInfo.value = { id: '', source: [], comments: [], stroke: [] }
+    const args = modal.showMenus.mock.calls.at(-1)![0]
+    args.callback('chatbot', new MouseEvent('click'))
+    const quote = (config.postQuoteDataHandler as ReturnType<typeof vi.fn>).mock.calls.at(-1)![0]
+    expect(quote.context).toEqual({ before: 'Gamma ', after: ' epsilon!' })
+  })
+
+  it('Chat attaches no context when the selection is already a whole sentence', async () => {
+    const { html, modal, inst, config } = setup()
+    primeMouseUp(html)
+    selectText(html, 0, 'Gamma', 'epsilon!')
+    ;(inst as unknown as { handleMouseUp: (e: MouseEvent) => void }).handleMouseUp(new MouseEvent('mouseup'))
+    await vi.runAllTimersAsync()
+    mockManager.currentMarkItemInfo.value = { id: '', source: [], comments: [], stroke: [] }
+    modal.showMenus.mock.calls.at(-1)![0].callback('chatbot', new MouseEvent('click'))
+    expect((config.postQuoteDataHandler as ReturnType<typeof vi.fn>).mock.calls.at(-1)![0].context).toBeUndefined()
+  })
+
+  it('shows the hint for a multi-word drag, not for a single word, and retires it after a key-assisted selection', async () => {
+    const { html, modal, inst } = setup()
+    primeMouseUp(html)
+    const mouseUp = () => (inst as unknown as { handleMouseUp: (e: MouseEvent) => void }).handleMouseUp(new MouseEvent('mouseup'))
+
+    selectText(html, 0, 'delta', 'delta')
+    mouseUp()
+    await vi.runAllTimersAsync()
+    expect(modal.showMenus.mock.calls.at(-1)![0].sentenceHintKey).toBeUndefined()
+
+    selectText(html, 0, 'Gamma', 'delta')
+    mouseUp()
+    await vi.runAllTimersAsync()
+    expect(modal.showMenus.mock.calls.at(-1)![0].sentenceHintKey).toMatch(/Option|Alt/)
+
+    stubCaret(html)
+    html.querySelector('p')!.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true, altKey: true, button: 0, ...pointAt(html, 1, 'para') }))
+    document.dispatchEvent(new MouseEvent('mouseup'))
+    mouseUp()
+    await vi.runAllTimersAsync()
+    expect(modal.showMenus.mock.calls.at(-1)![0].sentenceHintKey).toBeUndefined()
+
+    selectText(html, 0, 'Alpha', 'beta')
+    mouseUp()
+    await vi.runAllTimersAsync()
+    expect(modal.showMenus.mock.calls.at(-1)![0].sentenceHintKey).toBeUndefined()
+  })
+
+  it('previews the sentence under the pointer while Alt is held and clears it on release', () => {
+    const { html, config } = setup()
+    stubCaret(html)
+    vi.spyOn(Range.prototype, 'getClientRects').mockReturnValue([new DOMRect(10, 10, 50, 16)] as unknown as DOMRectList)
+    config.monitorDom!.dispatchEvent(new MouseEvent('mousemove', { altKey: true, buttons: 0, ...pointAt(html, 0, 'delta') }))
+    const layer = config.containerDom!.querySelector('.slax-sentence-preview')!
+    expect(layer.children.length).toBe(1)
+    expect(html.style.cursor).toBe('pointer')
+    window.dispatchEvent(new KeyboardEvent('keyup', { key: 'Alt' }))
+    expect(layer.children.length).toBe(0)
+    expect(html.style.cursor).toBe('')
   })
 })
