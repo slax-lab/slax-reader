@@ -49,3 +49,5 @@ On 2026-12-15 the requester chose the UI name Reading calendar (阅读日历) an
 On 2026-12-16 the requester confirmed the follow-up scope after using the merged calendar. Q9 drops hover as a usage signal, the year and month label uses 14 px, and the module appears only in the desktop sidebar when local bookmarks are readable. The requester confirmed that a readable cache for the current account remains eligible during a disconnect.
 
 On 2026-12-17 the requester asked to remove the month trigger chevron, reduce the calendar glyph, match the desktop navigation text and hover colors, and keep the expanded surface steady when the pointer returns to the heading.
+
+The requester also asked to show the displayed month's total below the grid while no day is selected. A month with zero archives has no total label. This follow-up uses a separate pull request because the sidebar styling changes have merged.

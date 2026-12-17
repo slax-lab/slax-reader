@@ -45,6 +45,14 @@ The library SHALL support selecting a day to see its count. The text-only 14 px 
 - **THEN** the picker displays that year's month totals as individual color-coded cells
 - **AND** selecting a month closes the picker and opens that month in the calendar
 
+#### Scenario: Reading the archive count under the grid
+
+- **WHEN** the displayed month has loaded and no date is selected
+- **THEN** the calendar shows the sum of that month's daily archive counts when it is greater than zero
+- **AND** a zero monthly total has no label
+- **WHEN** the reader selects a date
+- **THEN** the calendar shows only that day's count, including a count of zero
+
 #### Scenario: Hiding the heatmap
 
 - **WHEN** the reader disables the heatmap in Preferences
