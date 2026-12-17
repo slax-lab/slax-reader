@@ -67,6 +67,11 @@ it('pairs only the validated occurrence and keeps the source isolated when chang
     await article.setProps({ bilingual: true, units: new Map([['p1', invalid], ['p2', translated]]) })
     expect(first!.text()).toBe('Read about Promise.')
     expect(second!.get('.translation-source').text()).toBe('Read about Promise.')
+
+    await article.setProps({ units: new Map([['p1', invalid]]) })
+    expect(second!.find('[data-translation-text]').exists()).toBe(false)
+    expect(second!.get('a').attributes('id')).toMatch(/other-reference$/)
+    expect(second!.get('a code').text()).toBe('Promise')
   } finally {
     article.unmount()
   }

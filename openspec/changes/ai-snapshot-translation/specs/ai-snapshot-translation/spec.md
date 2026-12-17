@@ -70,7 +70,25 @@ Slax Reader SHALL publish only validated batches, retry only batches still faili
 #### Scenario: A batch fails twice during repair
 
 - **WHEN** a batch still fails after the second retry round
-- **THEN** already validated batches SHALL stay readable, affected paragraphs SHALL remain in the original language, and the incomplete result SHALL remain outside the durable translation cache
+- **THEN** already validated batches SHALL stay readable and affected paragraphs SHALL remain in the original language
+- **AND** the service SHALL persist validated units as progress separately from complete results
+
+#### Scenario: Continue a partial translation on a later request
+
+- **WHEN** an eligible reader requests the same bookmark body and target language after model attempts exhausted their retries
+- **THEN** the service SHALL stream already validated units that match the current source and send only missing units to the model
+- **AND** the service SHALL promote the combined result to the complete cache when all eligible prose has been translated
+
+#### Scenario: The model budget expires during a run
+
+- **WHEN** the model-work cutoff is reached before all batches finish
+- **THEN** the service SHALL stop starting model calls and attempt to save the validated progress within the existing request lifetime
+
+#### Scenario: A later extraction recognizes previously omitted text
+
+- **WHEN** a reader requests an incomplete translation and the current extraction recognizes an additional source unit
+- **THEN** the service SHALL reuse validated units that still match the same source location and translate only missing units
+- **AND** complete entries in the existing cache format SHALL retain their cache hits
 
 #### Scenario: Open a complete cached translation
 
@@ -94,6 +112,13 @@ Slax Reader SHALL publish only validated batches, retry only batches still faili
 - **WHEN** a heading or paragraph is translated but visible prose outside the supported units remains untranslated
 - **THEN** the reader SHALL keep that prose in the original language and indicate a partial result
 - **AND** the service SHALL keep the result outside the complete translation cache
+
+#### Scenario: A snapshot contains browser fallback content
+
+- **WHEN** an ordinary snapshot contains fallback text inside `audio`, `video`, or `noscript`
+- **THEN** the service SHALL exclude that fallback from translation and prose coverage
+- **AND** eligible visible captions SHALL still count toward coverage
+- **AND** the service SHALL cache the result as complete when all eligible prose is translated
 
 #### Scenario: Retry after changing the AI response language
 

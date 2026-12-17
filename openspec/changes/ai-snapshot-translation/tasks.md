@@ -34,3 +34,8 @@
 - [x] 5.2 Share scroll completion across modes and cancel pending reader restoration on mode switches.
 - [x] 5.3 Provide the existing Workerd test container with a translation orchestrator stub.
 - [x] 5.4 Run the regressions and prepare the local acceptance preview.
+
+## 6. Resume incomplete translations
+
+- [x] 6.1 Persist validated progress and reuse it when retrying the same snapshot and target language.
+- [x] 6.2 Verify existing complete entries, deadline checkpointing, and changed extraction with a running translation endpoint.

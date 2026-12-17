@@ -20,7 +20,7 @@ export function parseBookmarkTranslationRequest(value: unknown): BookmarkTransla
 }
 
 const prose = 'h1,h2,h3,h4,h5,h6,p,li,figcaption,dt,dd'
-const excluded = 'pre,code,table,svg,math,script,style,template,form,iframe,[hidden],[aria-hidden="true"]'
+const excluded = 'pre,code,table,svg,math,script,noscript,style,template,form,iframe,audio,video,[hidden],[aria-hidden="true"]'
 const paired = new Map([
   ['a', 'A'],
   ['strong', 'B'],

@@ -34,6 +34,7 @@ const idPrefix = `translation-${useId()}-`
 const presentationFlags = `template.${PRELINE_FLAG_CLASS}, template.${BLANK_FLAG_CLASS}`
 type Target = { node: Element; source: SnapshotTranslationSource<Element>; applied?: string; sourceCopy?: HTMLElement }
 const targets = new Map<string, Target[]>()
+const originalChildren = new Map<Target, ChildNode[]>()
 const sourceText = new WeakMap<Element, string>()
 const highlightProjection = { rows: new WeakMap<Element, string>(), marks: new WeakMap<Element, string>() }
 let held: DocumentFragment | undefined
@@ -55,6 +56,7 @@ watch([body, () => props.html], ([root, html]) => {
   prose.appendChild(held)
   root.replaceChildren()
   targets.clear()
+  originalChildren.clear()
   prose.querySelectorAll(`script, ${presentationFlags}`).forEach(node => node.remove())
   new ClassIsolationProcessor().process({ container })
   const ids = new Set<string>()
@@ -179,13 +181,13 @@ function display() {
 }
 
 function apply() {
-  let matched = 0
+  const matched = new Set<Target>()
   for (const unit of props.units.values()) {
     // Match content as well as its occurrence, so one parser repair cannot shift later paragraphs.
     const target = targets.get(unit.source)?.[unit.occurrence]
     if (!target) continue
     if (target.applied === unit.text) {
-      matched++
+      matched.add(target)
       continue
     }
     const tokens = parseSnapshotTranslation(target.source, unit.text)
@@ -194,7 +196,9 @@ function apply() {
     if (!target.sourceCopy) {
       const sourceCopy = document.createElement('span')
       sourceCopy.className = 'translation-source'
-      for (const child of target.node.childNodes) {
+      const children = Array.from(target.node.childNodes)
+      originalChildren.set(target, children)
+      for (const child of children) {
         if (!(child instanceof Element && child.matches(presentationFlags))) sourceCopy.appendChild(child.cloneNode(true))
       }
       for (const node of sourceCopy.querySelectorAll('[id]')) node.removeAttribute('id')
@@ -219,9 +223,16 @@ function apply() {
     target.node.replaceChildren(translation, ...flags)
     showSource(target)
     target.applied = unit.text
-    matched++
+    matched.add(target)
   }
-  emit('matched', matched)
+  for (const [target, children] of originalChildren) {
+    if (matched.has(target)) continue
+    target.node.replaceChildren(...children)
+    target.applied = undefined
+    target.sourceCopy = undefined
+    originalChildren.delete(target)
+  }
+  emit('matched', matched.size)
   refreshHighlights()
 }
 </script>

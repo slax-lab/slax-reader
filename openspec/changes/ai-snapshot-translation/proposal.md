@@ -42,3 +42,9 @@ The requester approved the PR #838 review fixes in conversation. The reader will
 After the second review, the requester approved withdrawing the ten-run account allowance, correcting nested prose coverage and exact paragraph restore, and verifying concurrent translation writes with single permanent deletion. They requested a local acceptance preview before updating PR #838.
 
 After the third review, the requester approved checking prose coverage across the snapshot, using scroll progress for Continue reading, cancelling pending position corrections when translation mode changes, and fixing the Workerd test fixture. The existing partial-result cache policy and account access limits remain as approved. The requester asked to exercise the follow-up locally before updating PR #838.
+
+After the media fallback review, the requester approved correcting coverage for browser fallback content and requested local verification and a preview before updating PR #838. The partial-result cache policy and account access limits remain unchanged for this follow-up.
+
+The requester then approved persisting validated partial progress and continuing it on a later explicit translation request. Incomplete snapshots are reconciled against the current extraction rules, and existing complete-cache entries remain readable. Claude Opus 5.5 reviewed the design before implementation.
+
+On 2026-12-17, the requester tried the local continuation preview, accepted the result, and authorized updating PR #838.

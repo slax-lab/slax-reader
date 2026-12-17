@@ -3,7 +3,8 @@ import { describe, expect, it, vi } from 'vitest'
 import { parseSnapshotTranslation, snapshotTranslationSource, type BookmarkTranslationEvent } from '@slax-reader/contracts/bookmark-translation'
 import { BookmarkTranslationOrchestrator } from '@/domain/orchestrator/bookmarkTranslation'
 import { BookmarkAiController } from '@/handler/http/bookmarkAiController'
-import type { ArticleModelReply } from '@/infra/external/deepseekClient'
+import { DeepSeekError, type ArticleModelReply } from '@/infra/external/deepseekClient'
+import type { BookmarkTranslationProgressUnit } from '@/infra/repository/dbBookmarkTranslation'
 import { ContextManager } from '@/utils/context'
 
 const uuid = '12121212-1212-1212-1212-121212121212'
@@ -34,7 +35,8 @@ function fixture({ failAlways = false, stale = false, owner = 1, pro = true, htm
       counts.set(id, (counts.get(id) ?? 0) + 1)
       expect(JSON.stringify(data)).not.toContain('private-path')
       expect(JSON.stringify(data)).not.toContain('<p>')
-      const invalid = id === 'p3' && (failAlways || counts.get(id) === 1)
+      if (id === 'p3' && failAlways) throw new DeepSeekError('transport')
+      const invalid = id === 'p3' && counts.get(id) === 1
       return {
         text: JSON.stringify({
           units: invalid
@@ -50,10 +52,17 @@ function fixture({ failAlways = false, stale = false, owner = 1, pro = true, htm
     })
   }
   let cached: unknown
+  let progress: BookmarkTranslationProgressUnit[] = []
   const repo = {
     find: vi.fn(async () => cached),
+    findProgress: vi.fn(async () => progress),
+    saveProgress: vi.fn(async (_key: unknown, _model: unknown, units: BookmarkTranslationProgressUnit[]) => {
+      progress = units
+      return true
+    }),
     save: vi.fn(async (_key: unknown, _model: unknown, payload: unknown) => {
       cached = payload
+      progress = []
       return true
     })
   }
@@ -89,7 +98,7 @@ function fixture({ failAlways = false, stale = false, owner = 1, pro = true, htm
       },
       new AbortController().signal
     )
-  return { run, stream, order, repo, model, service, ctx, background, lock }
+  return { run, stream, order, repo, model, service, ctx, background, lock, allowModelRepair: () => { failAlways = false } }
 }
 
 function requestTranslation(service: BookmarkTranslationOrchestrator, ctx: ContextManager, signal?: AbortSignal) {
@@ -133,6 +142,104 @@ describe('BookmarkTranslationOrchestrator', () => {
     expect(f.order).toEqual(['p2', 'p3', 'p4', 'p3', 'p3'])
     expect(f.stream.at(-1)).toEqual({ type: 'done', status: 'partial' })
     expect(f.repo.save).not.toHaveBeenCalled()
+    expect(f.repo.saveProgress).toHaveBeenCalledOnce()
+  })
+
+  it('streams saved units and sends only the batch that timed out on the previous request', async () => {
+    const f = fixture({ failAlways: true })
+    await f.run()
+    f.order.length = 0
+    f.stream.length = 0
+
+    await f.run()
+    expect(f.order).toEqual(['p3', 'p3', 'p3'])
+    expect(f.stream.at(-1)).toEqual({ type: 'done', status: 'partial' })
+    expect(f.repo.saveProgress).toHaveBeenCalledOnce()
+
+    f.allowModelRepair()
+    f.order.length = 0
+    f.stream.length = 0
+    await f.run()
+    expect(f.order).toEqual(['p3'])
+    expect(f.stream[1]).toMatchObject({ type: 'batch', units: [{ id: 'p1' }, { id: 'p2' }, { id: 'p4' }] })
+    expect(f.stream.at(-1)).toEqual({ type: 'done', status: 'complete' })
+    await f.run()
+    expect(f.order).toEqual(['p3'])
+  })
+
+  it('fills a newly eligible repeated paragraph and restores the old unit at its original element', async () => {
+    const html = '<article><p>Same words.</p><p>Same words.</p></article>'
+    const f = fixture({ html })
+    f.repo.findProgress.mockResolvedValueOnce([{ anchor: 2, source: 'Same words.', text: 'Saved translation of the second paragraph.' }])
+    await f.run()
+
+    expect(f.order).toEqual(['p1'])
+    expect(f.stream[1]).toMatchObject({ type: 'batch', units: [{ id: 'p2', occurrence: 1, text: 'Saved translation of the second paragraph.' }] })
+    expect(f.stream.at(-1)).toEqual({ type: 'done', status: 'complete' })
+  })
+
+  it('only offers retry until the model failures are resolved on a snapshot with uncovered prose', async () => {
+    const f = fixture({ failAlways: true, html: `${body}<div>Uncovered prose.</div>` })
+    await f.run()
+    expect(f.stream.at(-1)).toEqual({ type: 'done', status: 'partial' })
+
+    f.allowModelRepair()
+    f.order.length = 0
+    await f.run()
+    expect(f.order).toEqual(['p3'])
+    expect(f.stream.at(-1)).toEqual({ type: 'done', status: 'partial', reason: 'unsupported_prose', retryable: false })
+    await f.run()
+    expect(f.order).toEqual(['p3'])
+    expect(f.repo.save).not.toHaveBeenCalled()
+  })
+
+  it('checkpoints validated work when the model budget stops other calls', async () => {
+    const f = fixture()
+    const budget = new AbortController()
+    const realTimeout = AbortSignal.timeout.bind(AbortSignal)
+    const timeout = vi.spyOn(AbortSignal, 'timeout').mockImplementation(ms => ms === 98_000 ? budget.signal : realTimeout(ms))
+    const attempt = f.model.chat.getMockImplementation()!
+    f.model.chat.mockImplementationOnce(async parts => {
+      const result = await attempt(parts)
+      budget.abort(new DOMException('Model budget', 'TimeoutError'))
+      return result
+    })
+    const abortAttempt = () => new Promise<never>((_, reject) => {
+      budget.signal.addEventListener('abort', () => reject(budget.signal.reason), { once: true })
+    })
+    f.model.chat.mockImplementationOnce(abortAttempt).mockImplementationOnce(abortAttempt)
+    try {
+      await f.run()
+      expect(f.stream.at(-1)).toEqual({ type: 'done', status: 'partial' })
+      expect(f.repo.saveProgress.mock.calls[0]?.[2]).toMatchObject([{ anchor: 0 }, { anchor: 4 }])
+      expect(f.repo.save).not.toHaveBeenCalled()
+    } finally {
+      timeout.mockRestore()
+    }
+  })
+
+  it('saves progress before the HTTP deadline even when the stream reader stops consuming batches', async () => {
+    const f = fixture({ failAlways: true })
+    const budget = new AbortController()
+    const realTimeout = AbortSignal.timeout.bind(AbortSignal)
+    const timeout = vi.spyOn(AbortSignal, 'timeout').mockImplementation(ms => ms === 98_000 ? budget.signal : realTimeout(ms))
+    try {
+      const response = await requestTranslation(f.service, f.ctx)
+      await f.ctx.cleanup()
+      const reader = response.body!.getReader()
+      try {
+        await reader.read()
+        await vi.waitFor(() => expect(f.order).toContain('p4'))
+        budget.abort()
+        await vi.waitFor(() => expect(f.repo.saveProgress).toHaveBeenCalledOnce())
+        expect(f.repo.saveProgress.mock.calls[0]?.[2]).toHaveLength(3)
+      } finally {
+        await reader.cancel()
+        await Promise.all(f.background)
+      }
+    } finally {
+      timeout.mockRestore()
+    }
   })
 
   it.each([
@@ -206,6 +313,8 @@ describe('BookmarkTranslationOrchestrator', () => {
       { type: 'done', status: 'partial', reason: 'unsupported_prose', retryable: false }
     ])
     expect(f.repo.save).not.toHaveBeenCalled()
+    expect(f.repo.saveProgress).toHaveBeenCalledOnce()
+    expect(f.model.chat).toHaveBeenCalledOnce()
   })
 
   it('keeps protected content and document metadata out of the coverage check', async () => {
@@ -213,6 +322,36 @@ describe('BookmarkTranslationOrchestrator', () => {
     await f.run()
     expect(f.stream.at(-1)).toEqual({ type: 'done', status: 'complete' })
     expect(f.repo.save).toHaveBeenCalledOnce()
+  })
+
+  it.each([
+    '<noscript><p>Enable scripts to view this media.</p></noscript>',
+    '<audio controls>Audio playback is not supported.</audio>',
+    '<video controls>Video playback is not supported.</video>',
+    '<video controls><p>Video playback is not supported.</p></video>'
+  ])('caches complete prose without translating fallback content in %s', async fallback => {
+    const f = fixture({ html: `<article><p>Body text.</p><figure>${fallback}<figcaption>Visible caption.</figcaption></figure></article>` })
+    await f.run()
+    await f.run()
+
+    expect(f.stream.flatMap(event => (event.type === 'batch' ? [event.units.map(unit => unit.source)] : []))).toEqual([
+      ['Body text.', 'Visible caption.'],
+      ['Body text.', 'Visible caption.']
+    ])
+    expect(f.stream.filter(event => event.type === 'done')).toEqual([
+      { type: 'done', status: 'complete' },
+      { type: 'done', status: 'complete' }
+    ])
+    expect(f.repo.save).toHaveBeenCalledOnce()
+    expect(f.model.chat).toHaveBeenCalledOnce()
+  })
+
+  it('keeps visible wrapper text outside complete results when media fallback is present', async () => {
+    const f = fixture({ html: '<article><p>Body text.</p><video controls>Video fallback.</video><div>Visible wrapper text.</div></article>' })
+    await f.run()
+
+    expect(f.stream.at(-1)).toEqual({ type: 'done', status: 'partial', reason: 'unsupported_prose', retryable: false })
+    expect(f.repo.save).not.toHaveBeenCalled()
   })
 
   it('reports a snapshot with uncovered prose and no supported units as unavailable', async () => {
@@ -230,14 +369,15 @@ describe('BookmarkTranslationOrchestrator', () => {
   })
 
   it('rejects overlapping work and allows later runs for incomplete translations', async () => {
-    const f = fixture({ html: '<ul><li>Parent text<ul><li>Child text</li></ul></li></ul>' })
+    const f = fixture({ failAlways: true })
     f.lock.setIfAbsent.mockResolvedValueOnce(false)
     await f.run()
     expect(f.stream.at(-1)).toEqual({ type: 'done', status: 'busy' })
     expect(f.model.chat).not.toHaveBeenCalled()
     for (let run = 0; run < 11; run++) await f.run()
     expect(f.stream.filter(event => event.type === 'done' && event.status === 'partial')).toHaveLength(11)
-    expect(f.model.chat).toHaveBeenCalledTimes(11)
+    expect(f.order.filter(id => id === 'p3')).toHaveLength(33)
+    expect(f.order.filter(id => id !== 'p3')).toEqual(['p2', 'p4'])
     expect(f.lock.deleteIfUnchanged).toHaveBeenCalledTimes(11)
   })
 

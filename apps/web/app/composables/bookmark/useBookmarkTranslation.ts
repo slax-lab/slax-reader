@@ -38,6 +38,7 @@ export function useBookmarkTranslation(input: ComputedRef<BookmarkTranslationReq
     status.value = 'loading'
     completion.value = undefined
     const decoder = new LineDecoder()
+    let receivedUnits = new Map<string, BookmarkTranslationUnit>()
     try {
       const receive = await request().stream({
         url: RESTMethodPath.BOOKMARK_TRANSLATION,
@@ -56,11 +57,13 @@ export function useBookmarkTranslation(input: ComputedRef<BookmarkTranslationReq
           const event = JSON.parse(line) as BookmarkTranslationEvent
           if (event.type !== 'done' && event.language !== language.value) {
             if (language.value && units.value.size) units.value = new Map()
+            receivedUnits = new Map()
             language.value = event.language
           }
           if (event.type === 'batch') {
-            const next = new Map(units.value)
+            const next = new Map(receivedUnits)
             for (const unit of event.units) next.set(unit.id, unit)
+            receivedUnits = next
             units.value = next
           } else if (event.type === 'done') {
             completion.value = event

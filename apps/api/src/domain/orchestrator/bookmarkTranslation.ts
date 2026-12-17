@@ -24,7 +24,7 @@ import { isProhibitedContentUrl } from '@/utils/prohibitedContentDetector'
 import { YOUTUBE_RE } from '@/utils/platformDetector'
 import { classifyPodcastUrl } from '@/utils/podcastSource'
 
-type Unit = SnapshotTranslationSource<Element> & { id: string; occurrence: number }
+type Unit = SnapshotTranslationSource<Element> & { id: string; occurrence: number; anchor: number }
 type Batch = { index: number; units: Unit[]; before: string; after: string }
 type Done = Omit<Extract<BookmarkTranslationEvent, { type: 'done' }>, 'type'>
 type Result = Done['status'] | Done
@@ -36,6 +36,7 @@ const MAX_BATCH_CHARS = 1800
 const MAX_BATCHES = 24
 const BATCH_CONCURRENCY = 4
 const MAX_ATTEMPT_MS = 12_000
+const MAX_MODEL_WORK_MS = 98_000
 
 function buildBatches(root: Document) {
   const batches: Batch[] = []
@@ -44,6 +45,7 @@ function buildBatches(root: Document) {
   let length = 0
   let before = ''
   const occurrences = new Map<string, number>()
+  const anchors = new Map(Array.from(root.querySelectorAll('*'), (element, index) => [element, index] as const))
   const flush = (after: string) => {
     batches.push({ index: batches.length + 1, units: pending, before, after })
     // Only the neighboring edge travels with the next batch.
@@ -59,7 +61,7 @@ function buildBatches(root: Document) {
     if (pending.length && (length + unit.source.length > MAX_BATCH_CHARS || pending.length === 8)) flush(unit.source.slice(0, 240))
     const occurrence = occurrences.get(unit.source) ?? 0
     occurrences.set(unit.source, occurrence + 1)
-    pending.push({ ...unit, id: `p${index + 1}`, occurrence })
+    pending.push({ ...unit, id: `p${index + 1}`, occurrence, anchor: anchors.get(element)! })
     length += unit.source.length
   }
   if (pending.length) flush('')
@@ -107,11 +109,19 @@ export class BookmarkTranslationOrchestrator {
   ) {}
 
   public async translate(ctx: ContextManager, request: BookmarkTranslationRequest, publish: (event: BookmarkTranslationEvent) => Promise<void>, signal: AbortSignal) {
-    const result = await this.run(ctx, request, publish, signal)
+    // Leave time inside the HTTP deadline to persist work already validated.
+    const modelSignal = AbortSignal.any([signal, AbortSignal.timeout(MAX_MODEL_WORK_MS)])
+    const result = await this.run(ctx, request, publish, signal, modelSignal)
     await publish({ type: 'done', ...(typeof result === 'string' ? { status: result } : result) })
   }
 
-  private async run(ctx: ContextManager, request: BookmarkTranslationRequest, publish: (event: BookmarkTranslationEvent) => Promise<void>, signal: AbortSignal): Promise<Result> {
+  private async run(
+    ctx: ContextManager,
+    request: BookmarkTranslationRequest,
+    publish: (event: BookmarkTranslationEvent) => Promise<void>,
+    signal: AbortSignal,
+    modelSignal: AbortSignal
+  ): Promise<Result> {
     const userId = ctx.getUserId()
     if (!userId) return 'unavailable'
     const relation = await this.bookmarks.getUserBookmarkByUId(request.bookmark_uid, userId)
@@ -172,17 +182,41 @@ export class BookmarkTranslationOrchestrator {
         await publish({ type: 'batch', units: completed, language })
         return 'complete'
       }
+
+      const stored = new Map((await this.translations.findProgress(key)).map(unit => [unit.anchor, unit]))
+      const targets = new Map(batches.flatMap(batch => batch.units.map(unit => [unit.id, unit] as const)))
+      const retained = new Map<string, BookmarkTranslationUnit>()
+      for (const { id, occurrence, anchor, source, markers } of targets.values()) {
+        const previous = stored.get(anchor)
+        if (previous?.source === source && parseSnapshotTranslation({ source, markers }, previous.text)) {
+          retained.set(id, { id, occurrence, source, text: previous.text })
+        }
+      }
+      const remaining = batches.map(batch => ({ ...batch, units: batch.units.filter(unit => !retained.has(unit.id)) })).filter(batch => batch.units.length)
+
       await publish({ type: 'start', language })
-      if (signal.aborted) return 'failed'
-      const units = await this.generate(batches, language, owner.runId, publish, signal)
-      if (signal.aborted) return 'failed'
-      const failed = units.length < batches.reduce((count, batch) => count + batch.units.length, 0)
-      if (failed) return units.length ? 'partial' : 'failed'
-      if (skippedProse) return { status: 'partial', reason: 'unsupported_prose', retryable: false }
+      if (retained.size) await publish({ type: 'batch', units: [...retained.values()], language })
+      const generated = remaining.length && !modelSignal.aborted ? await this.generate(remaining, language, owner.runId, publish, modelSignal) : []
+      for (const unit of generated) retained.set(unit.id, unit)
+      if (!retained.size) return 'failed'
+
+      const units = [...retained.values()]
+      const missing = retained.size < targets.size
+      const result: Result = missing ? 'partial' : skippedProse ? { status: 'partial', reason: 'unsupported_prose', retryable: false } : 'complete'
+      if (result !== 'complete' && !generated.length) return result
+
       if ((await bucket.headBookmarkBody(source.content_key))?.version !== object.version) return 'stale'
       const current = await this.bookmarks.getUserBookmarkByUId(request.bookmark_uid, userId)
       if (!current || current.deleted_at || current.bookmark.moderation_result || current.bookmark.content_key !== source.content_key) return 'stale'
-      return (await this.translations.save(key, DEEPSEEK_ARTICLE_MODEL, units)) ? 'complete' : 'stale'
+      if (result === 'complete') return (await this.translations.save(key, DEEPSEEK_ARTICLE_MODEL, units)) ? result : 'stale'
+
+      const progress = units.map(({ id, source, text }) => ({ anchor: targets.get(id)!.anchor, source, text }))
+      try {
+        return (await this.translations.saveProgress(key, DEEPSEEK_ARTICLE_MODEL, progress)) ? result : 'stale'
+      } catch {
+        console.warn(JSON.stringify({ event: 'bookmark_translation_progress_save_failed', run_id: owner.runId }))
+        return result
+      }
     } finally {
       await lock.deleteIfUnchanged(owner).catch(() => console.warn(JSON.stringify({ event: 'bookmark_translation_lock_release_failed', run_id: owner.runId })))
     }
@@ -201,6 +235,7 @@ export class BookmarkTranslationOrchestrator {
     const languageName = baseLanguage === 'zh' ? 'Simplified Chinese' : (new Intl.DisplayNames(['en'], { type: 'language' }).of(baseLanguage) ?? baseLanguage)
     let pending = batches
     let terminalFailure = false
+    const stopWaiting = new Promise<void>(resolve => signal.addEventListener('abort', () => resolve(), { once: true }))
 
     for (let attempt = 1; attempt <= 3 && pending.length && !terminalFailure; attempt++) {
       const failed: Batch[] = []
@@ -212,6 +247,7 @@ export class BookmarkTranslationOrchestrator {
             let usage: ArticleModelReply['usage']
             let reason = 'validation'
             console.info(JSON.stringify({ event: 'bookmark_translation_batch_start', run_id: runId, batch: batch.index, attempt }))
+            const attemptSignal = AbortSignal.any([signal, AbortSignal.timeout(MAX_ATTEMPT_MS)])
             try {
               const reply = await this.model.chat(
                 [
@@ -229,7 +265,7 @@ export class BookmarkTranslationOrchestrator {
                   }
                 ],
                 {
-                  abortSignal: AbortSignal.any([signal, AbortSignal.timeout(MAX_ATTEMPT_MS)]),
+                  abortSignal: attemptSignal,
                   temperature: 0.15,
                   maxOutputTokens: 3000,
                   responseSchema: { units: [{ id: 'p1', text: 'translated text' }] }
@@ -242,9 +278,13 @@ export class BookmarkTranslationOrchestrator {
               result = validateBatch(batch, reply)
               if (reply.finishReason === 'MAX_TOKENS') reason = 'max_tokens'
             } catch (error) {
-              if (!(error instanceof DeepSeekError)) throw error
-              reason = error.message
-              terminalFailure ||= error.code === 'configuration' || (error.providerStatus !== undefined && error.providerStatus < 500 && ![408, 429].includes(error.providerStatus))
+              if (error instanceof DeepSeekError) {
+                reason = error.message
+                terminalFailure ||=
+                  error.code === 'configuration' || (error.providerStatus !== undefined && error.providerStatus < 500 && ![408, 429].includes(error.providerStatus))
+              } else if (attemptSignal.aborted && (error === attemptSignal.reason || (error instanceof DOMException && error.name === 'AbortError'))) {
+                reason = 'aborted'
+              } else throw error
             }
             attempted++
             inputTokens += usage?.inputTokens ?? 0
@@ -267,7 +307,7 @@ export class BookmarkTranslationOrchestrator {
               if (attempt > 1) repaired++
               firstBatchMs ??= Math.round(performance.now() - runStartedAt)
               translated.push(...result)
-              await publish({ type: 'batch', units: result, language })
+              if (!signal.aborted) await Promise.race([publish({ type: 'batch', units: result, language }), stopWaiting])
             } else {
               failed.push(batch)
             }
