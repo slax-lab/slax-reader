@@ -39,7 +39,7 @@
         <ClientOnly>
           <div v-if="heatmapPageActive && isDesktopSidebar && heatmapAccountKey && localAccountSynced" :key="heatmapAccountKey">
             <Transition name="heatmap-visibility" appear>
-              <ReadingHeatmap v-if="!sidebarCollapsed && readingHeatmapVisible" />
+              <ReadingHeatmap v-if="!sidebarCollapsed && readingHeatmapVisible" @close="hideReadingHeatmap" />
             </Transition>
           </div>
         </ClientOnly>
@@ -287,7 +287,19 @@ const currentActivityType = 'platform_0527'
 const kocFlow = useKocPromotionFlow()
 const account = useAccountContext()
 const heatmapAccountKey = account.accountKey
-const { visible: readingHeatmapVisible, restore: restoreReadingHeatmapVisibility } = useReadingHeatmapVisibility(heatmapAccountKey)
+const {
+  visible: readingHeatmapVisible,
+  setVisible: setReadingHeatmapVisible,
+  restore: restoreReadingHeatmapVisibility
+} = useReadingHeatmapVisibility(heatmapAccountKey)
+const hideReadingHeatmap = () => {
+  setReadingHeatmapVisible(false)
+  Toast.showToast({
+    text: t('component.reading_heatmap.closed'),
+    action: { text: t('component.reading_heatmap.go_settings'), onClick: () => void navigateTo('/user#reading-heatmap-setting') },
+    duration: 5000
+  })
+}
 const { visible: continueReadingVisible, setVisible: setContinueReadingVisible, restore: restoreContinueReadingVisibility } = useContinueReadingVisibility(heatmapAccountKey)
 const hideContinueReading = () => {
   setContinueReadingVisible(false)

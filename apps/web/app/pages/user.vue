@@ -69,12 +69,12 @@
               </div>
               <template v-if="heatmapAccountKey">
                 <div class="settings-divider" />
-                <div class="settings-row">
-                  <span id="reading-heatmap-setting" class="settings-label">{{ $t('component.reading_heatmap.show_setting') }}</span>
-                  <SwitchToggle aria-labelledby="reading-heatmap-setting" :model-value="readingHeatmapVisible" @update:model-value="setReadingHeatmapVisible" />
+                <div id="reading-heatmap-setting" class="settings-row" :class="{ 'is-highlighted': highlightedSetting === 'reading-heatmap-setting' }">
+                  <span id="reading-heatmap-setting-label" class="settings-label">{{ $t('component.reading_heatmap.show_setting') }}</span>
+                  <SwitchToggle aria-labelledby="reading-heatmap-setting-label" :model-value="readingHeatmapVisible" @update:model-value="setReadingHeatmapVisible" />
                 </div>
                 <div class="settings-divider" />
-                <div id="continue-reading-setting" class="settings-row" :class="{ 'is-highlighted': continueReadingHighlighted }">
+                <div id="continue-reading-setting" class="settings-row" :class="{ 'is-highlighted': highlightedSetting === 'continue-reading-setting' }">
                   <div class="settings-label-stack">
                     <span id="continue-reading-setting-label" class="settings-label">{{ $t('page.bookmarks_index.continue_reading.show_setting') }}</span>
                     <span class="settings-description">{{ $t('page.bookmarks_index.continue_reading.show_setting_description') }}</span>
@@ -155,8 +155,9 @@ const toggleContinueReading = (value: boolean) => {
   setContinueReadingVisible(value)
   eventLog({ event_name: 'element_clicked', properties: { screen_name: 'settings', element_id: value ? 'continue_reading_show_toggle' : 'continue_reading_hide_toggle' } })
 }
-// Arriving from the Inbox close notice (#continue-reading-setting) scrolls to and briefly highlights the row.
-const continueReadingHighlighted = ref(false)
+// Arriving from an Inbox close notice scrolls to and briefly highlights the matching row.
+const highlightableSettings = ['continue-reading-setting', 'reading-heatmap-setting']
+const highlightedSetting = ref<string | null>(null)
 
 const { start, finish } = useLoadingIndicator({
   duration: 5000,
@@ -224,14 +225,14 @@ watch(
     await nextTick()
     const id = route.hash?.slice(1)
     if (id && id !== navigationTarget && [...sections.value, 'labs'].includes(id)) scrollToSection(id)
-    if (id === 'continue-reading-setting') {
+    if (id && highlightableSettings.includes(id)) {
       // Wait for the out-in page transition (2 × 160ms) so the scroll lands and the highlight is visible.
       await new Promise(resolve => setTimeout(resolve, 350))
       document.getElementById(id)?.scrollIntoView({ block: 'center' })
       // The centered row can leave the previous group's top inside the nav offset; name its own group.
       setTimeout(() => (activeSection.value = 'preferences'), 50)
-      continueReadingHighlighted.value = true
-      setTimeout(() => (continueReadingHighlighted.value = false), 2000)
+      highlightedSetting.value = id
+      setTimeout(() => (highlightedSetting.value = null), 2000)
     }
     updateActiveSection()
   },
@@ -567,7 +568,8 @@ const localeSelect = async (index: number) => {
   line-height: 1.5;
 }
 
-#continue-reading-setting {
+#continue-reading-setting,
+#reading-heatmap-setting {
   border-radius: var(--slax-radius-sm);
   transition: background-color 0.6s ease;
 
@@ -576,7 +578,7 @@ const localeSelect = async (index: number) => {
   }
 }
 
-[data-slax-theme='eink'] #continue-reading-setting {
+[data-slax-theme='eink'] :is(#continue-reading-setting, #reading-heatmap-setting) {
   transition: none;
 }
 
