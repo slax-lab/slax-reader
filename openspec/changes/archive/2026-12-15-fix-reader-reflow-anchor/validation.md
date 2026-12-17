@@ -57,7 +57,7 @@ This exercises the deployed wiring in `BookmarkArticle.vue`.
 
 ## Gaps
 
-- Saved reading position with the panel opening automatically, and a `?highlight=` link, were not exercised in a running app (task 3.3 is open). The rule they rely on (yield to any foreign scroll) is covered by the unit tests and the mid-transition jump cases above.
+- Saved reading position with the panel opening automatically, and a `?highlight=` link, were not exercised in a running app; task 3.3 was closed as an accepted gap by the change requester on 2026-12-15. The rule they rely on (yield to any foreign scroll) is covered by the unit tests and the mid-transition jump cases above.
 - A smooth jump that overlaps the width change stops where the browser computed its target before the reflow (480 px from the passage in the harness, the same as without the anchor). The spec only requires that it is not interrupted.
 - Firefox was not tested.
 ## Hands-on acceptance

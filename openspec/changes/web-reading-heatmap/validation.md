@@ -1,5 +1,13 @@
 # Verification
 
+## Monthly archive total follow-up
+
+- In Chromium on the Nuxt bookmarks page, a seeded month showed nine archives before any date was selected. Archiving one more bookmark increased the total to ten. Clearing its archive timestamp restored nine with the same PowerSync subscription. Selecting a zero-count day replaced the month total with that day's zero count.
+- Selecting the two seeded historical months showed their own totals of six and three. An empty historical month showed only the return action. A live update that cleared the last archive also removed the total while keeping that action usable. Returning to the current month restored its total. Opening a fresh readable month with zero archives rendered no summary row.
+- Verified the visible total in light, dark, and e-ink and at the 921 px desktop boundary. Widths of 920, 768, and 390 px hid the calendar. The browser used seeded PowerSync SQLite, a synthetic account, and local API responses. Live sync and event ingestion were outside this check.
+- Web typecheck, targeted ESLint, and strict OpenSpec validation passed.
+- On 2026-12-17 the requester exercised the bookmarks preview and reported that a history-free fixture could not demonstrate historical totals. The preview then included populated historical months. The requester verified that historical totals displayed and approved opening a new pull request.
+
 ## Sidebar styling follow-up
 
 - In Chromium on the running Nuxt bookmarks page, the calendar heading matched the adjacent navigation button's text color at rest and on hover, hover background while collapsed, and row height. Its 16 px glyph fit the existing 18 px slot. Hovering the expanded heading kept the shared surface color and the heading's transparent background in light, dark, and e-ink.
