@@ -20,6 +20,7 @@ The built MV3 `popup.html` was served locally and opened in Chrome through Playw
 - Current reader: the disabled primary area renders only Already saved in the muted style.
 - Reminder row: at 360 CSS pixels the dot is at (68.7, 228), subject at (82.7, 222) in `#4d4d4d`, status at (235.45, 222) in `#b45837`, and chevron at (287.78, 228) in `#e4b894`. Long subjects keep a middle ellipsis and retain the status; the accessible full text remains present. The row does not overflow the 360 pixel popup.
 - Empty reminders still collapse the popup height to 214 CSS pixels. The unsaved dark button remains unchanged.
+- PDF submitted (queued) regression check: with a PDF bookmark in `stage: queued`, the disabled primary content remains transparent with the accent `#b45837` label `链接已提交` at 14px/500 and the 16 by 16 completion icon at (132, 113); the label is at (156, 111). The 360 CSS pixel popup grows to 330 CSS pixels for the PDF guidance rows. This preserves the target branch styling after separating the queued state from the webpage saved state.
 
 ## Acceptance
 

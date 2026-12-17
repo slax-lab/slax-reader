@@ -27,6 +27,7 @@ const bookmark = ref<ActionPopupBookmark | { state: 'checking' | 'lookup-failed'
 const pdf = computed(() => bookmark.value.state === 'pdf' ? bookmark.value : undefined)
 const stage = computed(() => pdf.value?.stage)
 const savingPdf = computed(() => ['preparing', 'reading', 'uploading'].includes(stage.value || ''))
+const pdfSubmitted = computed(() => stage.value === 'queued')
 const primaryState = computed(() => {
   if (savingPdf.value) return 'saving'
   if (stage.value === 'queued') return 'saved'
@@ -323,11 +324,12 @@ async function open(item: PopupNotification) {
       <button v-else class="action action-primary" type="button" :disabled="saveDisabled" @click="onPrimaryAction">
         <span class="sr-only" :aria-live="help ? 'off' : 'polite'">{{ saveLabel }}</span>
         <Transition name="save-status" :mode="fadeSaveStatus ? 'out-in' : 'default'" :css="fadeSaveStatus">
-          <span :key="primaryState" class="action-primary-content" :data-state="primaryState" aria-hidden="true">
+          <span :key="primaryState" class="action-primary-content" :class="{ 'action-primary-pdf-submitted': pdfSubmitted }" :data-state="primaryState" aria-hidden="true">
             <template v-if="primaryState === 'saving'">
               <SaveBorderBeam />
               <DotLoading class="action-loading" />
             </template>
+            <span v-else-if="pdfSubmitted" class="i-solar-check-circle-linear icon" />
             <span v-else-if="bookmark.state === 'unsaved'" class="i-solar-bookmark-linear icon" />
             <span v-if="bookmark.state === 'readable'" class="action-primary-saved">
               <span class="action-primary-label">{{ $t('action_popup.already_saved') }}</span>
@@ -502,6 +504,12 @@ async function open(item: PopupNotification) {
   background: var(--popup-disabled-surface);
   color: var(--popup-disabled-text);
   font-weight: 400;
+}
+
+.action-primary-content.action-primary-pdf-submitted {
+  background: transparent;
+  color: var(--popup-accent);
+  font-weight: 500;
 }
 
 .action-primary-content[data-state='readable'] {

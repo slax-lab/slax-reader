@@ -10,6 +10,7 @@ The approved Slax Reader toolbar popup design was updated for the state after a 
 - When the bookmark becomes readable, keep the muted primary surface and show Already saved, a divider and the localized Open snapshot action with the gray Inbox-style chevron.
 - Complete the reminder row without the localized new-message label: show the dot, subject, status and chevron, with the subject in muted text and the status in the accent color, while retaining middle truncation and the full accessible text.
 - Update the brand casing to Slax Reader and the localized Open snapshot copy for English and Simplified Chinese.
+- Preserve the existing accent-colored Submitted label and completion icon for an online PDF whose URL submission is queued.
 
 This is a local component adjustment inside the existing approved toolbar popup pattern; no requirements-discovery demo is required.
 
@@ -29,4 +30,8 @@ Only the Extension popup component, reminder text component, locales, popup brow
 
 ## Approval
 
-On 2026-12-17 the change requester asked to review the implementation and open a pull request with per-state screenshots, with no further adjustments requested.
+On 2026-12-17 the change requester reviewed the implemented Popup states, requested the left-top brand capitalization adjustment to `Slax Reader`, and asked to open a pull request with per-state screenshots. The build and attached after screenshots use `Slax Reader`, and no further adjustments were requested.
+
+## Sequencing
+
+`unify-extension-pdf-popup` is merged on `dev` but still active and carries a delta for the same `extension-action-popup` capability. Archive it before this change so the `View details` to `Open snapshot` update applies after the PDF delta.
