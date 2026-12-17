@@ -34,10 +34,10 @@
       </template>
     </div>
   </template>
-  <div v-if="(selected !== null && !isLoading && !error) || $slots.action" class="heatmap-summary">
+  <div v-if="countSummary || $slots.action" class="heatmap-summary">
     <Transition name="heatmap-readout" appear>
-      <p v-if="selected !== null && !isLoading && !error" class="heatmap-selection" role="status">
-        {{ dayLabel(selected, counts[selected - 1]!) }}
+      <p v-if="countSummary" class="heatmap-summary-count" role="status">
+        {{ countSummary }}
       </p>
     </Transition>
     <slot name="action" />
@@ -71,6 +71,13 @@ const isFuture = (day: number) => dayDate(day) > props.today
 const dayFormatter = computed(() => new Intl.DateTimeFormat(locale.value, { month: 'short', day: 'numeric' }))
 const dayLabel = (day: number, count: number) =>
   t('component.reading_heatmap.day_count', { date: dayFormatter.value.format(dayDate(day)), count })
+const countSummary = computed(() => {
+  if (isLoading.value || error.value) return ''
+  if (selected.value !== null) return dayLabel(selected.value, counts.value[selected.value - 1]!)
+
+  const total = counts.value.reduce((sum, count) => sum + count, 0)
+  return total > 0 ? t('component.reading_heatmap.month_total', { count: total }) : ''
+})
 const selectDay = (day: number) => {
   selected.value = day
   emit('select')
@@ -121,7 +128,7 @@ const selectDay = (day: number) => {
   margin-inline-start: auto;
 }
 
-.heatmap-selection {
+.heatmap-summary-count {
   margin: 0;
   font-size: var(--slax-fs-tag);
   line-height: 1.35;

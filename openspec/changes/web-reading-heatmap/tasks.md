@@ -7,6 +7,7 @@
 - [x] 1.5 Remove Q9 hover tracking and gate the desktop calendar on local bookmark readability.
 - [x] 1.6 Use the 14 px metadata font token for the month label.
 - [x] 1.7 Use a text-only month trigger, a smaller calendar glyph, and desktop navigation colors on the heading. Apply the hover background only when collapsed.
+- [x] 1.8 Show the positive total for the displayed month until a date is selected.
 
 ## 2. Verification
 
@@ -14,3 +15,4 @@
 - [x] 2.2 Record the requester's hands-on acceptance before opening a Web pull request.
 - [x] 2.3 Verify follow-up behavior and record hands-on acceptance before opening its Web pull request.
 - [x] 2.4 Verify the sidebar styling and record hands-on acceptance before opening its Web pull request.
+- [x] 2.5 Verify archive count labels and record hands-on acceptance before opening the follow-up Web pull request.
