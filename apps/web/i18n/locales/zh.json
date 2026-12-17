@@ -337,7 +337,7 @@
       "next_year": "下一年",
       "day_count": "{date}归档 {count} 篇",
       "month_count": "{month}归档 {count} 篇",
-      "month_total": "当月归档 {count} 篇"
+      "month_total": "已归档 {count} 篇"
     },
     "add_url_top_modal": {
       "add_url": {
