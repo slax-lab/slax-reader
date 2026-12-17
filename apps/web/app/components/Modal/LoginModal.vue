@@ -47,7 +47,7 @@ import AppleLoginButton from '~/components/AppleLoginButton.vue'
 import GoogleLoginButton from '~/components/GoogleLoginButton.vue'
 import EmailLoginForm from '~/components/Login/EmailLoginForm.vue'
 
-import { isCollectionAuthAttribution, isSnapshotAuthAttribution, type LoginModalAttribution } from '@slax-reader/contracts/events'
+import { isCollectionAuthAttribution, isDiscoveryAuthAttribution, isSnapshotAuthAttribution, type LoginModalAttribution } from '@slax-reader/contracts/events'
 import type { PropType } from 'vue'
 
 const props = defineProps({
@@ -62,7 +62,8 @@ const props = defineProps({
 })
 
 const emits = defineEmits(['close', 'dismiss', 'success'])
-const appleAuthAttribution = computed(() => isCollectionAuthAttribution(props.authAttribution) ? undefined : props.authAttribution)
+// Apple accepts only snapshot attribution among the modal's shapes
+const appleAuthAttribution = computed(() => isCollectionAuthAttribution(props.authAttribution) || isDiscoveryAuthAttribution(props.authAttribution) ? undefined : props.authAttribution)
 const runtimeConfig = useRuntimeConfig().public
 const appleLoginEnabled = Boolean(runtimeConfig.APPLE_OAUTH_CLIENT_ID)
 

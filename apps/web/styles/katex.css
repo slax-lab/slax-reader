@@ -1,0 +1,6 @@
+@import 'katex/dist/katex.css';
+
+/* Restore the visual copy once the same sheet clips the semantic MathML. */
+.katex .katex-html {
+  display: inline;
+}

@@ -16,7 +16,7 @@ export const sr_user_bookmark = new Table(
     archived_at: column.text,
     metadata: column.text // JSON: { tags: string[], share: {...}|null, bookmark: {...} }
   },
-  { trackPrevious: { onlyWhenChanged: true } }
+  { indexes: { archived_at: ['archived_at'] }, trackPrevious: { onlyWhenChanged: true } }
 )
 
 export const sr_user = new Table({
@@ -179,7 +179,8 @@ export const local_reading_state = new Table(
     anchor_index: column.integer,
     anchor_ratio: column.real,
     percent: column.real,
-    updated_at: column.text
+    updated_at: column.text,
+    dismissed_at: column.text // set by Continue reading "Remove"; dropped by the next position save
   },
   { localOnly: true }
 )

@@ -14,6 +14,7 @@ export function mountPdfCollectSurface(container: HTMLElement): { unmount: () =>
   let frame: HTMLIFrameElement | undefined
   const leaving = new Set<HTMLIFrameElement>()
   let operation = ''
+  let bindingTimeout: ReturnType<typeof setTimeout>
   const resize = (height = 160) => {
     if (!frame) return
     frame.style.width = `${Math.max(160, Math.min(300, window.innerWidth - 16))}px`
@@ -23,25 +24,33 @@ export function mountPdfCollectSurface(container: HTMLElement): { unmount: () =>
     if (sender.id !== browser.runtime.id) return false
     if (message.action === MessageTypeAction.ShowPdfCollectPopup && typeof message.operation === 'string') {
       if (operation !== message.operation || !frame?.isConnected) {
+        clearTimeout(bindingTimeout)
         frame?.remove()
         operation = message.operation
         frame = document.createElement('iframe')
         frame.title = $t('pdf_save.title')
-        frame.src = browser.runtime.getURL('/pdf-save.html') + '?operation=' + encodeURIComponent(operation) + '&surface=inline'
+        frame.hidden = message.hidden === true
+        frame.src = browser.runtime.getURL('/pdf-save.html') + '?operation=' + encodeURIComponent(operation) + (frame.hidden ? '&surface=toolbar' : '&surface=inline')
         Object.assign(frame.style, { position: 'fixed', top: '8px', right: '8px', border: '0', borderRadius: '16px',
           boxShadow: '0 20px 60px #0000001a', zIndex: '99999999999', background: 'white' })
         container.appendChild(frame)
-        resize()
-        if (canAnimate(frame)) frame.animate([HIDDEN, SHOWN], MOTION)
+        if (frame.hidden) {
+          // Match the save page's binding window, including a page that never starts.
+          bindingTimeout = setTimeout(() => {
+            void browser.runtime.sendMessage({ target: 'pdf-save', method: 'bind-timeout', owner: 'source-controller', operation })
+          }, 2000)
+        } else resize()
+        if (!frame.hidden && canAnimate(frame)) frame.animate([HIDDEN, SHOWN], MOTION)
       }
-      frame?.focus()
+      if (!frame.hidden) frame.focus()
       respond({ ready: true })
     } else if (message.action === MessageTypeAction.PdfCollectSurfaceUpdate && message.operation === operation) {
       if (message.method === 'resize' && typeof message.height === 'number') resize(message.height)
       if (message.method === 'close') {
+        clearTimeout(bindingTimeout)
         const closing = frame
         frame = undefined; operation = ''
-        if (closing && canAnimate(closing)) {
+        if (closing && !closing.hidden && canAnimate(closing)) {
           // Detached from `frame` first so a new save action can mount a fresh overlay while this one fades out.
           closing.style.pointerEvents = 'none'
           leaving.add(closing)
@@ -60,11 +69,14 @@ export function mountPdfCollectSurface(container: HTMLElement): { unmount: () =>
     // Only the isolated source controller can confirm its actual iframe window.
     // A website-created sibling cannot bind itself by copying a visible operation ID.
     void browser.runtime.sendMessage({ target: 'pdf-save', method: 'bind', owner: 'source-controller',
-      operation, frameId: event.data.frameId, token: event.data.token }).catch(() => {})
+      operation, frameId: event.data.frameId, token: event.data.token }).then(result => {
+      if (result?.ok && operation === event.data.operation) clearTimeout(bindingTimeout)
+    }).catch(() => {})
   }
   browser.runtime.onMessage.addListener(onMessage)
   window.addEventListener('message', bindFrame)
   return { unmount() {
+    clearTimeout(bindingTimeout)
     browser.runtime.onMessage.removeListener(onMessage)
     window.removeEventListener('message', bindFrame)
     frame?.remove()

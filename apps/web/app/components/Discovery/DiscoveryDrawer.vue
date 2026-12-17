@@ -27,14 +27,24 @@
           <p v-if="loading" class="dd-status" role="status">{{ $t('page.discovery.drawer_loading') }}</p>
           <p v-else-if="failed" class="dd-status" role="status">{{ $t('page.discovery.drawer_failed') }}</p>
           <ol v-else class="dd-list">
-            <li v-for="article in articles" :key="article.bookmark_uuid">
-              <a class="dd-item" :href="`/b/${article.bookmark_uuid}`" target="_blank" rel="noopener noreferrer">
+            <li v-for="(article, position) in articles" :key="article.bookmark_uuid">
+              <a
+                class="dd-item"
+                :href="eventEntryUrl(`/b/${article.bookmark_uuid}`, 'discovery')"
+                target="_blank"
+                rel="noopener noreferrer"
+                :data-discovery-article="article.bookmark_uuid"
+                :data-collection-id="collection.code"
+                data-placement="panel"
+                :data-position="position"
+                data-match="false"
+              >
                 <span class="dd-item-title">{{ article.alias_title || article.title || article.target_url }}</span>
                 <span class="dd-item-meta">{{ [article.site_name || article.host_url, formatDay(article.published_at || article.starred_at || article.created_at)].filter(Boolean).join(' · ') }}</span>
               </a>
             </li>
           </ol>
-          <NuxtLink class="dd-all" :to="`/c/${collection.code}`">{{ $t('page.discovery.drawer_all', { count: collection.article_count }) }} →</NuxtLink>
+          <NuxtLink class="dd-all" :to="eventEntryUrl(`/c/${collection.code}`, 'discovery')" data-discovery-element="discovery_collection_page_open" :data-collection-id="collection.code">{{ $t('page.discovery.drawer_all', { count: collection.article_count }) }} →</NuxtLink>
         </aside>
       </div>
     </Transition>
@@ -46,6 +56,7 @@ import SubscribeCollectionButton from '@/components/Collection/SubscribeCollecti
 import DiscoveryAvatar from '@/components/Discovery/DiscoveryAvatar.vue'
 
 import { discoveryUpdatedLabel } from '~/utils/discovery'
+import { eventEntryUrl } from '~/utils/eventAttribution'
 
 import { formatDate } from '@commons/frontend-utils/date'
 import type { DiscoveryCollection } from '@slax-reader/contracts/collections'

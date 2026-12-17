@@ -2,7 +2,7 @@
 @use 'custom-classes' as *;
 
 @mixin content-styles {
-  * {
+  *:not(:where(.katex, .katex *)) {
     --style: 'whitespace-normal';
   }
 

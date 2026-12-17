@@ -1,6 +1,6 @@
 # Controlled PowerSync upgrade fixtures
 
-The lossless-adoption workflow below is historical and is not the current runtime contract. `mobile-legacy-reset` removes its adoption executors and verification gates. Keep immutable reports for provenance, and use the old Kotlin producers only to create synthetic input for fixed-path reset acceptance. The iOS producer shell now adopts UIKit scenes for the installed SDK; its Kotlin data writer and dependency versions are unchanged. Current behavior and verification are documented in `docs/mobile/data-compatibility.md` and `openspec/changes/mobile-legacy-reset/validation.md`.
+The lossless-adoption workflow below is historical and is not the current runtime contract. `mobile-legacy-reset` removes its adoption executors and verification gates. Keep immutable reports for provenance, and use the old Kotlin producers only to create synthetic input for fixed-path reset acceptance. The iOS producer shell now adopts UIKit scenes for the installed SDK; its Kotlin data writer and dependency versions are unchanged. Current behavior and verification are documented in `docs/mobile/data-compatibility.md` and `openspec/changes/archive/2026-12-15-mobile-legacy-reset/validation.md`.
 
 These programs create synthetic data in a fresh fixture directory or isolated Android application sandbox. They never open a production installation or use real credentials. Generated databases, WAL files, binaries and Gradle output are ignored. Reports in `reports/` contain synthetic data and validation metadata only.
 

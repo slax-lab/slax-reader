@@ -30,8 +30,7 @@ export function dismissPopupSave(state: PopupSaveState, id: string): PopupSaveSt
 }
 
 export function selectPopupNotifications(subscriptions: PopupSubscriptionNotification[], saves: PopupSaveNotification[]): PopupNotification[] {
-  if (subscriptions.length && saves.length) return [subscriptions[0], saves[0]]
-  return (subscriptions.length ? subscriptions : saves).slice(0, 2)
+  return (subscriptions.length ? subscriptions : saves).slice(0, 1)
 }
 
 const TOOLBAR_WATCH_ID = 'toolbar-notifications'

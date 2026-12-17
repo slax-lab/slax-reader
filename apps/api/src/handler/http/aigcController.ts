@@ -32,12 +32,15 @@ type CompletionsRequest = {
   raw_content?: string
   messages: ChatCompletionMessageParam[]
   quote?: completionQuote[]
+  /** Full sentence(s) containing the quoted text selection. */
+  quote_context?: string
   platform?: 'mobile' | 'desktop'
   model?: string
 }
 
 const ALLOWED_CHAT_MODELS = ['gemini-3-flash-preview', 'gemini-3.5-flash', 'gemini-3.1-flash-lite']
 const DEFAULT_CHAT_MODEL = 'gemini-3-flash-preview'
+const MAX_QUOTE_CONTEXT_LENGTH = 4000
 
 @Controller('/v1/aigc')
 export class AigcController {
@@ -136,7 +139,8 @@ export class AigcController {
 
     const aiSvc = this.aigcService
     const { readable, writable } = new TransformStream()
-    ctx.execution.waitUntil(aiSvc.bookmarkChat(ctx, title, content, convertToGeminiContent(req.messages), writable, req.quote || []))
+    const quoteContext = typeof req.quote_context === 'string' ? req.quote_context.slice(0, MAX_QUOTE_CONTEXT_LENGTH) : undefined
+    ctx.execution.waitUntil(aiSvc.bookmarkChat(ctx, title, content, convertToGeminiContent(req.messages), writable, req.quote || [], quoteContext))
 
     return new Response(readable, {
       headers: { 'Content-Type': 'text/event-stream; charset=utf-8', ...corsHeader }

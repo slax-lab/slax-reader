@@ -1,4 +1,5 @@
 import { cosineSimilarity, MMR_LAMBDA, mmrSelect } from './recommendationAlgorithms'
+import type { DiscoveryArticlePreview } from '@slax-reader/contracts/collections'
 
 const DAY_MS = 86_400_000
 
@@ -34,6 +35,55 @@ function timeOf(value: Date | string | null | undefined): number {
 }
 
 export const DISCOVERY_WEEK_DAYS = WEEK_DAYS
+
+/** A stream candidate as stored in the shared pool: its signed preview and what personal ranking reads. */
+export interface DiscoveryPoolCandidate {
+  article: DiscoveryArticlePreview
+  collection_id: number
+  /** The article vector identity: the publisher account and the bookmark. */
+  user_id: number
+  bookmark_id: number
+  published_at: string
+}
+
+export interface DiscoveryPoolCollection {
+  id: number
+  code: string
+  name: string
+  description: string
+  avatar: string
+  member_count: number
+  subscriber_count: number
+  week_count: number
+  last_added_at: string
+  newest_published_at: string
+  previews: DiscoveryArticlePreview[]
+  candidates: DiscoveryPoolCandidate[]
+}
+
+/**
+ * Everything about Discover that does not depend on the viewer: the eligible Collections with their signed previews and
+ * stream candidates, and the Collection vectors as base64 Float32 arrays by Collection id, or null when unreadable.
+ */
+export interface DiscoveryPool {
+  generated_at: string
+  collections: DiscoveryPoolCollection[]
+  vectors: Record<string, string> | null
+}
+
+export function encodeDiscoveryVectors(vectors: Map<number, number[]>): Record<string, string> {
+  return Object.fromEntries([...vectors].map(([id, vector]) => [String(id), Buffer.from(Float32Array.from(vector).buffer).toString('base64')]))
+}
+
+export function decodeDiscoveryVectors(encoded: Record<string, string>): Map<number, number[]> {
+  return new Map(
+    Object.entries(encoded).map(([id, value]) => {
+      // A copy starts at offset 0, which a Float32Array view over pooled Buffer memory may not
+      const bytes = Uint8Array.from(Buffer.from(value, 'base64'))
+      return [Number(id), Array.from(new Float32Array(bytes.buffer))]
+    })
+  )
+}
 
 const SHANGHAI_OFFSET_MS = 8 * 3_600_000
 

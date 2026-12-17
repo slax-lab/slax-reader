@@ -7,108 +7,189 @@ Materialize independent saved-article and subscribed-Collection preferences from
 
 ### Requirement: Initialization covers every eligible identity
 
-Maintenance SHALL enumerate all eligible saved `(userId, bookmarkId)` pairs and active existing subscriptions through bounded pages. It MUST NOT replace history with recent-N sampling or globally deduplicate bookmark IDs across users. Active users with only subscriptions or with no history SHALL still have both preference targets considered.
+Absent or incompatible owner state SHALL bootstrap all eligible saved identities through bounded pages without recent-N sampling or global bookmark deduplication. Once initialized, ordinary owner events SHALL only reconcile changed identities. Subscription preferences SHALL be read from current eligible Collection vectors at request time and MUST NOT require a materialized subscriber record.
 
 #### Scenario: History exceeds multiple pages
-- **WHEN** a user has more eligible saves or subscriptions than two page limits
-- **THEN** refresh visits the complete selected history and does not label a truncated page as a complete profile
+- **WHEN** an uninitialized owner has more than two pages of saves
+- **THEN** bootstrap includes all selected eligible rows and subsequent updates do not repeat that enumeration
 
 #### Scenario: Two users share one source article
-- **WHEN** both users own the same bookmark
-- **THEN** each profile uses its own article representative and neither user's enumeration suppresses the other
+- **WHEN** two users save one source
+- **THEN** their aggregates retain separate private identities
+
+#### Scenario: Subscriber has never had a stored preference
+- **WHEN** a user without personal saves or a stored Collection preference requests recommendations and has eligible subscriptions with visible vectors
+- **THEN** the subscription preference can be computed without a user-profile backfill
 
 ### Requirement: Article preference is derived from current saved state
 
-Article preference SHALL be recomputed from the user's current eligible article representatives as their normalized sum weighted by engagement actions, ZoRRO's history term at `λh = 0`: one action for the save and one more while the identity is starred. The weight is that count; no other weight is permitted. Each saved identity contributes once regardless of chunks, images or PDF pages. Repeated refresh SHALL replace the result without adding duplicate weight. Unstar, delete, restore and content replacement SHALL affect the next recomputation; archive alone SHALL remain neutral. The system MUST NOT introduce applied-contribution or raw-vector-sum tables.
+Article preference SHALL equal the normalized sum of available valid current eligible representatives, weighted once for a save and once more while starred. Initialized owner state SHALL keep only per-article weight, share group, an 8-byte vector token and publication time, plus Float64 sums and counts, in the API D1 database, and update only changed identities. Replays SHALL replace rather than duplicate contributions. Unstar, delete, restore and replacement SHALL affect the next incremental update; archive alone SHALL remain neutral. No PostgreSQL vector-sum tables or new coordination platform is introduced.
 
 #### Scenario: Repeated star and refresh
-- **WHEN** a star operation or refresh request is repeated
-- **THEN** the resulting profile equals recomputation from one current saved relation rather than repeated additions
+- **WHEN** a star event or publication is repeated
+- **THEN** the resulting profile equals the current weighted aggregate without repeated additions or a history scan
 
 #### Scenario: Archive without other mutation
-- **WHEN** a user archives an eligible saved article
+- **WHEN** an eligible saved article is archived
 - **THEN** its preference contribution remains unchanged
 
 #### Scenario: Star adds one engagement action
-- **WHEN** a user stars an eligible saved article
-- **THEN** that identity contributes twice its unstarred representative to the preference sum, and unstarring restores a single contribution
+- **WHEN** an eligible saved article is starred and later unstarred
+- **THEN** its contribution changes from one to two and back to one without re-embedding
 
 ### Requirement: Article preference carries PinnerSage interest clusters
 
-Article-preference refresh SHALL also compute the user's PinnerSage clusters as `design.md` 6.2 defines: Ward clustering by Algorithm 1 over the distinct articles of the user's engagement actions from the last 90 days (at most the 2,000 most recent actions), with `α` calibrated as recorded in `validation.md`, medoid representatives, and importance with `λ = 0.01` per day summed over every action in a cluster. It SHALL store at most 100 `[medoidBookmarkId, importance]` pairs on the same `user-article` record and include them in write verification. It MUST NOT add tables, a scheduler or a separate index. The full-history profile is not replaced by this windowed input. Once representation centering (`design.md` 6.6) is enabled, clustering uses centered representatives with the centered-space `α_c`, and the same refresh writes and verifies the centered profile record `u:<id>:article:centered` next to the raw profile.
+Article maintenance SHALL use the existing PinnerSage algorithm over available eligible actions in the existing 90-day, 2,000-action window, retaining at most 100 medoid/importance pairs and existing centering/calibration. Clusters SHALL be recomputed from this bounded window on rebuild and explicit refresh, not by scanning full saved history. Raw and centered profiles SHALL use the same available contributions.
 
 #### Scenario: No recent actions
-- **WHEN** a user has no eligible save within 90 days, or none merges within `α`
-- **THEN** the stored cluster list is empty and recommendation uses the other candidate sources
+- **WHEN** no usable recent actions remain
+- **THEN** interest metadata is empty without fabricating a vector
 
 #### Scenario: A medoid save is deleted
-- **WHEN** the save that is a cluster's medoid is deleted
-- **THEN** the next article-preference refresh recomputes clusters without it
+- **WHEN** a medoid's save is deleted
+- **THEN** ordinary maintenance stops publishing that cluster, and the next rebuild or explicit refresh reclusters the bounded window without that article
 
 ### Requirement: Collection aggregation uses existing owner-member rules
 
-A Collection SHALL aggregate current eligible article representatives belonging to its existing owner and membership policy. Public eligibility SHALL additionally follow the existing publish/share/read boundary. Removal, content replacement and access revocation SHALL cause recomputation without source-managed identities, synthetic owners or new membership tables. Chunk count MUST NOT multiply member influence.
+A Collection SHALL aggregate available valid representatives under its existing owner/share/read boundaries, with uniform per-article influence and explicit partial coverage. Changes SHALL use the stored group sums and indexed member publication times, without enumerating all owner members on ordinary publication. Missing members SHALL NOT prevent publication from other valid members.
 
 #### Scenario: Owner removes the last eligible member
-- **WHEN** a Collection has no eligible current member
-- **THEN** refresh reports an empty aggregate and does not retain an old vector as current
+- **WHEN** no usable member remains
+- **THEN** the old Collection projection is removed without a zero vector
 
 #### Scenario: Different owners save the same source
-- **WHEN** A's and B's Collections contain the same underlying bookmark
-- **THEN** each aggregate reads its owner's private representative and removal from A does not delete B's article vectors
+- **WHEN** A and B save one source
+- **THEN** each Collection uses its own private article identity and removal from A leaves B intact
 
 ### Requirement: Two user preferences remain independent
 
-Saved-article and subscribed-Collection preferences SHALL have separate IDs and respectively use `user-article` and `user-collection` namespaces in the user index. They MUST NOT be alpha/beta-combined, copied into each other or exposed through user-neighbor search. Collection preference SHALL include active eligible subscriptions with uniform weight, exclude own Collections and inactive/expired subscriptions, and not create personal saves per member.
+Saved-article preference SHALL retain its authenticated user-article raw and centered identities. Subscribed-Collection preference SHALL be a request-local uniform aggregate of currently active eligible subscriptions, excluding own and inactive/expired Collections, without personal saves per member or materialized subscriber updates. These preferences MUST NOT be combined or copied into each other.
 
 #### Scenario: One preference is empty
-- **WHEN** a user has saves but no eligible subscriptions
-- **THEN** the article preference remains usable while the Collection preference is explicitly empty or unavailable without a zero vector
+- **WHEN** a user has saved articles but no eligible subscriptions
+- **THEN** article preference remains independent while Collection preference returns no usable vector
 
 #### Scenario: Subscription is cancelled
-- **WHEN** an active subscription is cancelled or expires
-- **THEN** Collection preference recomputation removes that signal without changing unrelated personal saves or the Collection's member aggregate
+- **WHEN** a subscription is cancelled or expires
+- **THEN** the next request-local calculation excludes it without writes or article maintenance
+
+#### Scenario: Stored subscription preference is stale
+- **WHEN** the user index contains an old `u:<userId>:collection` record
+- **THEN** its existence and values do not affect the request-local preference
 
 ### Requirement: Exact private reads and honest projection state
 
-User preferences SHALL be read by exact authenticated-user IDs and preference kind using native by-ID reads. The user index SHALL not require unused query metadata indexes. Missing, invalid or zero-norm results SHALL remain explicitly unavailable; failed publication SHALL remain failed and retryable by recomputation, not be claimed committed in a nonexistent database ledger.
+Preference reads SHALL preserve authenticated identity and native by-ID boundaries. Malformed individual source vectors SHALL be isolated from valid peers; operational retrieval failures and unexpected identities SHALL remain errors. No usable contributions SHALL cause explicit unavailability or removal of stale materialized projections rather than retaining a stale current profile. Failed publication SHALL remain retryable from the stored current aggregate without a routine full-history rebuild.
 
 #### Scenario: Caller supplies another user ID
-- **WHEN** an authenticated user requests preference data for a different identity
+- **WHEN** an authenticated reader supplies a foreign identity
 - **THEN** that identity does not authorize a private profile read
 
 #### Scenario: Publication fails
-- **WHEN** aggregate computation succeeds but native storage fails
-- **THEN** the operation reports failure and a later refresh recomputes from current state instead of claiming the failed projection is current
+- **WHEN** the aggregate is committed locally but its native projection write fails
+- **THEN** retry republishes current state and verifies it without adding duplicate weights or rebuilding history
+
+#### Scenario: Collection sources become visible later
+- **WHEN** owner maintenance has accepted a source-vector write but it is not yet visible to a recommendation read
+- **THEN** the read uses the vectors actually returned and makes no claim of immediate or cross-store snapshot consistency
+- **AND** a later request observes newly visible values without subscriber materialization
 
 ### Requirement: Committed mutation paths request maintenance
 
-New capture/import maintenance SHALL be admitted in an explicit step of the existing processing/post-processing flow after original content is committed. Base bookmark/relation persistence SHALL NOT dispatch article or preference jobs, and SearchService semantic normalization SHALL NOT hide the admission side effect. Existing-content re-save, Fork and recovery SHALL enter the same post-processing responsibility without unnecessary source fetching.
-
-REST and local-first star/unstar, deletion/restoration, publication and subscription changes SHALL request maintenance after their own business commit. Archive/unarchive alone SHALL remain neutral and SHALL not dispatch preference work. The maintenance Workflow SHALL express direct named steps: article processing and visibility before the owner's article preference and independent owned Collection processing; Collection publication metadata before that Collection's representation; subscription-only work only recomputes the actor's Collection preference. Article and Collection update targets MUST NOT enumerate subscribers or refresh any subscriber preference, irrespective of whether the Collection vector changed. Explicit user refresh, subscription/cancellation/expiry actions and separately scoped account-deletion cleanup remain available; no new refresh scheduler or implicit recommendation-time write is introduced. It MUST NOT relay content/owner tasks through chains of child Workflows. Heavy work SHALL use the shared injected Service. Account/save deletion SHALL remove only affected private vectors. Missed dispatch and concurrent refresh limitations SHALL be reported without introducing a queue, trigger, lock or lease platform.
+Content capture and repair SHALL enter the existing maintenance Workflow after content commit or native acceptance, preserving current eligibility and owner identity. Star/unstar, individual share changes and deletion SHALL dispatch relation-only events after business commit, without requiring source readiness or embedding. Restore and new content continue through content processing. Collection status/default-share events SHALL publish existing group sums without rereading member bodies, member vectors, full-member timestamp SQL or recomputing owner interests. Archive alone remains neutral. After the article write, an article event SHALL wait 10 minutes before publishing owner state, so the article result has normally been applied by the index. Accepted article results SHALL then be verified visible before owner state is applied, within the same retryable step that applies it; that step SHALL retry without applying owner state while the article result is not visible. An article event SHALL therefore take three steps: article write, the wait, and owner publication. A failed owner publication SHALL be rewritten in its own retry step. The article event SHALL NOT verify that its published owner projections are visible, because no later step reads them. Collection and user targets keep one write step and one visibility step. No owner update SHALL enumerate subscribers or materialize their preferences. Account deletion SHALL prevent old jobs from recreating profiles.
 
 #### Scenario: Collection content changes
-- **WHEN** an article update or Collection publication update changes a Collection representation
-- **THEN** the independent Collection vector is refreshed and verified without enumerating subscribers or recomputing their Collection preferences
-- **AND** existing user Collection preferences remain unchanged until a user action or explicit refresh requests their recomputation
+- **WHEN** an article contribution changes
+- **THEN** available owner aggregates update without subscriber enumeration or full-history rebuild
 
 #### Scenario: A Collection has many subscribers
-- **WHEN** the same Collection update is processed with zero, one or many subscriptions
-- **THEN** the update's Workflow does not add subscriber enumeration or per-subscriber steps
+- **WHEN** the same owner event runs with different subscriber counts
+- **THEN** the number of owner operations does not grow with subscriber count
+
+#### Scenario: An article event updates its owner
+- **WHEN** an article event publishes the owner's article preference and one owned Collection
+- **THEN** the Workflow runs exactly three steps: article write, a 10-minute wait, and owner publication, and it does not check the published projections afterwards
+
+#### Scenario: The article result is still not visible after the wait
+- **WHEN** owner publication starts after the wait while the accepted article result is still not visible
+- **THEN** that step fails without applying owner state and its retry applies the owner state once after the result becomes visible
+
+#### Scenario: A publication fails
+- **WHEN** owner publication reports one projection as failed
+- **THEN** only that projection is rewritten in its own retry step and the owner contribution is not applied again
 
 #### Scenario: New bookmark relation precedes content capture
-- **WHEN** a pending bookmark relation is created
-- **THEN** no article or preference maintenance is dispatched by the base save method
-- **AND** successful committed content later reaches the explicit maintenance post-processing step
+- **WHEN** a pending relation is created
+- **THEN** content maintenance waits for committed content, while explicit later relation cleanup is not blocked by source status
 
 #### Scenario: Old indexing fails during post-processing
-- **WHEN** the existing search embedding fails after original content is committed
-- **THEN** the explicit new maintenance admission remains independent and does not re-fetch the source
+- **WHEN** legacy search indexing fails after source commit
+- **THEN** existing new-vector admission stays independent without origin refetch
 
 #### Scenario: Subscription-only change
-- **WHEN** a user subscribes or unsubscribes
-- **THEN** maintenance recomputes only that user's Collection preference from currently eligible Collection vectors, without rebuilding article or Collection vectors
+- **WHEN** a user subscribes, cancels or expires
+- **THEN** request-time reads reflect current eligibility without dispatching vector maintenance
 
 #### Scenario: Account deletion races with an old request
-- **WHEN** a deleted account's earlier target is retried
-- **THEN** current authoritative state denies recreation and unrelated users' vectors remain intact
+- **WHEN** an old publication is retried for a deleted account
+- **THEN** current account state removes obsolete projections and clears owner state rather than recreating it
+
+#### Scenario: The article result is not yet visible
+- **WHEN** owner publication starts before the accepted article result is visible
+- **THEN** that step fails without applying owner state and its retry applies the owner state once after the result becomes visible
+
+#### Scenario: A publication is not yet visible
+- **WHEN** the combined visibility check finds one publication still invisible
+- **THEN** only the check is retried and no owner contribution or publication is written again
+
+#### Scenario: Subscription expires
+- **WHEN** a subscription reaches its end time or the expiry job updates active status
+- **THEN** the next eligibility query excludes it, without a subscription-preference Workflow
+
+### Requirement: Available contributions govern incremental publication
+
+User and owner Collection projections SHALL use available valid eligible article contributions and report eligible, used and missing counts. Missing or malformed individual vectors SHALL NOT block valid contributions. When no valid contribution remains, stale projections SHALL be removed rather than treated as current or replaced with a zero vector. Operational retrieval and identity errors SHALL remain failures. This requirement supersedes earlier strict owner-Collection dependency and preserve-stale-on-zero coverage behavior.
+
+#### Scenario: Partial Collection coverage
+- **WHEN** a Collection has 617 eligible members and 614 available valid vectors
+- **THEN** it publishes the aggregate of those 614 with missing count three, and a later repaired member is added incrementally
+
+#### Scenario: Last valid member is removed
+- **WHEN** remaining eligible members have no available valid vectors
+- **THEN** obsolete user and Collection projections are removed without a fabricated zero vector or repeated content-failure retries
+
+#### Scenario: One stored vector is malformed
+- **WHEN** another eligible vector is valid
+- **THEN** the malformed contribution is isolated and counted as unavailable while the valid contribution remains usable
+
+### Requirement: Ordinary owner maintenance remains local to changed contributions
+
+Once current owner state exists, ordinary save, star, unstar, share, replacement, deletion and repair SHALL update the affected contribution without full-history enumeration or full-member timestamp aggregation. The path that replaces or deletes an article vector SHALL hand the replaced vector to owner maintenance, which subtracts it by its stored 8-byte token and adds the current vector. Owner state SHALL NOT store article vectors. Relation-only changes SHALL NOT depend on reading or embedding source content. Absent or incompatible owner state, or a stored token that matches neither the current nor the handed-over vector, MAY rebuild that owner once from current rows and existing vectors. Explicit operator rebuild SHALL be separate from ordinary refresh.
+
+#### Scenario: Old vector has been replaced
+- **WHEN** a content refresh, relation deletion or explicit article repair replaces an article vector
+- **THEN** the replaced vector is handed to owner maintenance, which subtracts it and adds the current one without enumerating user history or rereading the remote index for the old value
+
+#### Scenario: Old vector was replaced outside the event path
+- **WHEN** a stored token matches neither the current vector nor any handed-over vector
+- **THEN** the owner is rebuilt once from current rows and existing vectors instead of subtracting a guessed contribution, and later events are incremental again
+
+#### Scenario: Share changes while original is missing
+- **WHEN** an existing representative is available and only relation sharing or star weight changes
+- **THEN** the owner projection updates without source-object reads or provider calls
+
+#### Scenario: Publication time changes
+- **WHEN** a member is changed or removed
+- **THEN** the published Collection time reflects current contributing members without a full-member SQL aggregate
+
+### Requirement: Interest metadata follows bounded incremental actions
+
+Interest clusters SHALL be recomputed with the existing bounded clustering algorithm over the existing 90-day, 2,000-action window, read from PostgreSQL actions and native article vectors, whenever the user's article preference is rebuilt or explicitly refreshed. Ordinary article events SHALL carry the stored clusters, drop a cluster whose medoid article no longer contributes, and SHALL NOT read the recent-action window, store per-article action history, or scan full saved history.
+
+#### Scenario: A new interest is saved
+- **WHEN** a new eligible article vector is applied to initialized owner state
+- **THEN** the stored clusters are carried unchanged and the next explicit user-preference refresh reclusters the bounded window without a full-history scan
+
+#### Scenario: A medoid member is deleted
+- **WHEN** the medoid article of a stored cluster is removed
+- **THEN** that cluster is no longer published

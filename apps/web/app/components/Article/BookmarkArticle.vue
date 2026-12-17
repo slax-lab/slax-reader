@@ -69,7 +69,6 @@ import { applyArticleImageLoading } from '~/utils/articleImageLoading'
 import { isNewsletterBookmarkTarget } from '~/utils/bookmarkSource'
 import type { ReaderTypography } from '~/utils/readerTypography'
 
-import 'katex/dist/katex.css'
 import { registerComponents } from './CEComponents'
 import { ArticleStyle } from './processors'
 import { ArticleSelectionAdaptersKey } from './Selection/injection'
@@ -77,6 +76,8 @@ import type { MarkDetail } from '@commons/frontend-types/models'
 import type { QuoteData } from '~/components/Chat/type'
 import { useArticleDetail } from '~/composables/bookmark/useArticle'
 import { useArticleSelection } from '~/composables/bookmark/useArticleSelection'
+import { useArticleKatexStyles } from '~/composables/useKatexStyles'
+import { useReflowAnchor } from '~/composables/useReflowAnchor'
 
 const titleErrorId = useId()
 const props = defineProps({
@@ -129,6 +130,8 @@ const { detail } = toRefs(props)
 const bookmarkArticle = ref<HTMLDivElement>()
 const articleDetail = ref<HTMLDivElement>()
 const articleProse = ref<HTMLDivElement>()
+// HTML prose only: PDF pages keep their own anchor when the column changes width
+useReflowAnchor(articleProse)
 
 watch(() => props.appearance?.size, async () => {
   const prose = articleProse.value
@@ -194,6 +197,8 @@ const articleHTML = computed(() => {
     excludedPresentation: isPdf.value || articleStyle.value === ArticleStyle.PhotoSwipeTopic
   })
 })
+
+if (import.meta.server && !isPdf.value) useArticleKatexStyles(detail.value.content || '')
 
 // Adopt matching SSR nodes before processors and marks take ownership of the body.
 const vArticleHtml: ObjectDirective<HTMLDivElement, string> = {

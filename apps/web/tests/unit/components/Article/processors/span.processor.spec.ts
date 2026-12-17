@@ -28,6 +28,12 @@ describe('SpanProcessor', () => {
     expect(processor.match()).toBe(true)
   })
 
+  it('preserves the empty alignment spans inside KaTeX', () => {
+    const ctx = buildContext('<span class="katex"><span class="pstrut"></span>x<span class="mspace"></span></span>')
+    processor.process(ctx)
+    expect(ctx.container.querySelectorAll('span[style]')).toHaveLength(0)
+  })
+
   it('纯空格 span：display 设为 none', () => {
     const ctx = buildContext('<span>   </span>')
     processor.process(ctx)

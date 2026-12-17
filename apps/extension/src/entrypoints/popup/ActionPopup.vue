@@ -2,9 +2,12 @@
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 
 import NotificationText from './NotificationText.vue'
+import SaveBorderBeam from './SaveBorderBeam.vue'
+import PdfPermissionGuide from '@/components/PdfPermissionGuide.vue'
+import { pdfBasename } from '@/utils/pdfFile'
 import DotLoading from '@/components/DotLoading.vue'
 
-import { ACTION_POPUP_NOTIFICATIONS_KEY, type ActionPopupActionResponse, type ActionPopupBookmark, type ActionPopupNotificationsSnapshot } from '@/config/message'
+import { PDF_OPERATIONS_KEY, ACTION_POPUP_NOTIFICATIONS_KEY, type ActionPopupActionResponse, type ActionPopupBookmark, type ActionPopupNotificationsSnapshot } from '@/config/message'
 
 import { $t, getExtensionLocale } from '@/utils/locale'
 import { initializeLocaleClient } from '@/utils/localeClient'
@@ -20,12 +23,32 @@ const failure = ref<'action_popup.failed' | 'action_popup.save_failed' | 'action
 const labMessage = ref('')
 const labsUrl = `${process.env.PUBLIC_BASE_URL}/user#labs`
 const bookmark = ref<ActionPopupBookmark | { state: 'checking' | 'lookup-failed' }>({ state: 'checking' })
+const pdf = computed(() => bookmark.value.state === 'pdf' ? bookmark.value : undefined)
+const stage = computed(() => pdf.value?.stage)
+const savingPdf = computed(() => ['preparing', 'reading', 'uploading'].includes(stage.value || ''))
+const primaryState = computed(() => {
+  if (savingPdf.value) return 'saving'
+  if (stage.value === 'queued') return 'saved'
+  return bookmark.value.state
+})
+const help = computed(() => {
+  if (!stage.value || stage.value === 'permission') return ''
+  if (stage.value === 'uploading') return $t(source?.url.startsWith('file:') ? 'pdf_save.upload_file' : 'pdf_save.submit_url')
+  return $t(`pdf_save.${stage.value}`)
+})
 const fadeSaveStatus = ref(false)
-watch(() => bookmark.value.state, (state, previous) => {
+watch(primaryState, (state, previous) => {
   fadeSaveStatus.value = (previous === 'saving' && state === 'saved') || (previous === 'saved' && state === 'readable')
 })
-const saveDisabled = computed(() => working.value || !['unsaved', 'readable', 'lookup-failed'].includes(bookmark.value.state))
+const saveDisabled = computed(() => working.value || stage.value === 'unsupported' || !['unsaved', 'readable', 'lookup-failed', 'pdf'].includes(primaryState.value))
 const saveLabel = computed(() => {
+  if (savingPdf.value) return $t('action_popup.saving')
+  if (stage.value === 'queued') return $t('pdf_save.submitted')
+  if (stage.value === 'permission') return $t('pdf_save.settings')
+  if (stage.value === 'labs') return $t('open_labs_in_settings')
+  if (stage.value === 'login') return $t('pdf_save.sign_in')
+  if (stage.value === 'unsupported') return $t('action_popup.unsupported_page')
+  if (stage.value) return $t('pdf_save.retry')
   if (bookmark.value.state === 'lookup-failed') return $t('action_popup.retry_bookmark_lookup')
   if (bookmark.value.state === 'saving') return $t('action_popup.saving')
   if (bookmark.value.state === 'saved') return $t('action_popup.save_accepted')
@@ -45,15 +68,30 @@ function track(action: 'view' | 'save' | 'open-bookmark' | 'open-inbox' | 'open-
   void browser.runtime.sendMessage({ target: 'action-popup', method: 'track', action, accountKey, occurredAt: Date.now() }).catch(() => {})
 }
 
-const items = computed(() => result.value.state === 'ready'
-  ? result.value.items.filter(item => item.kind !== opening.value?.kind || item.id !== opening.value.id)
-  : [])
+const reminder = computed(() => {
+  if (result.value.state !== 'ready') return undefined
+  const first = result.value.items[0]
+  if (opening.value && first?.kind === opening.value.kind && first.id === opening.value.id) return undefined
+  return first
+})
+const pageTitle = ref('')
+const title = computed(() => ('title' in bookmark.value && bookmark.value.title) || pageTitle.value)
 
 async function activeSource() {
   if (source) return source
   const [tab] = await browser.tabs.query({ active: true, currentWindow: true })
+  pageTitle.value = tab?.url?.startsWith('file:') ? pdfBasename(tab.url, true) : tab?.title || tab?.url || ''
   if (tab?.id != null && tab.url) source = { tabId: tab.id, url: tab.url }
   return source
+}
+
+function showSaved() {
+  // Keep the acknowledgement visible when sync has already caught up.
+  bookmark.value = { state: 'saved' }
+  feedbackTimer = setTimeout(() => {
+    feedbackTimer = undefined
+    void refreshBookmark()
+  }, 600)
 }
 
 async function refreshBookmark(interactive = false) {
@@ -70,7 +108,9 @@ async function refreshBookmark(interactive = false) {
       return
     }
     if (!response?.ok) return
-    if (response.bookmark) bookmark.value = response.bookmark
+    if (response.bookmark?.state === 'readable' && bookmark.value.state === 'pdf' && savingPdf.value && tab.url.startsWith('file:')) {
+      showSaved()
+    } else if (response.bookmark) bookmark.value = response.bookmark
     else if (bookmark.value.state === 'saving') bookmark.value = { state: 'unsaved' }
   } catch {
     // A temporary lookup failure shouldn't reset feedback for an accepted save.
@@ -115,6 +155,7 @@ function acknowledgeToolbarDot(candidates: PopupNotificationTarget[] | undefined
 }
 
 const onStorageChanged = (changes: Record<string, Browser.storage.StorageChange>, area: string) => {
+  if (area === 'session' && changes[PDF_OPERATIONS_KEY] && (pdf.value || bookmark.value.state === 'saving' || bookmark.value.state === 'checking')) void refreshBookmark()
   const change = changes[ACTION_POPUP_NOTIFICATIONS_KEY]
   if (area !== 'session' || !change) return
   const snapshot = change.newValue as ActionPopupNotificationsSnapshot | undefined
@@ -171,7 +212,24 @@ onUnmounted(() => {
   locale.dispose()
 })
 
+async function cancelPdf() {
+  if (!pdf.value || !source) return
+  const response = await browser.runtime.sendMessage({
+    target: 'action-popup', method: 'cancel-pdf', ...source, operation: pdf.value.operation
+  })
+  if (!response?.ok) await refreshBookmark()
+}
+
 function onPrimaryAction() {
+  if (stage.value === 'permission') {
+    const scheme = navigator.userAgent.includes('Edg/') ? 'edge' : 'chrome'
+    void browser.tabs.create({ url: scheme + '://extensions/?id=' + browser.runtime.id })
+    return
+  }
+  if (stage.value === 'labs' || stage.value === 'login') {
+    void browser.tabs.create({ url: stage.value === 'labs' ? labsUrl : process.env.PUBLIC_BASE_URL + '/login?from=extension' })
+    return
+  }
   if (bookmark.value.state === 'lookup-failed') {
     source = undefined
     bookmark.value = { state: 'checking' }
@@ -208,18 +266,8 @@ async function act(method: 'save' | 'open-inbox' | 'open-bookmark') {
       return
     }
     if (response.bookmark) {
-      bookmark.value = response.bookmark
-      if (!disposed && response.bookmark.state === 'saved') {
-        // Keep the acknowledgement visible when sync has already caught up.
-        feedbackTimer = setTimeout(() => {
-          feedbackTimer = undefined
-          void refreshBookmark()
-        }, 600)
-      }
-    } else if (response.operation) {
-      const url = new URL(browser.runtime.getURL('/pdf-save.html'))
-      url.searchParams.set('operation', response.operation)
-      location.replace(url.href)
+      if (response.bookmark.state === 'saved') showSaved()
+      else bookmark.value = response.bookmark
     } else window.close()
   } catch {
     if (disposed || version !== bookmarkRead) return
@@ -228,7 +276,7 @@ async function act(method: 'save' | 'open-inbox' | 'open-bookmark') {
   } finally {
     if (version === bookmarkRead) {
       working.value = false
-      if (failure.value && bookmark.value.state === 'checking') void refreshBookmark()
+      if (pdf.value || (failure.value && bookmark.value.state === 'checking')) void refreshBookmark()
     }
   }
 }
@@ -260,101 +308,166 @@ async function open(item: PopupNotification) {
 
 <template>
   <main v-if="visible" class="action-popup" :lang="getExtensionLocale()">
-    <div v-if="bookmark.state === 'checking'" class="action-primary" aria-hidden="true" />
-    <button v-else class="action action-primary" type="button" :disabled="saveDisabled" @click="onPrimaryAction">
-      <span class="sr-only" aria-live="polite">{{ saveLabel }}</span>
-      <Transition name="save-status" :mode="fadeSaveStatus ? 'out-in' : 'default'" :css="fadeSaveStatus">
-        <span :key="bookmark.state" class="action-primary-content" :data-state="bookmark.state" aria-hidden="true">
-          <DotLoading v-if="bookmark.state === 'saving'" class="action-loading" />
-          <span v-else-if="bookmark.state === 'saved'" class="i-solar-check-circle-linear icon" />
-          <span v-else-if="bookmark.state === 'readable'" class="i-solar-arrow-right-up-linear icon" />
-          <span v-else-if="bookmark.state === 'unsaved'" class="i-solar-bookmark-linear icon" />
-          <span>{{ saveLabel }}</span>
-        </span>
-      </Transition>
-    </button>
-
-    <footer class="popup-footer">
-      <section v-if="items.length" class="notifications" :aria-label="$t('action_popup.notifications')">
-        <ul class="notification-list">
-          <li v-for="item in items" :key="`${item.kind}:${item.id}`">
-            <button type="button" class="action notification" :disabled="!!opening" @click="open(item)">
-              <span class="notification-source" :class="{ 'source-subscription': item.kind === 'subscription' }" aria-hidden="true">
-                <span :class="item.kind === 'save' ? 'i-solar-bookmark-linear' : 'i-solar-user-heart-linear'" class="icon" />
-                <span v-if="item.kind === 'save'" class="i-solar-check-linear icon notification-check" />
-              </span>
-              <NotificationText :item="item" />
-            </button>
-          </li>
-        </ul>
+    <header class="brand">Slax reader</header>
+    <section class="page-card">
+      <div class="page-heading">
+        <span class="i-ic-outline-language icon" aria-hidden="true" />
+        <span class="page-title" :title="title">{{ title }}</span>
+      </div>
+      <section v-if="stage === 'permission'" class="permission">
+        <h1>{{ $t('pdf_save.permission_title') }}</h1>
+        <PdfPermissionGuide />
       </section>
+      <div v-if="bookmark.state === 'checking'" class="action-primary" aria-hidden="true" />
+      <button v-else class="action action-primary" type="button" :disabled="saveDisabled" @click="onPrimaryAction">
+        <span class="sr-only" :aria-live="help ? 'off' : 'polite'">{{ saveLabel }}</span>
+        <Transition name="save-status" :mode="fadeSaveStatus ? 'out-in' : 'default'" :css="fadeSaveStatus">
+          <span :key="primaryState" class="action-primary-content" :data-state="primaryState" aria-hidden="true">
+            <template v-if="primaryState === 'saving'">
+              <SaveBorderBeam />
+              <DotLoading class="action-loading" />
+            </template>
+            <span v-else-if="primaryState === 'saved'" class="i-solar-check-circle-linear icon" />
+            <span v-else-if="bookmark.state === 'unsaved'" class="i-solar-bookmark-linear icon" />
+            <span class="action-primary-label">{{ saveLabel }}</span>
+            <span v-if="bookmark.state === 'readable'" class="chevron" />
+          </span>
+        </Transition>
+      </button>
 
+      <div v-if="pdf" class="pdf-feedback">
+        <span role="status">{{ help }}</span>
+        <button v-if="savingPdf" class="action" type="button" @click="cancelPdf">{{ $t('pdf_save.cancel') }}</button>
+        <button v-else-if="['permission', 'labs', 'login'].includes(pdf.stage)" class="action" type="button" @click="act('save')">
+          {{ $t(stage === 'permission' ? 'pdf_save.permission_retry' : 'pdf_save.retry') }}
+        </button>
+      </div>
+      <p v-if="stage === 'queued' || (stage === 'failed' && !source?.url.startsWith('file:'))" class="pdf-help">{{ $t('pdf_save.protected') }}</p>
       <button class="action action-inbox" type="button" :disabled="working" @click="act('open-inbox')">
-        <span class="i-solar-inbox-linear icon" aria-hidden="true" />
-        <span>{{ $t('action_popup.inbox') }}</span>
+        {{ $t('action_popup.inbox') }}
+        <span class="chevron" aria-hidden="true" />
       </button>
       <p v-if="failure" class="status error" role="alert">
         {{ labMessage || $t(failure) }}
         <a v-if="labMessage" :href="labsUrl" target="_blank" rel="noopener">{{ $t('open_labs_in_settings') }}</a>
       </p>
-    </footer>
+    </section>
+
+    <button v-if="reminder" class="action notification" type="button" :disabled="!!opening" @click="open(reminder)">
+      <span class="notification-label">{{ $t('action_popup.new_message') }}</span>
+      <NotificationText :item="reminder" />
+      <span class="chevron" aria-hidden="true" />
+    </button>
   </main>
 </template>
 
 <style scoped>
-/* The native bubble supplies the outer edge. Match the Web Inbox light background. */
 :global(html) {
-  background: #faf8f2;
+  background: #fcfcfc;
 }
 
 :global(body) {
   margin: 0;
 }
 
-/* Web warm-paper roles, owned by this compact Extension action surface. */
 .action-popup {
-  --popup-text: #2b2520;
-  --popup-text-muted: #6f665c;
-  --popup-accent: #9a5233;
-  --popup-accent-bg: #f1e7d9;
-  --popup-border: #e9dfd3;
-  --popup-danger: #a33333;
-  --popup-gutter: 16px;
-  --popup-row-gap: 9px;
-
+  --popup-accent: #b45837;
+  --popup-muted: #737373;
+  --popup-caption: #999;
+  --popup-radius: 8px;
+  --popup-primary: #1a1a1a;
   box-sizing: border-box;
+  width: 360px;
+  padding: 16px 14px 12px 12px;
+  color: var(--popup-primary);
+  font: 14px/20px 'PingFang SC', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+}
+
+.permission {
+  --collect-tint: #f5f5f5;
+  --collect-text: var(--popup-primary);
+  --collect-border: #00000014;
+  --collect-surface: white;
+}
+
+.permission h1 {
+  margin: 0;
+  font-size: 15px;
+}
+
+.pdf-feedback,
+.pdf-help {
+  margin: 0;
+  color: var(--popup-muted);
+  font-size: 13px;
+  line-height: 18px;
+}
+
+.pdf-feedback {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.pdf-feedback .action {
+  flex: none;
+  min-height: 32px;
+  padding-inline: 4px;
+  color: var(--popup-accent);
+}
+
+.brand {
+  margin: 0 8px 16px;
+  color: var(--popup-caption);
+  font-size: 12px;
+  line-height: 17px;
+}
+
+.page-card {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  width: 320px;
-  padding-block-start: var(--popup-gutter);
-  color: var(--popup-text);
-  font: 13px/18px Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  gap: 8px;
+  padding: 15px 15px 12px;
+  border: 1px solid #00000014;
+  border-radius: var(--popup-radius);
+  background: white;
+  box-shadow: 0 4px 8px #0000000a;
+}
+
+.page-heading {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  margin: 0 -4px 8px;
+  color: #333;
+  font-weight: 500;
+  min-height: 20px;
+}
+
+.page-title {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
 }
 
 .action {
-  box-sizing: border-box;
   display: flex;
   align-items: center;
-  gap: var(--popup-row-gap);
-  width: 100%;
-  padding: 0;
+  justify-content: center;
+  box-sizing: border-box;
   border: 0;
-  border-radius: 7px;
+  padding: 0;
+  border-radius: var(--popup-radius);
   background: transparent;
   color: inherit;
   font: inherit;
-  text-align: start;
   cursor: pointer;
 }
 
-.action-primary {
-  width: calc(100% - 2 * var(--popup-gutter));
-  min-height: 52px;
-  margin: 0 var(--popup-gutter) 12px;
-  border-radius: 10px;
-  color: #fff8f2;
-  font-size: 14px;
-  font-weight: 500;
+.action-primary,
+.action-inbox {
+  min-height: 40px;
 }
 
 .action-primary-content {
@@ -365,58 +478,63 @@ async function open(item: PopupNotification) {
   width: 100%;
   min-height: inherit;
   border-radius: inherit;
-  color: var(--popup-text-muted);
+  color: var(--popup-muted);
+  font-weight: 500;
 }
 
 .action-primary-content:is([data-state='saved'], [data-state='current-reader']) {
   color: var(--popup-accent);
 }
 
-.action-primary:not(:disabled) .action-primary-content:is([data-state='unsaved'], [data-state='readable'], [data-state='lookup-failed']) {
-  background: var(--popup-accent);
-  color: inherit;
-  font-weight: 600;
+.action-primary-content[data-state='saving'] {
+  position: relative;
+  isolation: isolate;
+  background: var(--popup-primary);
+  color: white;
 }
 
-.popup-footer {
-  border-top: 1px solid var(--popup-border);
-  background: #f7f3eb;
+.action-primary:not(:disabled) .action-primary-content {
+  background: var(--popup-primary);
+  color: white;
 }
 
 .action-inbox {
-  min-height: 44px;
-  justify-content: center;
-  padding-inline: 15px;
-  border-radius: 0;
-  color: #67594d;
-  font-weight: 500;
+  gap: 8px;
+  padding-inline-start: 12px;
+  border: 1px solid #0000000d;
+  background: white;
 }
 
-.action:not(.action-primary):is(:hover:not(:disabled), :focus-visible) {
-  background: var(--popup-accent-bg);
+.chevron {
+  flex: none;
+  box-sizing: border-box;
+  width: 5px;
+  height: 5px;
+  border: solid currentColor;
+  border-width: 1px 1px 0 0;
+  transform: rotate(45deg);
 }
 
-.action-primary:is(:hover, :focus-visible):not(:disabled) .action-primary-content:is([data-state='unsaved'], [data-state='readable'], [data-state='lookup-failed']) {
-  background: #8a4829;
+.action-inbox .chevron {
+  color: #999;
+}
+
+.action:enabled:hover,
+.action:enabled:active {
+  background: #f5f5f5;
+}
+
+.action-primary:enabled:hover .action-primary-content {
+  background: #333;
 }
 
 .action:focus-visible {
   outline: 2px solid var(--popup-accent);
-  outline-offset: -2px;
-}
-
-.action-primary:focus-visible {
-  outline-color: currentColor;
-  outline-offset: -4px;
+  outline-offset: 2px;
 }
 
 .action:disabled {
   cursor: default;
-  opacity: 0.65;
-}
-
-.action-primary:disabled {
-  opacity: 1;
 }
 
 .save-status-leave-active {
@@ -430,6 +548,11 @@ async function open(item: PopupNotification) {
 .save-status-enter-from,
 .save-status-leave-to {
   opacity: 0;
+}
+
+.action-loading,
+.action-primary-label {
+  position: relative;
 }
 
 .action-loading {
@@ -458,81 +581,45 @@ async function open(item: PopupNotification) {
   flex: none;
 }
 
-.notifications {
-  --popup-notification-inset: 8px;
-  --popup-notification-gap: 8px;
-  --popup-notification-status: #746c61;
-  --popup-source-size: 18px;
-
-  margin: 8px var(--popup-gutter) 4px;
-  padding: 2px 4px;
-}
-
-.notification-list {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  row-gap: 1px;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.notification-list li + li {
-  position: relative;
-}
-
-.notification-list li + li::before {
-  position: absolute;
-  inset-block-start: -1px;
-  inset-inline: calc(var(--popup-notification-inset) + var(--popup-source-size) + var(--popup-notification-gap)) 10px;
-  block-size: 1px;
-  background: var(--popup-border);
-  opacity: 0.7;
-  content: '';
+.action-primary-content[data-state='unsaved'] .icon {
+  width: 14px;
+  height: 14px;
 }
 
 .notification {
-  gap: var(--popup-notification-gap);
-  min-height: 30px;
-  padding: 6px 9px 6px var(--popup-notification-inset);
-  border-radius: 5px;
-}
-
-.notification:is(:hover:not(:disabled), :focus-visible) {
-  --popup-notification-status: var(--popup-text-muted);
-}
-
-.notification-source {
-  display: grid;
-  place-items: center;
-  flex: none;
-  width: var(--popup-source-size);
-  height: var(--popup-source-size);
-  color: #6b6156;
-}
-
-.notification-source .icon {
-  grid-area: 1 / 1;
-}
-
-.notification-source .notification-check {
-  width: 8px;
-  height: 8px;
-  margin-block-start: 2px;
-}
-
-.source-subscription {
+  width: 100%;
+  min-height: 34px;
+  margin: 12px 1px 0;
+  padding: 0 8px;
+  gap: 12px;
   color: var(--popup-accent);
+  font-size: 13px;
+  line-height: 18px;
 }
 
-.status {
-  margin: 0;
-  padding: 6px 15px;
-  color: var(--popup-text-muted);
+.notification .chevron {
+  color: #e4b894;
+}
+
+.notification-label {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 8px;
+  color: var(--popup-caption);
+}
+
+.notification-label::before {
+  content: '';
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #e4b894;
 }
 
 .error {
-  color: var(--popup-danger);
+  margin: 0;
+  color: #a33333;
 }
 
 .error a {

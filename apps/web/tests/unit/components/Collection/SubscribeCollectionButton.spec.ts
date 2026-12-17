@@ -171,7 +171,7 @@ describe('SubscribeCollectionButton', () => {
     wrapper.unmount()
   })
 
-  it('opens the sign-in modal from Discover without the collection-page attribution', async () => {
+  it('opens the sign-in modal from Discover with the Discover attribution', async () => {
     const { showLoginModal } = await import('~/components/Modal')
     useUserStoreMock.mockReturnValue(makeStore())
     Object.defineProperty(window, 'location', { value: new URL('https://reader.test/discovery'), configurable: true, writable: true })
@@ -179,7 +179,10 @@ describe('SubscribeCollectionButton', () => {
     const wrapper = mountWithApp(Btn, { props: { collectionCode: 'Collection123', subscribed: false, stayOnPage: true, source: 'discovery' } })
     await wrapper.get('button').trigger('click')
     await flushPromises()
-    expect(showLoginModal).toHaveBeenCalledWith({ redirect: 'https://example.com/c/test-code?subscribe_after_login=1' })
+    expect(showLoginModal).toHaveBeenCalledWith({
+      redirect: 'https://example.com/c/test-code?subscribe_after_login=1',
+      authAttribution: { source_screen: 'discovery', presentation: 'modal', trigger_element_id: 'discovery_subscribe_button', collection_id: 'Collection123' }
+    })
     expect(JSON.parse(sessionStorage.getItem('slax_subscribe_after_login')!)).toEqual({ code: 'Collection123', referrer: 'https://reader.test/discovery' })
     wrapper.unmount()
   })

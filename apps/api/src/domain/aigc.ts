@@ -14,6 +14,7 @@ import {
   generateRelatedTagPrompt,
   buildChatSystemInstruction,
   buildChatUserMessage,
+  buildChatQuoteContextMessage,
   type TagVocabularyPrompt
 } from '@/const/prompt'
 import { BatchRequest, GeminiBatchProvider } from '@/infra/external/batchCompletion'
@@ -188,15 +189,18 @@ export class AigcService {
   }
 
   /** Chat with bookmark */
-  public async chatRawContentText(ctx: ContextManager, rawContent: string, content: string, messages: Content[], quote: completionQuote[]) {
+  public async chatRawContentText(ctx: ContextManager, rawContent: string, content: string, messages: Content[], quote: completionQuote[], quoteContext?: string) {
     if (!rawContent) return await this.writeChunk([{ role: 'assistant', content: 'No Content' }])
 
     messages.pop()
     const platform = ctx.get('platform') === 'mobile' ? 'mobile' : 'desktop'
     const systemInstruction = buildChatSystemInstruction(platform, ctx.get('ai_lang'), rawContent)
     const userContent = buildChatUserMessage(content)
+    const context = quoteContext?.trim() || ''
+    const textItems = quote.filter(item => item.type === 'text')
+    const labeledQuote = context && textItems.length > 0 ? buildChatQuoteContextMessage(textItems.map(item => item.content).join('\n'), context) : ''
     const quoteMessages: Content[] = await Promise.all(
-      quote.map(async (item): Promise<Content> => {
+      quote.map(async (item): Promise<Content | null> => {
         if (item.type === 'image_base64') {
           const inlineData = parseBase64Image(item)
           return { role: 'user', parts: [inlineData ? { inlineData } : { text: item.content }] }
@@ -205,9 +209,11 @@ export class AigcService {
           const inlineData = await this.fetchImageAsInlineData(item.content)
           return { role: 'user', parts: [inlineData ? { inlineData } : { text: item.content }] }
         }
-        return { role: 'user', parts: [{ text: item.content }] }
+        if (!labeledQuote) return { role: 'user', parts: [{ text: item.content }] }
+        // Text items collapse into one labeled message at the first text item's position.
+        return item === textItems[0] ? { role: 'user', parts: [{ text: labeledQuote }] } : null
       })
-    )
+    ).then(items => items.filter((item): item is Content => item !== null))
 
     messages.push(...quoteMessages, { role: 'user', parts: [{ text: userContent }] })
     const filter = this.createStopSequenceFilter(AigcService.target, chunk => this.writeChunk([{ role: 'assistant', content: chunk }]))
@@ -419,7 +425,15 @@ export class AigcService {
   }
 
   // chat with bookmark
-  public async bookmarkChat(ctx: ContextManager, title: string, rawContent: string, messages: Content[], writer: WritableStream<Uint8Array>, quote: completionQuote[]) {
+  public async bookmarkChat(
+    ctx: ContextManager,
+    title: string,
+    rawContent: string,
+    messages: Content[],
+    writer: WritableStream<Uint8Array>,
+    quote: completionQuote[],
+    quoteContext?: string
+  ) {
     this.wr = writer.getWriter()
     // Hold our own writer so the frame and the close below always reach THIS stream, even if a
     // concurrent request reassigns the shared `this.wr` field. The guarantee is deliberately
@@ -434,7 +448,7 @@ export class AigcService {
       const isToolCall = this.isToolCallMessage(latestMessage)
       const content = (!isToolCall && latestMessage.parts?.[0]?.text) || ''
 
-      if (!isToolCall) return await this.chatRawContentText(ctx, rawContent, content, messages, quote)
+      if (!isToolCall) return await this.chatRawContentText(ctx, rawContent, content, messages, quote, quoteContext)
       if (!latestMessage.parts?.[0]?.functionCall) throw ErrorParam()
 
       switch (latestMessage.parts[0].functionCall.name) {

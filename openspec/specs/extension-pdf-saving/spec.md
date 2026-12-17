@@ -7,15 +7,19 @@ Let users save online and already-open local PDFs from the browser extension's e
 
 ### Requirement: Existing save actions support PDF viewer tabs without regressing HTML
 
-The extension SHALL support saving from Chrome built-in PDF viewer tabs through its toolbar action and Alt+Y command, and through its existing page context-menu action where the browser exposes that menu. HTTP(S) tabs with a working HTML collector SHALL retain normal collection. A bounded unavailable-collector fallback SHALL offer URL saving in a injected overlay on the original page reusing the existing collection feedback, including extensionless PDF sources. Normal PDF save feedback MUST NOT open a new tab or separate browser window. URL suffixes and path hints MUST NOT authoritatively classify a document as PDF, bypass a working HTML collector, or trigger PDF Labs rejection.
+The extension SHALL support saving from Chrome built-in PDF viewer tabs by selecting Save current page in the action popup opened from the toolbar or Alt+Y, and through its existing page context-menu action where the browser exposes that menu. HTTP(S) tabs with a working HTML collector SHALL retain normal collection. After a bounded collector-readiness wait, online PDF saving SHALL reuse the existing in-page collection feedback when source injection succeeds. If injection is unavailable, the native action surface SHALL show the existing recovery feedback. Normal PDF save feedback MUST NOT open a new tab or separate browser window. URL suffixes and path hints MUST NOT authoritatively classify a document as PDF, bypass a working HTML collector, or trigger PDF Labs rejection.
 
 #### Scenario: Online PDF viewer has no content script
-- **WHEN** a user invokes an existing save action on an online PDF viewer whose collector is unavailable
-- **THEN** a in-page collection overlay automatically handles the original source instead of silently returning or trying to serialize the viewer HTML
+- **WHEN** a user invokes an existing save action on an online PDF viewer whose collector is initially unavailable and can be injected
+- **THEN** an in-page collection overlay automatically handles the original source instead of silently returning or trying to serialize the viewer HTML
 
 #### Scenario: Extensionless viewer URL
-- **WHEN** a user invokes toolbar save or Alt+Y on an HTTP(S) PDF viewer URL without a `.pdf` suffix
-- **THEN** the unavailable-collector fallback submits that source through the same URL-save flow
+- **WHEN** a user selects Save current page after opening the action popup on an HTTP(S) PDF viewer URL without a `.pdf` suffix whose collector is ready or can be injected
+- **THEN** the existing online PDF flow submits the original URL, including any query string
+
+#### Scenario: Online source injection is unavailable
+- **WHEN** an online PDF source cannot host the collector after the bounded wait
+- **THEN** the native action surface offers recovery and does not claim that a save was submitted
 
 #### Scenario: HTML at a PDF-looking URL
 - **WHEN** a normal HTML page at a `.pdf`-looking URL has a working collector
@@ -51,7 +55,7 @@ The extension SHALL submit the original HTTP(S) source URL, preserving its query
 
 ### Requirement: An already-open local PDF can be acquired with browser-authorized file access
 
-The extension SHALL save the PDF already open at the initiating `file:` source by reading that file in a supported extension context when browser-managed file access and effective file-scheme permission allow it. It MUST NOT require reselection as the only way to save an already-open local PDF. Without file permission, where Chrome prevents source-page injection, the toolbar action bubble SHALL show “Allow access to file URLs” guidance with a code-drawn illustration of the switch, localized steps, browser extension-settings access, and retry. It MUST NOT claim that requesting an optional permission enables the browser-managed toggle or bypass browser security.
+The extension SHALL save the PDF already open at the initiating `file:` source by reading that file in a supported extension context when browser-managed file access and effective file-scheme permission allow it. It MUST NOT require reselection as the only way to save an already-open local PDF. Without file permission, where Chrome prevents source-page injection, selecting Save current page in the toolbar action popup SHALL show “Allow access to file URLs” guidance with a code-drawn illustration of the switch, localized steps, browser extension-settings access, and retry. It MUST NOT claim that requesting an optional permission enables the browser-managed toggle or bypass browser security.
 
 #### Scenario: Local file access is off
 - **WHEN** a user invokes save on an already-open local PDF while file access is disabled
@@ -59,7 +63,7 @@ The extension SHALL save the PDF already open at the initiating `file:` source b
 
 #### Scenario: Permission is enabled and the extension reloads
 - **WHEN** the user enables file URL access and the browser closes the collection overlay or clears its session context
-- **THEN** the previously displayed guidance tells the user to return to the original PDF and invoke toolbar or Alt+Y again, which rechecks access and reads the source directly without a file picker or persistent source path
+- **THEN** the previously displayed guidance tells the user to return to the original PDF, open the popup from the toolbar or Alt+Y, and select Save current page, which rechecks access and reads the source directly without a file picker or persistent source path
 
 #### Scenario: Operation context survives settings
 - **WHEN** the user returns from settings without losing the save operation
