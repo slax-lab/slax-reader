@@ -225,6 +225,7 @@
     "saving": "Saving",
     "open_bookmark": "Open snapshot",
     "already_saved": "Already saved",
+    "checking_bookmark": "Checking save status…",
     "retry_bookmark_lookup": "Check save status again",
     "inbox": "View my Inbox",
     "notifications": "Notifications",
