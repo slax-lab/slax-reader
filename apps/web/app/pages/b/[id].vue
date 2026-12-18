@@ -894,10 +894,17 @@ const showTranslation = async (mode: BookmarkTranslationMode, anchor = bookmarkA
   bookmarkArticle.value?.restoreTranslationAnchor(anchor)
 }
 
-function requestTranslation(language: BookmarkTranslationLanguage) {
-  if (!translationInput.value) return
+async function requestTranslation(language: BookmarkTranslationLanguage) {
+  if (!translationInput.value || (translationMode.value === 'bilingual' && language === translationLanguage.value)) return
+  const anchor = bookmarkArticle.value?.translationAnchor() ?? null
+  if (translationMode.value === 'original') {
+    selectLanguage(language)
+    return showTranslation('bilingual', anchor)
+  }
+  cancelReaderRestore()
   selectLanguage(language)
-  void showTranslation('bilingual')
+  await nextTick()
+  bookmarkArticle.value?.restoreTranslationAnchor(anchor)
 }
 
 const resumeTranslation = () => {

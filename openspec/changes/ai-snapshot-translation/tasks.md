@@ -52,3 +52,10 @@
 - [x] 8.2 Move same-language detection to the asynchronous browser worker and implement viewport scheduling, language selection and inline status.
 - [x] 8.3 Retain bilingual source annotation and comment behavior, exact Copy and Chat selection, and reading position.
 - [x] 8.4 Run focused API and Web checks and record the running acceptance preview and validation evidence.
+
+## 9. Viewport review follow-up
+
+- [x] 9.1 Preserve the source paragraph when changing languages and reuse each language’s in-flight request.
+- [x] 9.2 Bound automatic busy rechecks and retain manual retry.
+- [x] 9.3 Run the viewport, annotation, reading position, and concurrent cache regressions and prepare the local acceptance preview.
+- [x] 9.4 Keep same-language feedback and loading indicators scoped to the current viewport and verify the existing busy budget across scrolling.

@@ -9,19 +9,22 @@ The Web reader SHALL offer Simplified Chinese and English translation to current
 - **WHEN** a reader opens the header translation menu
 - **THEN** Chinese comes first for a Chinese browser preference and English comes first for an English browser preference
 - **AND** other preferences list Chinese first
+- **AND** adjacent menu choices have visible spacing
 - **AND** translation begins only after the reader selects a target
 
 #### Scenario: Translate as the reader scrolls
 
 - **WHEN** eligible prose enters the visible reading area after a language is selected
 - **THEN** the browser SHALL submit bounded batches of visible paragraphs to the translation service
-- **AND** pending paragraphs SHALL show local progress followed by validated translations beneath their original text
+- **AND** pending paragraphs SHALL show local progress while their source is visible, followed by validated translations beneath their original text
 - **AND** offscreen paragraphs SHALL remain original until they enter the reading area
 
 #### Scenario: Return to the original or change languages
 
 - **WHEN** the reader turns translation off or selects the other language
-- **THEN** the reader SHALL retain the source reading position and ignore any late result from the old translation session
+- **THEN** the reader SHALL retain the source paragraph even when only its translation is in view
+- **AND** a response for an inactive language SHALL update only that language’s state
+- **AND** switching back SHALL reuse its pending request or validated results
 - **AND** the reader SHALL offer the original and paragraph bilingual views
 
 #### Scenario: Discover AI translation without Pro
@@ -72,6 +75,13 @@ The service SHALL persist validated results by owned bookmark, version, language
 - **THEN** their successful units SHALL merge without losing previously stored units
 - **AND** cache writes SHALL respect permanent deletion and the snapshot version
 
+#### Scenario: Another tab is translating visible prose
+
+- **WHEN** the service returns busy for visible paragraphs
+- **THEN** the browser SHALL recheck each still-visible missing paragraph at most twice automatically
+- **AND** paragraphs outside the viewport SHALL hide their loading feedback and wait until they are visible again, preserving their recheck count
+- **AND** when both rechecks return busy the browser SHALL offer manual retry
+
 #### Scenario: A visible batch fails
 
 - **WHEN** a model batch fails or its output cannot be validated
@@ -94,3 +104,8 @@ The browser SHALL detect confident same-language matches before sending a paragr
 - **WHEN** some visible blocks confidently match the chosen language and script and others include a foreign phrase, script difference or uncertainty
 - **THEN** the reader SHALL skip confidently matching blocks and preserve model eligibility for the other visible blocks
 - **AND** intentional skips and unseen blocks SHALL NOT count as translation failures
+
+#### Scenario: Visit a different window or switch target languages
+
+- **WHEN** the visible source paragraphs or chosen language change
+- **THEN** the same-language message SHALL appear only when the current window contains eligible source paragraphs and every one of them is a confident match for that language

@@ -281,10 +281,11 @@ function apply() {
         }
       }
       target.output.appendChild(translation)
-    } else if (progress === 'loading') {
+    } else if (progress === 'loading' || progress === 'offscreen') {
       const indicator = document.createElement('span')
       indicator.className = 'translation-pending'
-      indicator.setAttribute('role', 'status')
+      if (progress === 'loading') indicator.setAttribute('role', 'status')
+      else indicator.classList.add('is-offscreen')
       const spinner = document.createElement('span')
       spinner.className = 'i-svg-spinners:90-ring'
       spinner.setAttribute('aria-hidden', 'true')
@@ -330,6 +331,7 @@ function apply() {
   font: var(--slax-font-size-sm, 13px)/1.5 var(--slax-font-sans);
   color: var(--slax-accent);
 }
+.html-text :deep(.translation-pending.is-offscreen) { visibility: hidden; }
 .html-text :deep(.translation-retry) {
   background: transparent;
   border: 0;

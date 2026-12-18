@@ -157,6 +157,11 @@ function run(action: () => void) {
   inline-size: max-content;
   max-inline-size: 200px;
 }
+.translation-popover,
+.translation-modes {
+  display: grid;
+  gap: 4px;
+}
 .translation-popover {
   padding: 6px;
   border: 1px solid var(--slax-border);

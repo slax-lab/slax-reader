@@ -6,12 +6,13 @@ Pro readers should be able to translate the part of a saved article they are rea
 
 ## What Changes
 
-- Offer Simplified Chinese and English on eligible owned Web snapshots. Order the choices by the browser's preferred language, with Chinese first for other preferences. Keep the compact entry next to Share and the existing non-Pro subscription flow.
+- Offer Simplified Chinese and English on eligible owned Web snapshots. Order the choices by the browser's preferred language, with Chinese first for other preferences. Keep the compact entry next to Share, separate adjacent menu choices visually, and retain the existing non-Pro subscription flow.
 - Display source paragraphs with their translations below. Let the reader turn translation off from the same control.
 - Identify and encode visible source paragraphs in the browser. Load the existing ELD Extrasmall detector asynchronously in a browser worker. Skip confident matches and preserve eligibility for uncertain, mixed-language, and script-conversion cases.
 - Send only visible, eligible paragraph batches to DeepSeek Flash. Show pending and failed state under the affected source paragraph. Retry failures in up to two follow-up attempts.
 - Reuse the existing PostgreSQL cache and merge validated paragraphs without overwriting previously saved results. Keep PDF, YouTube, podcasts, and visitor views on their existing paths.
 - Preserve the original annotation tree, projected source highlights, comment jumps, and Copy and Chat. Map annotation actions on the bilingual source back to the original.
+- Preserve the source paragraph when changing languages, reuse pending requests when switching back, and recheck visible paragraphs a bounded number of times when another tab is translating. Keep translation feedback in sync with the visible source paragraphs.
 
 ## Capabilities
 

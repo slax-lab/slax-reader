@@ -15,10 +15,24 @@ import { RESTMethodPath } from '@slax-reader/contracts/const'
 
 export type BookmarkTranslationMode = 'original' | 'bilingual'
 export type BookmarkTranslationTarget = { node: Element; unit: BookmarkTranslationSourceUnit; hints: string[] }
-export type BookmarkTranslationParagraphStatus = 'loading' | 'failed'
+export type BookmarkTranslationParagraphStatus = 'loading' | 'offscreen' | 'failed'
 
-type Status = 'idle' | 'loading' | Extract<BookmarkTranslationEvent, { type: 'done' }>['status']
-type PageTranslation = { units: Map<string, BookmarkTranslationUnit>; skipped: Set<string>; failed: Set<string> }
+type Done = Extract<BookmarkTranslationEvent, { type: 'done' }>
+type Status = 'idle' | 'loading' | Done['status']
+type PageTranslation = {
+  units: Map<string, BookmarkTranslationUnit>
+  skipped: Set<string>
+  failed: Set<string>
+  busy: Map<string, number>
+  retryAt: number
+  status: Status
+  completion?: Done
+  active?: { controller: AbortController; batch: BookmarkTranslationTarget[] }
+}
+
+const MAX_BUSY_RECHECKS = 2
+const BUSY_RECHECK_DELAY_MS = 1500
+const SAME_LANGUAGE: Done = { type: 'done', status: 'complete', reason: 'same_language' }
 
 export function isVisibleTranslationTarget(node: Element) {
   if (!node.isConnected) return false
@@ -32,7 +46,7 @@ export function isVisibleTranslationTarget(node: Element) {
 
 export function useBookmarkTranslation(input: ComputedRef<BookmarkTranslationInput | null>) {
   const status = ref<Status>('idle')
-  const completion = shallowRef<Extract<BookmarkTranslationEvent, { type: 'done' }>>()
+  const completion = shallowRef<Done>()
   const units = shallowRef(new Map<string, BookmarkTranslationUnit>())
   const paragraphs = shallowRef(new Map<string, BookmarkTranslationParagraphStatus>())
   const language = ref<BookmarkTranslationLanguage | ''>('')
@@ -41,7 +55,6 @@ export function useBookmarkTranslation(input: ComputedRef<BookmarkTranslationInp
   const visible = shallowRef<BookmarkTranslationTarget[]>([])
   const pages = new Map<BookmarkTranslationLanguage, PageTranslation>()
   let detector: Worker | undefined
-  let active: AbortController | undefined
   let timer: ReturnType<typeof setTimeout> | undefined
   let detectionId = 0
   let pendingDetection: { request: number; resolve: (skipped: string[]) => void } | undefined
@@ -87,55 +100,90 @@ export function useBookmarkTranslation(input: ComputedRef<BookmarkTranslationInp
     })
   }
 
-  function show(page: PageTranslation, loading: readonly BookmarkTranslationTarget[] = []) {
-    units.value = new Map(page.units)
-    paragraphs.value = new Map([
+  function selectedPage() {
+    return language.value ? pages.get(language.value) : undefined
+  }
+
+  function showViewport(page: PageTranslation) {
+    const current = mode.value === 'bilingual' ? visible.value : []
+    const visibleIds = new Set(current.map(({ unit }) => unit.id))
+    const pending = new Map<string, BookmarkTranslationParagraphStatus>()
+    if (mode.value === 'bilingual') {
+      for (const id of page.busy.keys()) pending.set(id, visibleIds.has(id) ? 'loading' : 'offscreen')
+      for (const { unit } of page.active?.batch ?? []) {
+        if (!page.units.has(unit.id)) pending.set(unit.id, visibleIds.has(unit.id) ? 'loading' : 'offscreen')
+      }
+    }
+    const sameLanguage = page.status !== 'stale' && page.status !== 'unavailable' &&
+      current.length > 0 && current.every(({ unit }) => page.skipped.has(unit.id))
+    completion.value = sameLanguage ? SAME_LANGUAGE : page.completion
+    const loading = [...pending.values()].includes('loading')
+    const viewportStatus = page.status === 'loading' && !loading ? 'idle' : page.status
+    status.value = sameLanguage ? 'complete' : viewportStatus
+
+    const next = new Map<string, BookmarkTranslationParagraphStatus>([
       ...Array.from(page.failed, id => [id, 'failed'] as const),
-      ...loading.map(target => [target.unit.id, 'loading'] as const)
+      ...pending
     ])
+    if (next.size !== paragraphs.value.size || [...next].some(([id, progress]) => paragraphs.value.get(id) !== progress)) {
+      paragraphs.value = next
+    }
+  }
+
+  function show(page: PageTranslation) {
+    if (page !== selectedPage()) return
+    units.value = new Map(page.units)
+    showViewport(page)
   }
 
   function cancel() {
     clearTimeout(timer)
-    active?.abort()
-    active = undefined
+    for (const page of pages.values()) {
+      page.active?.controller.abort()
+      page.active = undefined
+      if (page.status === 'loading') page.status = 'idle'
+    }
   }
 
   function schedule() {
     clearTimeout(timer)
-    if (!active && mode.value === 'bilingual' && visible.value.length && status.value !== 'stale' && status.value !== 'unavailable') {
-      timer = setTimeout(pump, 60)
+    const page = selectedPage()
+    if (page && !page.active && mode.value === 'bilingual' && visible.value.length && page.status !== 'stale' && page.status !== 'unavailable') {
+      timer = setTimeout(pump, Math.max(60, page.retryAt - Date.now()))
     }
   }
 
   function setVisible(targets: BookmarkTranslationTarget[]) {
     visible.value = targets
+    const page = selectedPage()
+    if (page) showViewport(page)
     schedule()
   }
 
   function selectLanguage(next: BookmarkTranslationLanguage) {
-    if (next !== language.value) {
-      cancel()
-      completion.value = undefined
-      status.value = 'idle'
-      language.value = next
-    }
     let page = pages.get(next)
     if (!page) {
-      page = { units: new Map(), skipped: new Set(), failed: new Set() }
+      page = { units: new Map(), skipped: new Set(), failed: new Set(), busy: new Map(), retryAt: 0, status: 'idle' }
       pages.set(next, page)
     }
+    language.value = next
     show(page)
     schedule()
   }
 
   function retry(id?: string) {
-    if (!language.value) return
-    const page = pages.get(language.value)
+    const page = selectedPage()
     if (!page) return
-    status.value = 'idle'
-    if (id) page.failed.delete(id)
-    else page.failed.clear()
+    page.status = 'idle'
+    page.completion = undefined
+    page.retryAt = 0
+    if (id) {
+      page.failed.delete(id)
+      page.busy.delete(id)
+    } else {
+      page.failed.clear()
+      page.busy.clear()
+    }
     show(page)
     schedule()
   }
@@ -143,28 +191,24 @@ export function useBookmarkTranslation(input: ComputedRef<BookmarkTranslationInp
   async function pump() {
     const targetLanguage = language.value
     const snapshot = input.value
-    if (!snapshot || !targetLanguage || active || mode.value !== 'bilingual') return
-    const page = pages.get(targetLanguage)!
-    const candidates = visible.value.filter(({ node, unit }) =>
-      isVisibleTranslationTarget(node) && !page.units.has(unit.id) && !page.skipped.has(unit.id) && !page.failed.has(unit.id)
-    )
-    if (!candidates.length) {
-      const current = visible.value.filter(({ node }) => isVisibleTranslationTarget(node))
-      if (current.length && current.every(({ unit }) => page.skipped.has(unit.id))) {
-        completion.value = { type: 'done', status: 'complete', reason: 'same_language' }
-        status.value = 'complete'
-      }
-      return
-    }
+    const page = selectedPage()
+    if (!snapshot || !targetLanguage || !page || page.active || mode.value !== 'bilingual') return
+    const current = visible.value.filter(({ node }) => isVisibleTranslationTarget(node))
+    const candidates = current.filter(({ unit }) => !page.units.has(unit.id) && !page.skipped.has(unit.id) && !page.failed.has(unit.id))
+    if (!candidates.length) return
 
     const controller = new AbortController()
-    active = controller
-    let batch: BookmarkTranslationTarget[] = []
+    const batch: BookmarkTranslationTarget[] = []
+    const active = { controller, batch }
+    page.active = active
     try {
       const options = candidates.slice(0, SNAPSHOT_TRANSLATION_MAX_UNITS)
       const skipped = await detect(options, targetLanguage)
-      if (active !== controller) return
-      for (const id of skipped) page.skipped.add(id)
+      if (page.active !== active || page !== selectedPage()) return
+      for (const id of skipped) {
+        page.skipped.add(id)
+        page.busy.delete(id)
+      }
       let length = 0
       for (const target of options) {
         if (page.skipped.has(target.unit.id) || !isVisibleTranslationTarget(target.node)) continue
@@ -173,9 +217,9 @@ export function useBookmarkTranslation(input: ComputedRef<BookmarkTranslationInp
         length += target.unit.source.length
       }
       if (!batch.length) return
-      status.value = 'loading'
-      completion.value = undefined
-      show(page, batch)
+      page.status = 'loading'
+      page.completion = undefined
+      show(page)
       const body: BookmarkTranslationRequest = { ...snapshot, target_language: targetLanguage, units: batch.map(target => target.unit) }
       const decoder = new LineDecoder()
       const receive = await request().stream({
@@ -183,7 +227,7 @@ export function useBookmarkTranslation(input: ComputedRef<BookmarkTranslationInp
         headers: { 'Content-Type': 'application/json' }, body, signal: controller.signal
       })
       if (receive) await receive((chunk, done) => {
-        if (active !== controller) return
+        if (page.active !== active) return
         const lines = decoder.decode(chunk)
         if (done) lines.push(...decoder.flush())
         for (const line of lines) {
@@ -192,28 +236,45 @@ export function useBookmarkTranslation(input: ComputedRef<BookmarkTranslationInp
           if (event.type === 'batch' && event.language === targetLanguage) {
             for (const unit of event.units) {
               const source = batch.find(target => target.unit.id === unit.id)?.unit
-              if (source?.source === unit.source && source.occurrence === unit.occurrence) page.units.set(unit.id, unit)
+              if (!source || source.source !== unit.source || source.occurrence !== unit.occurrence) continue
+              page.units.set(unit.id, unit)
+              page.busy.delete(unit.id)
             }
-            show(page, batch.filter(target => !page.units.has(target.unit.id)))
+            show(page)
           } else if (event.type === 'done') {
-            completion.value = event
-            status.value = event.status
+            page.completion = event
+            page.status = event.status
           }
         }
       })
     } catch {
-      if (active === controller) status.value = 'failed'
+      if (page.active === active) page.status = 'failed'
     } finally {
-      if (active === controller) {
-        active = undefined
+      if (page.active === active) {
+        page.active = undefined
         if (batch.length) {
-          if (status.value !== 'stale' && status.value !== 'unavailable') {
-            for (const { unit } of batch) if (!page.units.has(unit.id)) page.failed.add(unit.id)
+          if (page.status === 'loading') page.status = 'failed'
+          if (page.status !== 'stale' && page.status !== 'unavailable') {
+            let recheck = false
+            for (const { unit: { id } } of batch) {
+              if (page.units.has(id)) continue
+              const retries = page.busy.get(id) ?? 0
+              if (page.status === 'busy' && retries < MAX_BUSY_RECHECKS) {
+                page.busy.set(id, retries + 1)
+                recheck = true
+              } else {
+                page.busy.delete(id)
+                page.failed.add(id)
+              }
+            }
+            if (recheck) {
+              page.retryAt = Date.now() + BUSY_RECHECK_DELAY_MS
+              page.status = 'loading'
+            }
           }
-          if (status.value === 'loading') status.value = 'failed'
-          show(page)
         }
-        if (status.value !== 'stale' && status.value !== 'unavailable') schedule()
+        show(page)
+        if (page === selectedPage()) schedule()
       }
     }
   }
@@ -232,7 +293,8 @@ export function useBookmarkTranslation(input: ComputedRef<BookmarkTranslationInp
   watch(mode, next => {
     if (next === 'original') {
       cancel()
-      if (language.value) show(pages.get(language.value)!)
+      const page = selectedPage()
+      if (page) show(page)
     } else schedule()
   }, { flush: 'sync' })
   onMounted(() => watch(input, (value, _, onCleanup) => {
