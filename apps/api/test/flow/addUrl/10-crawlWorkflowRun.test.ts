@@ -433,8 +433,8 @@ describe('primary document frame recovery', () => {
   const url = 'https://example.org/a/document'
   const notice =
     '<html><body><noscript><iframe src="/metrics"></iframe></noscript><div id="root"></div><iframe hidden src="/pixel"></iframe><iframe src="/ads"></iframe><noscript><p>Essay: this shared artifact needs JavaScript to show.</p></noscript></body></html>'
-  const viewer = (body = '') =>
-    `<html><head><title>Essay</title></head><body><header>Read-only</header><main><iframe src="https://doc.example.org/editor" title="Essay">${body}</iframe></main></body></html>`
+  const viewer = (body = '', preamble = '<header>Read-only</header>') =>
+    `<html><head><title>Essay</title></head><body>${preamble}<main><iframe src="https://doc.example.org/editor" title="Essay">${body}</iframe></main></body></html>`
   const article =
     '<article><p>Opening passage about an article that is loaded into a document viewer.</p><p>Closing passage with the rest of the story, available without the parent viewer.</p></article>'
 
@@ -447,7 +447,11 @@ describe('primary document frame recovery', () => {
       cs.fetchRegular.mockImplementation(service.fetchRegular.bind(service))
       cs.parseAndSaveContent.mockImplementation(service.parseAndSaveContent.bind(service))
       const target = scenario === 'already rendered' ? 'https://www.infoq.cn/story' : url
-      const raw = scenario === 'notice' ? notice : viewer()
+      const raw = scenario === 'notice' ? notice : viewer('', scenario === 'frame' ? '<noscript>Read about JavaScript.</noscript>' : undefined)
+      const inlineContent =
+        scenario === 'inline'
+          ? viewer('', '<noscript>Essay: this shared artifact needs JavaScript to show.</noscript>').replace('<iframe ', '<iframe data-slax-frame-html="" ')
+          : undefined
       const fetch = vi.spyOn(globalThis, 'fetch')
       if (scenario === 'target error') {
         fetch.mockResolvedValueOnce(new Response(null, { status: 503 })).mockResolvedValueOnce(Response.json({ status: 'SUCCESS', httpCode: 403, result: raw }))
@@ -456,7 +460,7 @@ describe('primary document frame recovery', () => {
         fetch.mockResolvedValueOnce(Response.json({ url: target, statusCode: 200, browserHtml: viewer(scenario === 'unresolved' ? `<iframe src="${url}"></iframe>` : article) }))
       }
       try {
-        const run = runWorkflow(wf, { url: target, inlineContent: scenario === 'inline' ? raw.replace('<iframe ', '<iframe data-slax-frame-html="" ') : undefined })
+        const run = runWorkflow(wf, { url: target, inlineContent })
         if (scenario === 'notice' || scenario === 'frame') {
           await run
           expect(snapshots.capture).toHaveBeenCalledOnce()

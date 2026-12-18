@@ -171,6 +171,14 @@ describe('primary document frames', () => {
     for (const [, body] of putIfKeyExists.mock.calls) expect(body).not.toContain(first)
   })
 
+  test.each(['srcset', 'data-srcset'])('preserves a parent photo supplied by %s instead of promoting frame content', attribute => {
+    const parentImage = `<img ${attribute}="/photo.jpg 1x, /photo-2x.jpg 2x">`
+    const result = prepareArticleFrame(viewer(`${parentImage}<iframe title="Essay" src="/docs/page">${child}</iframe>`), url, true)
+    if (result?.kind !== 'parent') throw Error('Expected the parent photo page to keep regular extraction')
+    expect(result.content).toContain(parentImage)
+    expect(result.content).not.toContain(first)
+  })
+
   test('a hidden tracker does not suppress recovery or leak its payload into the primary article', () => {
     const tracker = '<noscript><iframe src="/metrics"></iframe></noscript><iframe style="display:none" src="/pixel"><p>Tracking data</p></iframe>'
     const result = prepareArticleFrame(viewer(`${tracker}<iframe title="Essay" src="/docs/page">${child}</iframe>`), url, true)
@@ -200,7 +208,8 @@ describe('primary document frames', () => {
     const shells = [
       `<div id="root"></div>${notice}<iframe src="https://ads.example.org/tracker"></iframe>`,
       `<div id="root"></div>${notice}<iframe title="Other" src="/docs/page"></iframe>`,
-      `<div id="root"></div>${notice}<img src="https://ads.example.org/t.gif" width="1" height="1">`
+      `<div id="root"></div>${notice}<img src="https://ads.example.org/t.gif" width="1" height="1">`,
+      `<div id="root"></div>${notice}<img srcset="https://ads.example.org/t.gif 1x" width="1" height="1">`
     ]
     for (const shell of shells) {
       expect(prepareArticleFrame(`<html><head><title>Essay</title></head><body>${shell}</body></html>`, url, true)?.kind).toBe('notice')

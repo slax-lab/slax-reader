@@ -2,7 +2,7 @@
 
 ## 1. Regular article capture
 
-- [ ] 1.1 Confirm the rendered frame representation for the reported URL with an authorized Zyte browser response. Check that the selected child contains the opening and closing text, and use a minimal synthetic equivalent for tests. If the provider cannot supply this, report the gap before changing the acquisition approach.
+- [x] 1.1 Confirm the rendered frame representation for the reported URL with an authorized Zyte browser response. Check that the selected child contains the opening and closing text, and use a minimal synthetic equivalent for tests. If the provider cannot supply this, report the gap before changing the acquisition approach.
 - [x] 1.2 Normalize one article frame using existing parser utilities and article sanitization. Exercise both parsers and verify child-relative resources, outer identity, nonempty HTML/text, and exclusion of controls and nested frames. Verify short articles, image-only pages and incidental embeds keep their current behavior.
 - [x] 1.3 Integrate the pre-publication check and shared browser recovery into the regular capture path. Extend crawl and workflow tests to assert one recovery at most, no direct frame fetch, no retry after browser or target errors, one write on success and none on an unresolved inline or remote shell.
 

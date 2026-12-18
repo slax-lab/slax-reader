@@ -22,7 +22,7 @@ export function hasArticleMedia(document: Document): boolean {
 
 /** A real photo, chart or media element is article content; a 1×1 tracking pixel is not. */
 function hasOuterMedia(document: Document): boolean {
-  for (const image of document.querySelectorAll('img[src], img[data-src]')) {
+  for (const image of document.querySelectorAll('img[src], img[data-src], img[srcset], img[data-srcset]')) {
     const isPixel = ['width', 'height'].some(attr => {
       const size = image.getAttribute(attr)
       return size !== null && /^\d+$/.test(size) && Number(size) <= 2
@@ -83,39 +83,39 @@ export function prepareArticleFrame(content: string, url: string, remote: boolea
     parent = { kind: 'parent', content: document.documentElement.outerHTML } as const
   }
   // A tracking iframe in a separate noscript can precede the actual viewer notice.
-  const notice = [...body.querySelectorAll('noscript')].map(node => node.textContent?.trim()).find(text => text && /javascript|\bjs\b/i.test(text))
+  const notice = remote ? [...body.querySelectorAll('noscript')].map(node => node.textContent?.trim()).find(text => text && /javascript|\bjs\b/i.test(text)) : undefined
   body.querySelectorAll(`script,style,noscript,template,${hidden}`).forEach(node => node.remove())
   // A bare shell with a JavaScript requirement uses the single recovery request. Evaluate the notice
   // independently of ineligible candidate frames and tracking pixels so they cannot hide the shell.
   const bareForNotice = !(body.textContent?.replace(document.title, '').trim() || body.querySelector('p') || hasOuterMedia(document))
-  const giveUp = <T>(fallback: T): T | { kind: 'notice'; notice: string; document: Document } =>
-    notice && bareForNotice ? ({ kind: 'notice', notice, document } as const) : fallback
-  if (candidates.length !== 1) return giveUp(parent)
+  const fallback = notice && bareForNotice ? ({ kind: 'notice', notice, document } as const) : parent
+  if (candidates.length !== 1) return fallback
   const src = frame.getAttribute('src')?.trim()
-  if (!src || !URL.canParse(src, url) || frame.closest(`${nonArticle},dialog,[allowfullscreen]`)) return giveUp(parent)
+  if (!src || !URL.canParse(src, url) || frame.closest(`${nonArticle},dialog,[allowfullscreen]`)) return fallback
   const source = new URL(src, url)
-  if (/\b(player|video|login|sign[- ]?in|checkout|payment|captcha)\b/i.test(source.hostname + source.pathname)) return giveUp(parent)
-  if (remote ? !frame.closest('main,article,[role="main"]') : markup === null) return giveUp(parent)
-  if (!document.title.trim() || frame.getAttribute('title')?.trim() !== document.title.trim()) return giveUp(parent)
+  if (/\b(player|video|login|sign[- ]?in|checkout|payment|captcha)\b/i.test(source.hostname + source.pathname)) return fallback
+  if (remote ? !frame.closest('main,article,[role="main"]') : markup === null) return fallback
+  if (!document.title.trim() || frame.getAttribute('title')?.trim() !== document.title.trim()) return fallback
 
   for (const other of frames) if (other !== frame) other.remove()
   body.querySelectorAll(nonArticle).forEach(node => node.remove())
   if (body.textContent?.replace(document.title, '').trim() || body.querySelector('p') || hasOuterMedia(document)) return parent
 
+  // A recognized document shell keeps its failure path even when a source notice is present.
   const shell = { kind: 'shell' } as const
-  if (!markup?.trim()) return giveUp(shell)
+  if (!markup?.trim()) return shell
   const child = parseHTML(/<html\b/i.test(markup) ? markup : `<html><body>${markup}</body></html>`).document
-  if (child.querySelector('input[type="password"],input[autocomplete^="cc-"]')) return giveUp(shell)
+  if (child.querySelector('input[type="password"],input[autocomplete^="cc-"]')) return shell
   child.querySelectorAll(`iframe,nav,form,template,noscript,dialog,[role="toolbar"],${hidden}`).forEach(node => node.remove())
   const root = child.querySelector('article,main,[role="main"]') || child.querySelector('body')
-  if (!root) return giveUp(shell)
+  if (!root) return shell
   let base: URL
   try {
     publicTarget(source)
     const href = remote ? child.querySelector('base[href]')?.getAttribute('href') : frame.getAttribute('data-slax-frame-base')
     base = href ? publicTarget(new URL(href, source)) : source
   } catch {
-    return giveUp(shell)
+    return shell
   }
 
   for (const image of root.querySelectorAll('img')) {
@@ -127,7 +127,7 @@ export function prepareArticleFrame(content: string, url: string, remote: boolea
   const prose = div.cloneNode(true) as Element
   prose.querySelectorAll('a').forEach(node => node.remove())
   const paragraphs = [...prose.querySelectorAll('p')].map(p => p.textContent?.replace(/\s+/g, ' ').trim() || '')
-  if (paragraphs.filter(text => text.length >= 20).length < 2 || paragraphs.join('').length < MIN_FRAME_PROSE) return giveUp(shell)
+  if (paragraphs.filter(text => text.length >= 20).length < 2 || paragraphs.join('').length < MIN_FRAME_PROSE) return shell
 
   frame.replaceWith(div)
   return { kind: 'article', content: document.documentElement.outerHTML } as const
