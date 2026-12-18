@@ -1,96 +1,79 @@
 <template>
-  <section v-if="available" class="reading-heatmap" :class="{ expanded }" :aria-label="t('component.reading_heatmap.title')">
-    <h2 class="heatmap-heading">
-      <button class="heatmap-disclosure" type="button" :aria-expanded="expanded" :aria-controls="expanded ? calendarId : undefined" @click="toggle">
-        <span class="heatmap-disclosure-icon" aria-hidden="true"></span>
-        <span class="heatmap-disclosure-label">{{ t('component.reading_heatmap.title') }}</span>
-        <span class="heatmap-chevron" :class="expanded ? 'down' : 'right'" aria-hidden="true"></span>
-      </button>
-    </h2>
-    <Transition name="heatmap-panel">
-      <div v-if="expanded" :id="calendarId" class="heatmap-panel">
-        <div class="heatmap-panel-body">
-          <div ref="toolbar" class="heatmap-toolbar" @focusout="onToolbarFocusOut" @keydown.esc="onPickerEscape">
-            <button
-              ref="pickerTrigger"
-              class="heatmap-period"
-              type="button"
-              :aria-expanded="pickerOpen"
-              :aria-controls="pickerOpen ? pickerId : undefined"
-              @click="togglePicker"
-            >
-              <span class="heatmap-period-label">{{ monthTitle }}</span>
-              <span class="heatmap-chevron" :class="pickerOpen ? 'up' : 'down'" aria-hidden="true"></span>
-            </button>
-            <Transition name="heatmap-popover">
-              <div v-if="pickerOpen" :id="pickerId" class="heatmap-picker" :aria-label="t('component.reading_heatmap.choose_month')" role="group">
-                <div class="heatmap-year-navigation">
-                  <span class="heatmap-picker-year" aria-live="polite">{{ pickerYear }}</span>
-                  <button class="heatmap-step" type="button" :aria-label="t('component.reading_heatmap.previous_year')" @click="moveYear(-1)">
-                    <span class="heatmap-chevron left" aria-hidden="true"></span>
-                  </button>
-                  <button
-                    class="heatmap-step"
-                    type="button"
-                    :aria-label="t('component.reading_heatmap.next_year')"
-                    :disabled="pickerYear >= today.getFullYear()"
-                    @click="moveYear(1)"
-                  >
-                    <span class="heatmap-chevron right" aria-hidden="true"></span>
-                  </button>
-                </div>
-                <div v-if="yearFailed" class="heatmap-feedback">
-                  <p role="status">{{ t('component.reading_heatmap.error') }}</p>
-                  <button class="heatmap-text-action" type="button" @click="retryYear">{{ t('component.reading_heatmap.retry') }}</button>
-                </div>
-                <p v-else-if="!yearCounts" class="heatmap-message" role="status">
-                  {{ t('component.reading_heatmap.loading') }}
-                </p>
-                <div v-else class="heatmap-months">
-                  <button
-                    v-for="(count, month) in yearCounts"
-                    :key="month"
-                    class="heatmap-cell"
-                    type="button"
-                    :data-level="monthLevel(count)"
-                    :aria-label="
-                      t('component.reading_heatmap.month_count', {
-                        month: monthNames[month],
-                        count
-                      })
-                    "
-                    :aria-pressed="pickerYear === selected.getFullYear() && month === selected.getMonth()"
-                    :aria-current="pickerYear === today.getFullYear() && month === today.getMonth() ? 'date' : undefined"
-                    :disabled="pickerYear === today.getFullYear() && month > today.getMonth()"
-                    @click="pickMonth(month)"
-                  >
-                    {{ monthNames[month] }}
-                  </button>
-                </div>
-              </div>
-            </Transition>
-          </div>
-          <Transition name="heatmap-calendar">
-            <div :key="`${selected.getFullYear()}-${selected.getMonth()}-${monthAttempt}`">
-              <ReadingHeatmapDays
-                :year="selected.getFullYear()"
-                :month="selected.getMonth()"
-                :today="today"
-                @select="trackClick('day_cell')"
-                @retry="retryMonth"
+  <section v-if="available" class="reading-heatmap" :aria-label="t('component.reading_heatmap.title')">
+    <div class="heatmap-body">
+      <div ref="toolbar" class="heatmap-toolbar" @focusout="onToolbarFocusOut" @keydown.esc="onPickerEscape">
+        <button
+          ref="pickerTrigger"
+          class="heatmap-period"
+          type="button"
+          :aria-expanded="pickerOpen"
+          :aria-controls="pickerOpen ? pickerId : undefined"
+          @click="togglePicker"
+        >
+          <span class="heatmap-period-label">{{ monthTitle }}</span>
+        </button>
+        <button class="heatmap-close" type="button" @click="close">{{ t('component.reading_heatmap.close') }}</button>
+        <Transition name="heatmap-popover">
+          <div v-if="pickerOpen" :id="pickerId" class="heatmap-picker" :aria-label="t('component.reading_heatmap.choose_month')" role="group">
+            <div class="heatmap-year-navigation">
+              <span class="heatmap-picker-year" aria-live="polite">{{ pickerYear }}</span>
+              <button class="heatmap-step" type="button" :aria-label="t('component.reading_heatmap.previous_year')" @click="moveYear(-1)">
+                <span class="heatmap-chevron left" aria-hidden="true"></span>
+              </button>
+              <button
+                class="heatmap-step"
+                type="button"
+                :aria-label="t('component.reading_heatmap.next_year')"
+                :disabled="pickerYear >= today.getFullYear()"
+                @click="moveYear(1)"
               >
-                <template v-if="!currentMonth" #action>
-                  <button class="heatmap-text-action" type="button" @click="goToCurrentMonth">{{ t('component.reading_heatmap.current_month') }}</button>
-                </template>
-              </ReadingHeatmapDays>
+                <span class="heatmap-chevron right" aria-hidden="true"></span>
+              </button>
             </div>
-          </Transition>
-        </div>
+            <div v-if="yearFailed" class="heatmap-feedback">
+              <p role="status">{{ t('component.reading_heatmap.error') }}</p>
+              <button class="heatmap-text-action" type="button" @click="retryYear">{{ t('component.reading_heatmap.retry') }}</button>
+            </div>
+            <p v-else-if="!yearCounts" class="heatmap-message" role="status">
+              {{ t('component.reading_heatmap.loading') }}
+            </p>
+            <div v-else class="heatmap-months">
+              <button
+                v-for="(count, month) in yearCounts"
+                :key="month"
+                class="heatmap-cell heatmap-month"
+                type="button"
+                :aria-label="t('component.reading_heatmap.month_count', { month: monthLabels[month], count })"
+                :aria-pressed="pickerYear === selected.getFullYear() && month === selected.getMonth()"
+                :aria-current="pickerYear === today.getFullYear() && month === today.getMonth() ? 'date' : undefined"
+                :disabled="isFutureMonth(month)"
+                @click="pickMonth(month)"
+              >
+                <span>{{ monthNames[month] }}</span>
+                <span v-if="!isFutureMonth(month)" class="heatmap-month-count">{{ t('component.reading_heatmap.picker_count', { count }) }}</span>
+              </button>
+            </div>
+          </div>
+        </Transition>
       </div>
-    </Transition>
+      <Transition name="heatmap-calendar">
+        <div :key="`${selected.getFullYear()}-${selected.getMonth()}-${monthAttempt}`">
+          <ReadingHeatmapDays
+            :year="selected.getFullYear()"
+            :month="selected.getMonth()"
+            :today="today"
+            @select="trackClick('day_cell')"
+            @retry="retryMonth"
+          >
+            <template v-if="!currentMonth" #action>
+              <button class="heatmap-text-action" type="button" @click="goToCurrentMonth">{{ t('component.reading_heatmap.current_month') }}</button>
+            </template>
+          </ReadingHeatmapDays>
+        </div>
+      </Transition>
+    </div>
   </section>
 </template>
-
 <script setup lang="ts">
 import ReadingHeatmapDays from '~/components/BookmarkList/ReadingHeatmapDays.vue'
 
@@ -99,6 +82,7 @@ import { eventLog } from '~/utils/analytics'
 import { onClickOutside, useEventListener } from '@vueuse/core'
 import { useReadingHeatmapAvailability, useReadingHeatmapYear } from '~/composables/bookmark/useReadingHeatmap'
 
+const emit = defineEmits<{ close: [] }>()
 const { t, locale } = useI18n()
 const available = useReadingHeatmapAvailability()
 const readYear = useReadingHeatmapYear()
@@ -111,14 +95,12 @@ const today = shallowRef(localToday())
 const thisMonth = computed(() => new Date(today.value.getFullYear(), today.value.getMonth(), 1))
 const selected = ref(thisMonth.value)
 const currentMonth = computed(() => selected.value.getTime() === thisMonth.value.getTime())
-const expanded = ref(true)
 const pickerOpen = ref(false)
 const pickerYear = ref(today.value.getFullYear())
 const yearCounts = shallowRef<number[]>()
 const yearFailed = ref(false)
 const yearAttempt = ref(0)
 const monthAttempt = ref(0)
-const calendarId = useId()
 const pickerId = useId()
 const toolbar = ref<HTMLElement>()
 const pickerTrigger = ref<HTMLButtonElement>()
@@ -154,7 +136,11 @@ const monthNames = computed(() => {
   })
   return Array.from({ length: 12 }, (_, month) => format.format(Date.UTC(2024, month, 1)))
 })
-const monthLevel = (count: number) => (count === 0 ? 0 : count < 10 ? 1 : count < 20 ? 2 : count < 50 ? 3 : 4)
+const monthLabels = computed(() => {
+  const format = new Intl.DateTimeFormat(locale.value, { month: 'long', timeZone: 'UTC' })
+  return Array.from({ length: 12 }, (_, month) => format.format(Date.UTC(2024, month, 1)))
+})
+const isFutureMonth = (month: number) => pickerYear.value === today.value.getFullYear() && month > today.value.getMonth()
 
 const trackClick = (control: string) => {
   eventLog({
@@ -183,10 +169,10 @@ const onPickerEscape = (event: KeyboardEvent) => {
   closePicker(true)
 }
 
-const toggle = () => {
-  expanded.value = !expanded.value
+const close = () => {
   closePicker()
-  trackClick(expanded.value ? 'expand_button' : 'collapse_button')
+  trackClick('hide_button')
+  emit('close')
 }
 
 const goToCurrentMonth = () => {
@@ -251,27 +237,13 @@ watch([pickerOpen, pickerYear, yearAttempt], async ([open, year], _, onCleanup) 
 <style scoped>
 .reading-heatmap {
   --slax-heatmap-gutter: 16px;
-  --slax-heatmap-disclosure-duration: var(--slax-dur-normal);
   margin: 0 var(--slax-heatmap-gutter) 24px;
   border-radius: var(--slax-radius-sm);
-  outline: 1px solid transparent;
+  outline: 1px solid var(--slax-border);
   outline-offset: -1px;
+  background-color: var(--slax-surface-solid);
   color: var(--slax-text);
   font-size: var(--slax-fs-aux);
-}
-
-.reading-heatmap.expanded {
-  background-color: var(--slax-surface-solid);
-  outline-color: var(--slax-border);
-}
-
-.reading-heatmap:has(.heatmap-disclosure:hover) {
-  background-color: color-mix(in srgb, var(--slax-surface-solid), var(--slax-accent) 3%);
-}
-
-.heatmap-heading {
-  margin: 0;
-  font: inherit;
 }
 
 .reading-heatmap :deep(button) {
@@ -294,41 +266,14 @@ watch([pickerOpen, pickerYear, yearAttempt], async ([open, year], _, onCleanup) 
   cursor: default;
 }
 
-.reading-heatmap :is(.heatmap-disclosure, .heatmap-step, .heatmap-period) {
+.reading-heatmap :is(.heatmap-step, .heatmap-period, .heatmap-close) {
   border-radius: var(--slax-radius-sm);
 }
 
-.reading-heatmap :is(.heatmap-step, .heatmap-period):not(:disabled):hover,
+.reading-heatmap :is(.heatmap-step, .heatmap-period, .heatmap-close):not(:disabled):hover,
 .reading-heatmap .heatmap-period[aria-expanded='true'] {
   background: var(--slax-accent-bg);
   color: var(--slax-text);
-}
-
-.reading-heatmap .heatmap-disclosure {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  width: 100%;
-  min-height: 38px;
-  padding: 0 14px;
-  color: var(--slax-text-muted);
-  font-size: var(--slax-fs-meta);
-  line-height: normal;
-}
-
-.reading-heatmap .heatmap-disclosure:hover {
-  color: var(--slax-text);
-}
-
-.heatmap-disclosure-icon {
-  --at-apply: 'i-solar:calendar-linear';
-  flex: none;
-  width: 18px;
-  height: 18px;
-}
-
-.heatmap-disclosure-label {
-  margin-inline-end: auto;
 }
 
 .heatmap-year-navigation {
@@ -353,17 +298,42 @@ watch([pickerOpen, pickerYear, yearAttempt], async ([open, year], _, onCleanup) 
 }
 
 .heatmap-period {
-  gap: 8px;
-  max-width: 100%;
-  padding: 0 7px 0 6px;
+  flex: 1 1 auto;
+  justify-content: flex-start;
+  min-width: 0;
+  max-width: max-content;
+  padding: 0 6px;
+}
+
+.reading-heatmap .heatmap-close {
+  flex: none;
+  min-height: 24px;
+  margin-inline-start: auto;
+  padding: 3px 6px;
+  color: var(--slax-text-light);
+  font-size: var(--slax-fs-tag);
+  opacity: 0;
+}
+
+/* Keep the close control out of sight until the reader engages with the calendar; it keeps its space so the header does not shift. */
+.reading-heatmap:is(:hover, :focus-within) .heatmap-close {
+  opacity: 1;
+}
+
+@media (hover: none) {
+  .reading-heatmap .heatmap-close {
+    opacity: 1;
+  }
 }
 
 .heatmap-period-label {
   color: var(--slax-text);
-  font-size: var(--slax-fs-meta);
+  overflow: hidden;
+  font-size: var(--slax-fs-body);
   font-weight: 600;
   font-variant-numeric: tabular-nums;
   line-height: 1.25;
+  text-overflow: ellipsis;
   white-space: nowrap;
 }
 
@@ -376,8 +346,6 @@ watch([pickerOpen, pickerYear, yearAttempt], async ([open, year], _, onCleanup) 
   border-width: 0 1.5px 1.5px 0;
 }
 
-.heatmap-chevron.down { transform: translateY(-1px) rotate(45deg); }
-.heatmap-chevron.up { transform: translateY(1px) rotate(225deg); }
 .heatmap-chevron.left { transform: translateX(1px) rotate(135deg); }
 .heatmap-chevron.right { transform: translateX(-1px) rotate(-45deg); }
 
@@ -385,8 +353,8 @@ watch([pickerOpen, pickerYear, yearAttempt], async ([open, year], _, onCleanup) 
   position: relative;
   display: flex;
   align-items: center;
+  gap: 8px;
   min-height: 32px;
-  margin-block-end: 8px;
 }
 
 .heatmap-picker {
@@ -415,8 +383,16 @@ watch([pickerOpen, pickerYear, yearAttempt], async ([open, year], _, onCleanup) 
 }
 
 .heatmap-months button {
-  min-height: 32px;
-  padding: 2px;
+  display: grid;
+  justify-items: center;
+  gap: 1px;
+  min-height: 40px;
+  padding: 4px 2px;
+}
+
+.heatmap-month-count {
+  color: var(--slax-text-muted);
+  font-size: var(--slax-fs-tag);
 }
 
 .reading-heatmap :deep(.heatmap-cell) {
@@ -424,12 +400,16 @@ watch([pickerOpen, pickerYear, yearAttempt], async ([open, year], _, onCleanup) 
   border-radius: calc(var(--slax-radius-sm) * 0.6);
   outline: 1px solid transparent;
   outline-offset: 1px;
-  background: var(--slax-heatmap-fill-0);
+  background: transparent;
   color: var(--slax-text);
   font-variant-numeric: tabular-nums;
 }
 
-.reading-heatmap :deep(.heatmap-cell[data-level='0']) { color: var(--slax-text-muted); }
+.reading-heatmap :deep(.heatmap-cell[data-level='0']) { color: var(--slax-text-light); }
+.reading-heatmap :deep(.heatmap-cell[data-level='0'][aria-current='date']) {
+  box-shadow: inset 0 0 0 1.5px var(--slax-accent);
+  color: var(--slax-accent);
+}
 .reading-heatmap :deep(.heatmap-cell[data-level='1']) { background: var(--slax-heatmap-fill-1); }
 .reading-heatmap :deep(.heatmap-cell[data-level='2']) { background: var(--slax-heatmap-fill-2); }
 .reading-heatmap :deep(.heatmap-cell[data-level='3']) { background: var(--slax-heatmap-fill-3); }
@@ -481,20 +461,8 @@ watch([pickerOpen, pickerYear, yearAttempt], async ([open, year], _, onCleanup) 
   margin: 0;
 }
 
-.heatmap-panel {
-  display: grid;
-  grid-template-rows: 1fr;
-}
-
-.heatmap-panel-body {
-  min-height: 0;
-  padding-inline: 8px;
-}
-
-.heatmap-panel-body::after {
-  content: '';
-  display: block;
-  height: 12px;
+.heatmap-body {
+  padding: 10px 8px 12px;
 }
 
 .heatmap-calendar-leave-active {
@@ -505,7 +473,6 @@ watch([pickerOpen, pickerYear, yearAttempt], async ([open, year], _, onCleanup) 
 <style>
 .reading-heatmap {
   --slax-heatmap-fill-accent: var(--slax-accent);
-  --slax-heatmap-fill-0: color-mix(in srgb, var(--slax-surface-solid), var(--slax-text-muted) 7%);
   --slax-heatmap-fill-1: color-mix(in srgb, var(--slax-surface-solid), var(--slax-heatmap-fill-accent) 18%);
   --slax-heatmap-fill-2: color-mix(in srgb, var(--slax-surface-solid), var(--slax-heatmap-fill-accent) 33%);
   --slax-heatmap-fill-3: color-mix(in srgb, var(--slax-surface-solid), var(--slax-heatmap-fill-accent) 50%);
@@ -518,12 +485,6 @@ html:is([data-slax-theme='dark'], [data-slax-theme='eink']) .reading-heatmap {
 
 /* The document theme selector must stay outside Vue's scoped compilation. */
 @media (prefers-reduced-motion: no-preference) {
-  html:not([data-slax-theme='eink']) .reading-heatmap {
-    transition:
-      background-color var(--slax-heatmap-disclosure-duration) ease-in-out,
-      outline-color var(--slax-heatmap-disclosure-duration) ease-in-out;
-  }
-
   html:not([data-slax-theme='eink']) .reading-heatmap:is(.heatmap-visibility-enter-active, .heatmap-visibility-leave-active) {
     overflow: hidden;
     transition:
@@ -538,30 +499,6 @@ html:is([data-slax-theme='dark'], [data-slax-theme='eink']) .reading-heatmap {
   html:not([data-slax-theme='eink']) .reading-heatmap:is(.heatmap-visibility-enter-from, .heatmap-visibility-leave-to) {
     opacity: 0;
     transform: translateY(-10px);
-  }
-
-  html:not([data-slax-theme='eink']) .reading-heatmap :is(.heatmap-panel-enter-active, .heatmap-panel-leave-active) {
-    overflow: hidden;
-    transition:
-      grid-template-rows var(--slax-heatmap-disclosure-duration) ease-in-out,
-      opacity var(--slax-heatmap-disclosure-duration) ease-in-out;
-  }
-
-  html:not([data-slax-theme='eink']) .reading-heatmap :is(.heatmap-panel-enter-active, .heatmap-panel-leave-active) > .heatmap-panel-body {
-    transition: transform var(--slax-heatmap-disclosure-duration) ease-in-out;
-  }
-
-  html:not([data-slax-theme='eink']) .reading-heatmap :is(.heatmap-panel-enter-from, .heatmap-panel-leave-to) {
-    grid-template-rows: 0fr;
-    opacity: 0;
-  }
-
-  html:not([data-slax-theme='eink']) .reading-heatmap :is(.heatmap-panel-enter-from, .heatmap-panel-leave-to) > .heatmap-panel-body {
-    transform: translateY(-14px);
-  }
-
-  html:not([data-slax-theme='eink']) .reading-heatmap .heatmap-disclosure .heatmap-chevron {
-    transition: transform var(--slax-heatmap-disclosure-duration) ease-in-out;
   }
 
   html:not([data-slax-theme='eink']) .reading-heatmap :is(.heatmap-popover-enter-active, .heatmap-popover-leave-active) {
@@ -586,17 +523,6 @@ html:is([data-slax-theme='dark'], [data-slax-theme='eink']) .reading-heatmap {
     transform: translateX(4px);
   }
 
-  html:not([data-slax-theme='eink']) .reading-heatmap .heatmap-readout-enter-active {
-    transition:
-      opacity var(--slax-dur-fast) ease,
-      transform var(--slax-dur-fast) ease-out;
-  }
-
-  html:not([data-slax-theme='eink']) .reading-heatmap .heatmap-readout-enter-from {
-    opacity: 0;
-    transform: translateY(3px);
-  }
-
   html:not([data-slax-theme='eink']) .reading-heatmap button {
     transition:
       background-color var(--slax-dur-fast) ease,
@@ -605,7 +531,7 @@ html:is([data-slax-theme='dark'], [data-slax-theme='eink']) .reading-heatmap {
 }
 
 .reading-heatmap.heatmap-visibility-leave-active,
-.reading-heatmap :is(.heatmap-panel-leave-active, .heatmap-popover-leave-active) {
+.reading-heatmap .heatmap-popover-leave-active {
   pointer-events: none;
 }
 </style>

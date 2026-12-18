@@ -335,8 +335,14 @@
       "choose_month": "选择月份",
       "previous_year": "上一年",
       "next_year": "下一年",
-      "day_count": "{date}归档 {count} 篇",
-      "month_count": "{month}归档 {count} 篇"
+      "day_count": "{day} 日读完 {count} 篇",
+      "month_count": "{month}读完 {count} 篇",
+      "month_total": "读完 {count} 篇",
+      "picker_count": "{count} 篇",
+      "empty_month": "读完一篇，今天就会亮起来",
+      "close": "关闭",
+      "closed": "已关闭阅读日历，可在设置中重新打开",
+      "go_settings": "去设置"
     },
     "add_url_top_modal": {
       "add_url": {

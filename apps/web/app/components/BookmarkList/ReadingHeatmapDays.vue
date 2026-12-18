@@ -1,4 +1,5 @@
 <template>
+  <p class="heatmap-subtitle" role="status">{{ subtitle }}</p>
   <div v-if="error" class="heatmap-feedback">
     <p role="status">{{ t('component.reading_heatmap.error') }}</p>
     <button class="heatmap-text-action" type="button" @click="emit('retry')">
@@ -7,7 +8,7 @@
   </div>
   <template v-else>
     <div class="heatmap-weeks" aria-hidden="true">
-      <span v-for="weekday in weekdays" :key="weekday">{{ weekday }}</span>
+      <span v-for="(weekday, index) in weekdays" :key="index">{{ weekday }}</span>
     </div>
     <div
       class="heatmap-days"
@@ -34,12 +35,7 @@
       </template>
     </div>
   </template>
-  <div v-if="(selected !== null && !isLoading && !error) || $slots.action" class="heatmap-summary">
-    <Transition name="heatmap-readout" appear>
-      <p v-if="selected !== null && !isLoading && !error" class="heatmap-selection" role="status">
-        {{ dayLabel(selected, counts[selected - 1]!) }}
-      </p>
-    </Transition>
+  <div v-if="$slots.action" class="heatmap-summary">
     <slot name="action" />
   </div>
 </template>
@@ -58,25 +54,30 @@ const { counts, isLoading, error } = useReadingHeatmapMonth(props.year, props.mo
 const selected = ref<number | null>(null)
 const leading = (new Date(props.year, props.month, 1).getDay() + 6) % 7
 const weekdays = computed(() => {
-  const format = new Intl.DateTimeFormat(locale.value, {
-    weekday: locale.value === 'zh' ? 'narrow' : 'short',
-    timeZone: 'UTC'
-  })
+  const format = new Intl.DateTimeFormat(locale.value, { weekday: 'narrow', timeZone: 'UTC' })
   return Array.from({ length: 7 }, (_, index) => format.format(Date.UTC(2024, 0, index + 1)))
 })
 
 const dayDate = (day: number) => new Date(props.year, props.month, day)
 const isToday = (day: number) => dayDate(day).getTime() === props.today.getTime()
 const isFuture = (day: number) => dayDate(day) > props.today
+const isCurrentMonth = computed(() => props.year === props.today.getFullYear() && props.month === props.today.getMonth())
 const dayFormatter = computed(() => new Intl.DateTimeFormat(locale.value, { month: 'short', day: 'numeric' }))
 const dayLabel = (day: number, count: number) =>
-  t('component.reading_heatmap.day_count', { date: dayFormatter.value.format(dayDate(day)), count })
+  t('component.reading_heatmap.day_count', { date: dayFormatter.value.format(dayDate(day)), day, count })
+const subtitle = computed(() => {
+  if (isLoading.value || error.value) return ''
+  if (selected.value !== null) return dayLabel(selected.value, counts.value[selected.value - 1]!)
+
+  const total = counts.value.reduce((sum, count) => sum + count, 0)
+  if (total === 0 && isCurrentMonth.value) return t('component.reading_heatmap.empty_month')
+  return t('component.reading_heatmap.month_total', { count: total })
+})
 const selectDay = (day: number) => {
-  selected.value = day
+  selected.value = selected.value === day ? null : day
   emit('select')
 }
 </script>
-
 <style scoped>
 .heatmap-weeks,
 .heatmap-days {
@@ -85,11 +86,25 @@ const selectDay = (day: number) => {
   gap: 4px;
 }
 
+.heatmap-subtitle {
+  min-height: 1.35em;
+  margin: 2px 0 14px;
+  padding-inline: 6px;
+  overflow: hidden;
+  color: var(--slax-text-muted);
+  font-size: var(--slax-fs-aux);
+  line-height: 1.35;
+  font-variant-numeric: tabular-nums;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .heatmap-weeks {
-  margin-block-end: 4px;
+  margin-block-end: 6px;
   color: var(--slax-text-muted);
   text-align: center;
   font-size: var(--slax-fs-tag);
+  font-weight: 600;
   line-height: 16px;
   white-space: nowrap;
 }
@@ -119,12 +134,5 @@ const selectDay = (day: number) => {
 
 .heatmap-summary :slotted(button) {
   margin-inline-start: auto;
-}
-
-.heatmap-selection {
-  margin: 0;
-  font-size: var(--slax-fs-tag);
-  line-height: 1.35;
-  font-variant-numeric: tabular-nums;
 }
 </style>

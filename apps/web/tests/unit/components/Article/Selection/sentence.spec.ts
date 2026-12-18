@@ -85,6 +85,56 @@ describe('sentenceRangeAt and unionRange', () => {
   })
 })
 
+describe('sentences follow the rendered text', () => {
+  // Shape of a hard-wrapped page (paulgraham.com/simply.html as stored in a Slax snapshot).
+  const html = '<p><span>March 2021<br><br>I try to write using ordinary words and simple sentences.<br><br>That kind of writing is easier to read, and the easier something\nis to read, the more deeply readers will engage with it. The less\nenergy they expend on your prose, the more they\'ll have left for\nyour ideas.</span></p>'
+  const at = (root: HTMLElement, needle: string) => {
+    const t = root.querySelector('span')!.childNodes
+    for (const n of t) if (n.nodeType === Node.TEXT_NODE && n.textContent!.includes(needle)) return sentenceRangeAt(n, n.textContent!.indexOf(needle), root, getTextNodes)!.toString()
+    throw new Error('not found')
+  }
+
+  it('treats source line breaks in collapsible whitespace as spaces', () => {
+    const root = mount(html)
+    expect(at(root, 'easier something')).toBe('That kind of writing is easier to read, and the easier something\nis to read, the more deeply readers will engage with it.')
+    expect(at(root, 'energy')).toBe('The less\nenergy they expend on your prose, the more they\'ll have left for\nyour ideas.')
+  })
+
+  it('treats <br><br> as a paragraph break even without terminal punctuation', () => {
+    const root = mount(html)
+    expect(at(root, 'March')).toBe('March 2021')
+    expect(at(root, 'ordinary')).toBe('I try to write using ordinary words and simple sentences.')
+  })
+
+  it('collapses whitespace runs and maps the context back to rendered text', () => {
+    const root = mount('<p>One   two\n\n  three four. Next.</p>')
+    const r = rangeOf(root, 'three', 'three')
+    expect(sentenceContextOf(r, root, getTextNodes)).toEqual({ before: 'One two ', after: ' four.' })
+  })
+
+  it('continues a sentence across a preserved line break but splits at a blank line', () => {
+    // Shape of the same page after the reader marks a hard-wrapped <p> as white-space: pre-line.
+    const root = mount('<p style="white-space: pre-line">That kind of writing is easier to read, and the easier something\nis to read, the more deeply readers will engage with it. The less\nenergy they expend.\n\nNext paragraph</p>')
+    const t = root.querySelector('p')!.firstChild!
+    const at = (needle: string) => sentenceRangeAt(t, t.textContent!.indexOf(needle), root, getTextNodes)!.toString()
+    expect(at('easier something')).toBe('That kind of writing is easier to read, and the easier something\nis to read, the more deeply readers will engage with it.')
+    expect(at('energy')).toBe('The less\nenergy they expend.')
+    expect(at('Next')).toBe('Next paragraph')
+  })
+
+  it('continues a sentence across a single <br>', () => {
+    const root = mount('<p>A line wrapped<br>by hand ends here. Then more.</p>')
+    const p = root.querySelector('p')!
+    expect(sentenceRangeAt(p.firstChild!, 2, root, getTextNodes)!.toString()).toBe('A line wrappedby hand ends here.')
+  })
+
+  it('splits at nested block boundaries', () => {
+    const root = mount('<p>Lead in<span style="display:block">Block body</span>tail</p>')
+    const p = root.querySelector('p')!
+    expect(sentenceRangeAt(p.firstChild!, 1, root, getTextNodes)!.toString()).toBe('Lead in')
+  })
+})
+
 describe('hasMultipleWords', () => {
   it('distinguishes one word from several', () => {
     expect(hasMultipleWords('Headlines')).toBe(false)

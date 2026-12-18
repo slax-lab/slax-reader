@@ -144,7 +144,6 @@ export async function defuddleParse(url: string, document: Document) {
 
   const doc = getDocument(`<html><body>${result.content}</body></html>` || '')
   const text = doc.body?.textContent?.replaceAll('\n', '\\n') || ''
-  console.log(text)
 
   return {
     title: result.title,

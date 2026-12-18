@@ -2,6 +2,8 @@ import { createMockMediaSnapshots } from '@test/helpers/mockFactory'
 import { afterEach, describe, expect, test, vi } from 'vitest'
 import { parseHTML } from 'linkedom'
 import { CrawlService } from '@/domain/crawl'
+import { ContentParser } from '@/utils/parser'
+import { prepareArticleFrame } from '@/utils/parserUtils/processArticleFrame'
 import { SocialMediaApi } from '@/infra/external/socialMedia'
 import { createMockCtx } from '@test/helpers/mockFactory'
 import { MultiLangError } from '@/utils/multiLangError'
@@ -92,6 +94,137 @@ describe('regular page parsing', () => {
     )
     expect(result.textContent).toContain(text)
     expect(updateBookmark).toHaveBeenCalledWith(42, expect.objectContaining({ status: 'success' }))
+  })
+})
+
+describe('primary document frames', () => {
+  const url = 'https://example.org/share/essay#chapter'
+  const first = 'Opening paragraph: this document is displayed inside a dedicated full-page viewer.'
+  const last = 'Closing paragraph: the stored article must still be readable without the original viewer.'
+  const prose = `<h2>Chapter</h2><p>${first}</p><p>${last} <a href="notes">Notes</a></p><img src="./diagram.png">`
+  const viewer = (frame: string) => `<html><head><title>Essay</title></head><body><header>Read-only</header><main>${frame}</main></body></html>`
+  const child = `<article>${prose}<script>viewer()</script><button>Save</button><form>private</form><iframe src="${url}"></iframe></article>`
+  const embed = `<iframe title="Essay" src="https://doc.example.org/app/editor" data-slax-frame-base="https://doc.example.org/assets/" data-slax-frame-html='${child}'></iframe>`
+
+  test('both parsers receive the same static child and keep the outer identity', async () => {
+    const prepared = prepareArticleFrame(viewer(embed), url, false)
+    if (prepared?.kind !== 'article') throw Error('Missing frame article')
+    expect(prepared.content).not.toMatch(/iframe|data-slax-frame|viewer\(\)|private|Read-only|Save/)
+    const results = await ContentParser.parseCandidates({ url: new URL(url), content: prepared.content })
+    expect(results).toHaveLength(2)
+    for (const { parseRes } of results) {
+      expect(parseRes?.title).toBe('Essay')
+      expect(parseRes?.textContent).toContain(first)
+      expect(parseRes?.textContent).toContain(last)
+      expect(parseRes?.contentDocument.querySelector('img')?.getAttribute('src')).toBe('https://doc.example.org/assets/diagram.png')
+      expect(parseRes?.contentDocument.querySelector('a')?.getAttribute('href')).toBe('https://doc.example.org/assets/notes')
+    }
+  })
+
+  test.each([embed, `<iframe title="Essay" src="/docs/page" srcdoc='${child}'></iframe>`, `<iframe title="Essay" src="/docs/page">${child}</iframe>`])(
+    'publishes matching HTML and text once, without a live embed %#',
+    async frame => {
+      const { service, putIfKeyExists } = createService()
+      const result = await service.parseAndSaveContent(createMockCtx(), { url, content: viewer(frame) }, 42, 'bookmark-uuid', frame === embed ? undefined : 'retry')
+      expect(result.qualityReview.score).toBeGreaterThan(0)
+      expect(putIfKeyExists).toHaveBeenCalledTimes(2)
+      expect(putIfKeyExists).toHaveBeenCalledWith(expect.stringMatching(/body\.txt$/), expect.stringContaining(last))
+      const html = putIfKeyExists.mock.calls[1][1]
+      expect(html).toContain(first)
+      expect(html).toContain(frame === embed ? 'https://doc.example.org/assets/notes' : 'https://example.org/docs/notes')
+      expect(html).not.toMatch(/iframe|data-slax-frame|viewer\(\)|private/)
+    }
+  )
+
+  test.each(['', '<p>Read-only</p>', `<iframe src="${url}">${prose}</iframe>`, `<a href="/toc">${prose}</a>`])(
+    'rejects unresolved viewer content before writing %#',
+    async html => {
+      const { service, putIfKeyExists, updateBookmark } = createService()
+      const content = viewer(`<iframe title="Essay" src="/docs/page" data-slax-frame-html='${html}'></iframe>`)
+      await expect(service.parseAndSaveContent(createMockCtx(), { url, content }, 42, 'bookmark-uuid')).rejects.toThrow('Missing primary frame article')
+      expect(putIfKeyExists).not.toHaveBeenCalled()
+      expect(updateBookmark).not.toHaveBeenCalled()
+    }
+  )
+
+  test.each(['<p>Short note</p>', '<img src="/photo">', '<video src="/clip"></video>', '<iframe src="/other"></iframe>'])(
+    'does not replace the parent article or choose between siblings: %s',
+    body => {
+      expect(prepareArticleFrame(viewer(`${body}<iframe title="Essay" src="/docs/page"></iframe>`), url, true)).toBeUndefined()
+    }
+  )
+  test.each(['hidden', 'style="display: none"', 'allowfullscreen'])('does not promote an incidental frame: %s', attribute => {
+    expect(prepareArticleFrame(viewer(`<iframe ${attribute} title="Essay" src="/docs/page"></iframe>`), url, true)).toBeUndefined()
+  })
+
+  test('does not reclassify a frame the live collector skipped', () => {
+    const hidden = viewer(`<style>iframe { opacity:0 }</style><iframe title="Essay" src="/docs/page" srcdoc='${child}'></iframe>`)
+    expect(prepareArticleFrame(hidden, url, false)).toBeUndefined()
+    expect(prepareArticleFrame(viewer('<iframe title="Essay" src="/docs/page"></iframe>'), url, false)).toBeUndefined()
+  })
+
+  test('browser recovery cannot substitute a longer auxiliary frame for parent prose', async () => {
+    const { service, putIfKeyExists } = createService()
+    const content = viewer(`<p>Parent article is the content to save.</p><iframe title="Widget" src="/tool">${child}</iframe>`)
+    const result = await service.parseAndSaveContent(createMockCtx(), { url, content }, 42, 'bookmark-uuid', 'retry')
+    expect(result.textContent).toContain('Parent article')
+    for (const [, body] of putIfKeyExists.mock.calls) expect(body).not.toContain(first)
+  })
+
+  test.each(['srcset', 'data-srcset'])('preserves a parent photo supplied by %s instead of promoting frame content', attribute => {
+    const parentImage = `<img ${attribute}="/photo.jpg 1x, /photo-2x.jpg 2x">`
+    const result = prepareArticleFrame(viewer(`${parentImage}<iframe title="Essay" src="/docs/page">${child}</iframe>`), url, true)
+    if (result?.kind !== 'parent') throw Error('Expected the parent photo page to keep regular extraction')
+    expect(result.content).toContain(parentImage)
+    expect(result.content).not.toContain(first)
+  })
+
+  test('a hidden tracker does not suppress recovery or leak its payload into the primary article', () => {
+    const tracker = '<noscript><iframe src="/metrics"></iframe></noscript><iframe style="display:none" src="/pixel"><p>Tracking data</p></iframe>'
+    const result = prepareArticleFrame(viewer(`${tracker}<iframe title="Essay" src="/docs/page">${child}</iframe>`), url, true)
+    if (result?.kind !== 'article') throw Error('Missing frame article')
+    expect(result.content).toContain(first)
+    expect(result.content).not.toMatch(/Tracking data|iframe/)
+  })
+
+  test.each(['/login', '/checkout', 'https://player.example.org/watch'])('does not treat a utility frame as a document: %s', src => {
+    expect(prepareArticleFrame(viewer(`<iframe title="Essay" src="${src}"></iframe>`), url, true)).toBeUndefined()
+  })
+
+  test('does not promote a private base or serialize form contents', () => {
+    expect(prepareArticleFrame(viewer(embed.replace('https://doc.example.org/assets/', 'http://127.0.0.1/')), url, false)?.kind).toBe('shell')
+    expect(prepareArticleFrame(viewer(embed.replace('private', '<input type="password">')), url, false)?.kind).toBe('shell')
+  })
+
+  test('a noscript notice beside a short article does not trigger browser recovery', async () => {
+    const { service } = createService()
+    const content = viewer('<noscript>Viewer needs JavaScript to show.</noscript><article><p>Short editorial note.</p></article>')
+    const result = await service.parseAndSaveContent(createMockCtx(), { url, content }, 42, 'bookmark-uuid', 'initial')
+    expect(result.textContent).toContain('Short editorial note.')
+  })
+
+  test('a notice still requests recovery beside an ineligible frame or a tracking pixel', () => {
+    const notice = '<noscript><p>Essay: this shared artifact needs JavaScript to show.</p></noscript>'
+    const shells = [
+      `<div id="root"></div>${notice}<iframe src="https://ads.example.org/tracker"></iframe>`,
+      `<div id="root"></div>${notice}<iframe title="Other" src="/docs/page"></iframe>`,
+      `<div id="root"></div>${notice}<img src="https://ads.example.org/t.gif" width="1" height="1">`,
+      `<div id="root"></div>${notice}<img srcset="https://ads.example.org/t.gif 1x" width="1" height="1">`
+    ]
+    for (const shell of shells) {
+      expect(prepareArticleFrame(`<html><head><title>Essay</title></head><body>${shell}</body></html>`, url, true)?.kind).toBe('notice')
+    }
+  })
+
+  test('resolves lazy-load and srcset image sources in the extracted child', () => {
+    const srcsetChild = child.replace('<img src="./diagram.png">', '<img data-src="./lazy.jpg"><img srcset="./hero.jpg 2x, ./small.jpg 1x"><img src="./plain.jpg">')
+    const prepared = prepareArticleFrame(viewer(`<iframe title="Essay" src="https://doc.example.org/app/editor" data-slax-frame-base="https://doc.example.org/assets/" data-slax-frame-html='${srcsetChild}'></iframe>`), url, false)
+    if (prepared?.kind !== 'article') throw Error('Missing frame article')
+    const { document } = parseHTML(prepared.content)
+    const sources = [...document.querySelectorAll('img')].map(image => image.getAttribute('src'))
+    expect(sources).toContain('https://doc.example.org/assets/lazy.jpg')
+    expect(sources).toContain('https://doc.example.org/assets/hero.jpg')
+    expect(sources).toContain('https://doc.example.org/assets/plain.jpg')
   })
 })
 

@@ -45,6 +45,7 @@ import { LazyInstance } from '@/decorators/lazy'
 import { ContextManager } from '@/utils/context'
 import type { CrawlWorkflowParams } from '@/entry/core/workflows/crawlWorkflow'
 import type { ImportParseWorkflowParams } from '@/entry/core/workflows/importParseWorkflow'
+import { hasArticleMedia, MIN_FRAME_PROSE, prepareArticleFrame } from '@/utils/parserUtils/processArticleFrame'
 import { prepareFxArticle } from '@/utils/parserUtils/processTwitterArticle'
 import { Preparse } from '@/utils/parserUtils/type'
 import { LogsService } from './logs'
@@ -107,7 +108,8 @@ const MAX_JS_NOTICE_LENGTH = 120
 export class JavaScriptNoticeError extends Error {
   constructor(
     message: string,
-    readonly textLength: number
+    readonly textLength: number,
+    readonly retryInBrowser = true
   ) {
     super(message)
   }
@@ -119,33 +121,24 @@ export class MissingArticleOriginError extends Error {
   }
 }
 
-function hasArticleMedia(document: Document): boolean {
-  // A photo or chart caption can quote the notice. Tracking pixels do not constitute article content.
-  for (const image of document.querySelectorAll('img[src][alt]')) {
-    const alt = image.getAttribute('alt')?.trim()
-    if (!alt || /\blogo\b|^reuters$/i.test(alt)) continue
-    const isPixel = ['width', 'height'].some(attr => {
-      const size = image.getAttribute(attr)
-      return size !== null && /^\d+$/.test(size) && Number(size) <= 2
-    })
-    if (!isPixel) return true
-  }
-  return !!document.querySelector('video[src], video source[src], audio[src], audio source[src]')
-}
-
-function rejectAccessNotice(url: string, text: string, document: Document, detectJavaScript = false) {
-  const reuters = isReutersUrl(url)
-  if (!reuters && !detectJavaScript) return
-  const normalized = text
+function normalizeAccessNotice(text: string): string {
+  return text
     .normalize('NFKC')
     .replace(/[\u200b\ufeff]/g, '')
     .trim()
     .replace(/\s+/g, ' ')
+}
+
+function rejectAccessNotice(url: string, text: string, document: Document, detectJavaScript: boolean | 'noscript' = false) {
+  const reuters = isReutersUrl(url)
+  if (!reuters && !detectJavaScript) return
+  const normalized = normalizeAccessNotice(text)
   if (normalized.length > MAX_JS_NOTICE_LENGTH * 2) return
   const textLength = [...normalized].length
   if (textLength > MAX_JS_NOTICE_LENGTH) return
   const reutersNotice = reuters && /^please enable js and disable any ad blocker[.!]?$/i.test(normalized)
-  if (!reutersNotice && !(detectJavaScript && ENABLE_JS_INSTRUCTIONS.some(pattern => pattern.test(normalized)))) return
+  const requiresJs = detectJavaScript === 'noscript' && /\b(?:needs?|requires?) javascript to (?:show|display|load|run|view)\b/i.test(normalized)
+  if (!reutersNotice && !requiresJs && !(detectJavaScript && ENABLE_JS_INSTRUCTIONS.some(pattern => pattern.test(normalized)))) return
   if (hasArticleMedia(document)) return
   const message = reutersNotice ? 'Reuters returned an access notice' : 'Page requires JavaScript'
   if (detectJavaScript) throw new JavaScriptNoticeError(message, textLength)
@@ -540,7 +533,7 @@ export class CrawlService {
 
     let zyteFailure: unknown
     try {
-      return await fetcher.zyte(url, useZyteBrowserHtml)
+      return await fetcher.zyte(url, useZyteBrowserHtml, mode === 'zyte-browser-only')
     } catch (zyteErr) {
       if (mode !== 'legacy-weixin' && zyteErr instanceof OriginFetchError && (zyteErr.code === 404 || zyteErr.code === 410)) {
         throw new MissingArticleOriginError(zyteErr.code)
@@ -918,7 +911,15 @@ export class CrawlService {
     jsNoticeCheck?: 'initial' | 'retry'
   ): Promise<CrawlResult> {
     if (detectRoute(fetchRes.url) === 'regular') {
-      const selected = await this.createBestParseRes(ctx, fetchRes)
+      const frame = prepareArticleFrame(fetchRes.content, fetchRes.url, !!jsNoticeCheck)
+      if (frame?.kind === 'notice') {
+        for (const notice of frame.notices) rejectAccessNotice(fetchRes.url, notice, frame.document, 'noscript')
+        // The source is an empty shell even when none of its notices qualifies for browser recovery.
+        throw new JavaScriptNoticeError('Unresolved JavaScript shell', [...normalizeAccessNotice(frame.notices[0])].length, false)
+      }
+      if (frame?.kind === 'shell') throw new JavaScriptNoticeError('Missing primary frame article', 0)
+      const selected = await this.createBestParseRes(ctx, frame?.kind === 'article' || frame?.kind === 'parent' ? { ...fetchRes, content: frame.content } : fetchRes)
+      if (frame?.kind === 'article' && selected.parseRes.textContent.trim().length < MIN_FRAME_PROSE) throw new JavaScriptNoticeError('Empty primary frame article', 0)
       rejectAccessNotice(fetchRes.url, selected.parseRes.textContent, selected.parseRes.contentDocument, !!jsNoticeCheck)
       if (
         jsNoticeCheck === 'retry' &&

@@ -1,7 +1,7 @@
 import { defineComponent, h, nextTick, ref } from 'vue'
 
 import { mount } from '@vue/test-utils'
-import { createReflowAnchor, WIDTH_SETTLE_MS } from '~~/app/composables/useReflowAnchor'
+import { captureProseAnchor, createReflowAnchor, selectProseBlocks, WIDTH_SETTLE_MS } from '~~/app/composables/useReflowAnchor'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 // A page model: the anchored text sits at `textY` in the document; rewrapping moves it.
@@ -148,5 +148,39 @@ describe('useReflowAnchor', () => {
     expect(observe).toHaveBeenCalledTimes(1)
     html.unmount()
     vi.unstubAllGlobals()
+  })
+})
+
+describe('prose blocks without :has()', () => {
+  const fixture = `<div id="wrapper"><p id="p1">First paragraph</p><div id="nested"><span>Nested leaf</span></div></div><div id="leaf">Leaf text</div><figure id="figure"><img id="image" alt=""><figcaption>Caption</figcaption></figure><table><tbody><tr><td id="cell">Cell</td></tr></tbody></table><ul><li id="list">List item</li></ul><iframe id="frame"></iframe><video id="video"></video>`
+
+  function mountProse() {
+    const prose = document.createElement('div')
+    prose.id = 'prose'
+    prose.innerHTML = fixture
+    document.body.appendChild(prose)
+    vi.spyOn(prose, 'querySelectorAll').mockImplementation((selector: string) => {
+      if (selector.includes(':has(')) throw new SyntaxError('This browser does not support :has()')
+      return Element.prototype.querySelectorAll.call(prose, selector)
+    })
+    return prose
+  }
+
+  afterEach(() => {
+    document.querySelector('#prose')?.remove()
+    vi.restoreAllMocks()
+  })
+
+  it('keeps leaf and nested block selection equivalent without :has()', () => {
+    const prose = mountProse()
+    expect(selectProseBlocks(prose).map(element => element.id)).toEqual(['p1', 'nested', 'leaf', 'figure', 'cell', 'list'])
+    expect(selectProseBlocks(prose, true).map(element => element.id)).toEqual(['p1', 'nested', 'leaf', 'figure', 'image', 'cell', 'list', 'frame', 'video'])
+  })
+
+  it('captures an image block at the reading line without caret or :has() support', () => {
+    const prose = mountProse()
+    vi.spyOn(prose, 'getBoundingClientRect').mockReturnValue({ top: 0, bottom: 1000, left: 0, right: 400, width: 400, height: 1000 } as DOMRect)
+    vi.spyOn(prose.querySelector('#image')!, 'getBoundingClientRect').mockReturnValue({ top: 80, bottom: 220, left: 0, right: 400, width: 400, height: 140 } as DOMRect)
+    expect(captureProseAnchor(prose, 100)).toMatchObject({ kind: 'block', element: prose.querySelector('#image'), fraction: (100 - 80) / 140, top: 100 })
   })
 })
