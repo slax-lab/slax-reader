@@ -2,9 +2,9 @@ import { nextTick } from 'vue'
 
 import BookmarkTranslationBody from '~/components/Article/BookmarkTranslationBody.vue'
 
-import type { BookmarkTranslationUnit } from '@slax-reader/contracts/bookmark-translation'
+import { type BookmarkTranslationUnit, SNAPSHOT_TRANSLATION_MAX_MARKERS } from '@slax-reader/contracts/bookmark-translation'
 import { mount } from '@vue/test-utils'
-import { expect, it } from 'vitest'
+import { expect, it, vi } from 'vitest'
 
 it.each([false, true])('preserves source presentation with server presentation markers present: %s', async hasServerMarkers => {
   const preline = hasServerMarkers ? '<template class="oc-preline-flag"></template>' : ''
@@ -153,5 +153,54 @@ it('renders an unchanged model response once and restores the original after an 
     expect(article.findAll('[data-translation-text] [data-translation-mark]')).toHaveLength(0)
   } finally {
     article.unmount()
+  }
+})
+
+
+it('keeps linked paragraphs readable without URL.canParse', async () => {
+  const nativeUrl = URL
+  vi.stubGlobal('URL', new Proxy(nativeUrl, {
+    get: (target, key) => key === 'canParse' ? undefined : Reflect.get(target, key)
+  }))
+  const article = mount(BookmarkTranslationBody, {
+    props: {
+      html: '<p id="note">Read <a href="/guide">guide</a> <a href="#note">note</a> <a href="http://[">bad</a> <a href="javascript:void(0)">script</a>.</p>',
+      visible: true, targetUrl: 'https://example.test/article', language: 'en', units: new Map()
+    }
+  })
+  try {
+    await nextTick()
+    const links = article.findAll('a')
+    expect(article.get('.translation-source').text()).toBe('Read guide note bad script.')
+    expect(links[0]!.attributes('href')).toBe('https://example.test/guide')
+    expect(links[1]!.attributes('href')).toBe(`#${article.get('p').attributes('id')}`)
+    expect(links[2]!.attributes('href')).toBeUndefined()
+    expect(links[3]!.attributes('href')).toBeUndefined()
+  } finally {
+    article.unmount()
+    vi.unstubAllGlobals()
+  }
+})
+
+it('observes units at the marker limit and leaves an oversized neighbor in the source', async () => {
+  vi.stubGlobal('IntersectionObserver', class { observe() {} disconnect() {} })
+  const bounds = vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue({ top: 30, bottom: 60, height: 30, width: 280 } as DOMRect)
+  const atLimit = '<strong>word</strong>'.repeat(SNAPSHOT_TRANSLATION_MAX_MARKERS / 2)
+  const article = mount(BookmarkTranslationBody, {
+    attachTo: document.body,
+    props: {
+      html: `<p>${atLimit}</p><p>${atLimit}<code>fixed</code></p><p>Plain neighbor.</p>`,
+      visible: true, targetUrl: 'https://example.test/article', language: 'zh-Hans', units: new Map()
+    }
+  })
+  try {
+    await nextTick()
+    const targets = article.emitted('visibleTargets')?.at(-1)?.[0] as { unit: { id: string; markers: unknown[] } }[]
+    expect(targets.map(({ unit }) => [unit.id, unit.markers.length])).toEqual([['p1', SNAPSHOT_TRANSLATION_MAX_MARKERS], ['p3', 0]])
+    expect(article.findAll('p')[1]!.get('.translation-source code').text()).toBe('fixed')
+  } finally {
+    article.unmount()
+    bounds.mockRestore()
+    vi.unstubAllGlobals()
   }
 })

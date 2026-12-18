@@ -15,6 +15,7 @@ import {
   parseSnapshotTranslation,
   SNAPSHOT_TRANSLATION_MAX_CHARS,
   SNAPSHOT_TRANSLATION_MAX_CONTEXT,
+  SNAPSHOT_TRANSLATION_MAX_MARKERS,
   snapshotTranslationMarkers,
   type SnapshotTranslationSource,
   snapshotTranslationSource,
@@ -73,11 +74,13 @@ watch([body, () => props.html], ([root, html]) => {
       if (ids.has(href.slice(1))) anchor.setAttribute('href', `#${idPrefix}${href.slice(1)}`)
       continue
     }
-    if (!URL.canParse(href, props.targetUrl)) {
+    let url: URL
+    try {
+      url = new URL(href, props.targetUrl)
+    } catch {
       anchor.removeAttribute('href')
       continue
     }
-    const url = new URL(href, props.targetUrl)
     if (!['http:', 'https:', 'mailto:'].includes(url.protocol)) {
       anchor.removeAttribute('href')
       continue
@@ -142,7 +145,9 @@ let viewportObserver: IntersectionObserver | undefined
 function observeTargets() {
   viewportObserver?.disconnect()
   if (!props.visible || typeof IntersectionObserver === 'undefined') return
-  const eligible = targets.filter(target => target.unit.source.length <= SNAPSHOT_TRANSLATION_MAX_CHARS)
+  const eligible = targets.filter(({ unit }) =>
+    unit.source.length <= SNAPSHOT_TRANSLATION_MAX_CHARS && unit.markers.length <= SNAPSHOT_TRANSLATION_MAX_MARKERS
+  )
   const boundary = Math.max(0, Math.round(document.querySelector('.snapshot-topbar')?.getBoundingClientRect().bottom ?? 0))
   const notify = () => emit('visibleTargets', eligible.filter(target => isVisibleTranslationTarget(target.sourceCopy)).map(target => ({ ...target, node: target.sourceCopy })))
   viewportObserver = new IntersectionObserver(notify, { rootMargin: `-${boundary}px 0px 0px`, threshold: [0, 0.05] })

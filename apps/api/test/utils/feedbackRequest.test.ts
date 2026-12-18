@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'vitest'
-import { parseFeedbackRequest, readBoundedBody, sanitizeDiagnosticFile } from '@/utils/feedbackRequest'
+import { parseFeedbackRequest, sanitizeDiagnosticFile } from '@/utils/feedbackRequest'
+import { readBoundedBody } from '@/utils/requestUtils'
 import {
   DIAGNOSTIC_ATTACHMENT_MAX_BYTES,
   DIAGNOSTIC_REQUEST_MAX_BYTES,

@@ -32,3 +32,12 @@ Reuse the existing PostgreSQL row key with a new positive format for the viewpor
 A viewport row can grow from two to three paragraphs when a later screen overlaps an earlier one. If the first screen saves fingerprints `a` and `b` and the next screen requests `b` and `c`, the API returns `b` from the row, translates `c`, and merges it into the row. The stored JSONB becomes `{"units":{"a":"…","b":"…","c":"…"}}`. Run logs record model attempts, token counts, outcomes and elapsed time without including prose.
 
 Older complete and progress formats remain isolated. Extraction can discover another paragraph without invalidating existing keys. The browser keeps per-language results during the current page session. Reopening sends only visible units, and the API serves prior validated results when their keys match. Unseen, skipped, unsupported, and failed units have no cache entries. Preserve the existing permanent-deletion lifecycle.
+
+
+## Release hardening
+
+The PostgreSQL migration adds a bookmark-relation delete trigger scoped to the translation table. It cleans every translation row for a permanently deleted relation, including when a previous production build deletes it while beta uses the newer cache. Keep the live-row write lock and the existing application deletion paths.
+
+Use the URL constructor supported by the Web browser baseline. An invalid link loses its `href` while the paragraph remains readable. Use the contract's marker ceiling when choosing observable paragraphs so an oversized unit remains in the source without poisoning neighboring units. Derive an HTML comment's excerpt from the target source carried by that same write, independent of the browser selection left by another interaction.
+
+Bound the actual translation request stream to 128 KiB before parsing. The translation adapter uses `DEEPSEEK_TRANSLATE_API_KEY`. In local development only, it can use the existing `DEEPSEEK_API_KEY` binding when the dedicated binding is absent. Cloud deployments use the dedicated secret and its provider-managed quota without falling back to the shared credential. No per-account quota is added by this change.

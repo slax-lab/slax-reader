@@ -1067,6 +1067,43 @@ describe.runIf(!!url)('Fork publication against PostgreSQL', () => {
     ]))
   })
 
+  it.each(['single', 'bulk', 'account'] as const)('cleans newer translation rows from a legacy %s delete', async mode => {
+    const now = new Date()
+    const createRelation = async (userId: number) => {
+      const bookmark = await client.sr_bookmark.create({
+        data: { target_url: `https://legacy-delete.test/${crypto.randomUUID()}`, created_at: now, updated_at: now, published_at: now }
+      })
+      raws.push(bookmark.id)
+      return client.sr_user_bookmark.create({ data: { user_id: userId, bookmark_id: bookmark.id, updated_at: now } })
+    }
+    const owner = await client.sr_user.create({ data: { email: `${crypto.randomUUID()}@legacy-delete.test`, created_at: now, last_login_at: now } })
+    users.push(owner.id)
+    const first = await createRelation(owner.id)
+    const second = await createRelation(owner.id)
+    const unrelated = await createRelation(users[1]!)
+    const translations = new BookmarkTranslationRepo(() => client)
+    const rows = (userBookmarkId: number) => client.sr_user_bookmark_translation.count({ where: { user_bookmark_id: userBookmarkId } })
+    for (const relation of [first, second, unrelated]) {
+      for (const [version, language] of [['v1', 'en'], ['v2', 'zh-Hans']]) {
+        await translations.mergeParagraphs({ user_bookmark_id: relation.id, body_version: version!, target_language: language!, format_version: 3 },
+          'deepseek-flash', new Map([['p1', 'Saved article']]))
+      }
+      expect(await rows(relation.id)).toBe(2)
+    }
+
+    // Match the old parent deletes without involving the new Prisma translation relation or repository cleanup.
+    if (mode === 'single') {
+      await client.$executeRaw`DELETE FROM sr_user_bookmark WHERE user_id = ${owner.id} AND bookmark_id = ${first.bookmark_id}`
+    } else if (mode === 'bulk') {
+      await client.$executeRaw`DELETE FROM sr_user_bookmark WHERE user_id = ${owner.id} AND bookmark_id IN (${first.bookmark_id}, ${second.bookmark_id})`
+    } else {
+      await client.$executeRaw`DELETE FROM sr_user_bookmark WHERE user_id = ${owner.id}`
+    }
+    expect(await rows(first.id)).toBe(0)
+    expect(await rows(second.id)).toBe(mode === 'single' ? 2 : 0)
+    expect(await rows(unrelated.id)).toBe(2)
+  })
+
   it.each(['bulk', 'single'] as const)('removes a translation that commits while permanent %s deletion waits for the bookmark', async mode => {
     const now = new Date()
     const raw = await client.sr_bookmark.create({

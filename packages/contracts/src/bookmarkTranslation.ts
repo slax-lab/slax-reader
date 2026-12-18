@@ -18,6 +18,7 @@ export type BookmarkTranslationUnit = { id: string; source: string; occurrence: 
 export const SNAPSHOT_TRANSLATION_MAX_UNITS = 8
 export const SNAPSHOT_TRANSLATION_MAX_CHARS = 2400
 export const SNAPSHOT_TRANSLATION_MAX_CONTEXT = 240
+export const SNAPSHOT_TRANSLATION_MAX_MARKERS = 120
 
 export type BookmarkTranslationEvent =
   | { type: 'start'; language: string }
@@ -36,7 +37,7 @@ function parseSourceUnit(value: unknown): BookmarkTranslationSourceUnit | null {
   if (typeof id !== 'string' || !/^p[1-9][0-9]{0,6}$/.test(id) ||
       typeof source !== 'string' || !source.length || source.length > SNAPSHOT_TRANSLATION_MAX_CHARS ||
       typeof occurrence !== 'number' || !Number.isSafeInteger(occurrence) || occurrence < 0 ||
-      !Array.isArray(markers) || markers.length > 120 ||
+      !Array.isArray(markers) || markers.length > SNAPSHOT_TRANSLATION_MAX_MARKERS ||
       [before, after].some(context => context !== undefined && (typeof context !== 'string' || context.length > SNAPSHOT_TRANSLATION_MAX_CONTEXT))) return null
 
   const clean: WireMarker[] = []

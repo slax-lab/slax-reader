@@ -6,7 +6,7 @@ import {
 } from '@slax-reader/contracts/bookmark-translation'
 import { BookmarkTranslationOrchestrator } from '@/domain/orchestrator/bookmarkTranslation'
 import { BookmarkAiController } from '@/handler/http/bookmarkAiController'
-import type { ArticleModelReply } from '@/infra/external/deepseekClient'
+import { DeepSeekError, type ArticleModelReply } from '@/infra/external/deepseekClient'
 import { ContextManager } from '@/utils/context'
 
 const uuid = '12121212-1212-1212-1212-121212121212'
@@ -102,6 +102,37 @@ describe('viewport bookmark translation', () => {
     expect((await f.run()).at(-1)).toEqual({ type: 'done', status: 'unavailable' })
     expect(f.model.chat).not.toHaveBeenCalled()
     expect(f.head).not.toHaveBeenCalled()
+  })
+
+  it('limits the streamed body even without Content-Length', async () => {
+    const f = fixture()
+    const controller = Object.assign(Object.create(BookmarkAiController.prototype), { bookmarkTranslation: f.service }) as BookmarkAiController
+    const canceled = vi.fn()
+    const bytes = new TextEncoder().encode(JSON.stringify(input))
+    let chunk = 0
+    const body = new ReadableStream<Uint8Array>({
+      pull(stream) {
+        stream.enqueue(chunk++ === 0 ? bytes : new Uint8Array(128 * 1024))
+      },
+      cancel: canceled
+    })
+    const request = new Request('https://example.com/v1/bookmark/translation', { method: 'POST', body, duplex: 'half' } as RequestInit)
+    expect(request.headers.has('Content-Length')).toBe(false)
+    const response = await controller.handleUserBookmarkTranslationRequest(f.ctx, request)
+    expect((await response.json() as { code: number }).code).not.toBe(200)
+    expect(canceled).toHaveBeenCalledOnce()
+    expect(f.head).not.toHaveBeenCalled()
+    expect(f.model.chat).not.toHaveBeenCalled()
+  })
+
+  it('does not retry a provider balance rejection and still serves cached units', async () => {
+    const f = fixture()
+    await f.run({ ...input, units: [rich] })
+    f.model.chat.mockRejectedValue(new DeepSeekError('http', 402))
+    const events = await f.run()
+    expect(events).toContainEqual(expect.objectContaining({ type: 'batch', units: [expect.objectContaining({ id: 'p1', origin: 'cache' })] }))
+    expect(events.at(-1)).toEqual({ type: 'done', status: 'partial', failed_ids: ['p2'] })
+    expect(f.model.chat).toHaveBeenCalledTimes(2)
   })
 
   it('retains NDJSON and defers cleanup until cached and model data are streamed', async () => {

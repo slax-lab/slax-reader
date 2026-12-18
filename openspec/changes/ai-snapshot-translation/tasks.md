@@ -59,3 +59,10 @@
 - [x] 9.2 Bound automatic busy rechecks and retain manual retry.
 - [x] 9.3 Run the viewport, annotation, reading position, and concurrent cache regressions and prepare the local acceptance preview.
 - [x] 9.4 Keep same-language feedback and loading indicators scoped to the current viewport and verify the existing busy budget across scrolling.
+
+## 10. Release hardening
+
+- [x] 10.1 Clean translation rows on permanent database deletes and verify mixed-version single, bulk, and account deletion.
+- [x] 10.2 Preserve linked source content on supported browsers, isolate oversized marker units, and bind comment excerpts to the target mark.
+- [x] 10.3 Enforce the byte ceiling at the HTTP boundary and isolate the translation provider credential.
+- [x] 10.4 Run regressions and record the local acceptance preview.

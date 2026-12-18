@@ -109,3 +109,35 @@ The browser SHALL detect confident same-language matches before sending a paragr
 
 - **WHEN** the visible source paragraphs or chosen language change
 - **THEN** the same-language message SHALL appear only when the current window contains eligible source paragraphs and every one of them is a confident match for that language
+
+
+### Requirement: Handle release and input boundaries
+
+The translation flow SHALL preserve eligible content and isolate its model credential across supported clients and rolling releases.
+
+#### Scenario: A previous application version permanently deletes a relation
+
+- **WHEN** an older deployment permanently deletes a user bookmark after a newer deployment writes translations
+- **THEN** PostgreSQL SHALL remove that relation's stored translations for all languages and body versions
+
+#### Scenario: A visible paragraph cannot enter a batch
+
+- **WHEN** a paragraph exceeds the shared marker limit or contains an invalid link
+- **THEN** the browser SHALL keep the source readable and send only eligible units
+- **AND** other eligible paragraphs SHALL remain translatable
+
+#### Scenario: Comment on a different source mark
+
+- **WHEN** a reader comments on an existing source mark after interacting with a different selection
+- **THEN** the saved excerpt SHALL describe the comment's own source mark
+
+#### Scenario: Reject an oversized request stream
+
+- **WHEN** a translation request exceeds 128 KiB as received
+- **THEN** the endpoint SHALL reject it before parsing the JSON or invoking the model
+
+#### Scenario: Use the translation provider credential
+
+- **WHEN** a deployed AI Worker generates a missing translation
+- **THEN** it SHALL use the dedicated translation credential
+- **AND** a missing credential or a provider quota rejection SHALL NOT fall back to the shared model credential

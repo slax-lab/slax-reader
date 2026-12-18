@@ -5,9 +5,11 @@ import { caretPointAt, hasMultipleWords, isMacPlatform, sentenceContextOf, sente
 import { retireSentenceHint, takeSentenceHint } from './sentenceHint'
 import { getUUID } from './tools'
 import { getElementFullSelector } from '@commons/frontend-utils/dom'
+import type { FetchOptions } from '@commons/frontend-utils/request'
+import { RESTMethodPath } from '@slax-reader/contracts/const'
 import { ArticleSelection as BaseArticleSelection, type IMarkModal } from '@slax-reader/selection'
 import type { IUserProvider, SelectionDependencies } from '@slax-reader/selection/adapters'
-import type { MarkItemInfo, MarkPathItem, MarkSelectContent, MenuType, QuoteData, SelectionConfig, SelectTextInfo } from '@slax-reader/selection/types'
+import type { MarkItemInfo, MarkPathApprox, MarkPathItem, MarkSelectContent, MenuType, QuoteData, SelectionConfig, SelectTextInfo } from '@slax-reader/selection/types'
 
 /**
  * Dweb端ArticleSelection扩展
@@ -32,11 +34,36 @@ export class DwebArticleSelection extends BaseArticleSelection {
   private altHeld = false
 
   constructor(config: SelectionConfig, dependencies: SelectionDependencies, modal: IMarkModal) {
-    super(config, dependencies, modal)
+    const client = dependencies.httpClient
+    super(config, {
+      ...dependencies,
+      httpClient: {
+        get: options => client.get(options),
+        post: options => client.post(this.withCommentExcerpt(options)),
+        put: options => client.put(options),
+        delete: options => client.delete(options)
+      }
+    }, modal)
     this.modal = modal as MarkModal
     this.userProvider = dependencies.userProvider
     // 点击已有划线时弹出选区菜单
     this.renderer.setMarkClickHandler(this.handleExistingMarkClick.bind(this))
+  }
+
+  private withCommentExcerpt(options: FetchOptions): FetchOptions {
+    if (options.url !== RESTMethodPath.ADD_MARK) return options
+    const body = options.body as { comment?: string; source: MarkPathItem[]; approx_source?: MarkPathApprox }
+    if (!body.comment) return options
+
+    const approx = body.approx_source
+    // Build the excerpt from the write's anchor, even if another selection has since replaced the active one.
+    const quote = approx?.exact && body.source.every(item => item.type === 'text')
+      ? [{ type: 'text' as const, content: approx.exact }]
+      : this.createQuote(body.source, approx)
+    const excerpt: MarkSelectContent[] = quote.filter(({ content }) => content.length > 0).map(({ type, content }) =>
+      type === 'image' ? { type, text: '', src: content } : { type, text: content, src: '' }
+    )
+    return { ...options, body: { ...body, 'select_content': excerpt } }
   }
 
   override startMonitor() {

@@ -16,6 +16,8 @@ import { requireVectorRefreshSecret } from '@/utils/vectorRefreshAuth'
 import { enqueueVectorMaintenance } from '@/domain/vectorMaintenanceHooks'
 import { articleVectorId } from '@/utils/vectorMaintenanceTypes'
 
+const MAX_TRANSLATION_REQUEST_BYTES = 128 * 1024
+
 // Bookmark routes served by the AI Worker (see AI_ROUTES). They depend only on search, AI and vector services.
 @Controller('/v1/bookmark')
 export class BookmarkAiController {
@@ -114,8 +116,8 @@ export class BookmarkAiController {
 
   @Post('/translation')
   public async handleUserBookmarkTranslationRequest(ctx: ContextManager, request: Request): Promise<Response> {
-    if (Number(request.headers.get('Content-Length')) > 128 * 1024) return Failed(ErrorParam())
-    const input = parseBookmarkTranslationRequest(await RequestUtils.json<unknown>(request).catch(() => null))
+    if (Number(request.headers.get('Content-Length')) > MAX_TRANSLATION_REQUEST_BYTES) return Failed(ErrorParam())
+    const input = parseBookmarkTranslationRequest(await RequestUtils.json<unknown>(request, MAX_TRANSLATION_REQUEST_BYTES).catch(() => null))
     if (!input) return Failed(ErrorParam())
 
     const controller = new AbortController()
