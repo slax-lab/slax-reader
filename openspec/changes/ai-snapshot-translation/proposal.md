@@ -63,3 +63,5 @@ On 2026-12-18, the requester approved a follow-up for the bookmark deletion pred
 The requester approved restoring original image sizing and layout in the bilingual reader, preserving image comments, and checking for other display differences. The same local preview will be used for acceptance.
 
 The requester asked for horizontal breathing room on each side of the selection menu dividers, matching the menu’s existing horizontal inset.
+
+The requester then reported that existing image comment marks disappeared on entering bilingual mode. The fix retains those marks and routes clicks and comment jumps to their existing image annotation.

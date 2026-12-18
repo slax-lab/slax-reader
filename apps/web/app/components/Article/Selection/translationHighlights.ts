@@ -40,6 +40,57 @@ function highlightsIn(block: Element): Highlight[] {
   })
 }
 
+function createMark(document: Document, tag: 'span' | 'slax-mark', id: string, label: string, projectedMarks: HighlightProjection['marks']) {
+  const mark = document.createElement(tag)
+  mark.dataset.translationMark = id
+  projectedMarks.set(mark, id)
+  mark.tabIndex = 0
+  mark.setAttribute('role', 'button')
+  mark.setAttribute('aria-label', label)
+  return mark
+}
+
+function groupImages(root: HTMLElement) {
+  const groups = new Map<string, HTMLImageElement[]>()
+  for (const image of root.querySelectorAll<HTMLImageElement>('img[src]')) {
+    if (image.closest('[data-translation-text]')) continue
+    const key = image.getAttribute('src')!
+    const group = groups.get(key)
+    if (group) group.push(image)
+    else groups.set(key, [image])
+  }
+  return groups
+}
+
+function projectImageMarks(original: HTMLElement, translated: HTMLElement, label: string, projectedMarks: HighlightProjection['marks']) {
+  const originalImages = groupImages(original)
+  const translationImages = groupImages(translated)
+  const classes = ['slax-mk-stroke', 'slax-mk-comment', 'slax-mk-self-stroke']
+  for (const [key, images] of translationImages) {
+    const source = originalImages.get(key)
+    for (const [index, image] of images.entries()) {
+      const parent = image.parentElement!
+      const added = projectedMarks.has(parent)
+      const sourceParent = source?.length === images.length ? source[index]!.parentElement : null
+      const id = sourceParent?.matches('slax-mark[data-uuid]') && sourceParent.dataset.uuid
+      if (!sourceParent || !id || id === '0') {
+        if (added) parent.replaceWith(image)
+        continue
+      }
+
+      const mark = added ? parent : createMark(image.ownerDocument, 'slax-mark', id, label, projectedMarks)
+      for (const name of classes) mark.classList.toggle(name, sourceParent.classList.contains(name))
+      if (added) {
+        mark.dataset.translationMark = id
+        projectedMarks.set(mark, id)
+      } else {
+        image.replaceWith(mark)
+        mark.appendChild(image)
+      }
+    }
+  }
+}
+
 function drawHighlight(row: Element, { id, start, end, comment }: Highlight, label: string, projectedMarks: HighlightProjection['marks']) {
   const doc = row.ownerDocument
   const walker = doc.createTreeWalker(row, NodeFilter.SHOW_TEXT)
@@ -52,13 +103,9 @@ function drawHighlight(row: Element, { id, start, end, comment }: Highlight, lab
     offset = next
   }
   for (const [index, { node, from, to }] of slices.entries()) {
-    const mark = doc.createElement('span')
-    mark.dataset.translationMark = id
-    projectedMarks.set(mark, id)
+    const mark = createMark(doc, 'span', id, label, projectedMarks)
     mark.classList.add('translation-mark', comment ? 'slax-mk-comment' : 'slax-mk-stroke')
     mark.tabIndex = index === 0 ? 0 : -1
-    mark.setAttribute('role', 'button')
-    mark.setAttribute('aria-label', label)
     const range = doc.createRange()
     range.setStart(node, from)
     range.setEnd(node, to)
@@ -97,6 +144,7 @@ export function projectTranslationHighlights(
       for (const match of matches) drawHighlight(row, match, label, projection.marks)
     }
   }
+  projectImageMarks(original, translated, label, projection.marks)
 }
 
 export function translationHighlightNodes(root: HTMLElement, id: string, projectedMarks: HighlightProjection['marks']) {

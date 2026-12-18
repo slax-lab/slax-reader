@@ -1,5 +1,5 @@
 <template>
-  <div ref="body" class="html-text bookmark-translation-body" @click="onMarkClick" @keydown="onMarkKey" />
+  <div ref="body" class="html-text bookmark-translation-body" @click.capture="onMarkClick" @keydown="onMarkKey" />
 </template>
 
 <script setup lang="ts">
@@ -182,6 +182,7 @@ function onMarkClick(event: MouseEvent) {
   const id = clickedMarkId(event)
   if (!id) return
   event.preventDefault()
+  if (event.target instanceof HTMLImageElement) event.stopPropagation()
   if (window.getSelection()?.isCollapsed !== false) emit('openMark', id)
 }
 
@@ -199,12 +200,12 @@ function revealMark(id: string) {
   const marks = translationHighlightNodes(body.value, id, highlightProjection.marks)
   if (!marks.length) return false
   clearTimeout(highlightTimer)
-  for (const mark of flashed) mark.classList.remove('is-current')
+  for (const mark of flashed) mark.classList.remove('is-current', 'hl-flash')
   flashed = marks
   marks[0]!.scrollIntoView({ behavior: 'instant', block: 'center' })
-  for (const mark of marks) mark.classList.add('is-current')
+  for (const mark of marks) mark.classList.add(mark.localName === 'slax-mark' ? 'hl-flash' : 'is-current')
   highlightTimer = setTimeout(() => {
-    for (const mark of marks) mark.classList.remove('is-current')
+    for (const mark of marks) mark.classList.remove('is-current', 'hl-flash')
     flashed = []
   }, 1600)
   return true

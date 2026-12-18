@@ -59,6 +59,7 @@ The browser SHALL keep source annotations independent of translated display node
 - **WHEN** a reader switches between Original and bilingual views of the same snapshot
 - **THEN** corresponding source images SHALL retain the original reader’s sizing and layout behavior
 - **AND** existing image comments SHALL remain attached to their original source images
+- **AND** an existing image annotation’s visual mark SHALL appear on the corresponding bilingual source image and open the same annotation
 
 #### Scenario: Copy or quote the visible selection
 

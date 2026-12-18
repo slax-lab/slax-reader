@@ -252,3 +252,10 @@ The shared Web selection menu leaves 2 CSS pixels on either side of each divider
 ## Follow-up acceptance
 
 On 2026-12-18, the change requester tried the same local preview and accepted the deletion and trigger permission follow-up, original image comments, bilingual image presentation, and selection menu divider spacing. The requester authorized updating PR #838 and confirmed the import failure deletion fix belongs to its own branch.
+
+## Dev alignment and bilingual image annotations
+
+- Aligned with `dev` at `c275d22f`. The article component kept the upstream prose selector for resize anchoring and the translation reading anchor and image presentation wiring. The API generation command completed without leaving generated changes.
+- The requester then found that an image comment created in Original lost its on-image mark in bilingual mode. The updated reader reuses the original annotation identity and image mark styling on the corresponding source image. In the running preview, at 1100 px desktop and 390 px touch emulation, a new original image comment retained its border after switching to bilingual. Selecting the marked image opened the same comment, and selecting the comment card flashed the same image in bilingual mode. The repeated-image regression verifies that the second of two identical URLs receives its own mark and loses it when the original annotation is removed.
+- After the merge, 193 focused API tests passed with isolated PostgreSQL, including the concurrent cached-row deletes, re-save, and 8,192-bookmark account cleanup. The seven focused Web suites passed 135 tests, including the two readers’ image behavior, selection menus, viewport translation, and dev’s reflow coverage. API and Web type checking, scoped Web ESLint, and strict OpenSpec validation for 204 items passed.
+- The running preview uses the same fixture accounts, snapshot, and simulated model replies. Hands-on acceptance of the new image mark behavior is pending.

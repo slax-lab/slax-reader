@@ -68,6 +68,40 @@ it('uses reader sizing for small images when displaying and reopening the biling
   }
 })
 
+it('projects the annotated occurrence of a repeated image and removes its mark with the original', async () => {
+  const source = '<figure><img src="/photo.png" alt="First"><img src="/photo.png" alt="Second"></figure>'
+  const originalProse = document.createElement('div')
+  originalProse.innerHTML = source.replace('<img src="/photo.png" alt="Second">', '<slax-mark data-uuid="image-note" class="slax-mk-comment"><img src="/photo.png" alt="Second"></slax-mark>')
+  const article = mount(BookmarkTranslationBody, {
+    props: {
+      html: source,
+      originalProse,
+      highlightLabel: 'Open highlight discussion',
+      visible: true,
+      targetUrl: 'https://example.test/article',
+      language: 'en',
+      units: new Map()
+    }
+  })
+
+  try {
+    await nextTick()
+    const mark = article.get('slax-mark.slax-mk-comment')
+    expect(mark.attributes('data-uuid')).toBeUndefined()
+    expect(mark.get('img').attributes('alt')).toBe('Second')
+    expect(article.get('figure > img').attributes('alt')).toBe('First')
+    await mark.get('img').trigger('click')
+    expect(article.emitted('openMark')).toEqual([['image-note']])
+
+    const originalMark = originalProse.querySelector('slax-mark')!
+    originalMark.replaceWith(...originalMark.childNodes)
+    await expect.poll(() => article.find('[data-translation-mark]').exists()).toBe(false)
+    expect(article.findAll('figure > img')).toHaveLength(2)
+  } finally {
+    article.unmount()
+  }
+})
+
 it('pairs only the validated occurrence and keeps the source isolated when changing display mode', async () => {
   const paragraph = '<p lang="en">Read <a id="reference" href="/guide"><strong>about <code>Promise</code></strong></a>.</p>'
   const source = 'Read ⟦A1⟧⟦B2⟧about ⟦C3⟧⟦/B2⟧⟦/A1⟧.'
