@@ -19,13 +19,15 @@
 
 ## Requester hands-on verification (2026-12-18)
 
-- **Web.** The change requester exercised the local Web acceptance page on 2026-12-18 and reported a selector error count of `0`. The page ran the Reader article component with a compatibility shim that rejects selectors containing `:has()`. This entry records the observed Web error count.
-- **Android.** On 2026-12-18, the change requester exercised the article reader and its body text size controls in a Pixel 7 emulator running Android 15 (API 35) and reported that the test passed. No adjustments were requested during this session. The development client ran the PR's native reader and generated host with an isolated mixed-content article and synthetic account data. Fixture-only storage setup used the emulator's canonical cache path. The acceptance took place after the PR opened.
-- **iOS.** Requester hands-on acceptance remains pending.
+- **Web.** The change requester exercised the local Web acceptance page on 2026-12-18 and reported a selector error count of `0`. The page ran the Reader article component with a compatibility shim that rejects selectors containing `:has()`. The Web report did not request adjustments.
+- **Android.** On 2026-12-18, the change requester exercised the article reader and its body text size controls in a Pixel 7 emulator running Android 15 (API 35) and reported that the test passed. No adjustments were requested during this session. The development client ran the PR's native reader and generated host with an isolated mixed-content article and synthetic account data. Fixture-only storage setup used the emulator's canonical cache path.
+- **iOS.** On 2026-12-18, the change requester exercised the native reader in the iPhone 17e simulator running iOS 26.5 and confirmed it worked as expected. The development client opened the isolated mixed-content article and its body text size controls using the generated reader host from this PR. No adjustments were requested during this session.
+
+The Web, Android and iOS hands-on checks took place after PR #877 opened.
 
 ## Limits
 
-- Chromium 109 with `:has()` disabled covered legacy selector compatibility on both platform configurations. The Android emulator covered native scrolling and the appearance controls on Android 15. The reported Android 13 Xiaomi environment and native iOS hands-on behavior remain unverified.
+- Chromium 109 with `:has()` disabled covered legacy selector compatibility on both platform configurations. The native tests covered scrolling and the appearance controls in the Android 15 and iOS 26.5 simulators. The reported Android 13 Xiaomi environment and physical iOS hardware remain unverified.
 - The unchanged CSS `:has()` rules and the pre-existing `span.processor.ts` selector remain outside this change; unsupported CSS rules are ignored by the browser, but the separate one-off processor console error is still present on old browsers.
 
 ## Review
