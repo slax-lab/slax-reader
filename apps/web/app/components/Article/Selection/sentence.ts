@@ -1,8 +1,8 @@
 /**
  * Sentence-level helpers for the Web article selection.
  *
- * Offsets are measured over a block element's text nodes, using the same traversal the mark
- * renderer uses, so sentence boundaries stay consistent with mark offsets.
+ * Sentences are found in a block's rendered text (see `renderedTextOf`), restricted to the text
+ * nodes the mark renderer traverses, and mapped back to DOM points for selection.
  */
 
 export type GetTextNodes = (element: HTMLElement) => Node[]
@@ -28,39 +28,137 @@ export function blockOf(node: Node, root: HTMLElement): HTMLElement | null {
   return null
 }
 
-/** Text offset of the boundary point (node, offset) within `block`. */
-export function offsetInBlock(block: HTMLElement, node: Node, offset: number, getTextNodes: GetTextNodes): number {
-  const nodes = getTextNodes(block)
-  if (node.nodeType === Node.TEXT_NODE) {
-    let acc = 0
-    for (const t of nodes) {
-      if (t === node) return acc + Math.min(offset, t.textContent?.length ?? 0)
-      acc += t.textContent?.length ?? 0
+type Point = [Node, number]
+
+/**
+ * A block's text for sentence segmentation, with a map back to DOM boundary points.
+ *
+ * Segmentation must follow the rendered text, not the raw text nodes, and sentence boundaries
+ * come from paragraphs, not from line layout. Collapsible whitespace (including source line
+ * breaks) becomes one space. A single line break — a `<br>`, or a newline that `white-space`
+ * preserves — also becomes a space, because hard-wrapped prose continues a sentence across
+ * lines. A paragraph break — a nested block boundary, or two or more consecutive line breaks
+ * such as `<br><br>` — becomes `\n`, which the segmenter treats as a sentence boundary.
+ *
+ * Character `i` of `text` spans DOM points `starts[i]`..`ends[i]`; `indexOf` maps a text node
+ * offset to a `text` index.
+ */
+export type RenderedText = { text: string; starts: Point[]; ends: Point[]; indexOf: Map<Node, number[]> }
+
+const PRESERVES_NEWLINES = ['pre', 'pre-wrap', 'pre-line', 'break-spaces']
+const PRESERVES_SPACES = ['pre', 'pre-wrap', 'break-spaces']
+const WHITESPACE = /[ \t\n\r\f]/
+
+export function renderedTextOf(block: HTMLElement, getTextNodes: GetTextNodes): RenderedText {
+  const view = block.ownerDocument.defaultView
+  const included = new Set(getTextNodes(block))
+  const out: RenderedText = { text: '', starts: [], ends: [], indexOf: new Map() }
+  const chars: string[] = []
+  // True at the block start and after a space or break: further collapsible whitespace is dropped.
+  let collapsing = true
+  // Line breaks seen since the last visible character; resolved when the next one arrives.
+  let pending: { lines: number; paragraph: boolean; start: Point; end: Point } | null = null
+  const emit = (ch: string, start: Point, end: Point) => {
+    chars.push(ch)
+    out.starts.push(start)
+    out.ends.push(end)
+  }
+  const lineBreak = (start: Point, end: Point, paragraph = false) => {
+    if (pending) {
+      pending.lines++
+      pending.paragraph ||= paragraph
+      pending.end = end
+    } else pending = { lines: 1, paragraph, start, end }
+  }
+  const flushBreak = () => {
+    if (!pending) return
+    const { lines, paragraph, start, end } = pending
+    pending = null
+    collapsing = true
+    if (!chars.length) return
+    const ch = paragraph || lines > 1 ? '\n' : ' '
+    const last = chars.length - 1
+    if (chars[last] === ' ' || (ch === ' ' && chars[last] === '\n')) {
+      // Merge with the preceding space; a paragraph break upgrades it.
+      if (ch === '\n') chars[last] = '\n'
+      out.ends[last] = end
+      return
     }
-    return acc
+    emit(ch, start, end)
   }
-  const point = block.ownerDocument.createRange()
-  point.setStart(node, offset)
-  let acc = 0
-  for (const t of nodes) {
-    const len = t.textContent?.length ?? 0
-    if (point.comparePoint(t, len) >= 0) break
-    acc += len
+  const pointBefore = (n: Node): Point => [n.parentNode!, Array.prototype.indexOf.call(n.parentNode!.childNodes, n)]
+  const pointAfter = (n: Node): Point => [n.parentNode!, Array.prototype.indexOf.call(n.parentNode!.childNodes, n) + 1]
+
+  const walkText = (t: Text) => {
+    const data = t.data
+    const ws = (t.parentElement && view?.getComputedStyle(t.parentElement).whiteSpace) || 'normal'
+    const keepNewlines = PRESERVES_NEWLINES.includes(ws)
+    const keepSpaces = PRESERVES_SPACES.includes(ws)
+    const map: number[] = new Array(data.length + 1)
+    for (let i = 0; i < data.length; i++) {
+      const ch = data[i]!
+      map[i] = chars.length
+      if (ch === '\n' && keepNewlines) {
+        lineBreak([t, i], [t, i + 1])
+      } else if (WHITESPACE.test(ch) && (pending || !keepSpaces)) {
+        // Whitespace next to a line break belongs to the break.
+        if (pending) pending.end = [t, i + 1]
+        else if (collapsing) {
+          if (chars[chars.length - 1] === ' ') out.ends[chars.length - 1] = [t, i + 1]
+        } else {
+          emit(' ', [t, i], [t, i + 1])
+          collapsing = true
+        }
+      } else {
+        flushBreak()
+        map[i] = chars.length
+        emit(ch, [t, i], [t, i + 1])
+        collapsing = false
+      }
+    }
+    map[data.length] = chars.length
+    out.indexOf.set(t, map)
   }
-  return acc
+
+  const walk = (n: Node) => {
+    if (n.nodeType === Node.TEXT_NODE) {
+      if (included.has(n)) walkText(n as Text)
+      return
+    }
+    if (n.nodeType !== Node.ELEMENT_NODE) return
+    const el = n as HTMLElement
+    if (el.tagName === 'BR') return lineBreak(pointBefore(el), pointAfter(el))
+    const display = view?.getComputedStyle(el).display ?? 'inline'
+    if (display === 'none') return
+    const isBlock = el !== block && BLOCK_DISPLAY_PREFIXES.some(p => display.startsWith(p))
+    if (isBlock) lineBreak(pointBefore(el), [el, 0], true)
+    el.childNodes.forEach(walk)
+    if (isBlock) lineBreak([el, el.childNodes.length], pointAfter(el), true)
+  }
+  walk(block)
+  out.text = chars.join('')
+  return out
 }
 
-/** Boundary point at text offset `index` within `block`. */
-export function pointInBlock(block: HTMLElement, index: number, getTextNodes: GetTextNodes): [Node, number] {
-  const nodes = getTextNodes(block)
-  let acc = 0
-  for (const t of nodes) {
-    const len = t.textContent?.length ?? 0
-    if (index <= acc + len) return [t, index - acc]
-    acc += len
+/** Index in `view.text` of the boundary point (node, offset) within `block`. */
+export function offsetInBlock(block: HTMLElement, view: RenderedText, node: Node, offset: number): number {
+  const map = view.indexOf.get(node)
+  if (map) return map[Math.min(offset, map.length - 1)]!
+  // Element boundary: the index of the first included text node at or after the point.
+  const point = block.ownerDocument.createRange()
+  point.setStart(node, offset)
+  for (const [t, m] of view.indexOf) {
+    if (point.comparePoint(t, 0) >= 0) return m[0]!
   }
-  const last = nodes[nodes.length - 1]
-  return last ? [last, last.textContent?.length ?? 0] : [block, block.childNodes.length]
+  return view.text.length
+}
+
+/** DOM range covering `view.text[start, end)`. */
+function rangeOfText(block: HTMLElement, view: RenderedText, start: number, end: number): Range {
+  const range = block.ownerDocument.createRange()
+  range.setStart(...view.starts[start]!)
+  range.setEnd(...view.ends[end - 1]!)
+  return range
 }
 
 /** Sentence containing text offset `index`; the end excludes trailing whitespace. */
@@ -80,14 +178,11 @@ export function sentenceBounds(text: string, index: number): { start: number; en
 export function sentenceRangeAt(node: Node, offset: number, root: HTMLElement, getTextNodes: GetTextNodes): Range | null {
   const block = blockOf(node, root)
   if (!block) return null
-  const text = getTextNodes(block).map(t => t.textContent ?? '').join('')
-  if (!text.trim()) return null
-  const { start, end } = sentenceBounds(text, offsetInBlock(block, node, offset, getTextNodes))
+  const view = renderedTextOf(block, getTextNodes)
+  if (!view.text.trim()) return null
+  const { start, end } = sentenceBounds(view.text, offsetInBlock(block, view, node, offset))
   if (end <= start) return null
-  const range = block.ownerDocument.createRange()
-  range.setStart(...pointInBlock(block, start, getTextNodes))
-  range.setEnd(...pointInBlock(block, end, getTextNodes))
-  return range
+  return rangeOfText(block, view, start, end)
 }
 
 /** Smallest range that covers both ranges. */
@@ -107,11 +202,12 @@ export function sentenceContextOf(range: Range, root: HTMLElement, getTextNodes:
   const startBlock = blockOf(range.startContainer, root)
   const endBlock = blockOf(range.endContainer, root)
   if (!startBlock || !endBlock) return null
-  const textOf = (block: HTMLElement) => getTextNodes(block).map(t => t.textContent ?? '').join('')
-  const startText = textOf(startBlock)
-  const endText = endBlock === startBlock ? startText : textOf(endBlock)
-  const so = offsetInBlock(startBlock, range.startContainer, range.startOffset, getTextNodes)
-  const eo = offsetInBlock(endBlock, range.endContainer, range.endOffset, getTextNodes)
+  const startView = renderedTextOf(startBlock, getTextNodes)
+  const endView = endBlock === startBlock ? startView : renderedTextOf(endBlock, getTextNodes)
+  const startText = startView.text
+  const endText = endView.text
+  const so = offsetInBlock(startBlock, startView, range.startContainer, range.startOffset)
+  const eo = offsetInBlock(endBlock, endView, range.endContainer, range.endOffset)
   const first = sentenceBounds(startText, so)
   const last = sentenceBounds(endText, Math.max(0, eo - 1))
   const before = startText.slice(first.start, so)

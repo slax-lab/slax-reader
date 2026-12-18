@@ -129,7 +129,7 @@ import { ToastType } from '@/components/Toast/type'
 import type { BookmarkBriefDetail, MarkDetail, MarkInfo } from '@commons/frontend-types/models'
 import { RequestError } from '@commons/frontend-utils/request'
 import { RESTMethodPath } from '@slax-reader/contracts/const'
-import { type AddBookmarkReq, MarkType as BackendMarkType, type UserInfo } from '@slax-reader/contracts/interface'
+import { MarkType as BackendMarkType, type UserInfo } from '@slax-reader/contracts/interface'
 import type { MarkCommentInfo, MarkItemInfo, QuoteData } from '@slax-reader/selection/types'
 import { onKeyStroke } from '@vueuse/core'
 import type { WxtBrowser } from 'wxt/browser'
@@ -718,11 +718,6 @@ const closePanel = () => {
   scheduleCollapse()
 }
 
-const getRequestParams = () => {
-  const params = getWebSiteInfo()
-  return params as AddBookmarkReq
-}
-
 const tryGetUserInfo = async () => {
   const res = await queryBackground<UserInfo>({ action: MessageTypeAction.QueryUserInfo })
   if (!res?.success) return null
@@ -768,7 +763,7 @@ const addBookmark = async (): Promise<boolean> => {
   addBookmarkInFlight = (async () => {
     isLoading.value = true
     try {
-      const body = getRequestParams()
+      const body = await getWebSiteInfo()
       const resp = await request.post<unknown>({
         url: RESTMethodPath.ADD_BOOKMARK,
         body

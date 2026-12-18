@@ -25,6 +25,7 @@ test('version/help, authentication compatibility and credential cleanup', async 
   assert.ok(who.data.apiKeyPrefix.endsWith('...'))
   assert.match((await f.run(['whoami'])).stdout, /Current User/)
   assert.ok(f.requests.filter(r => r.path === '/v1/user/me').every(r => r.headers['x-api-key'] === apiKey))
+  assert.ok(f.requests.filter(r => r.headers['x-api-key']).every(r => r.headers['user-agent'] === `reader-cli/${version}`))
   json(await f.run(['logout', '--json']))
   assert.equal(json(await f.run(['list', '--json']), false).error.code, 'not_logged_in')
   f.state.code = 401

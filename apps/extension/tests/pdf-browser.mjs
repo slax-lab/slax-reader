@@ -193,7 +193,7 @@ try {
   assert.equal(await worker.evaluate(() => chrome.runtime.getManifest().commands._execute_action.suggested_key.mac), 'Alt+Y')
   const local = await context.newPage()
   await local.goto(pathToFileURL(file).href)
-  const saved = await resumeSave(local, '/v1/user/labs', /View details|查看详情/)
+  const saved = await resumeSave(local, '/v1/user/labs', /Open snapshot|打开快照/)
   const upload = requests.find(r => r.path.endsWith('upload_pdf'))
   assert.deepEqual(upload.body, bytes)
   assert.equal(upload.query, 'local 空 格.pdf')
@@ -206,7 +206,7 @@ try {
   await detail.waitForURL(origin + '/b/test-uid')
   await detail.close()
   await local.reload()
-  await close(await resumeSave(local, '/v1/bookmark/upload_pdf', /View details|查看详情/))
+  await close(await resumeSave(local, '/v1/bookmark/upload_pdf', /Open snapshot|打开快照/))
   assert.deepEqual(requests.at(-1).body, bytes)
   console.log('PASS full local body after popup dismissal', bytes.length)
   for (const pathname of ['/document.pdf?download=1', '/download?token=synthetic']) {
@@ -215,7 +215,7 @@ try {
     await close(await resumeSave(online, '/v1/bookmark/add_url', /Submitted|链接已提交/))
     assert.equal(JSON.parse(requests.at(-1).body).target_url, origin + pathname)
     bookmark = { status: 'success', readable: true, uuid: 'online-uid' }
-    await close(await open(online, /View details|查看详情/))
+    await close(await open(online, /Open snapshot|打开快照/))
     bookmark = { status: 'failed', readable: false, uuid: 'online-uid' }
     await close(await open(online, /Save current page|收藏当前网页/))
     bookmark = null
@@ -247,7 +247,7 @@ try {
   rejectUrl = true
   await close(await resumeSave(rejected, '/v1/bookmark/add_url', /uncertain|尚不确定/))
   bookmark = { status: 'success', readable: true, uuid: 'online-uid' }
-  await close(await open(rejected, /View details|查看详情/))
+  await close(await open(rejected, /Open snapshot|打开快照/))
   bookmark = null
   const failure = await open(rejected, /uncertain|尚不确定/)
   rejectUrl = false
@@ -267,7 +267,7 @@ try {
   enabled = true
   const retry = await open(local, /unavailable for this account|此账号暂不可/)
   await retry.popupValue("document.querySelector('.pdf-feedback button').click()")
-  await expectText(retry, /View details|查看详情/)
+  await expectText(retry, /Open snapshot|打开快照/)
   await close(retry)
   console.log('PASS Labs rejection survives reopening and explicit retry')
   await local.reload()
@@ -330,7 +330,7 @@ try {
     await expectText(recovery, /uncertain|尚不确定/)
     assert.equal(requests.length, before + 1)
     await recovery.popupValue("document.querySelector('.action-primary').click()")
-    await expectText(recovery, isLocal ? /View details|查看详情/ : /Submitted|链接已提交/)
+    await expectText(recovery, isLocal ? /Open snapshot|打开快照/ : /Submitted|链接已提交/)
     assert.equal(requests.length, before + 2)
     await close(recovery)
     if (!isLocal) await source.close()
@@ -360,7 +360,7 @@ try {
   release()
   release = undefined
   await waitFor(() => executor.evaluate(() => window.dropped === 2), 'two lost completion messages')
-  await close(await open(local, /View details|查看详情/))
+  await close(await open(local, /Open snapshot|打开快照/))
   await local.locator('slax-reader-modal iframe').waitFor({ state: 'detached', timeout: 10000 })
   assert.equal(requests.length, beforeReceipt + 1)
   console.log('PASS reopening reconciles a retained local receipt without another upload')
@@ -442,7 +442,7 @@ try {
   await local.bringToFront()
   await waitForFileAccess(true)
   const granted = await saveFromAction(local)
-  await expectText(granted, /View details|查看详情/)
+  await expectText(granted, /Open snapshot|打开快照/)
   assert.equal(requests.filter(r => r.path.endsWith('upload_pdf')).length, uploadsBeforePermission + 1)
   assert.deepEqual(requests.filter(r => r.path.endsWith('upload_pdf')).at(-1).body, bytes)
   console.log('PASS native file-permission action bubble shows screenshot and settings, then reinvocation saves after permission reload')

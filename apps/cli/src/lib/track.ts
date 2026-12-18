@@ -13,6 +13,7 @@ export function track(version: string): void {
       'X-ACTION-TYPE': 'heartbeat',
       'X-CLIENT-TYPE': 'cli',
       'X-CLIENT-VERSION': version,
+      'User-Agent': `reader-cli/${version}`,
     },
     signal: AbortSignal.timeout(5000),
   }).catch(() => {})

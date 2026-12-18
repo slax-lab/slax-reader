@@ -1,7 +1,8 @@
+import { captureArticleFrame } from './articleFrame'
 import { readerBookmarkUuid } from '@slax-reader/contracts'
 
 // Capture external pages; Reader links are copied by the server from their authorized snapshot.
-export const getWebSiteInfo = () => {
+export const getWebSiteInfo = async () => {
   const info: {
     target_url: string
     target_title: string
@@ -31,7 +32,9 @@ export const getWebSiteInfo = () => {
 
   const cloneDom = document.cloneNode(true) as Document
   Array.from(cloneDom.getElementsByTagName('slax-reader-modal') || []).forEach(element => element.remove())
-  info.content = (cloneDom || document).documentElement.outerHTML
+  // Keep the original page or its empty viewer marker if access disappears mid-save.
+  await captureArticleFrame(cloneDom).catch(() => {})
+  info.content = cloneDom.documentElement.outerHTML
 
   return info
 }
