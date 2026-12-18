@@ -433,12 +433,14 @@ describe('primary document frame recovery', () => {
   const url = 'https://example.org/a/document'
   const notice =
     '<html><body><noscript><iframe src="/metrics"></iframe></noscript><div id="root"></div><iframe hidden src="/pixel"></iframe><iframe src="/ads"></iframe><noscript><p>Essay: this shared artifact needs JavaScript to show.</p></noscript></body></html>'
+  const noticeWithChrome =
+    '<html><body><header>Viewer navigation</header><div id="root"></div><footer>Shared document</footer><noscript>Read about JavaScript.</noscript><noscript>This shared artifact needs JavaScript to show.</noscript></body></html>'
   const viewer = (body = '', preamble = '<header>Read-only</header>') =>
     `<html><head><title>Essay</title></head><body>${preamble}<main><iframe src="https://doc.example.org/editor" title="Essay">${body}</iframe></main></body></html>`
   const article =
     '<article><p>Opening passage about an article that is loaded into a document viewer.</p><p>Closing passage with the rest of the story, available without the parent viewer.</p></article>'
 
-  test.each(['notice', 'frame', 'unresolved', 'inline', 'already rendered', 'target error'])(
+  test.each(['notice', 'notice with chrome', 'frame', 'unresolved', 'inline', 'already rendered', 'target error'])(
     'uses at most one parent render and publishes only readable content: %s',
     async scenario => {
       const { wf, cs, bs } = wireWorkflow()
@@ -447,7 +449,7 @@ describe('primary document frame recovery', () => {
       cs.fetchRegular.mockImplementation(service.fetchRegular.bind(service))
       cs.parseAndSaveContent.mockImplementation(service.parseAndSaveContent.bind(service))
       const target = scenario === 'already rendered' ? 'https://www.infoq.cn/story' : url
-      const raw = scenario === 'notice' ? notice : viewer('', scenario === 'frame' ? '<noscript>Read about JavaScript.</noscript>' : undefined)
+      const raw = scenario === 'notice' ? notice : scenario === 'notice with chrome' ? noticeWithChrome : viewer('', scenario === 'frame' ? '<noscript>Read about JavaScript.</noscript>' : undefined)
       const inlineContent =
         scenario === 'inline'
           ? viewer('', '<noscript>Essay: this shared artifact needs JavaScript to show.</noscript>').replace('<iframe ', '<iframe data-slax-frame-html="" ')
@@ -461,7 +463,7 @@ describe('primary document frame recovery', () => {
       }
       try {
         const run = runWorkflow(wf, { url: target, inlineContent })
-        if (scenario === 'notice' || scenario === 'frame') {
+        if (scenario === 'notice' || scenario === 'notice with chrome' || scenario === 'frame') {
           await run
           expect(snapshots.capture).toHaveBeenCalledOnce()
           const { text, html } = snapshots.capture.mock.calls[0][2]
@@ -481,6 +483,30 @@ describe('primary document frame recovery', () => {
         expect(recovery).toHaveLength(['inline', 'already rendered', 'target error'].includes(scenario) ? 0 : 1)
       } finally {
         fetch.mockRestore()
+      }
+    }
+  )
+
+  test.each(['This viewer is rendered with JavaScript.', `Please enable JavaScript to view. ${'Viewer information. '.repeat(7)}`])(
+    'fails a bare shell without an eligible browser recovery notice: %s',
+    async noticeText => {
+      const { wf, cs, bs } = wireWorkflow()
+      const snapshots = createMockMediaSnapshots()
+      const service: CrawlService = Object.assign(Object.create(CrawlService.prototype), { snapshots })
+      cs.fetchRegular.mockImplementation(service.fetchRegular.bind(service))
+      cs.parseAndSaveContent.mockImplementation(service.parseAndSaveContent.bind(service))
+      const raw = `<html><body><div id="root"></div><noscript>${noticeText}</noscript></body></html>`
+      const provider = vi.spyOn(globalThis, 'fetch')
+        .mockRejectedValue(new Error('Unexpected provider request'))
+        .mockResolvedValueOnce(Response.json({ url, statusCode: 200, httpResponseBody: Buffer.from(raw).toString('base64url') }))
+      try {
+        await expect(runWorkflow(wf, { url })).rejects.toMatchObject({ name: 'NonRetryableError' })
+        expect(bs.updateBookmarkStatus).toHaveBeenCalledWith(42, 'failed')
+        expect(cs.sendAddBookmarkStepEvent).toHaveBeenCalledWith(expect.anything(), 42, 'example.org', 'parsing', 'failed', expect.any(String), expect.anything())
+        expect(snapshots.capture).not.toHaveBeenCalled()
+        expect(provider).toHaveBeenCalledOnce()
+      } finally {
+        provider.mockRestore()
       }
     }
   )

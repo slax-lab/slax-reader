@@ -108,7 +108,8 @@ const MAX_JS_NOTICE_LENGTH = 120
 export class JavaScriptNoticeError extends Error {
   constructor(
     message: string,
-    readonly textLength: number
+    readonly textLength: number,
+    readonly retryInBrowser = true
   ) {
     super(message)
   }
@@ -120,14 +121,18 @@ export class MissingArticleOriginError extends Error {
   }
 }
 
-function rejectAccessNotice(url: string, text: string, document: Document, detectJavaScript: boolean | 'noscript' = false) {
-  const reuters = isReutersUrl(url)
-  if (!reuters && !detectJavaScript) return
-  const normalized = text
+function normalizeAccessNotice(text: string): string {
+  return text
     .normalize('NFKC')
     .replace(/[\u200b\ufeff]/g, '')
     .trim()
     .replace(/\s+/g, ' ')
+}
+
+function rejectAccessNotice(url: string, text: string, document: Document, detectJavaScript: boolean | 'noscript' = false) {
+  const reuters = isReutersUrl(url)
+  if (!reuters && !detectJavaScript) return
+  const normalized = normalizeAccessNotice(text)
   if (normalized.length > MAX_JS_NOTICE_LENGTH * 2) return
   const textLength = [...normalized].length
   if (textLength > MAX_JS_NOTICE_LENGTH) return
@@ -907,7 +912,11 @@ export class CrawlService {
   ): Promise<CrawlResult> {
     if (detectRoute(fetchRes.url) === 'regular') {
       const frame = prepareArticleFrame(fetchRes.content, fetchRes.url, !!jsNoticeCheck)
-      if (jsNoticeCheck && frame?.kind === 'notice') rejectAccessNotice(fetchRes.url, frame.notice, frame.document, 'noscript')
+      if (frame?.kind === 'notice') {
+        for (const notice of frame.notices) rejectAccessNotice(fetchRes.url, notice, frame.document, 'noscript')
+        // The source is an empty shell even when none of its notices qualifies for browser recovery.
+        throw new JavaScriptNoticeError('Unresolved JavaScript shell', [...normalizeAccessNotice(frame.notices[0])].length, false)
+      }
       if (frame?.kind === 'shell') throw new JavaScriptNoticeError('Missing primary frame article', 0)
       const selected = await this.createBestParseRes(ctx, frame?.kind === 'article' || frame?.kind === 'parent' ? { ...fetchRes, content: frame.content } : fetchRes)
       if (frame?.kind === 'article' && selected.parseRes.textContent.trim().length < MIN_FRAME_PROSE) throw new JavaScriptNoticeError('Empty primary frame article', 0)

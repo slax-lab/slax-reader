@@ -72,6 +72,8 @@ export function prepareArticleFrame(content: string, url: string, remote: boolea
   const frames = [...body.querySelectorAll('iframe')].filter(frame => !frame.parentElement?.closest('iframe'))
   const candidates = frames.filter(visibleFrame)
   const [frame] = candidates
+  const excludedFrame = frame?.closest(`${nonArticle},dialog,[allowfullscreen]`)
+  const primaryRegion = frame?.closest('main,article,[role="main"]')
   const markup = remote ? (frame?.getAttribute('srcdoc') ?? frame?.innerHTML) : frame?.getAttribute('data-slax-frame-html')
   // The provider can include every frame. Never score an incidental child's prose as the parent article.
   let parent
@@ -82,24 +84,21 @@ export function prepareArticleFrame(content: string, url: string, remote: boolea
     }
     parent = { kind: 'parent', content: document.documentElement.outerHTML } as const
   }
-  // A tracking iframe in a separate noscript can precede the actual viewer notice.
-  const notice = remote ? [...body.querySelectorAll('noscript')].map(node => node.textContent?.trim()).find(text => text && /javascript|\bjs\b/i.test(text)) : undefined
-  body.querySelectorAll(`script,style,noscript,template,${hidden}`).forEach(node => node.remove())
-  // A bare shell with a JavaScript requirement uses the single recovery request. Evaluate the notice
-  // independently of ineligible candidate frames and tracking pixels so they cannot hide the shell.
-  const bareForNotice = !(body.textContent?.replace(document.title, '').trim() || body.querySelector('p') || hasOuterMedia(document))
-  const fallback = notice && bareForNotice ? ({ kind: 'notice', notice, document } as const) : parent
+  const notices = remote ? [...body.querySelectorAll('noscript')].map(node => node.textContent?.trim() || '').filter(text => /javascript|\bjs\b/i.test(text)) : []
+  // Inspect article content after removing viewer chrome and incidental frames.
+  // The original parent markup remains available for ordinary extraction.
+  for (const other of frames) if (other !== frame) other.remove()
+  body.querySelectorAll(`script,style,noscript,template,${hidden},${nonArticle}`).forEach(node => node.remove())
+  if (body.textContent?.replace(document.title, '').trim() || body.querySelector('p') || hasOuterMedia(document)) return parent
+
+  const fallback = notices.length ? ({ kind: 'notice', notices, document } as const) : parent
   if (candidates.length !== 1) return fallback
   const src = frame.getAttribute('src')?.trim()
-  if (!src || !URL.canParse(src, url) || frame.closest(`${nonArticle},dialog,[allowfullscreen]`)) return fallback
+  if (!src || !URL.canParse(src, url) || excludedFrame) return fallback
   const source = new URL(src, url)
   if (/\b(player|video|login|sign[- ]?in|checkout|payment|captcha)\b/i.test(source.hostname + source.pathname)) return fallback
-  if (remote ? !frame.closest('main,article,[role="main"]') : markup === null) return fallback
+  if (remote ? !primaryRegion : markup === null) return fallback
   if (!document.title.trim() || frame.getAttribute('title')?.trim() !== document.title.trim()) return fallback
-
-  for (const other of frames) if (other !== frame) other.remove()
-  body.querySelectorAll(nonArticle).forEach(node => node.remove())
-  if (body.textContent?.replace(document.title, '').trim() || body.querySelector('p') || hasOuterMedia(document)) return parent
 
   // A recognized document shell keeps its failure path even when a source notice is present.
   const shell = { kind: 'shell' } as const

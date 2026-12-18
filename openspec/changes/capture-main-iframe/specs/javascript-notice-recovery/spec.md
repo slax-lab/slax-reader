@@ -11,8 +11,13 @@ For regular remote bookmark saves, the system SHALL recognize explicit English a
 
 #### Scenario: The viewer creates its frame only after JavaScript runs
 
-- **WHEN** a raw document has an empty application root and a short notice such as “this shared artifact needs JavaScript to show”, but no iframe yet
+- **WHEN** a raw document has an empty application root and a short notice such as “this shared artifact needs JavaScript to show”, but no iframe yet, with or without viewer controls
 - **THEN** an eligible save renders the parent once and publishes the readable article from its primary frame when supplied
+
+#### Scenario: A bare shell contains a source notice ineligible for recovery
+
+- **WHEN** a source has no article content or media apart from viewer controls, has no identified primary document frame, and contains a JavaScript-related noscript fallback outside the permitted recovery patterns or length
+- **THEN** the capture fails before publication without making a browser recovery request
 
 #### Scenario: The initial page already identifies a document frame
 
@@ -47,6 +52,6 @@ For regular remote bookmark saves, the system SHALL recognize explicit English a
 
 #### Scenario: Ordinary content
 
-- **WHEN** the body exceeds the limit, includes substantive editorial media, or lacks both a qualifying notice and a primary document shell
+- **WHEN** the body exceeds the limit, includes substantive editorial media, or lacks both a bare JavaScript notice shell and a primary document shell
 - **THEN** normal bookmark processing continues without an extra request
 - **AND** a hidden JavaScript notice beside actual article content does not trigger recovery
