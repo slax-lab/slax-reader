@@ -320,7 +320,10 @@ async function open(item: PopupNotification) {
         <h1>{{ $t('pdf_save.permission_title') }}</h1>
         <PdfPermissionGuide />
       </section>
-      <div v-if="bookmark.state === 'checking'" class="action-primary" aria-hidden="true" />
+      <div v-if="bookmark.state === 'checking'" class="action-primary action-primary-checking" role="status">
+        <span class="sr-only">{{ $t('action_popup.checking_bookmark') }}</span>
+        <span class="lookup-spinner" aria-hidden="true" />
+      </div>
       <button v-else class="action action-primary" type="button" :disabled="saveDisabled" @click="onPrimaryAction">
         <span class="sr-only" :aria-live="help ? 'off' : 'polite'">{{ saveLabel }}</span>
         <Transition name="save-status" :mode="fadeSaveStatus ? 'out-in' : 'default'" :css="fadeSaveStatus">
@@ -488,6 +491,29 @@ async function open(item: PopupNotification) {
   min-height: 40px;
 }
 
+.action-primary-checking {
+  display: grid;
+  place-items: center;
+  color: var(--popup-muted);
+}
+
+.lookup-spinner {
+  width: 14px;
+  height: 14px;
+  box-sizing: border-box;
+  border: 2px solid transparent;
+  border-top-color: currentColor;
+  border-right-color: currentColor;
+  border-radius: 50%;
+  animation: lookup-spin 700ms linear infinite;
+}
+
+@keyframes lookup-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
 .action-primary-content {
   display: flex;
   align-items: center;
@@ -540,14 +566,9 @@ async function open(item: PopupNotification) {
   color: white;
 }
 
-.action-primary:not(:disabled) .action-primary-content {
+.action-primary:enabled .action-primary-content:is([data-state='unsaved'], [data-state='lookup-failed'], [data-state='pdf']) {
   background: var(--popup-primary);
   color: white;
-}
-
-.action-primary:not(:disabled) .action-primary-content[data-state='readable'] {
-  background: var(--popup-disabled-surface);
-  color: var(--popup-disabled-text);
 }
 
 .action-inbox {
@@ -582,7 +603,7 @@ async function open(item: PopupNotification) {
   background: #f5f5f5;
 }
 
-.action-primary:enabled:hover .action-primary-content {
+.action-primary:enabled:hover .action-primary-content:is([data-state='unsaved'], [data-state='lookup-failed'], [data-state='pdf']) {
   background: #333;
 }
 
@@ -632,6 +653,7 @@ async function open(item: PopupNotification) {
     opacity: 1;
   }
 
+  .lookup-spinner,
   .action-loading :deep(.dot) {
     animation: none;
   }
@@ -650,9 +672,8 @@ async function open(item: PopupNotification) {
 
 .notification {
   width: 100%;
-  min-height: 18px;
-  margin: 20px 1px 8px;
-  padding: 0 8px;
+  margin: 16px 1px 4px;
+  padding: 4px 8px;
   gap: 0;
   color: var(--popup-accent);
   font-size: 13px;
