@@ -97,7 +97,6 @@ model sr_user_bookmark {
     bookmark             sr_bookmark              @relation(fields: [bookmark_id], references: [id])
     sr_user_bookmark_tag sr_user_bookmark_tag[]
     sr_bookmark_delete   sr_user_delete_bookmark?
-    translations         sr_user_bookmark_translation[]
     deleted_at           DateTime?
 
     metadata Json @default("{}")
@@ -645,7 +644,7 @@ model sr_user_bookmark_translation {
     payload          Json
     created_at       DateTime @default(now())
 
-    bookmark sr_user_bookmark @relation(fields: [user_bookmark_id], references: [id], onDelete: Cascade)
+    // The PostgreSQL delete trigger owns cleanup, including deletes by older API Workers.
 
     @@id([user_bookmark_id, body_version, target_language, format_version])
 }

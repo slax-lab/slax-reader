@@ -36,8 +36,13 @@ Older complete and progress formats remain isolated. Extraction can discover ano
 
 ## Release hardening
 
-The PostgreSQL migration adds a bookmark-relation delete trigger scoped to the translation table. It cleans every translation row for a permanently deleted relation, including when a previous production build deletes it while beta uses the newer cache. Keep the live-row write lock and the existing application deletion paths.
+The PostgreSQL migration adds a bookmark-relation delete trigger scoped to the translation table. It cleans every translation row for a permanently deleted relation, including when a previous production build deletes it while beta uses the newer cache. The trigger uses the migration owner's privileges with a fixed search path and a schema-qualified cache table. Runtime roles without translation table access can still remove bookmarks. The trigger owns translation cleanup, and the Prisma schema keeps the cache key without an emulated cascade. The writer still locks the live bookmark before writing its cache. Bulk and account deletion use the original bookmark predicates. A failed single delete rolls back its local bookmark changes and stops subsequent comment, search and snapshot cleanup.
 
-Use the URL constructor supported by the Web browser baseline. An invalid link loses its `href` while the paragraph remains readable. Use the contract's marker ceiling when choosing observable paragraphs so an oversized unit remains in the source without poisoning neighboring units. Derive an HTML comment's excerpt from the target source carried by that same write, independent of the browser selection left by another interaction.
+Use the URL constructor supported by the Web browser baseline. An invalid link loses its `href` while the paragraph remains readable. Use the contract's marker ceiling when choosing observable paragraphs so an oversized unit remains in the source without poisoning neighboring units. Derive text-only comment excerpts from the target source carried by that write. Preserve excerpts for selections with images so the original captured URL survives any DOM changes made by rendering the mark.
 
 Bound the actual translation request stream to 128 KiB before parsing. The translation adapter uses `DEEPSEEK_TRANSLATE_API_KEY`. In local development only, it can use the existing `DEEPSEEK_API_KEY` binding when the dedicated binding is absent. Cloud deployments use the dedicated secret and its provider-managed quota without falling back to the shared credential. No per-account quota is added by this change.
+
+
+## Image presentation parity
+
+Process the mounted bilingual article images with the original reader’s image processor, using the same article style and image preview. Release its layout observers when the bilingual body is hidden or rebuilt. Keep the original annotation DOM separate.

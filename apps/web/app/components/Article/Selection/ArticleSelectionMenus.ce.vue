@@ -299,7 +299,7 @@ onUnmounted(() => {})
 
   .menu-divider {
     width: 1px;
-    margin: 4px 0;
+    margin: 4px 2px;
     background: var(--slax-border);
     flex-shrink: 0;
   }

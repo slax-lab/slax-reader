@@ -54,10 +54,21 @@ The browser SHALL keep source annotations independent of translated display node
 - **AND** an existing comment with a mapped highlight SHALL jump to the bilingual source line
 - **AND** a translation result SHALL update only the associated translated content
 
+#### Scenario: Switch views in an article with images
+
+- **WHEN** a reader switches between Original and bilingual views of the same snapshot
+- **THEN** corresponding source images SHALL retain the original reader’s sizing and layout behavior
+- **AND** existing image comments SHALL remain attached to their original source images
+
 #### Scenario: Copy or quote the visible selection
 
 - **WHEN** a selection contains translated text or both source and translated text
 - **THEN** Copy and Chat SHALL use the selected visible text and its line breaks
+
+#### Scenario: Hover a selection menu action
+
+- **WHEN** a reader hovers an action in the selection menu
+- **THEN** the hover background SHALL leave a gap to the adjacent divider equal to the menu’s horizontal inset
 
 ### Requirement: Reuse validated paragraphs as the reader revisits a snapshot
 

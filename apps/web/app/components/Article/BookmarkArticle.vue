@@ -59,11 +59,13 @@
         :loading-label="t('snapshot_translation.loading')"
         :retry-label="t('snapshot_translation.retry')"
         :target-url="detail.target_url"
+        :article-style="articleStyle"
         :original-prose="articleProse"
         :highlight-label="t('snapshot_translation.open_highlight')"
         :data-reader-size="appearance?.size !== 'standard' ? appearance?.size : undefined"
         @visible-targets="emits('translationVisibleTargets', $event)"
         @retry="emits('translationRetry', $event)"
+        @screen-lock-update="emits('screenLockUpdate', $event)"
         @open-mark="openTranslationMark"
       />
       <TranslationSelectionMenu

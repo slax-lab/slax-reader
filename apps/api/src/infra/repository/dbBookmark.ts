@@ -5,19 +5,7 @@ import { PRISIMA_CLIENT, PRISIMA_HYPERDRIVE_CLIENT } from '@/const/symbol'
 import type { LazyInstance } from '@/decorators/lazy'
 import { MultiLangError } from '@/utils/multiLangError'
 import { DeleteImportFailedBookmarkFailError, BookmarkNotFoundError, CreateBookmarkShareUniqueFail, DeleteBookmarkFailError } from '@/const/err'
-import { type Prisma as HyperdrivePrisma, PrismaClient as HyperdrivePrismaClient } from '@prisma/hyperdrive-client'
-
-export function deleteBookmarkRelations(client: HyperdrivePrismaClient, where: HyperdrivePrisma.sr_user_bookmarkWhereInput) {
-  return client.$transaction(async tx => {
-    const rows = await tx.sr_user_bookmark.findMany({ where, select: { id: true } })
-    if (!rows.length) return { count: 0 }
-    const ids = rows.map(row => row.id)
-    const deleted = await tx.sr_user_bookmark.deleteMany({ where: { id: { in: ids } } })
-    // A cache write can commit while Prisma's emulated cascade is waiting to delete the parent.
-    await tx.sr_user_bookmark_translation.deleteMany({ where: { user_bookmark_id: { in: ids } } })
-    return deleted
-  })
-}
+import { PrismaClient as HyperdrivePrismaClient } from '@prisma/hyperdrive-client'
 
 export enum queueStatus {
   PENDING = 'pending',
@@ -186,21 +174,14 @@ export class BookmarkRepo {
   }
 
   public async deleteUserBookmark(bmId: number, userId: number): Promise<MultiLangError | null> {
+    const userBookmark = { user_id: Number(userId), bookmark_id: Number(bmId) }
+    const pg = this.prismaPg()
     try {
-      await this.prismaPg().sr_user_delete_bookmark.delete({ where: { user_id_bookmark_id: { user_id: Number(userId), bookmark_id: Number(bmId) } } })
-    } catch (e) {
-      const err = e as { code: string; message: string; name: string }
-      if (err.code !== 'P2025') {
-        console.log(`delete expired trashed bookmark failed: ${err}`)
-        return DeleteBookmarkFailError()
-      }
-
-      console.log(`delete expired trashed bookmark failed: ${err}`)
-    }
-
-    try {
-      await this.prismaPg().sr_user_bookmark_tag.deleteMany({ where: { bookmark_id: Number(bmId), user_id: Number(userId) } })
-      await this.prismaPg().sr_user_bookmark.delete({ where: { user_id_bookmark_id: { bookmark_id: Number(bmId), user_id: Number(userId) } } })
+      await pg.$transaction([
+        pg.sr_user_delete_bookmark.deleteMany({ where: userBookmark }),
+        pg.sr_user_bookmark_tag.deleteMany({ where: userBookmark }),
+        pg.sr_user_bookmark.delete({ where: { user_id_bookmark_id: userBookmark } })
+      ])
       return null
     } catch (err) {
       console.log(`delete user bookmark failed: ${err}, userId: ${userId}, bookmarkId: ${bmId} `)
@@ -1509,7 +1490,7 @@ export class BookmarkRepo {
         user_id: userId
       }
     })
-    await deleteBookmarkRelations(this.clientPg(), { bookmark_id: { in: bookmarkIds }, user_id: userId })
+    await this.clientPg().sr_user_bookmark.deleteMany({ where: { bookmark_id: { in: bookmarkIds }, user_id: userId } })
     await this.clientPg().sr_bookmark_import_relation.deleteMany({
       where: {
         bookmark_id: { in: bookmarkIds },

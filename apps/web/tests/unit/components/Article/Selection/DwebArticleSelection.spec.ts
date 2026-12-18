@@ -162,6 +162,24 @@ describe('DwebArticleSelection', () => {
     expect(body.select_content[0]!.text).toBe('Alpha')
   })
 
+  it.each([1, 2])('keeps image %i excerpt after rendering a mark changes the selector', async index => {
+    const post = vi.fn()
+    const dependencies = { ...(buildDeps() as SelectionDependencies), httpClient: { get: vi.fn(), put: vi.fn(), delete: vi.fn(), post } }
+    const selection = new DwebArticleSelection(buildConfig(), dependencies, buildModal())
+    const { httpClient } = captureDependencies.mock.lastCall![0] as SelectionDependencies
+    const options = {
+      url: RESTMethodPath.ADD_MARK,
+      body: {
+        source: [{ type: 'image', path: `figure > img:nth-of-type(${index})` }],
+        comment: 'Image comment',
+        select_content: [{ type: 'image', text: '', src: `https://example.invalid/image-${index}.png` }]
+      }
+    }
+    await httpClient.post(options)
+    expect(post).toHaveBeenCalledExactlyOnceWith(options)
+    expect(selection.createQuote).not.toHaveBeenCalled()
+  })
+
   describe('构造', () => {
     it('实例化：保存 modal + 调用 super(config, deps, modal)', () => {
       const config = buildConfig()

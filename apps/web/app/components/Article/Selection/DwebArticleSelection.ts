@@ -53,16 +53,15 @@ export class DwebArticleSelection extends BaseArticleSelection {
   private withCommentExcerpt(options: FetchOptions): FetchOptions {
     if (options.url !== RESTMethodPath.ADD_MARK) return options
     const body = options.body as { comment?: string; source: MarkPathItem[]; approx_source?: MarkPathApprox }
-    if (!body.comment) return options
+    // Image excerpts already contain their URL. Drawing a mark can change the selector that found it.
+    if (!body.comment || !body.source.length || !body.source.every(item => item.type === 'text')) return options
 
-    const approx = body.approx_source
-    // Build the excerpt from the write's anchor, even if another selection has since replaced the active one.
-    const quote = approx?.exact && body.source.every(item => item.type === 'text')
-      ? [{ type: 'text' as const, content: approx.exact }]
-      : this.createQuote(body.source, approx)
-    const excerpt: MarkSelectContent[] = quote.filter(({ content }) => content.length > 0).map(({ type, content }) =>
-      type === 'image' ? { type, text: '', src: content } : { type, text: content, src: '' }
-    )
+    const exact = body.approx_source?.exact
+    const excerpt: MarkSelectContent[] = exact
+      ? [{ type: 'text', text: exact, src: '' }]
+      : this.createQuote(body.source, body.approx_source).filter(({ content }) => content.length > 0).map(({ content }) => ({
+        type: 'text', text: content, src: ''
+      }))
     return { ...options, body: { ...body, 'select_content': excerpt } }
   }
 

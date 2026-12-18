@@ -66,3 +66,9 @@
 - [x] 10.2 Preserve linked source content on supported browsers, isolate oversized marker units, and bind comment excerpts to the target mark.
 - [x] 10.3 Enforce the byte ceiling at the HTTP boundary and isolate the translation provider credential.
 - [x] 10.4 Run regressions and record the local acceptance preview.
+
+
+## 11. Image presentation parity
+
+- [x] Reuse original image presentation in the bilingual view.
+- [x] Verify narrow and desktop layouts, image comments, and other rendering differences.

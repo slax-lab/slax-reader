@@ -7,8 +7,10 @@ import { isNewsletterBookmarkTarget } from '~/utils/bookmarkSource'
 
 import { BLANK_FLAG_CLASS, BlankMarkProcessor } from './processors/blank-mark.processor'
 import { ClassIsolationProcessor } from './processors/class-isolation.processor'
+import { ImageProcessor } from './processors/image.processor'
 import { PRELINE_FLAG_CLASS, PreLineProcessor } from './processors/preline.processor'
 import { observeTableLayout } from './processors/table-layout.processor'
+import { ArticleStyle } from './processors/types'
 import { clearTranslationHighlights, projectTranslationHighlights, translationHighlightNodes } from './Selection/translationHighlights'
 import {
   type BookmarkTranslationUnit,
@@ -20,6 +22,7 @@ import {
   type SnapshotTranslationSource,
   snapshotTranslationSource,
   snapshotTranslationTargets} from '@slax-reader/contracts/bookmark-translation'
+import Preview from '~/components/ImagePreview'
 import { type BookmarkTranslationParagraphStatus, type BookmarkTranslationTarget,isVisibleTranslationTarget } from '~/composables/bookmark/useBookmarkTranslation'
 
 const props = defineProps<{
@@ -27,6 +30,7 @@ const props = defineProps<{
   language: string
   units: ReadonlyMap<string, BookmarkTranslationUnit>
   targetUrl: string
+  articleStyle?: ArticleStyle
   visible: boolean
   paragraphs?: ReadonlyMap<string, BookmarkTranslationParagraphStatus>
   originalProse?: HTMLElement
@@ -34,7 +38,12 @@ const props = defineProps<{
   loadingLabel?: string
   retryLabel?: string
 }>()
-const emit = defineEmits<{ visibleTargets: [targets: BookmarkTranslationTarget[]]; retry: [id: string]; openMark: [id: string] }>()
+const emit = defineEmits<{
+  visibleTargets: [targets: BookmarkTranslationTarget[]]
+  retry: [id: string]
+  openMark: [id: string]
+  screenLockUpdate: [locked: boolean]
+}>()
 const body = ref<HTMLElement>()
 const idPrefix = `translation-${useId()}-`
 const presentationFlags = `template.${PRELINE_FLAG_CLASS}, template.${BLANK_FLAG_CLASS}`
@@ -43,9 +52,9 @@ const targets: Target[] = []
 const sourceText = new WeakMap<Element, string>()
 const highlightProjection = { rows: new WeakMap<Element, string>(), marks: new WeakMap<Element, string>() }
 let held: DocumentFragment | undefined
-let stopTableLayout: (() => void) | undefined
+const layoutCleanups: (() => void)[] = []
 let highlightTimer: ReturnType<typeof setTimeout> | undefined
-onScopeDispose(() => stopTableLayout?.())
+onScopeDispose(clearLayout)
 onScopeDispose(() => clearTimeout(highlightTimer))
 
 watch([body, () => props.html], ([root, html]) => {
@@ -238,14 +247,28 @@ function resolveSourceRange(range: Range) {
 
 defineExpose({ sourceText: (node: Element) => sourceText.get(node), revealMark, resolveSourceRange })
 
+function clearLayout() {
+  for (const cleanup of layoutCleanups.splice(0)) cleanup()
+}
+
 function display() {
   const root = body.value
   if (!root || !held) return
-  stopTableLayout?.()
-  stopTableLayout = undefined
+  clearLayout()
   if (props.visible) {
     root.appendChild(held)
-    stopTableLayout = observeTableLayout(root, isNewsletterBookmarkTarget(props.targetUrl))
+    new ImageProcessor().process({
+      container: root,
+      url: new URL(props.targetUrl),
+      articleStyle: props.articleStyle ?? ArticleStyle.Default,
+      callbacks: {
+        screenLockUpdate: locked => emit('screenLockUpdate', locked),
+        showImagePreview: Preview.showImagePreview
+      },
+      cleanups: layoutCleanups
+    })
+    const stopTableLayout = observeTableLayout(root, isNewsletterBookmarkTarget(props.targetUrl))
+    if (stopTableLayout) layoutCleanups.push(stopTableLayout)
     refreshHighlights()
   } else {
     for (const child of Array.from(root.childNodes)) held.appendChild(child)

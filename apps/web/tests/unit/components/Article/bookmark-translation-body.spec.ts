@@ -34,6 +34,40 @@ it.each([false, true])('preserves source presentation with server presentation m
   }
 })
 
+it('uses reader sizing for small images when displaying and reopening the bilingual body', async () => {
+  const article = mount(BookmarkTranslationBody, {
+    props: {
+      html: '<figure><img width="300" height="150" src="/figure.png"><figcaption>Photo</figcaption></figure>',
+      visible: true,
+      targetUrl: 'https://example.test/article',
+      language: 'zh',
+      units: new Map()
+    }
+  })
+
+  try {
+    await nextTick()
+    const image = article.get<HTMLImageElement>('img')
+    Object.defineProperties(image.element, {
+      complete: { value: true },
+      naturalWidth: { value: 180 },
+      naturalHeight: { value: 90 }
+    })
+    await image.trigger('load')
+    expect(image.element.style.width).toBe('180px')
+    expect(image.element.style.getPropertyPriority('width')).toBe('important')
+
+    await article.setProps({ visible: false })
+    expect(article.find('img').exists()).toBe(false)
+    await article.setProps({ visible: true })
+    expect(article.get('img').element).toBe(image.element)
+    expect(image.element.style.width).toBe('180px')
+    expect(image.attributes('src')).toBe('/figure.png')
+  } finally {
+    article.unmount()
+  }
+})
+
 it('pairs only the validated occurrence and keeps the source isolated when changing display mode', async () => {
   const paragraph = '<p lang="en">Read <a id="reference" href="/guide"><strong>about <code>Promise</code></strong></a>.</p>'
   const source = 'Read ⟦A1⟧⟦B2⟧about ⟦C3⟧⟦/B2⟧⟦/A1⟧.'
