@@ -223,8 +223,9 @@ export class CrawlWorkflow extends WorkflowEntrypoint<Env, CrawlWorkflowParams> 
         await crawlService.sendAddBookmarkStepEvent(userId, bookmarkId, hostname, stepName, 'success')
         return result
       } catch (err) {
-        if (deferJavaScriptNotice && err instanceof JavaScriptNoticeError) throw err
+        if (deferJavaScriptNotice && err instanceof JavaScriptNoticeError && err.retryInBrowser) throw err
         await crawlService.sendAddBookmarkStepEvent(userId, bookmarkId, hostname, stepName, 'failed', err instanceof Error ? err.message : String(err), ctxManager)
+        if (stepName === 'inline_content' && err instanceof JavaScriptNoticeError) throw new NonRetryableError(err.message)
         throw err
       }
     }
@@ -394,12 +395,19 @@ export class CrawlWorkflow extends WorkflowEntrypoint<Env, CrawlWorkflowParams> 
                 return { kind: 'parsed', resolvedUrl, data: result, isSocialMedia: false }
               } catch (err) {
                 if (!(err instanceof JavaScriptNoticeError)) throw err
-                if (!canRetryNotice) {
+                if (!canRetryNotice || !err.retryInBrowser) {
+                  const outcome = fetchRes.targetErrorStatus
+                    ? 'source_error'
+                    : !err.retryInBrowser
+                      ? 'unrecognized_notice'
+                      : fetchRes.rawFallbackAfterBrowserFailure
+                        ? 'browser_unavailable'
+                        : 'already_rendered'
                   console.warn({
                     event: 'capture_js_notice',
                     hostname: new URL(resolvedUrl).hostname,
                     textLength: err.textLength,
-                    outcome: fetchRes.targetErrorStatus ? 'source_error' : fetchRes.rawFallbackAfterBrowserFailure ? 'browser_unavailable' : 'already_rendered',
+                    outcome,
                     targetStatus: fetchRes.targetErrorStatus
                   })
                   throw new NonRetryableError(err.message)

@@ -66,6 +66,7 @@ beforeEach(async () => {
     i18n: { getUILanguage: () => 'en' },
     cookies: { onChanged: event() }, alarms: { onAlarm: event() },
     webRequest: { onCompleted: event() },
+    scripting: { executeScript: vi.fn() },
     runtime: { id: 'test', getURL: (path: string) => `chrome-extension://test${path}`, onConnect: event(), onInstalled: installed, onMessage: messages, setUninstallURL: vi.fn() },
     tabs: { query: queryTabs, get: getTab, create: createTab, update: updateTab, onUpdated: event(), onRemoved: event(), onActivated: event() },
     action: { onClicked: toolbar, setPopup }, contextMenus: { onClicked: event() }, commands: { onCommand: event() }
@@ -200,6 +201,7 @@ test('opens the bookmark reader only when it differs from the active reader page
   for (const source of [sharedReader, 'https://example.test/article']) {
     expect(await popupMessage('bookmark-state', source)).toEqual({ ok: true, bookmark: { state: 'readable', id } })
   }
+  expect(browser.scripting.executeScript).not.toHaveBeenCalled()
   expect(await popupMessage('open-bookmark', sharedReader)).toEqual({ ok: true })
   expect(createTab).toHaveBeenCalledExactlyOnceWith({ url: ownReader })
 })

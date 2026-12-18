@@ -228,8 +228,9 @@
         var point = android ? viewportTop : window.innerHeight / 4;
         var anchor, before, fraction;
         if (viewportTop > 0) {
-            var blocks = prose.querySelectorAll('p, li, h1, h2, h3, h4, h5, h6, pre, blockquote, figure, td, div:not(:has(div, p, ul, ol, table, figure))');
+            var blocks = prose.querySelectorAll('p, li, h1, h2, h3, h4, h5, h6, pre, blockquote, figure, td, div');
             for (var i = 0; i < blocks.length; i++) {
+                if (blocks[i].localName === 'div' && blocks[i].querySelector('div, p, ul, ol, table, figure')) continue;
                 var rect = blocks[i].getBoundingClientRect();
                 if (rect.height > 0 && rect.bottom > point) {
                     anchor = blocks[i];

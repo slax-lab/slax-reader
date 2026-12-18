@@ -72,10 +72,12 @@ watch([width, subject, status, measure, measuredSubject], ([available, title, , 
 .notification-subject {
   min-width: 0;
   overflow: hidden;
+  color: var(--popup-reminder-subject, #4d4d4d);
 }
 
 .notification-status {
   flex: none;
+  color: var(--popup-accent, #b45837);
 }
 
 .notification-measure {

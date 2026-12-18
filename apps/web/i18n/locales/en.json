@@ -335,9 +335,14 @@
       "choose_month": "Choose a month",
       "previous_year": "Previous year",
       "next_year": "Next year",
-      "day_count": "{date}, archived bookmarks: {count}",
-      "month_count": "{month}, archived bookmarks: {count}",
-      "month_total": "Monthly archives: {count}"
+      "day_count": "{count} finished on {date}",
+      "month_count": "{count} finished in {month}",
+      "month_total": "{count} finished",
+      "picker_count": "{count}",
+      "empty_month": "Finish one and today lights up",
+      "close": "Close",
+      "closed": "Reading calendar is closed. You can turn it back on in Settings.",
+      "go_settings": "Go to Settings"
     },
     "add_url_top_modal": {
       "add_url": {

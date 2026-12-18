@@ -77,7 +77,7 @@ import type { QuoteData } from '~/components/Chat/type'
 import { useArticleDetail } from '~/composables/bookmark/useArticle'
 import { useArticleSelection } from '~/composables/bookmark/useArticleSelection'
 import { useArticleKatexStyles } from '~/composables/useKatexStyles'
-import { useReflowAnchor } from '~/composables/useReflowAnchor'
+import { selectProseBlocks, useReflowAnchor } from '~/composables/useReflowAnchor'
 
 const titleErrorId = useId()
 const props = defineProps({
@@ -137,7 +137,7 @@ watch(() => props.appearance?.size, async () => {
   const prose = articleProse.value
   if (!prose || window.scrollY <= 0) return
   const viewportPoint = window.innerHeight / 4
-  const anchor = Array.from(prose.querySelectorAll('p, li, h1, h2, h3, h4, h5, h6, pre, blockquote, figure, td, div:not(:has(div, p, ul, ol, table, figure))'))
+  const anchor = selectProseBlocks(prose)
     .find(element => {
       const rect = element.getBoundingClientRect()
       return rect.height > 0 && rect.bottom > viewportPoint && rect.top < window.innerHeight
