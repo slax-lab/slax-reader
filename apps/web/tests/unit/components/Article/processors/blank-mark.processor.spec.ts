@@ -1,6 +1,5 @@
 // BlankMarkProcessor 单测
 import { BLANK_FLAG_CLASS, BlankMarkProcessor } from '~~/app/components/Article/processors/blank-mark.processor'
-import { PRELINE_FLAG_CLASS } from '~~/app/components/Article/processors/preline.processor'
 import type { SsrElement, SsrElementHandlers, SsrEndTag, SsrRewriter, WebProcessorContext } from '~~/app/components/Article/processors/types'
 import { ArticleStyle } from '~~/app/components/Article/processors/types'
 import { describe, expect, it } from 'vitest'
@@ -233,11 +232,9 @@ describe('BlankMarkProcessor SSR 空白标记', () => {
   })
 })
 
-// preline 并入 BlankMark 同遍，与 blank 互斥
-describe('BlankMarkProcessor SSR 合并 preline', () => {
-  const hasFlag = (inserted: string[], cls: string) => inserted.some(html => html.includes(cls))
-
-  it('内层多行 <p>：落 preline marker，不落 blank', () => {
+// Source newlines collapse like the browser default; no line-preserving marker is added.
+describe('BlankMarkProcessor SSR non-blank paragraphs', () => {
+  it('adds no marker to a multi-line <p>', () => {
     const processor = new BlankMarkProcessor()
     const { rewriter, open } = createFakeRewriter()
     processor.ssr!.registerRewriter(rewriter)
@@ -245,34 +242,6 @@ describe('BlankMarkProcessor SSR 合并 preline', () => {
     open('div') // 外层容器
     const p = open('p')
     p.fireText('line one\nline two')
-    const inserted = p.fireEndTag()
-
-    expect(hasFlag(inserted, PRELINE_FLAG_CLASS)).toBe(true)
-    expect(hasFlag(inserted, BLANK_FLAG_CLASS)).toBe(false)
-  })
-
-  it('内层空白 <p>：落 blank marker，不落 preline', () => {
-    const processor = new BlankMarkProcessor()
-    const { rewriter, open } = createFakeRewriter()
-    processor.ssr!.registerRewriter(rewriter)
-
-    open('div') // 外层容器
-    const p = open('p')
-    p.fireText(' \n ')
-    const inserted = p.fireEndTag()
-
-    expect(hasFlag(inserted, BLANK_FLAG_CLASS)).toBe(true)
-    expect(hasFlag(inserted, PRELINE_FLAG_CLASS)).toBe(false)
-  })
-
-  it('单行 <p>：既不落 preline 也不落 blank', () => {
-    const processor = new BlankMarkProcessor()
-    const { rewriter, open } = createFakeRewriter()
-    processor.ssr!.registerRewriter(rewriter)
-
-    open('div') // 外层容器
-    const p = open('p')
-    p.fireText('single line')
     const inserted = p.fireEndTag()
 
     expect(inserted).toEqual([])
