@@ -14,17 +14,18 @@
 - **Web checks**: `pnpm --filter @apps/slax-reader-dweb typecheck` passed. ESLint on the three changed Web source/test files passed. `pnpm --filter @apps/slax-reader-dweb typecheck` with missing local application env emitted expected development config warnings but no type errors.
 - **Mobile checks**: `node --experimental-strip-types --test` for `appearance.test.mjs`, `assets.test.mjs`, `appearance-browser.test.mjs`, `document-composition.test.mjs`: 6 tests passed. `appearance-browser.test.mjs` monkeypatch-rejects `:has()` in `querySelectorAll` and compares normal and simulated-legacy runs of the current host on both platforms (with extra length so scrolling is real); the independent baseline reproduction above records the failure of the unmodified behavior. `pnpm --filter ./apps/mobile typecheck` passed. `node apps/mobile/src/reader/generate-assets.mjs --check` passed after the generator rewrote `embedded.generated.ts`.
 - **Mobile version metadata**: The requester approved Mobile `1.0.38 (813)` → `1.0.39 (814)` with `previousBuildNumber: 813`; Extension `1.17.9` → `1.17.10` in its separate branch. Expo prebuild regenerated Android/iOS main/share/runtime version strings; only the expected generated version lines and the release-document record changed. No signing, upload or store publication was performed.
-- **Environment gaps**: A full `pnpm mobile -- check` reached its test phase after architecture/generation/type checks, then failed in two existing Kotlin share-native tests because `kotlinc` is not installed (`spawnSync kotlinc ENOENT`). Rewriting no Kotlin and running the relevant JS/appearance suites separately passed; native compilation was not claimed.
+- **Full Mobile check.** The initial `pnpm mobile -- check` reached its test phase after the architecture, generation and type checks. Two existing Kotlin share-native tests then failed because `kotlinc` was unavailable (`spawnSync kotlinc ENOENT`). The related JavaScript appearance tests passed separately. The Android development client subsequently built for the hands-on check below.
 - `git diff --check` and `openspec validate reflow-anchor-has-selector --strict` passed.
 
 ## Requester hands-on verification (2026-12-18)
 
 - **Web.** The change requester exercised the local Web acceptance page on 2026-12-18 and reported a selector error count of `0`. The page ran the Reader article component with a compatibility shim that rejects selectors containing `:has()`. This entry records the observed Web error count.
-- **Mobile.** Native Android and iOS hands-on acceptance remains pending.
+- **Android.** On 2026-12-18, the change requester exercised the article reader and its body text size controls in a Pixel 7 emulator running Android 15 (API 35) and reported that the test passed. No adjustments were requested during this session. The development client ran the PR's native reader and generated host with an isolated mixed-content article and synthetic account data. Fixture-only storage setup used the emulator's canonical cache path. The acceptance took place after the PR opened.
+- **iOS.** Requester hands-on acceptance remains pending.
 
 ## Limits
 
-- No physical Android 13 Xiaomi device or iOS device/WebView was available; Chromium 109 with real `:has` support disabled is the browser-compatibility stand-in. Browser-scroll and Mobile geometry were simulated on the real DOM and real host script; native scroll dispatch and device hardware were not exercised.
+- Chromium 109 with `:has()` disabled covered legacy selector compatibility on both platform configurations. The Android emulator covered native scrolling and the appearance controls on Android 15. The reported Android 13 Xiaomi environment and native iOS hands-on behavior remain unverified.
 - The unchanged CSS `:has()` rules and the pre-existing `span.processor.ts` selector remain outside this change; unsupported CSS rules are ignored by the browser, but the separate one-off processor console error is still present on old browsers.
 
 ## Review
