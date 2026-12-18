@@ -45,6 +45,7 @@ import { LazyInstance } from '@/decorators/lazy'
 import { ContextManager } from '@/utils/context'
 import type { CrawlWorkflowParams } from '@/entry/core/workflows/crawlWorkflow'
 import type { ImportParseWorkflowParams } from '@/entry/core/workflows/importParseWorkflow'
+import { MIN_FRAME_PROSE, prepareArticleFrame } from '@/utils/parserUtils/processArticleFrame'
 import { prepareFxArticle } from '@/utils/parserUtils/processTwitterArticle'
 import { Preparse } from '@/utils/parserUtils/type'
 import { LogsService } from './logs'
@@ -133,7 +134,7 @@ function hasArticleMedia(document: Document): boolean {
   return !!document.querySelector('video[src], video source[src], audio[src], audio source[src]')
 }
 
-function rejectAccessNotice(url: string, text: string, document: Document, detectJavaScript = false) {
+function rejectAccessNotice(url: string, text: string, document: Document, detectJavaScript: boolean | 'noscript' = false) {
   const reuters = isReutersUrl(url)
   if (!reuters && !detectJavaScript) return
   const normalized = text
@@ -145,7 +146,8 @@ function rejectAccessNotice(url: string, text: string, document: Document, detec
   const textLength = [...normalized].length
   if (textLength > MAX_JS_NOTICE_LENGTH) return
   const reutersNotice = reuters && /^please enable js and disable any ad blocker[.!]?$/i.test(normalized)
-  if (!reutersNotice && !(detectJavaScript && ENABLE_JS_INSTRUCTIONS.some(pattern => pattern.test(normalized)))) return
+  const requiresJs = detectJavaScript === 'noscript' && /\b(?:needs?|requires?) javascript to (?:show|display|load|run|view)\b/i.test(normalized)
+  if (!reutersNotice && !requiresJs && !(detectJavaScript && ENABLE_JS_INSTRUCTIONS.some(pattern => pattern.test(normalized)))) return
   if (hasArticleMedia(document)) return
   const message = reutersNotice ? 'Reuters returned an access notice' : 'Page requires JavaScript'
   if (detectJavaScript) throw new JavaScriptNoticeError(message, textLength)
@@ -540,7 +542,7 @@ export class CrawlService {
 
     let zyteFailure: unknown
     try {
-      return await fetcher.zyte(url, useZyteBrowserHtml)
+      return await fetcher.zyte(url, useZyteBrowserHtml, mode === 'zyte-browser-only')
     } catch (zyteErr) {
       if (mode !== 'legacy-weixin' && zyteErr instanceof OriginFetchError && (zyteErr.code === 404 || zyteErr.code === 410)) {
         throw new MissingArticleOriginError(zyteErr.code)
@@ -918,7 +920,11 @@ export class CrawlService {
     jsNoticeCheck?: 'initial' | 'retry'
   ): Promise<CrawlResult> {
     if (detectRoute(fetchRes.url) === 'regular') {
-      const selected = await this.createBestParseRes(ctx, fetchRes)
+      const frame = prepareArticleFrame(fetchRes.content, fetchRes.url, !!jsNoticeCheck)
+      if (jsNoticeCheck && frame?.kind === 'notice') rejectAccessNotice(fetchRes.url, frame.notice, frame.document, 'noscript')
+      if (frame?.kind === 'shell') throw new JavaScriptNoticeError('Missing primary frame article', 0)
+      const selected = await this.createBestParseRes(ctx, frame?.kind === 'article' || frame?.kind === 'parent' ? { ...fetchRes, content: frame.content } : fetchRes)
+      if (frame?.kind === 'article' && selected.parseRes.textContent.trim().length < MIN_FRAME_PROSE) throw new JavaScriptNoticeError('Empty primary frame article', 0)
       rejectAccessNotice(fetchRes.url, selected.parseRes.textContent, selected.parseRes.contentDocument, !!jsNoticeCheck)
       if (
         jsNoticeCheck === 'retry' &&

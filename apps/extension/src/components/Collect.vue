@@ -30,7 +30,7 @@ import { type CollectDisplay, formatCollectDisplay } from '@/utils/collectStatus
 
 import { RequestError } from '@commons/frontend-utils/request'
 import { RESTMethodPath } from '@slax-reader/contracts/const'
-import type { AddBookmarkReq, AddBookmarkResp, EmptyBookmarkResp } from '@slax-reader/contracts/interface'
+import type { AddBookmarkResp, EmptyBookmarkResp } from '@slax-reader/contracts/interface'
 import { vOnClickOutside } from '@vueuse/components'
 import type { GeneratedI18nStructure } from '#i18n'
 import type { PropType } from 'vue'
@@ -192,9 +192,9 @@ const updateTitle = () => {
 let submission: Promise<AddBookmarkResp | undefined> | undefined
 const submitBookmark = () => {
   if (submission) return submission
-  const params = getRequestParams()
-  submission = request.post<AddBookmarkResp>({ url: RESTMethodPath.ADD_BOOKMARK, body: params })
-    .then(response => {
+  submission = getWebSiteInfo()
+    .then(async params => {
+      const response = await request.post<AddBookmarkResp>({ url: RESTMethodPath.ADD_BOOKMARK, body: params })
       if (response?.bmId) void props.browser.runtime.sendMessage({
         action: MessageTypeAction.RecordBookmark,
         url: params.target_url,
@@ -269,11 +269,6 @@ const deleteBookmark = async () => {
   } else {
     showTips({ kind: 'message', key: 'removal_failed' })
   }
-}
-
-const getRequestParams = () => {
-  const params = getWebSiteInfo()
-  return params as AddBookmarkReq
 }
 
 const checkSource = () => {

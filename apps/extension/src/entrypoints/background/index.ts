@@ -4,6 +4,7 @@ import { setExtensionLocale } from '@/utils/locale'
 import { ACCOUNT_LOCALE_KEY, normalizeBrowserLocale } from '@/utils/localeCore'
 import { isLocaleSender } from '@/utils/localeRelay'
 
+import { captureCrossOriginArticle } from './articleFrame'
 import { ensureLocaleCalibrationAlarm } from './localeAlarm'
 import { readLocaleUserInfo } from './localeApi'
 import { LocaleService } from './localeService'
@@ -593,6 +594,10 @@ export default defineBackground(() => {
         popupSaves.set(key, save)
         return save
       })().then(sendResponse).catch(() => sendResponse({ ok: false }))
+      return true
+    }
+    if (message?.target === 'slax-background' && message.method === 'capture-article-frame') {
+      void captureCrossOriginArticle(sender, message).then(sendResponse, () => sendResponse(null))
       return true
     }
     if (message?.target === 'slax-background' && message.method === 'popup-inbox-checkpoint') {

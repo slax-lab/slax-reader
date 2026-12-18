@@ -417,7 +417,7 @@ describe('short JavaScript notice browser recovery', () => {
       expect(JSON.stringify(events)).not.toMatch(/private|Please enable JS/)
       const requests = provider.mock.calls.map(([, init]) => JSON.parse(String(init?.body)))
       expect(requests.map(request => request.browserHtml ?? false)).toEqual(outcome === 'already_rendered' ? [true] : [false, true])
-      expect(requests.at(-1)).toEqual({ url: target, browserHtml: true, javascript: true })
+      expect(requests.at(-1)).toEqual({ url: target, browserHtml: true, javascript: true, ...(outcome !== 'already_rendered' && { includeIframes: true }) })
       const checkpoint = step.do.mock.calls.find(([name]) => name === 'retry-js-notice-in-browser')
       if (outcome === 'already_rendered') expect(checkpoint).toBeUndefined()
       else expect(checkpoint?.[1]).toMatchObject({ retries: { limit: 0 } })
@@ -427,6 +427,59 @@ describe('short JavaScript notice browser recovery', () => {
       warn.mockRestore()
     }
   })
+})
+
+describe('primary document frame recovery', () => {
+  const url = 'https://example.org/a/document'
+  const notice =
+    '<html><body><noscript><iframe src="/metrics"></iframe></noscript><div id="root"></div><iframe hidden src="/pixel"></iframe><noscript><p>Essay: this shared artifact needs JavaScript to show.</p></noscript></body></html>'
+  const viewer = (body = '') =>
+    `<html><head><title>Essay</title></head><body><header>Read-only</header><main><iframe src="https://doc.example.org/editor" title="Essay">${body}</iframe></main></body></html>`
+  const article =
+    '<article><p>Opening passage about an article that is loaded into a document viewer.</p><p>Closing passage with the rest of the story, available without the parent viewer.</p></article>'
+
+  test.each(['notice', 'frame', 'unresolved', 'inline', 'already rendered', 'target error'])(
+    'uses at most one parent render and publishes only readable content: %s',
+    async scenario => {
+      const { wf, cs, bs } = wireWorkflow()
+      const snapshots = createMockMediaSnapshots()
+      const service: CrawlService = Object.assign(Object.create(CrawlService.prototype), { snapshots })
+      cs.fetchRegular.mockImplementation(service.fetchRegular.bind(service))
+      cs.parseAndSaveContent.mockImplementation(service.parseAndSaveContent.bind(service))
+      const target = scenario === 'already rendered' ? 'https://www.infoq.cn/story' : url
+      const raw = scenario === 'notice' ? notice : viewer()
+      const fetch = vi.spyOn(globalThis, 'fetch')
+      if (scenario === 'target error') {
+        fetch.mockResolvedValueOnce(new Response(null, { status: 503 })).mockResolvedValueOnce(Response.json({ status: 'SUCCESS', httpCode: 403, result: raw }))
+      } else {
+        fetch.mockResolvedValueOnce(Response.json({ url: target, statusCode: 200, httpResponseBody: Buffer.from(raw).toString('base64url'), browserHtml: raw }))
+        fetch.mockResolvedValueOnce(Response.json({ url: target, statusCode: 200, browserHtml: viewer(scenario === 'unresolved' ? `<iframe src="${url}"></iframe>` : article) }))
+      }
+      try {
+        const run = runWorkflow(wf, { url: target, inlineContent: scenario === 'inline' ? raw.replace('<iframe ', '<iframe data-slax-frame-html="" ') : undefined })
+        if (scenario === 'notice' || scenario === 'frame') {
+          await run
+          expect(snapshots.capture).toHaveBeenCalledOnce()
+          const { text, html } = snapshots.capture.mock.calls[0][2]
+          expect(text).toContain('Closing passage')
+          expect(html).toContain('Opening passage')
+          expect(html).not.toContain('<iframe')
+        } else {
+          if (scenario === 'unresolved') await expect(run).rejects.toThrow('Missing primary frame article')
+          else await expect(run).rejects.toMatchObject({ name: 'NonRetryableError' })
+          expect(bs.updateBookmarkStatus).toHaveBeenCalledWith(42, 'failed')
+          expect(snapshots.capture).not.toHaveBeenCalled()
+        }
+        const requests = fetch.mock.calls.map(([, init]) => JSON.parse(String(init?.body)))
+        expect(requests).toHaveLength(scenario === 'inline' ? 0 : scenario === 'already rendered' ? 1 : 2)
+        expect(requests.every(request => request.url === target)).toBe(true)
+        const recovery = requests.filter(request => request.includeIframes)
+        expect(recovery).toHaveLength(['inline', 'already rendered', 'target error'].includes(scenario) ? 0 : 1)
+      } finally {
+        fetch.mockRestore()
+      }
+    }
+  )
 })
 
 describe('Toutiao workflow', () => {

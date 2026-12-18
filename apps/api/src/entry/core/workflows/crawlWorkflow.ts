@@ -225,6 +225,7 @@ export class CrawlWorkflow extends WorkflowEntrypoint<Env, CrawlWorkflowParams> 
       } catch (err) {
         if (deferJavaScriptNotice && err instanceof JavaScriptNoticeError) throw err
         await crawlService.sendAddBookmarkStepEvent(userId, bookmarkId, hostname, stepName, 'failed', err instanceof Error ? err.message : String(err), ctxManager)
+        if (stepName === 'inline_content' && err instanceof JavaScriptNoticeError) throw new NonRetryableError(err.message)
         throw err
       }
     }

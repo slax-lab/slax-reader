@@ -186,13 +186,14 @@ export class SlaxFetch {
     }
   }
 
-  public async zyte(url: string, browserHtml: boolean = false): Promise<fetchResult> {
+  public async zyte(url: string, browserHtml: boolean = false, includeIframes = false): Promise<fetchResult> {
     url = publicTarget(url).href
     const body = browserHtml
       ? {
           url,
           browserHtml,
-          javascript: true
+          javascript: true,
+          ...(includeIframes && { includeIframes })
         }
       : {
           url,
