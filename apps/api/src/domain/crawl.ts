@@ -45,7 +45,7 @@ import { LazyInstance } from '@/decorators/lazy'
 import { ContextManager } from '@/utils/context'
 import type { CrawlWorkflowParams } from '@/entry/core/workflows/crawlWorkflow'
 import type { ImportParseWorkflowParams } from '@/entry/core/workflows/importParseWorkflow'
-import { MIN_FRAME_PROSE, prepareArticleFrame } from '@/utils/parserUtils/processArticleFrame'
+import { hasArticleMedia, MIN_FRAME_PROSE, prepareArticleFrame } from '@/utils/parserUtils/processArticleFrame'
 import { prepareFxArticle } from '@/utils/parserUtils/processTwitterArticle'
 import { Preparse } from '@/utils/parserUtils/type'
 import { LogsService } from './logs'
@@ -118,20 +118,6 @@ export class MissingArticleOriginError extends Error {
   constructor(readonly status: 404 | 410) {
     super(`article_origin_unavailable:${status}`)
   }
-}
-
-function hasArticleMedia(document: Document): boolean {
-  // A photo or chart caption can quote the notice. Tracking pixels do not constitute article content.
-  for (const image of document.querySelectorAll('img[src][alt]')) {
-    const alt = image.getAttribute('alt')?.trim()
-    if (!alt || /\blogo\b|^reuters$/i.test(alt)) continue
-    const isPixel = ['width', 'height'].some(attr => {
-      const size = image.getAttribute(attr)
-      return size !== null && /^\d+$/.test(size) && Number(size) <= 2
-    })
-    if (!isPixel) return true
-  }
-  return !!document.querySelector('video[src], video source[src], audio[src], audio source[src]')
 }
 
 function rejectAccessNotice(url: string, text: string, document: Document, detectJavaScript: boolean | 'noscript' = false) {

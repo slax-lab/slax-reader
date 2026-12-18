@@ -194,6 +194,29 @@ describe('primary document frames', () => {
     const result = await service.parseAndSaveContent(createMockCtx(), { url, content }, 42, 'bookmark-uuid', 'initial')
     expect(result.textContent).toContain('Short editorial note.')
   })
+
+  test('a notice still requests recovery beside an ineligible frame or a tracking pixel', () => {
+    const notice = '<noscript><p>Essay: this shared artifact needs JavaScript to show.</p></noscript>'
+    const shells = [
+      `<div id="root"></div>${notice}<iframe src="https://ads.example.org/tracker"></iframe>`,
+      `<div id="root"></div>${notice}<iframe title="Other" src="/docs/page"></iframe>`,
+      `<div id="root"></div>${notice}<img src="https://ads.example.org/t.gif" width="1" height="1">`
+    ]
+    for (const shell of shells) {
+      expect(prepareArticleFrame(`<html><head><title>Essay</title></head><body>${shell}</body></html>`, url, true)?.kind).toBe('notice')
+    }
+  })
+
+  test('resolves lazy-load and srcset image sources in the extracted child', () => {
+    const srcsetChild = child.replace('<img src="./diagram.png">', '<img data-src="./lazy.jpg"><img srcset="./hero.jpg 2x, ./small.jpg 1x"><img src="./plain.jpg">')
+    const prepared = prepareArticleFrame(viewer(`<iframe title="Essay" src="https://doc.example.org/app/editor" data-slax-frame-base="https://doc.example.org/assets/" data-slax-frame-html='${srcsetChild}'></iframe>`), url, false)
+    if (prepared?.kind !== 'article') throw Error('Missing frame article')
+    const { document } = parseHTML(prepared.content)
+    const sources = [...document.querySelectorAll('img')].map(image => image.getAttribute('src'))
+    expect(sources).toContain('https://doc.example.org/assets/lazy.jpg')
+    expect(sources).toContain('https://doc.example.org/assets/hero.jpg')
+    expect(sources).toContain('https://doc.example.org/assets/plain.jpg')
+  })
 })
 
 describe('regular DXY fetch', () => {

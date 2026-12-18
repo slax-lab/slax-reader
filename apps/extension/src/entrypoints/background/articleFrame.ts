@@ -24,7 +24,7 @@ export async function captureCrossOriginArticle(sender: Browser.runtime.MessageS
   const documentId = await currentChild()
   if (!documentId) return null
   const [child] = await browser.scripting.executeScript({
-    target: { tabId, documentIds: [documentId] }, world: 'ISOLATED', func: readFrameArticle, args: [url, title]
+    target: { tabId, documentIds: [documentId] }, world: 'ISOLATED', func: readFrameArticle, args: [url]
   })
   if (child?.documentId !== documentId || !child.result || await currentChild(documentId) !== documentId) return null
   return child.result

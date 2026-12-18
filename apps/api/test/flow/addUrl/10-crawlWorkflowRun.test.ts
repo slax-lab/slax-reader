@@ -432,7 +432,7 @@ describe('short JavaScript notice browser recovery', () => {
 describe('primary document frame recovery', () => {
   const url = 'https://example.org/a/document'
   const notice =
-    '<html><body><noscript><iframe src="/metrics"></iframe></noscript><div id="root"></div><iframe hidden src="/pixel"></iframe><noscript><p>Essay: this shared artifact needs JavaScript to show.</p></noscript></body></html>'
+    '<html><body><noscript><iframe src="/metrics"></iframe></noscript><div id="root"></div><iframe hidden src="/pixel"></iframe><iframe src="/ads"></iframe><noscript><p>Essay: this shared artifact needs JavaScript to show.</p></noscript></body></html>'
   const viewer = (body = '') =>
     `<html><head><title>Essay</title></head><body><header>Read-only</header><main><iframe src="https://doc.example.org/editor" title="Essay">${body}</iframe></main></body></html>`
   const article =

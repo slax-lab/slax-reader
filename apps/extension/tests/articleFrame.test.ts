@@ -22,7 +22,7 @@ it('reads only the selected document in the sending tab and rejects navigation o
   vi.stubGlobal('browser', { runtime: { id: 'test' }, permissions: { contains }, scripting: { executeScript } })
   expect(await captureCrossOriginArticle(sender, request)).toEqual(article)
   expect(contains).toHaveBeenCalledWith({ origins: ['https://docs.viewer.test/*'] })
-  expect(executeScript.mock.calls[1][0]).toMatchObject({ target: { tabId: 8, documentIds: ['child'] }, world: 'ISOLATED', args: [url, title] })
+  expect(executeScript.mock.calls[1][0]).toMatchObject({ target: { tabId: 8, documentIds: ['child'] }, world: 'ISOLATED', args: [url] })
   for (const frames of [[top], [top, child, child], [{ ...top, documentId: 'other' }, child]]) {
     executeScript.mockClear().mockResolvedValueOnce(frames)
     expect(await captureCrossOriginArticle(sender, request)).toBeNull()
@@ -84,6 +84,14 @@ describe.skipIf(!existsSync(executablePath))('rendered article frame', () => {
     const result = await capture('', `<article><h1>Heading</h1>${prose}<a href="next">Next</a><img src="photo.jpg" onerror="void 0"><form><input value="private"></form><script>void 0</script><button>Share</button><div style="display:none">private</div><iframe srcdoc="private"></iframe></article>`)
     expect(result).toMatchObject({ url: pageUrl, title, src: 'https://viewer.test/article', base: 'https://viewer.test/assets/', unchanged: true })
     expect(result.html).toBe(`<article><h1>Heading</h1>${prose}<a href="next">Next</a><img src="photo.jpg"></article>`)
+  })
+
+  it('keeps headings and text inside wrapper tags instead of dropping their subtree', async () => {
+    const childBody = `<article><header><h1>Title inside header</h1></header>${prose}<q>Inline quote</q><details><summary>More</summary>${prose}</details></article>`
+    const result = await capture('', childBody)
+    expect(result.html).toContain('<h1>Title inside header</h1>')
+    expect(result.html).toContain('Inline quote')
+    expect(result.html).toContain('More')
   })
 
   it('retains the unresolved marker for denied, changed, non-prose or nested viewers', async () => {
