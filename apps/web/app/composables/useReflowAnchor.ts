@@ -99,7 +99,14 @@ type TextAnchor = { kind: 'text'; node: Text; offset: number; top: number }
 type BlockAnchor = { kind: 'block'; element: Element; fraction: number; top: number }
 export type ProseAnchor = TextAnchor | BlockAnchor
 
-const BLOCKS = 'p, li, h1, h2, h3, h4, h5, h6, pre, blockquote, figure, td, img, video, iframe, div:not(:has(div, p, ul, ol, table, figure))'
+const BLOCKS = 'p, li, h1, h2, h3, h4, h5, h6, pre, blockquote, figure, td, div'
+const MEDIA = 'img, video, iframe'
+const NESTED_BLOCKS = 'div, p, ul, ol, table, figure'
+
+export function selectProseBlocks(prose: HTMLElement, includeMedia = false): Element[] {
+  const selector = includeMedia ? `${BLOCKS}, ${MEDIA}` : BLOCKS
+  return Array.from(prose.querySelectorAll(selector)).filter(element => element.localName !== 'div' || !element.querySelector(NESTED_BLOCKS))
+}
 
 function caretAt(x: number, y: number): { node: Node; offset: number } | null {
   const doc = document as Document & {
@@ -137,7 +144,7 @@ export function captureProseAnchor(prose: HTMLElement, line: number): ProseAncho
     // A caret snapped to a line far from the reading line (gap, image) is not the passage being read.
     if (top !== null && Math.abs(top - line) < 80) return { kind: 'text', node, offset: caret.offset, top }
   }
-  const element = Array.from(prose.querySelectorAll(BLOCKS)).find(item => {
+  const element = selectProseBlocks(prose, true).find(item => {
     const rect = item.getBoundingClientRect()
     return rect.height > 0 && rect.top <= line && rect.bottom > line
   })
