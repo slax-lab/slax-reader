@@ -172,9 +172,26 @@ export class BookmarkTranslationOrchestrator {
           outcome = 'stale'
           return { status: outcome }
         }
-        canonical = saved
+        canonical = saved.canonical
+        if (saved.skippedAtLimit) {
+          console.warn(
+            JSON.stringify({
+              event: 'bookmark_translation_cache_limit_reached',
+              run_id: owner.runId,
+              attempted_units: writes.size,
+              written_units: saved.written,
+              skipped_units: saved.skippedAtLimit
+            })
+          )
+        }
       } catch {
-        console.warn(JSON.stringify({ event: 'bookmark_translation_progress_save_failed', run_id: owner.runId }))
+        console.warn(
+          JSON.stringify({
+            event: 'bookmark_translation_progress_save_failed',
+            run_id: owner.runId,
+            attempted_units: writes.size
+          })
+        )
       }
       const units: BookmarkTranslationUnit[] = missing.flatMap(({ id, source, occurrence, fingerprint }) => {
         const text = generated.has(id) ? canonical.get(fingerprint) : undefined

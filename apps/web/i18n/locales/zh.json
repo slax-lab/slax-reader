@@ -1771,6 +1771,7 @@
     "continuing": "正在翻译其余段落…",
     "target_language": "翻译成",
     "stop": "关闭翻译",
+    "no_eligible_paragraphs": "这篇快照没有可翻译的段落。",
     "same_language": "当前可见段落已是所选语言。",
     "partial": "部分段落仍显示原文。",
     "failed": "暂时无法加载译文。",

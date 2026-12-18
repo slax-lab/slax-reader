@@ -32,6 +32,7 @@ type PageTranslation = {
 
 const MAX_BUSY_RECHECKS = 2
 const BUSY_RECHECK_DELAY_MS = 1500
+const NO_ELIGIBLE_PARAGRAPHS: Done = { type: 'done', status: 'unavailable', reason: 'unsupported_prose' }
 const SAME_LANGUAGE: Done = { type: 'done', status: 'complete', reason: 'same_language' }
 
 export function isVisibleTranslationTarget(node: Element) {
@@ -153,8 +154,14 @@ export function useBookmarkTranslation(input: ComputedRef<BookmarkTranslationInp
     }
   }
 
-  function setVisible(targets: BookmarkTranslationTarget[]) {
+  function setVisible(targets: BookmarkTranslationTarget[], hasEligible = true) {
     visible.value = targets
+    if (!hasEligible) {
+      mode.value = 'original'
+      status.value = NO_ELIGIBLE_PARAGRAPHS.status
+      completion.value = NO_ELIGIBLE_PARAGRAPHS
+      return
+    }
     const page = selectedPage()
     if (page) showViewport(page)
     schedule()

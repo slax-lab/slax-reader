@@ -19,6 +19,12 @@ The Web reader SHALL offer Simplified Chinese and English translation to current
 - **AND** pending paragraphs SHALL show local progress while their source is visible, followed by validated translations beneath their original text
 - **AND** offscreen paragraphs SHALL remain original until they enter the reading area
 
+#### Scenario: The snapshot has no eligible paragraphs
+
+- **WHEN** the reader selects a target and the entire snapshot has zero eligible translation units
+- **THEN** the reader SHALL continue displaying the original, explain that the snapshot has no paragraphs to translate, and send no translation request
+- **AND** an empty viewport with eligible units elsewhere in the snapshot SHALL keep viewport translation available
+
 #### Scenario: Return to the original or change languages
 
 - **WHEN** the reader turns translation off or selects the other language
@@ -46,6 +52,11 @@ The browser SHALL keep source annotations independent of translated display node
 - **WHEN** an annotated paragraph contains nested links, emphasis, or protected code
 - **THEN** the browser SHALL extract the clean snapshot paragraph independently of annotation wrappers
 - **AND** translated markup SHALL be reconstructed from validated rich-text markers and local nodes
+
+#### Scenario: An inline code annotation is present when a translation arrives
+
+- **WHEN** a source annotation covers inline code preserved by the translation
+- **THEN** only the original code SHALL show the annotation, and the translated code SHALL retain its text and formatting
 
 #### Scenario: Open or edit a source annotation during translation
 
@@ -86,6 +97,11 @@ The service SHALL persist validated results by owned bookmark, version, language
 - **WHEN** two requests save validated paragraphs for the same bookmark, version and language
 - **THEN** their successful units SHALL merge without losing previously stored units
 - **AND** cache writes SHALL respect permanent deletion and the snapshot version
+
+#### Scenario: A generated paragraph cannot be cached
+
+- **WHEN** validated translations exceed the cache row capacity or a cache write fails
+- **THEN** the service SHALL return the validated translations for this request and record the respective cache outcome without article text
 
 #### Scenario: Another tab is translating visible prose
 

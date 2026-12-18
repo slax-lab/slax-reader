@@ -68,6 +68,30 @@ it('sends visible missing units and keeps earlier results on scroll back', async
   } finally { view.stop() }
 })
 
+it('returns to Original for an ineligible snapshot and waits when an eligible snapshot viewport is empty', async () => {
+  const view = fixture()
+  try {
+    view.setVisible([], false)
+    await vi.advanceTimersByTimeAsync(65)
+    expect(view.mode.value).toBe('original')
+    expect(view.completion.value).toMatchObject({ status: 'unavailable', reason: 'unsupported_prose' })
+    expect(stream).not.toHaveBeenCalled()
+
+    view.selectLanguage(language)
+    view.mode.value = 'bilingual'
+    view.setVisible([], true)
+    await vi.advanceTimersByTimeAsync(65)
+    expect(view.mode.value).toBe('bilingual')
+    expect(view.completion.value).toBeUndefined()
+    expect(stream).not.toHaveBeenCalled()
+
+    reply(start, echo(first, '已保存的段落。'), complete)
+    view.setVisible([view.nodes[0]!], true)
+    await vi.advanceTimersByTimeAsync(65)
+    expect(stream).toHaveBeenCalledTimes(1)
+  } finally { view.stop() }
+})
+
 it('retains a successful paragraph after a partial response and retries only the missing paragraph', async () => {
   const view = fixture()
   try {

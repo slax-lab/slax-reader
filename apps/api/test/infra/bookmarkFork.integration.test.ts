@@ -1060,11 +1060,28 @@ describe.runIf(!!url)('Fork publication against PostgreSQL', () => {
       translations.mergeParagraphs(key, 'deepseek-flash', new Map([['first', 'First paragraph'], ['existing', 'Replacement A']])),
       translations.mergeParagraphs(key, 'deepseek-flash', new Map([['second', 'Second paragraph'], ['existing', 'Replacement B']]))
     ])
-    expect(left?.get('existing')).toBe('Original cached value')
-    expect(right?.get('existing')).toBe('Original cached value')
+    expect(left?.canonical.get('existing')).toBe('Original cached value')
+    expect(right?.canonical.get('existing')).toBe('Original cached value')
     expect(await translations.findParagraphs(key, ['first', 'second', 'existing'])).toEqual(new Map([
       ['first', 'First paragraph'], ['second', 'Second paragraph'], ['existing', 'Original cached value']
     ]))
+  })
+
+  it('reports units that do not fit without overwriting the cache or discarding their generated text', async () => {
+    const now = new Date()
+    const raw = await client.sr_bookmark.create({
+      data: { target_url: `https://viewport-limit.test/${crypto.randomUUID()}`, created_at: now, updated_at: now, published_at: now }
+    })
+    raws.push(raw.id)
+    const relation = await client.sr_user_bookmark.create({ data: { user_id: users[1], bookmark_id: raw.id, updated_at: now } })
+    const translations = new BookmarkTranslationRepo(() => client)
+    const key = { user_bookmark_id: relation.id, body_version: 'v1', target_language: 'en', format_version: 3 }
+    const previous = 'x'.repeat(999_900)
+    await translations.mergeParagraphs(key, 'deepseek-flash', new Map([['previous', previous]]))
+
+    const generated = new Map([['large', 'A'.repeat(110)], ['small', 'A short translation.']])
+    expect(await translations.mergeParagraphs(key, 'deepseek-flash', generated)).toEqual({ canonical: generated, written: 1, skippedAtLimit: 1 })
+    expect(await translations.findParagraphs(key, ['previous', 'large', 'small'])).toEqual(new Map([['previous', previous], ['small', 'A short translation.']]))
   })
 
   it.each(['single', 'bulk', 'account'] as const)('cleans newer translation rows from a legacy %s delete', async mode => {
@@ -1149,7 +1166,7 @@ describe.runIf(!!url)('Fork publication against PostgreSQL', () => {
       releaseWrite.resolve()
       await Promise.all([saving, deleting]).finally(() => deletionClient.$disconnect())
     }
-    expect(await saving).toEqual(paragraphs)
+    expect(await saving).toEqual({ canonical: paragraphs, written: 1, skippedAtLimit: 0 })
     if (mode === 'single') expect(await deleting).toBeNull()
     expect(await client.sr_user_bookmark.findUnique({ where: { id: relation.id } })).toBeNull()
     expect(await new BookmarkTranslationRepo(() => client).find(key)).toBeUndefined()

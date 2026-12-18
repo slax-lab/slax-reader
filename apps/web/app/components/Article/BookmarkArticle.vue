@@ -63,7 +63,7 @@
         :original-prose="articleProse"
         :highlight-label="t('snapshot_translation.open_highlight')"
         :data-reader-size="appearance?.size !== 'standard' ? appearance?.size : undefined"
-        @visible-targets="emits('translationVisibleTargets', $event)"
+        @visible-targets="(targets, hasEligible) => emits('translationVisibleTargets', targets, hasEligible)"
         @retry="emits('translationRetry', $event)"
         @screen-lock-update="emits('screenLockUpdate', $event)"
         @open-mark="openTranslationMark"

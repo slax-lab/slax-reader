@@ -881,6 +881,11 @@ const {
   paragraphs: translationParagraphs, language: translationLanguage, mode: translationMode,
   ready: translationPrepared, selectLanguage, setVisible: setTranslationVisible, retry: retryTranslation
 } = useBookmarkTranslation(translationInput)
+watch(translationCompletion, result => {
+  if (result?.status === 'unavailable' && result.reason === 'unsupported_prose') {
+    Toast.showToast({ text: t('snapshot_translation.no_eligible_paragraphs') })
+  }
+})
 type TranslationAnchor = ReturnType<InstanceType<typeof BookmarkArticleLocalFirst>['translationAnchor']>
 const translationResume = shallowRef<{ anchor: TranslationAnchor }>()
 watch(() => translationInput.value?.body_version, () => { translationResume.value = undefined })

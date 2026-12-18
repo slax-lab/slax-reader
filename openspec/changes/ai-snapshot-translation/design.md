@@ -46,3 +46,10 @@ Bound the actual translation request stream to 128 KiB before parsing. The trans
 ## Image presentation parity
 
 Process the mounted bilingual article images with the original reader’s image processor, using the same article style and image preview. Release its layout observers when the bilingual body is hidden or rebuilt. Keep the original annotation DOM separate.
+
+
+## Review fixes
+
+Keep detached copies of protected inline nodes before applying source annotations. Report that translation is unavailable only when the entire extracted article has no units within the shared character and marker limits. Return the reader to Original and show the existing toast. An empty viewport may still have eligible content farther down.
+
+Preserve the validated translation response when caching reaches capacity or a write fails. Record separate structured events for those cache outcomes with paragraph counts and the translation run ID. Keep the current cache key, capacity and provider limits.

@@ -11,7 +11,7 @@ import { ImageProcessor } from './processors/image.processor'
 import { PRELINE_FLAG_CLASS, PreLineProcessor } from './processors/preline.processor'
 import { observeTableLayout } from './processors/table-layout.processor'
 import { ArticleStyle } from './processors/types'
-import { clearTranslationHighlights, projectTranslationHighlights, translationHighlightNodes } from './Selection/translationHighlights'
+import { projectTranslationHighlights, translationHighlightNodes } from './Selection/translationHighlights'
 import {
   type BookmarkTranslationUnit,
   parseSnapshotTranslation,
@@ -39,7 +39,7 @@ const props = defineProps<{
   retryLabel?: string
 }>()
 const emit = defineEmits<{
-  visibleTargets: [targets: BookmarkTranslationTarget[]]
+  visibleTargets: [targets: BookmarkTranslationTarget[], hasEligible: boolean]
   retry: [id: string]
   openMark: [id: string]
   screenLockUpdate: [locked: boolean]
@@ -118,6 +118,8 @@ watch([body, () => props.html], ([root, html]) => {
     const hints = [node.closest('[lang]')?.getAttribute('lang') ?? '']
     for (const marker of source.markers.values()) {
       if (marker.kind === 'open') hints.push(marker.node.getAttribute('lang') ?? '')
+      // Keep protected nodes separate from the source DOM where annotations are drawn.
+      if (marker.kind === 'keep') marker.node = marker.node.cloneNode(true) as Element
     }
     for (const child of Array.from(node.childNodes)) {
       if (!(child instanceof Element && child.matches(presentationFlags))) sourceCopy.appendChild(child)
@@ -153,12 +155,17 @@ let viewportObserver: IntersectionObserver | undefined
 
 function observeTargets() {
   viewportObserver?.disconnect()
-  if (!props.visible || typeof IntersectionObserver === 'undefined') return
+  if (!props.visible) return
   const eligible = targets.filter(({ unit }) =>
     unit.source.length <= SNAPSHOT_TRANSLATION_MAX_CHARS && unit.markers.length <= SNAPSHOT_TRANSLATION_MAX_MARKERS
   )
+  if (!eligible.length) {
+    emit('visibleTargets', [], false)
+    return
+  }
+  if (typeof IntersectionObserver === 'undefined') return
   const boundary = Math.max(0, Math.round(document.querySelector('.snapshot-topbar')?.getBoundingClientRect().bottom ?? 0))
-  const notify = () => emit('visibleTargets', eligible.filter(target => isVisibleTranslationTarget(target.sourceCopy)).map(target => ({ ...target, node: target.sourceCopy })))
+  const notify = () => emit('visibleTargets', eligible.filter(target => isVisibleTranslationTarget(target.sourceCopy)).map(target => ({ ...target, node: target.sourceCopy })), true)
   viewportObserver = new IntersectionObserver(notify, { rootMargin: `-${boundary}px 0px 0px`, threshold: [0, 0.05] })
   for (const target of eligible) viewportObserver.observe(target.sourceCopy)
   notify()

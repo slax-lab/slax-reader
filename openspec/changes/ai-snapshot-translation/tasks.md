@@ -72,3 +72,10 @@
 
 - [x] Reuse original image presentation in the bilingual view.
 - [x] Verify narrow and desktop layouts, image comments, and other rendering differences.
+
+
+## 12. Review fixes
+
+- [x] Preserve clean inline code and explain snapshots without eligible prose.
+- [x] Distinguish cache capacity skips and write errors in logs.
+- [x] Run the regression suites and prepare the acceptance preview.

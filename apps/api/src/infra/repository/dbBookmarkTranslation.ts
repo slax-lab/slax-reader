@@ -88,12 +88,13 @@ export class BookmarkTranslationRepo {
 
   async mergeParagraphs(key: TranslationKey, model: string, generated: ReadonlyMap<string, string>) {
     const canonical = new Map(generated)
+    let written = 0
+    let skippedAtLimit = 0
     const live = await this.withLiveBookmark(key, async tx => {
       const where = { user_bookmark_id_body_version_target_language_format_version: key }
       const row = await tx.sr_user_bookmark_translation.findUnique({ where, select: { payload: true } })
       const units = this.paragraphUnits(row?.payload)
       let length = JSON.stringify(units).length
-      let changed = false
       for (const [fingerprint, text] of generated) {
         const previous = units[fingerprint]
         if (typeof previous === 'string') {
@@ -101,16 +102,19 @@ export class BookmarkTranslationRepo {
           continue
         }
         const entryLength = fingerprint.length + JSON.stringify(text).length + 4
-        if (length + entryLength > 1_000_000) continue
+        if (length + entryLength > 1_000_000) {
+          skippedAtLimit++
+          continue
+        }
         units[fingerprint] = text
         length += entryLength
-        changed = true
+        written++
       }
-      if (!changed) return
+      if (!written) return
       const payload = { units }
       await tx.sr_user_bookmark_translation.upsert({ where, create: { ...key, model, payload }, update: { payload } })
     })
-    return live ? canonical : null
+    return live ? { canonical, written, skippedAtLimit } : null
   }
 
   private paragraphUnits(payload: Prisma.JsonValue | undefined) {

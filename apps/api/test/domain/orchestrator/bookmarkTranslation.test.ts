@@ -27,7 +27,7 @@ function fixture({ pro = true, owner = true, media = false } = {}) {
     findParagraphs: vi.fn(async (_key: unknown, keys: string[]) => new Map(keys.flatMap(key => results.has(key) ? [[key, results.get(key)!] as const] : []))),
     mergeParagraphs: vi.fn(async (_key: unknown, _model: string, units: Map<string, string>) => {
       units.forEach((text, key) => results.set(key, text))
-      return units
+      return { canonical: units, written: units.size, skippedAtLimit: 0 }
     })
   }
   const head = vi.fn(async () => ({ size: 100, version: 'version-1' }))
@@ -86,6 +86,32 @@ describe('viewport bookmark translation', () => {
     expect([...f.repo.mergeParagraphs.mock.calls[0]![2].values()]).toEqual([richText])
     expect((await f.run()).at(-1)).toEqual({ type: 'done', status: 'complete' })
     expect(JSON.parse(f.model.chat.mock.calls[3]![0][0]!.parts[0]!.text).units.map((unit: { id: string }) => unit.id)).toEqual(['p2'])
+  })
+
+  it.each(['capacity', 'write_error'] as const)('logs cache %s and still returns both generated paragraphs', async kind => {
+    const f = fixture()
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    try {
+      if (kind === 'capacity') {
+        f.repo.mergeParagraphs.mockImplementationOnce(async (_key, _model, units) => ({ canonical: units, written: 1, skippedAtLimit: 1 }))
+      } else {
+        f.repo.mergeParagraphs.mockRejectedValueOnce(new Error('Sensitive database detail'))
+      }
+      const events = await f.run()
+      expect(events[1]).toMatchObject({ type: 'batch', units: [{ id: 'p1', text: richText }, { id: 'p2', text: '后面的段落。' }] })
+      expect(events.at(-1)).toEqual({ type: 'done', status: 'complete' })
+      expect(warn).toHaveBeenCalledTimes(1)
+      const log = JSON.parse(String(warn.mock.calls[0]![0]))
+      expect(log).toEqual({
+        run_id: expect.any(String),
+        attempted_units: 2,
+        ...(kind === 'capacity'
+          ? { event: 'bookmark_translation_cache_limit_reached', written_units: 1, skipped_units: 1 }
+          : { event: 'bookmark_translation_progress_save_failed' })
+      })
+    } finally {
+      warn.mockRestore()
+    }
   })
 
   it('rejects stale snapshots before generation and after a body change during generation', async () => {

@@ -65,3 +65,5 @@ The requester approved restoring original image sizing and layout in the bilingu
 The requester asked for horizontal breathing room on each side of the selection menu dividers, matching the menu’s existing horizontal inset.
 
 The requester then reported that existing image comment marks disappeared on entering bilingual mode. The fix retains those marks and routes clicks and comment jumps to their existing image annotation.
+
+The requester approved fixing residual inline-code comment marks, explaining when a snapshot has no eligible paragraphs, and logging cache capacity and write errors while keeping generated translations readable.

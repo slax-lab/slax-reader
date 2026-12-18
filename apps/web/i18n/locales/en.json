@@ -1769,6 +1769,7 @@
     "continuing": "Translating the remaining paragraphs…",
     "target_language": "Translate into",
     "stop": "Turn off translation",
+    "no_eligible_paragraphs": "This snapshot has no paragraphs to translate.",
     "same_language": "The visible paragraphs are already in the selected language.",
     "partial": "Some paragraphs are still in the original language.",
     "failed": "Translation could not be loaded.",

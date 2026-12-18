@@ -102,6 +102,49 @@ it('projects the annotated occurrence of a repeated image and removes its mark w
   }
 })
 
+it('renders clean protected code when a translation arrives after the source annotation', async () => {
+  const originalProse = document.createElement('div')
+  originalProse.innerHTML = '<p>Learn <code><slax-mark data-uuid="code-note" class="slax-mk-comment">Promise</slax-mark></code> today.</p>'
+  const article = mount(BookmarkTranslationBody, {
+    props: {
+      html: '<p>Learn <code>Promise</code> today.</p>',
+      originalProse,
+      highlightLabel: 'Open highlight discussion',
+      visible: true,
+      targetUrl: 'https://example.test/article',
+      language: 'zh-Hans',
+      units: new Map()
+    }
+  })
+  try {
+    await nextTick()
+    expect(article.get('.translation-source code [data-translation-mark]').text()).toBe('Promise')
+    await article.setProps({ units: new Map([['p1', { id: 'p1', source: 'Learn ⟦C1⟧ today.', occurrence: 0, text: '今天学习⟦C1⟧。' }]]) })
+    expect(article.get('[data-translation-text] code').text()).toBe('Promise')
+    expect(article.find('[data-translation-text] [data-translation-mark]').exists()).toBe(false)
+    expect(article.findAll('[data-translation-mark]')).toHaveLength(1)
+
+    const mark = originalProse.querySelector('slax-mark')!
+    mark.replaceWith(...mark.childNodes)
+    await expect.poll(() => article.find('[data-translation-mark]').exists()).toBe(false)
+    expect(article.get('[data-translation-text] code').text()).toBe('Promise')
+  } finally {
+    article.unmount()
+  }
+})
+
+it.each(['<div>Text<br>on two lines</div>', '<p>' + 'x'.repeat(2401) + '</p>'])('reports when the entire snapshot has no eligible units', async html => {
+  const article = mount(BookmarkTranslationBody, {
+    props: { html, visible: true, targetUrl: 'https://example.test/article', language: 'en', units: new Map() }
+  })
+  try {
+    await nextTick()
+    expect(article.emitted('visibleTargets')?.at(-1)).toEqual([[], false])
+  } finally {
+    article.unmount()
+  }
+})
+
 it('pairs only the validated occurrence and keeps the source isolated when changing display mode', async () => {
   const paragraph = '<p lang="en">Read <a id="reference" href="/guide"><strong>about <code>Promise</code></strong></a>.</p>'
   const source = 'Read ⟦A1⟧⟦B2⟧about ⟦C3⟧⟦/B2⟧⟦/A1⟧.'
@@ -264,6 +307,7 @@ it('observes units at the marker limit and leaves an oversized neighbor in the s
   try {
     await nextTick()
     const targets = article.emitted('visibleTargets')?.at(-1)?.[0] as { unit: { id: string; markers: unknown[] } }[]
+    expect(article.emitted('visibleTargets')?.at(-1)?.[1]).toBe(true)
     expect(targets.map(({ unit }) => [unit.id, unit.markers.length])).toEqual([['p1', SNAPSHOT_TRANSLATION_MAX_MARKERS], ['p3', 0]])
     expect(article.findAll('p')[1]!.get('.translation-source code').text()).toBe('fixed')
   } finally {
