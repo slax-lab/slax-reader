@@ -1458,71 +1458,44 @@ export class BookmarkRepo {
     })
   }
 
-  public async validateImportBookmarkIds(userId: number, importId: number, bookmarkIds: number[]): Promise<number[]> {
-    if (!bookmarkIds || bookmarkIds.length === 0) return []
-
-    // 验证这些bookmark_id是否都属于指定的userId和importId的导入关系记录
-    const validRelations = await this.clientPg().sr_bookmark_import_relation.findMany({
-      where: {
-        bookmark_id: { in: bookmarkIds },
-        user_id: userId,
-        import_id: importId
-      },
-      select: {
-        bookmark_id: true
-      }
-    })
-
-    const validBookmarkIds = validRelations.map(r => r.bookmark_id)
-
-    if (validBookmarkIds.length !== bookmarkIds.length) {
-      throw DeleteImportFailedBookmarkFailError()
-    }
-
-    return validBookmarkIds
-  }
-
-  public async batchDeleteBookmarksByIds(userId: number, bookmarkIds: number[]) {
-    if (!bookmarkIds || bookmarkIds.length === 0) return
-
-    await this.clientPg().sr_user_delete_bookmark.deleteMany({
-      where: {
-        bookmark_id: { in: bookmarkIds },
-        user_id: userId
-      }
-    })
-    await this.clientPg().sr_user_bookmark_tag.deleteMany({
-      where: {
-        bookmark_id: { in: bookmarkIds },
-        user_id: userId
-      }
-    })
-    await this.clientPg().sr_user_bookmark.deleteMany({
-      where: {
-        bookmark_id: { in: bookmarkIds },
-        user_id: userId
-      }
-    })
-    await this.clientPg().sr_bookmark_import_relation.deleteMany({
-      where: {
-        bookmark_id: { in: bookmarkIds },
-        user_id: userId
-      }
-    })
-  }
-
-  public async getAllImportBookmarkIds(userId: number, importId: number): Promise<number[]> {
+  public async getFailedImportBookmarkIds(userId: number, importId: number, bookmarkIds?: number[]): Promise<number[]> {
+    const requested = bookmarkIds ? [...new Set(bookmarkIds)] : undefined
     const relations = await this.clientPg().sr_bookmark_import_relation.findMany({
-      where: {
-        user_id: userId,
-        import_id: importId
-      },
-      select: {
-        bookmark_id: true
-      }
+      where: { user_id: userId, import_id: importId, status: 2, ...(requested && { bookmark_id: { in: requested } }) },
+      select: { bookmark_id: true }
     })
+    const failed = [...new Set(relations.map(row => row.bookmark_id))]
+    if (requested && failed.length !== requested.length) throw DeleteImportFailedBookmarkFailError()
+    return failed
+  }
 
-    return relations.map(r => r.bookmark_id)
+  public async deleteFailedImportBookmarks(userId: number, importId: number, bookmarkIds: number[]): Promise<number[]> {
+    return this.clientPg().$transaction(async tx => {
+      // Bookmark status updates lock the raw row before synchronizing user bookmarks.
+      // Check and lock failed raw rows first so cleanup waits for any publishing retry.
+      const rows = await tx.$queryRaw<{ bookmark_id: number }[]>`
+        WITH failed_raw AS MATERIALIZED (
+          SELECT id FROM sr_bookmark
+          WHERE id IN (${Prisma.join(bookmarkIds)}) AND status = ${queueStatus.FAILED}
+          ORDER BY id
+          FOR UPDATE
+        )
+        SELECT saved.bookmark_id
+        FROM failed_raw raw
+        JOIN sr_user_bookmark saved ON saved.bookmark_id = raw.id
+        JOIN sr_bookmark_import_relation item ON item.bookmark_id = saved.bookmark_id AND item.user_id = saved.user_id
+        WHERE saved.user_id = ${userId} AND item.import_id = ${importId} AND item.status = 2
+        FOR UPDATE OF saved, item
+      `
+      const deleted = [...new Set(rows.map(row => row.bookmark_id))]
+      if (!deleted.length) return deleted
+      const where = { user_id: userId, bookmark_id: { in: deleted } }
+      await tx.sr_user_delete_bookmark.deleteMany({ where })
+      await tx.sr_user_bookmark_tag.deleteMany({ where })
+      await tx.sr_user_bookmark.deleteMany({ where })
+      await tx.sr_bookmark_import_relation.deleteMany({ where: { ...where, import_id: importId, status: 2 } })
+      return deleted
+    })
   }
 
   public async createAigcBatchTask(userId: number, bookmarkId: number, batchId: string, taskType: string) {
