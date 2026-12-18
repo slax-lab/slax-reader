@@ -3,6 +3,8 @@ export interface FrameArticle {
   html: string
 }
 
+const viewerChrome = 'header,footer,nav,aside,form,button,[role="button"],[role="toolbar"],[hidden],[inert],[aria-hidden="true"]'
+
 export function isDocumentFrameUrl(pageUrl: string, frameUrl: string) {
   try {
     const page = new URL(pageUrl)
@@ -93,7 +95,7 @@ function dominantFrame() {
   const frame = frames[0]
   if (frames.length !== 1 || frame.contentWindow !== window[0] || frame.hasAttribute('srcdoc') || !frame.src) return
   if (!frame.title.trim() || frame.title.trim() !== document.title.trim() || !isDocumentFrameUrl(location.href, frame.src)) return
-  if (frame.closest('aside,nav,header,footer,dialog,form,[allowfullscreen],[hidden],[inert],[aria-hidden="true"]')) return
+  if (frame.closest(`${viewerChrome},dialog,[allowfullscreen]`)) return
   if (!frame.checkVisibility?.({ checkOpacity: true, checkVisibilityCSS: true })) return
   const rect = frame.getBoundingClientRect()
   const width = Math.min(innerWidth, rect.right) - Math.max(0, rect.left)
@@ -106,8 +108,15 @@ export async function captureArticleFrame(clone: Document) {
   const frame = dominantFrame()
   if (!frame || !clone.body) return
   const shell = clone.body.cloneNode(true) as HTMLElement
-  shell.querySelectorAll('script,style,noscript,template,iframe,header,nav,footer,button,[role="button"],[role="toolbar"],[hidden]').forEach(node => node.remove())
-  if (shell.querySelector('p,img,picture,figure,video,audio,object,embed,canvas') || shell.textContent.replace(document.title, '').trim()) return
+  shell.querySelectorAll(`script,style,noscript,template,iframe,${viewerChrome}`).forEach(node => node.remove())
+  const hasParentImage = Array.from(shell.querySelectorAll('img')).some(image => {
+    const isPixel = ['width', 'height'].some(attr => {
+      const size = image.getAttribute(attr)
+      return size !== null && /^\d+$/.test(size) && Number(size) <= 2
+    })
+    return !isPixel
+  })
+  if (hasParentImage || shell.querySelector('p,picture,figure,video,audio,object,embed,canvas') || shell.textContent.replace(document.title, '').trim()) return
 
   const copy = clone.querySelector('iframe')
   if (!copy) return

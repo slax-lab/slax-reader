@@ -102,8 +102,18 @@ describe.skipIf(!existsSync(executablePath))('rendered article frame', () => {
     expect((await capture('', `<input type="password">${prose}`)).html).toBe('')
   })
 
+  it.each([
+    '<img src="/tracking.gif" width="1" height="1" alt="">',
+    '<aside><p>About this viewer</p></aside><form><p>Document controls</p></form><div aria-hidden="true">Hidden status</div><div inert>Inactive menu</div>'
+  ])('captures a dominant frame beside parent viewer chrome or a tracking pixel: %s', async body => {
+    const result = await capture(body)
+    expect(result.html).toContain(prose)
+    expect(result.unchanged).toBe(true)
+    expect(await capture(body, prose, url)).toMatchObject({ html: '', unchanged: true, calls: 1 })
+  })
+
   it('never promotes parent prose, media, obscured, hidden, ambiguous or auxiliary embeds', async () => {
-    for (const body of ['<article><p>Note</p></article>', '<img src="photo">', '<video></video>', '<style>iframe {opacity:0}</style>', '<div style="position:fixed;inset:0"></div>', '<iframe></iframe>']) {
+    for (const body of ['<article><p>Note</p></article>', '<img src="photo">', '<img srcset="photo 1x">', '<video></video>', '<style>iframe {opacity:0}</style>', '<div style="position:fixed;inset:0"></div>', '<iframe></iframe>']) {
       expect(await capture(body, prose, url)).toMatchObject({ html: undefined, calls: 0 })
     }
     for (const src of ['/payment', '/player', '/sign-in', 'https://third.test/', 'http://[invalid']) expect((await capture('', prose, src)).html).toBeUndefined()

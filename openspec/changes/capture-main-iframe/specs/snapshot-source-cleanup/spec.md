@@ -21,6 +21,11 @@ For a regular article save where the outer page supplies only viewer controls an
 - **WHEN** the parent has its own article, including a short note or photo essay, or the frame is hidden, incidental, a player, a sign-in or payment form, or one of several ambiguous candidates
 - **THEN** Reader does not promote any child to article content or replace the ordinary capture behavior
 
+#### Scenario: Viewer controls and tracking pixels surround the primary frame
+
+- **WHEN** an explicit Extension save finds an eligible primary frame surrounded only by viewer controls or dimensioned tracking pixels
+- **THEN** Reader attempts collection on the detached copy and marks a missing child body as an unresolved shell
+
 ### Requirement: Limit collection to the requested document
 
 The Extension SHALL only collect a frame body during an active save, from the uniquely identified, permitted document in the initiating tab. It SHALL NOT upload unrelated frame bodies. Reader SHALL reject a recognized unresolved document shell before publishing a snapshot, regardless of title or completeness score.
