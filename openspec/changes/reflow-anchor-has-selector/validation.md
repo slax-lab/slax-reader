@@ -17,6 +17,11 @@
 - **Environment gaps**: A full `pnpm mobile -- check` reached its test phase after architecture/generation/type checks, then failed in two existing Kotlin share-native tests because `kotlinc` is not installed (`spawnSync kotlinc ENOENT`). Rewriting no Kotlin and running the relevant JS/appearance suites separately passed; native compilation was not claimed.
 - `git diff --check` and `openspec validate reflow-anchor-has-selector --strict` passed.
 
+## Requester hands-on verification (2026-12-18)
+
+- **Web.** The change requester exercised the local Web acceptance page on 2026-12-18 and reported a selector error count of `0`. The page ran the Reader article component with a compatibility shim that rejects selectors containing `:has()`. This entry records the observed Web error count.
+- **Mobile.** Native Android and iOS hands-on acceptance remains pending.
+
 ## Limits
 
 - No physical Android 13 Xiaomi device or iOS device/WebView was available; Chromium 109 with real `:has` support disabled is the browser-compatibility stand-in. Browser-scroll and Mobile geometry were simulated on the real DOM and real host script; native scroll dispatch and device hardware were not exercised.
