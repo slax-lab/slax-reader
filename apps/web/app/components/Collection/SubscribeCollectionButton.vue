@@ -1,13 +1,24 @@
 <template>
-  <button v-if="subscribed" class="collection-action-btn is-subscriber" :class="{ loading: busy, 'is-compact': compact, 'is-inverse': inverse }" type="button" :aria-label="$t('page.c_index.unsubscribe')" @click="unsubscribe">
-    <!-- 收起态只占「已订阅」宽度，hover 展开分隔线+退订 -->
-    <span class="cab-content" :class="{ 'is-hidden': busy }">
-      <span class="primary-text">{{ $t('page.c_index.subscribed') }}</span>
-      <span class="action-divider" aria-hidden="true"></span>
-      <span class="secondary-text">{{ $t('page.c_index.unsubscribe') }}</span>
-    </span>
-    <div v-if="busy" class="cab-spinner i-svg-spinners:90-ring text-20px" aria-hidden="true" style="color: var(--slax-accent)"></div>
-  </button>
+  <!-- The slot reserves the revealed width so hover never reflows the surrounding layout -->
+  <span v-if="subscribed" class="collection-action-slot">
+    <button class="collection-action-btn is-subscriber" :class="{ loading: busy, 'is-compact': compact, 'is-inverse': inverse }" type="button" :aria-label="$t('page.c_index.unsubscribe')" @click="unsubscribe">
+      <!-- 收起态只占「已订阅」宽度，hover 展开分隔线+退订 -->
+      <span class="cab-content" :class="{ 'is-hidden': busy }">
+        <span class="primary-text">{{ $t('page.c_index.subscribed') }}</span>
+        <span class="action-divider" aria-hidden="true"></span>
+        <span class="secondary-text">{{ $t('page.c_index.unsubscribe') }}</span>
+      </span>
+      <div v-if="busy" class="cab-spinner i-svg-spinners:90-ring text-20px" aria-hidden="true" style="color: var(--slax-accent)"></div>
+    </button>
+    <!-- Same element type as the real control so user-agent button fonts size it identically -->
+    <button class="collection-action-btn is-subscriber is-expanded cab-sizer" :class="{ 'is-compact': compact, 'is-inverse': inverse }" type="button" tabindex="-1" aria-hidden="true" disabled>
+      <span class="cab-content">
+        <span class="primary-text">{{ $t('page.c_index.subscribed') }}</span>
+        <span class="action-divider"></span>
+        <span class="secondary-text">{{ $t('page.c_index.unsubscribe') }}</span>
+      </span>
+    </button>
+  </span>
   <button v-else class="collection-action-btn is-visitor" :class="{ loading: busy, 'is-compact': compact, 'is-inverse': inverse }" type="button" :aria-label="label || undefined" @click="subscribe">
     <!-- Visitor：订阅合集 -->
     <span v-if="!busy">{{ compact ? $t('page.c_index.subscribe_short') : $t('page.c_index.subscribe') }}</span>
@@ -234,6 +245,30 @@ defineExpose({ subscribe })
 </script>
 
 <style lang="scss" scoped>
+.collection-action-slot {
+  display: inline-grid;
+  flex-shrink: 0;
+  justify-items: end;
+  align-items: center;
+  vertical-align: middle;
+
+  > .collection-action-btn {
+    grid-area: 1 / 1;
+  }
+
+  > .cab-sizer {
+    visibility: hidden;
+    pointer-events: none;
+
+    &,
+    * {
+      // Flex items with overflow: hidden may shrink to zero, which would let a tight layout squeeze the reserved width
+      flex-shrink: 0;
+      transition: none !important;
+    }
+  }
+}
+
 .collection-action-btn {
   min-height: 40px;
   min-width: 88px;
@@ -330,7 +365,8 @@ defineExpose({ subscribe })
     }
 
     &:hover,
-    &:focus-visible {
+    &:focus-visible,
+    &.is-expanded {
       background: var(--slax-accent-bg);
       border-color: var(--slax-accent-soft);
       color: var(--slax-accent);

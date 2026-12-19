@@ -576,8 +576,11 @@ describe('components/BookmarkList/BookmarksPage.vue', () => {
     resolveCollections([{ id: 2, code: hasTarget ? 'target' : 'other', display_name: 'Design notes', status: 1 }])
     await flushPromises()
     expect(mockUseRouterReplace).toHaveBeenCalledExactlyOnceWith({ path: '/bookmarks', query: { ...route.query, sub_code: undefined }, hash: '#list' })
-    if (hasTarget) expect(wrapper.get('.feed-featured-name').text()).toBe('Design notes')
-    else expect(wrapper.find('.feed-featured-name').exists()).toBe(false)
+    if (hasTarget) {
+      expect(wrapper.get('.feed-featured-name').text()).toBe('Design notes')
+      const viewCollection = wrapper.get('a.feed-home-btn')
+      expect(viewCollection.attributes()).toMatchObject({ href: '/c/target?_slax_entry=inbox', target: '_blank', rel: 'noopener' })
+    } else expect(wrapper.find('.feed-featured-name').exists()).toBe(false)
   })
 
   it('returns to the main Inbox when subscriptions cannot load', async () => {
