@@ -441,6 +441,12 @@
     "snapshot_article_source": {
       "label": "Source:"
     },
+    "snapshot_article_info": {
+      "button": "Article info and contents",
+      "current": "Current: {section}",
+      "progress": "{percent}% read",
+      "contents": "Contents"
+    },
     "chat_tips_message": {
       "generate_question_title": "You might want to ask..."
     },

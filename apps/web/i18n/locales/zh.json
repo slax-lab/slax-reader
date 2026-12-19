@@ -441,6 +441,12 @@
     "snapshot_article_source": {
       "label": "来源："
     },
+    "snapshot_article_info": {
+      "button": "文章信息与目录",
+      "current": "当前：{section}",
+      "progress": "已读 {percent}%",
+      "contents": "目录"
+    },
     "chat_tips_message": {
       "generate_question_title": "读者最关心："
     },
