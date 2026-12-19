@@ -7,15 +7,16 @@ function service(bookmarkRepo: object, bookmarkSearchRepo: object) {
 }
 
 describe('fulltext relation mirror follows PostgreSQL relation deletes', () => {
-  test('the import-failure batch delete removes the mirror rows of every batch', async () => {
+  test('the import-failure batch delete removes mirror rows only for relations it removed', async () => {
     const ids = Array.from({ length: 51 }, (_, index) => index + 1)
-    const repo = { validateImportBookmarkIds: vi.fn().mockResolvedValue(ids), batchDeleteBookmarksByIds: vi.fn().mockResolvedValue(undefined) }
+    const repo = {
+      getFailedImportBookmarkIds: vi.fn().mockResolvedValue(ids),
+      deleteFailedImportBookmarks: vi.fn().mockResolvedValueOnce(ids.slice(1, 50)).mockResolvedValueOnce([])
+    }
     const search = { deleteUserBookmarks: vi.fn().mockResolvedValue(0) }
     await service(repo, search).batchDeleteFailedImportBookmarkRelations(7, 3, ids, false)
-    expect(search.deleteUserBookmarks.mock.calls).toEqual([
-      [7, ids.slice(0, 50)],
-      [7, ids.slice(50)]
-    ])
+    expect(repo.deleteFailedImportBookmarks.mock.calls).toEqual([[7, 3, ids.slice(0, 50)], [7, 3, ids.slice(50)]])
+    expect(search.deleteUserBookmarks.mock.calls).toEqual([[7, ids.slice(1, 50)]])
   })
 
   test('covering a failed bookmark removes its mirror row with the relation', async () => {
