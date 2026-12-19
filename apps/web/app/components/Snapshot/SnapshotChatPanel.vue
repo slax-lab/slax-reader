@@ -1,5 +1,5 @@
 <template>
-  <div class="snapshot-chat-panel" ref="chat">
+  <div class="snapshot-chat-panel" ref="chat" :style="{ '--chat-text-scale': String(readerTextScale[textSize ?? 'standard']) }">
     <!-- 标题（对齐 snapshot demo 的 .panel-title） -->
     <div class="chat-title">
       <span>{{ $t('component.chat_bot.panel_title') }}</span>
@@ -80,7 +80,7 @@
       </template>
 
       <!-- buffer 流式消息（与 message 列表分开渲染，逻辑同 AI 消息） -->
-      <div v-if="bufferMessage" class="chat-msg-ai">
+      <div v-if="bufferMessage" class="chat-msg-ai chat-msg-ai--buffer">
         <template v-for="(content, ci) in bufferMessage.contents || []" :key="ci">
           <div v-if="content.type === 'text'" class="chat-msg-ai-text" v-html="content.content"></div>
           <div v-else-if="content.type === 'tips'" class="chat-msg-ai-tip" :data-tips-type="content.tipsType" :data-loading="content.loading ? 'true' : 'false'">
@@ -149,10 +149,12 @@
     </div>
 
     <MermaidDiagramOverlay v-if="diagramSvg" :svg="diagramSvg" @close="diagramSvg = ''" />
+    <ChatBlockOverlay v-if="expandedBlock" :html="expandedBlock.html" :kind="expandedBlock.kind" @close="closeExpandedBlock" />
   </div>
 </template>
 
 <script lang="ts" setup>
+import ChatBlockOverlay from '~/components/Chat/ChatBlockOverlay.vue'
 import QuestionMessage from '~/components/Chat/QuestionMessage.vue'
 import TipsMessage from '~/components/Chat/TipsMessage.vue'
 import DotLoading from '~/components/DotLoading.vue'
@@ -160,6 +162,7 @@ import MermaidDiagramOverlay from '~/components/Mermaid/MermaidDiagramOverlay.vu
 import OptionsBar from '~/components/OptionsBar.vue'
 
 import type { ChatBotParams } from '~/utils/chatbot'
+import { readerTextScale, type ReaderTypography } from '~/utils/readerTypography'
 
 import { hydrateMermaidDiagrams } from '@commons/frontend-utils/mermaid'
 import { parseMarkdownText } from '@commons/frontend-utils/parse'
@@ -168,7 +171,7 @@ import { vOnKeyStroke } from '@vueuse/components'
 import type { BubbleMessageContent, BubbleMessageItem, MessageItem, QuestionMessageItem, QuoteData } from '~/components/Chat/type'
 import { loadKatexStyles } from '~/composables/useKatexStyles'
 
-const { t } = useI18n()
+const { t, locale } = useI18n()
 
 const props = defineProps<{
   bookmarkId?: number
@@ -178,6 +181,8 @@ const props = defineProps<{
   bookmarkUid?: string
   isAppeared?: boolean
   closeButtonHidden?: boolean
+  // Effective reader text size; omitted means Standard
+  textSize?: ReaderTypography['size']
 }>()
 
 const emits = defineEmits<{
@@ -340,6 +345,8 @@ const quoteInfo = ref<QuoteData | null>(null) as Ref<QuoteData | null>
 const copiedId = ref<string | null>(null)
 // Svg markup of the diagram opened in the full-view overlay ('' = closed)
 const diagramSvg = ref('')
+// Code block or table opened in the expansion overlay
+const expandedBlock = ref<{ html: string; kind: 'code' | 'table'; trigger: HTMLElement } | null>(null)
 // 是否已向下滚动：仅在离开顶部后才启用顶部淡出 mask，避免滚到最顶时淡化最上方消息
 const isScrolled = ref(false)
 
@@ -469,11 +476,75 @@ const onMessagesClick = (event: MouseEvent) => {
     return
   }
 
+  const expand = target.closest<HTMLElement>('.chat-block-expand')
+  const block = expand?.closest('.chat-block')?.querySelector<HTMLElement>(':scope > pre, :scope > table')
+  if (expand && block) {
+    expandedBlock.value = { html: block.outerHTML, kind: block.tagName === 'TABLE' ? 'table' : 'code', trigger: expand }
+    return
+  }
+
   const svgElement = target.closest('.mermaid-diagram')?.querySelector('svg')
   if (svgElement) {
     diagramSvg.value = svgElement.outerHTML
   }
 }
+
+const closeExpandedBlock = () => {
+  const trigger = expandedBlock.value?.trigger
+  expandedBlock.value = null
+  nextTick(() => trigger?.focus())
+}
+
+// Wide code blocks and tables of completed answers get an Expand control that
+// is shown only while the block overflows. Completed answers keep their v-html
+// string, so Vue never rewrites the wrapped markup; the streaming buffer and
+// mermaid placeholders (replaced asynchronously by hydration) are skipped.
+const measureBlocks = () => {
+  messages.value?.querySelectorAll<HTMLElement>('.chat-block').forEach(wrapper => {
+    const block = wrapper.querySelector<HTMLElement>(':scope > pre, :scope > table')
+    // Highlighted code scrolls on its inner code.hljs element, not on the pre (styles/code-highlight.css)
+    const scrollers = block ? [block, ...block.querySelectorAll<HTMLElement>(':scope > code')] : []
+    wrapper.classList.toggle('is-overflow', scrollers.some(el => el.scrollWidth > el.clientWidth + 1))
+  })
+}
+
+const decorateBlocks = () => {
+  const box = messages.value
+  if (!box) {
+    return
+  }
+  box.querySelectorAll<HTMLElement>('.chat-msg-ai:not(.chat-msg-ai--buffer) .chat-msg-ai-text').forEach(text => {
+    text.querySelectorAll<HTMLElement>('pre, table').forEach(block => {
+      if (block.parentElement?.classList.contains('chat-block') || block.querySelector('.mermaid-placeholder') || block.parentElement?.closest('pre, table')) {
+        return
+      }
+      const wrapper = document.createElement('div')
+      wrapper.className = 'chat-block'
+      block.replaceWith(wrapper)
+      wrapper.appendChild(block)
+      const button = document.createElement('button')
+      button.type = 'button'
+      button.className = 'chat-block-expand'
+      button.dataset.blockKind = block.tagName === 'TABLE' ? 'table' : 'code'
+      labelExpandButton(button)
+      wrapper.appendChild(button)
+    })
+  })
+  measureBlocks()
+}
+
+// Buttons are created outside Vue rendering, so their labels are refreshed on locale change
+const labelExpandButton = (button: HTMLElement) => {
+  button.textContent = t('component.snapshot_chat.expand_block')
+  button.setAttribute('aria-label', t(button.dataset.blockKind === 'table' ? 'component.snapshot_chat.expand_table' : 'component.snapshot_chat.expand_code'))
+}
+
+watch(
+  () => locale.value,
+  () => messages.value?.querySelectorAll<HTMLElement>('.chat-block-expand').forEach(labelExpandButton)
+)
+
+let blockResizeObserver: ResizeObserver | null = null
 
 const bubbleText = (message: BubbleMessageItem) => {
   return (message.contents || [])
@@ -522,11 +593,24 @@ watch(() => props.isAppeared, updateAppearance, { flush: 'sync', immediate: true
 onActivated(() => updateAppearance(props.isAppeared))
 onDeactivated(() => { panelAppeared = false })
 
-onMounted(() => jumpToBottom())
+onMounted(() => {
+  jumpToBottom()
+  decorateBlocks()
+  if (messages.value && typeof ResizeObserver !== 'undefined') {
+    blockResizeObserver = new ResizeObserver(() => measureBlocks())
+    blockResizeObserver.observe(messages.value)
+  }
+})
 
 onUpdated(hydrateDiagrams)
 
+// Streaming deltas cannot change completed blocks, so decorate and measure only when an answer
+// lands in the list (even if a related-question buffer starts right after) or the text size changes
+watch([() => messageList.value.length, () => props.textSize], () => nextTick(decorateBlocks), { flush: 'post' })
+
 onUnmounted(() => {
+  blockResizeObserver?.disconnect()
+  blockResizeObserver = null
   // ChatBot.destruct() 只清 responseCallback，不清 chatStatusUpdateHandler；
   // 显式置 undefined 防止 in-flight stream 卸载后仍触发状态更新（类型为可选函数）
   bot.chatStatusUpdateHandler = undefined
@@ -1045,7 +1129,8 @@ defineExpose({ addQuoteData, focusTextarea })
     align-self: flex-end;
     max-width: 85%;
     background: color-mix(in srgb, var(--slax-text) 7%, var(--slax-surface));
-    font-size: 14px;
+    // Message text follows the reader text size (--chat-text-scale on the panel root)
+    font-size: calc(var(--slax-fs-meta) * var(--chat-text-scale, 1));
     line-height: 1.6;
     white-space: pre-wrap;
     word-break: break-word;
@@ -1061,7 +1146,7 @@ defineExpose({ addQuoteData, focusTextarea })
     max-width: 85%;
     border-left: 3px solid var(--slax-accent);
     background: var(--slax-accent-bg);
-    font-size: 12px;
+    font-size: calc(var(--slax-fs-tag) * var(--chat-text-scale, 1));
     color: var(--slax-text-muted);
     line-height: 1.55;
     padding: 6px 10px 6px 12px;
@@ -1095,6 +1180,8 @@ defineExpose({ addQuoteData, focusTextarea })
     // 并对内部元素做 margin 清零 + 精确段间距 + 列表自绘 bullet（思路对齐 BubbleMessage）
     .chat-msg-ai-text {
       white-space: normal;
+      // Answer prose follows the reader text size; code blocks and tables below keep fixed sizes
+      font-size: calc(var(--slax-fs-meta) * var(--chat-text-scale, 1));
 
       // 清零所有元素默认 margin（code 除外），间距由下面 * + 选择器精确控制
       :deep(:not(code)) {
@@ -1115,24 +1202,25 @@ defineExpose({ addQuoteData, focusTextarea })
         margin-top: 18px;
       }
       :deep(* + pre),
-      :deep(* + blockquote) {
+      :deep(* + blockquote),
+      :deep(* + .chat-block) {
         margin-top: 12px;
       }
 
       :deep(h1) {
-        font-size: 16px;
+        font-size: calc(var(--slax-fs-body) * var(--chat-text-scale, 1));
         font-weight: 600;
         line-height: 1.4;
       }
       :deep(h2) {
-        font-size: 15px;
+        font-size: calc(15px * var(--chat-text-scale, 1));
         font-weight: 600;
         line-height: 1.4;
       }
       :deep(h3),
       :deep(h4),
       :deep(h5) {
-        font-size: 14px;
+        font-size: calc(var(--slax-fs-meta) * var(--chat-text-scale, 1));
         font-weight: 600;
         line-height: 1.4;
       }
@@ -1204,6 +1292,42 @@ defineExpose({ addQuoteData, focusTextarea })
       }
       :deep(code) {
         font-family: var(--slax-font-mono);
+      }
+
+      // Wrapper added around completed answers' code blocks and tables; the
+      // Expand control shows only while the block overflows the panel.
+      :deep(.chat-block) {
+        position: relative;
+      }
+      :deep(.chat-block-expand) {
+        display: none;
+        position: absolute;
+        top: 6px;
+        right: 6px;
+        z-index: 1;
+        padding: 2px 8px;
+        font-family: var(--slax-font-sans);
+        font-size: var(--slax-fs-tag);
+        line-height: 1.5;
+        // Inverted colors stay visible on light, dark, and E-ink block backgrounds
+        color: var(--slax-bg);
+        background: var(--slax-text);
+        border: 1px solid var(--slax-text);
+        border-radius: var(--slax-radius-sm);
+        opacity: 0.9;
+        cursor: pointer;
+
+        &:hover,
+        &:focus-visible {
+          opacity: 1;
+        }
+        &:focus-visible {
+          outline: 2px solid var(--slax-accent);
+          outline-offset: 2px;
+        }
+      }
+      :deep(.chat-block.is-overflow > .chat-block-expand) {
+        display: block;
       }
 
       // Hydrated mermaid diagram; click opens the full-view overlay

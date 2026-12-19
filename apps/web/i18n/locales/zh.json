@@ -722,7 +722,15 @@
       "copied": "已复制",
       "empty_desc": "或选中文字，针对特定内容提问",
       "empty_title": "问 AI 关于这篇文章的任何问题，",
+      "expand_block": "展开",
+      "expand_code": "展开代码块",
+      "expand_table": "展开表格",
       "scroll_to_bottom": "回到最新"
+    },
+    "chat_block_overlay": {
+      "close": "关闭",
+      "code": "代码",
+      "table": "表格"
     },
     "snapshot_comment": {
       "empty_desc": "还没有评论。\n选中这篇文章里的文字，即可留下一条评论。"
