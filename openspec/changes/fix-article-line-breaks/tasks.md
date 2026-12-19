@@ -14,4 +14,4 @@
 
 - [x] 3.1 Stroke a sentence that spans a `<br>` line break and one inside tweet text, and verify the layout does not change; reload and verify existing marks restore on a previously multi-line article.
 - [x] 3.2 Check light, dark, and e-ink themes on one affected article, run eslint on changed files and `openspec validate --all --strict`, and record results in `validation.md`.
-- [ ] 3.3 Obtain the change requester's hands-on acceptance in the local environment before opening the pull request.
+- [x] 3.3 Obtain the change requester's hands-on acceptance in the local environment before opening the pull request.

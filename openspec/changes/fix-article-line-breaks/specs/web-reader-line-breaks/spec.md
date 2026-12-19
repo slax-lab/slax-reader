@@ -34,6 +34,11 @@ Inline elements in article text, including links, emphasis, and reader marks, SH
 - **WHEN** a paragraph shows visible line breaks and the reader strokes or comments a range that spans one of them
 - **THEN** the paragraph layout is unchanged after the mark is added
 
+#### Scenario: Stroking across lines in a code block
+
+- **WHEN** the reader strokes a range that spans several lines of a preformatted code block
+- **THEN** the code block keeps its line breaks and height after the mark is added
+
 #### Scenario: Link inside tweet text
 
 - **WHEN** tweet text contains a link whose text includes a line break

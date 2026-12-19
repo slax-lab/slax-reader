@@ -15,6 +15,7 @@ Local API (`pnpm api -- dev`) and Web (`pnpm web -- dev` with `DWEB_API_BASE_URL
 | Stroke "When you write in a … seem cool." (the issue's reproduction) | Paragraph 89 px / 3 lines before and after; mark restores after reload |
 | Container with `white-space: pre-line` holding plain text, `<a>` and `<em>` with newlines, injected into the live reader page; stroke from "line one" to "em five" | Before and after: 168 px / 6 lines; container, `a`, `em`, and the three `slax-mark` elements all compute `pre-line` |
 | `jvns.ca` article with 10 code blocks and lists | `pre` computes `pre-wrap`, `code` `pre`; list items `normal` |
+| Stroke across the first five lines of a `jvns.ca` code block | 174 px / 6 lines before and after; `slax-mark` computes `pre`. With the removed rule re-applied in the same page, the same block collapses to 90 px / 3 lines and `slax-mark` computes `normal`, so the defect also affected code blocks in production |
 
 Before the change, the same cascade was measured in a headless Chrome page that reproduces the article rules: inside a `pre-line` container, `slax-mark`, `a`, and `em` computed `normal`, and so did nested `a` and `span` inside `.tweet-content`. The issue records the same measurement in the running app.
 
@@ -32,7 +33,7 @@ Not exercised in the running app, with reasons:
 
 ## Acceptance
 
-Pending: hands-on acceptance by the change requester in the local environment.
+The change requester accepted both outcomes hands-on on December 19, 2026 in the local environment above: `paulgraham.com/simply.html` renders as flowing text, and stroking across lines of a `jvns.ca` code block keeps its line breaks. An earlier acceptance plan used only the paulgraham.com stroke, which no longer exercises the mark fix once its paragraphs stop preserving line breaks; the code-block scenario was added for that reason.
 
 ## Local review
 
