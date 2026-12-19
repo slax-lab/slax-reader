@@ -661,6 +661,8 @@
       "cycle_oneoff": "One-time",
       "current_plan": "Current plan",
       "badge_popular": "Most popular",
+      "pro_plan_title": "Pro",
+      "ai_translation": "Translate saved articles with AI",
       "cta_subscribe": "Subscribe",
       "secure_payment": "Secure payment · Cancel anytime",
       "secure_payment_oneoff": "Secure payment · No auto-renewal"
@@ -1749,5 +1751,32 @@
     "confirm_cancel": "Go back",
     "confirm_create": "Confirm and create",
     "creating": "Creating…"
+  },
+  "snapshot_translation": {
+    "action": "Translate article",
+    "pro_required": "AI translation · Pro required",
+    "pro_description": "Get Pro to translate this article into Simplified Chinese or English and read the translation below each original paragraph.",
+    "open_highlight": "Open highlight discussion",
+    "original": "Original",
+    "translated": "Translation only",
+    "bilingual": "Paragraph bilingual",
+    "display_mode": "Translation display",
+    "resume_translation": "Resume translation",
+    "resume_bilingual": "Resume bilingual reading",
+    "loading": "Translating…",
+    "continuing": "Translating the remaining paragraphs…",
+    "target_language": "Translate into",
+    "stop": "Turn off translation",
+    "no_eligible_paragraphs": "This snapshot has no paragraphs to translate.",
+    "same_language": "The visible paragraphs are already in the selected language.",
+    "partial": "Some paragraphs are still in the original language.",
+    "failed": "Translation could not be loaded.",
+    "busy": "Translation is already running. Try again shortly.",
+    "unavailable": "Translation is unavailable for this snapshot.",
+    "article_limit": "This snapshot is too long to translate.",
+    "unsupported_prose": "This snapshot’s text format is not supported for translation.",
+    "stale": "This snapshot has changed.",
+    "retry": "Retry translation",
+    "refresh": "Reload snapshot"
   }
 }

@@ -28,8 +28,8 @@ export const useUserSubscribe = () => {
   })
   // Unknown data cannot mount a protected panel, but only confirmed inactivity prompts an upgrade.
   const isSubscriptionExpired = computed(() => subscriptionStatus.value !== 'active')
-  const checkSubscriptionExpired = () => {
-    if (subscriptionStatus.value === 'inactive') Subscription.showModal()
+  const checkSubscriptionExpired = (description?: string) => {
+    if (subscriptionStatus.value === 'inactive') Subscription.showModal(description)
     return subscriptionStatus.value !== 'active'
   }
 

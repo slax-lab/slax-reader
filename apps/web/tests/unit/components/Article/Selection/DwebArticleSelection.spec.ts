@@ -10,6 +10,8 @@ import { ref as vueRef } from 'vue'
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
+const captureDependencies = vi.fn()
+
 const mockMonitor = {
   start: vi.fn(),
   stop: vi.fn(),
@@ -51,6 +53,7 @@ vi.mock('@slax-reader/selection', () => {
     protected _config: unknown
     constructor(config: unknown, _deps: unknown, _modal: unknown) {
       this._config = config
+      captureDependencies(_deps)
     }
     get config() {
       return this._config as Record<string, unknown>
@@ -90,7 +93,9 @@ vi.mock('@commons/frontend-utils/dom', () => ({
   getElementFullSelector: vi.fn((el: HTMLElement) => `${el.tagName.toLowerCase()}`)
 }))
 
+import { RESTMethodPath } from '@slax-reader/contracts/const'
 import type { SelectionConfig } from '@slax-reader/selection'
+import type { SelectionDependencies } from '@slax-reader/selection/adapters'
 import { DwebArticleSelection } from '~~/app/components/Article/Selection/DwebArticleSelection'
 
 function buildConfig(overrides: Partial<SelectionConfig> = {}): SelectionConfig {
@@ -140,6 +145,41 @@ afterEach(() => {
 })
 
 describe('DwebArticleSelection', () => {
+  it('writes the comment excerpt from its target even after another source was selected', async () => {
+    const post = vi.fn()
+    const dependencies = { ...(buildDeps() as SelectionDependencies), httpClient: { get: vi.fn(), put: vi.fn(), delete: vi.fn(), post } }
+    new DwebArticleSelection(buildConfig(), dependencies, buildModal())
+    const { httpClient } = captureDependencies.mock.lastCall![0] as SelectionDependencies
+    const source = [{ type: 'text', path: 'p:nth-of-type(2)', start: 0, end: 5 }]
+    const body = {
+      source,
+      approx_source: { exact: 'Bravo', prefix: '', suffix: '', position_start: 0, position_end: 5 },
+      comment: 'Comment on Bravo',
+      select_content: [{ type: 'text', text: 'Alpha', src: '' }]
+    }
+    await httpClient.post({ url: RESTMethodPath.ADD_MARK, body })
+    expect(post).toHaveBeenCalledWith({ url: RESTMethodPath.ADD_MARK, body: { ...body, select_content: [{ type: 'text', text: 'Bravo', src: '' }] } })
+    expect(body.select_content[0]!.text).toBe('Alpha')
+  })
+
+  it.each([1, 2])('keeps image %i excerpt after rendering a mark changes the selector', async index => {
+    const post = vi.fn()
+    const dependencies = { ...(buildDeps() as SelectionDependencies), httpClient: { get: vi.fn(), put: vi.fn(), delete: vi.fn(), post } }
+    const selection = new DwebArticleSelection(buildConfig(), dependencies, buildModal())
+    const { httpClient } = captureDependencies.mock.lastCall![0] as SelectionDependencies
+    const options = {
+      url: RESTMethodPath.ADD_MARK,
+      body: {
+        source: [{ type: 'image', path: `figure > img:nth-of-type(${index})` }],
+        comment: 'Image comment',
+        select_content: [{ type: 'image', text: '', src: `https://example.invalid/image-${index}.png` }]
+      }
+    }
+    await httpClient.post(options)
+    expect(post).toHaveBeenCalledExactlyOnceWith(options)
+    expect(selection.createQuote).not.toHaveBeenCalled()
+  })
+
   describe('构造', () => {
     it('实例化：保存 modal + 调用 super(config, deps, modal)', () => {
       const config = buildConfig()

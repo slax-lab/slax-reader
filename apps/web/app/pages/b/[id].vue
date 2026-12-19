@@ -34,6 +34,21 @@
                 :panel-open="activePanel !== null"
                 @card-height="updateForkCardHeight"
               />
+              <SnapshotTranslationBar
+                v-if="translationCandidate && ((subscriptionStatus === 'active' && translationPrepared) || subscriptionStatus === 'inactive')"
+                :locked="subscriptionStatus === 'inactive'"
+                :status="translationStatus"
+                :completion="translationCompletion"
+                :mode="translationMode"
+                :can-resume="!!translationResume"
+                :language="translationLanguage"
+                @choose="requestTranslation"
+                @stop="showTranslation('original')"
+                @resume="resumeTranslation"
+                @retry="retryTranslation()"
+                @refresh="refreshContent()"
+                @upgrade="checkSubscriptionExpired(t('snapshot_translation.pro_description'))"
+              />
             </ClientOnly>
             <SnapshotSharePopover :bookmark-uid="bookmarkUid" :can-manage-share="isOwner" :twitter-text="twitterShareText" />
             <div v-if="menuLoading" class="i-svg-spinners:90-ring w-1em text-txt"></div>
@@ -55,6 +70,12 @@
         :footer-via="footerVia"
         :footer-show-via="!isOwner"
         :footer-collection="footerCollection"
+        :translation-mode="translationMode"
+        :translation-language="translationLanguage"
+        :translation-units="translationUnits"
+        :translation-paragraphs="translationParagraphs"
+        @translation-visible-targets="setTranslationVisible"
+        @translation-retry="retryTranslation"
         :local-first="localFirst"
         :local-database="lateLocalSources?.database ?? undefined"
         :local-tags="!lateLocalSources"
@@ -67,6 +88,7 @@
         @retry-pdf="retryPdfContent"
         @screen-lock-update="screenLockUpdate"
         @chat-bot-quote="onChatBotQuote"
+        @open-translation-mark="openExistingComment"
       >
         <template #before-body>
           <BookmarkCaptureRecovery v-if="captureRetryUid" :key="captureRetryUid" :bookmark-uid="captureRetryUid" />
@@ -148,6 +170,8 @@
               <NuxtErrorBoundary v-else :key="accountGeneration">
                 <KeepAlive>
                   <SnapshotAIPanel v-if="activePanel === 'ai'" :pdf="!!detail.pdf" @find-quote="findQuote"
+                    :outline-prose="() => bookmarkArticle?.outlineProse()"
+                    :reveal-outline-source="translationMode === 'original' ? undefined : revealOriginalForReference"
                     :bookmark-uid="bookmarkUid" :default-outline="detail.outline" :overview-enabled="isOwner"
                     :is-appeared="activePanel === 'ai'" @dismiss="activePanel = null" />
                 </KeepAlive>
@@ -252,10 +276,12 @@ import SnapshotSharePopover from '~/components/Snapshot/SnapshotSharePopover.vue
 import SnapshotSubscriptionStatus from '~/components/Snapshot/SnapshotSubscriptionStatus.vue'
 import SnapshotTopBar from '~/components/Snapshot/SnapshotTopBar.vue'
 import SnapshotTranscriptPanel from '~/components/Snapshot/SnapshotTranscriptPanel.vue'
+import SnapshotTranslationBar from '~/components/Snapshot/SnapshotTranslationBar.vue'
 import YoutubeAiArticle from '~/components/Snapshot/YoutubeAiArticle.vue'
 import YoutubeArticleBar from '~/components/Snapshot/YoutubeArticleBar.vue'
 
 import { eventLog } from '@/utils/analytics'
+import { CONTINUE_READING_MAX_PERCENT } from '@/utils/continueReading'
 import { extractFirstContentImage } from '@/utils/ogImage'
 import { sortBookmarkTags } from '@/utils/tags'
 import { youtubeArticleView as pickYoutubeArticleView, youtubeBodyHasArticle as bodyHasYoutubeArticle } from '@/utils/youtubeBody'
@@ -267,6 +293,7 @@ import { pdfTitlePreview } from '~/utils/pdfPreview'
 import { cancelReaderRestore, shouldScrollReaderToTop } from '~/utils/readerStartup'
 import { getTokenUserId } from '~/utils/sessionOwner'
 
+import { type BookmarkTranslationMode, useBookmarkTranslation } from '@/composables/bookmark/useBookmarkTranslation'
 import { useLocalBookmarks } from '@/composables/bookmark/useLocalBookmarks'
 import { useLocalMarks } from '@/composables/bookmark/useLocalMarks'
 import { useReadingPosition } from '@/composables/useReadingPosition'
@@ -275,6 +302,7 @@ import type { MarkDetail, SnapshotBookmarkDetail, SnapshotMetadata } from '@comm
 import { isClient, isServer } from '@commons/frontend-utils/is'
 import { extractHTMLTextContent } from '@commons/frontend-utils/text'
 import type { PowerSyncDatabase } from '@powersync/web'
+import type { BookmarkTranslationLanguage } from '@slax-reader/contracts/bookmark-translation'
 import { RESTMethodPath } from '@slax-reader/contracts/const'
 import type { PodcastTranslation as PodcastTranslationContent } from '@slax-reader/contracts/interface'
 import { BookmarkParseStatus } from '@slax-reader/contracts/interface'
@@ -355,6 +383,7 @@ const {
   const res = await fetchContent<{
     metadata: SnapshotMetadata
     body: string | null
+    bodyVersion?: string
   }>(`/api/content/${uuid}`, {
     headers: contentRequestHeaders,
     onResponse({ response }) {
@@ -506,11 +535,6 @@ if (import.meta.client) watch(accountGeneration, () => {
   stopWaitingForLocalRow = null
   if (!recoveringSession.value && navigator.onLine) void refreshContent().then(() => initializeClientDetail(false)).catch(() => {})
 }, { flush: 'sync' })
-onBeforeUnmount(() => {
-  clearContent()
-  clearNuxtState(`snapshot-rejected-session-${uuid}`)
-})
-
 const forkCardHeight = ref(0)
 const forkReadingHeight = ref(0)
 
@@ -524,9 +548,24 @@ const readingPosition = useReadingPosition(uuid, {
   enabled: () => localFirst.value && !detail.value?.pdf,
   ready: () => localReady.value && positionReady.value,
   skipRestore: () => !!route.query.highlight || !!route.hash,
-  load: () => local.value?.getReadingPosition(uuid).then(r => (r ? { index: r.anchor_index, ratio: r.anchor_ratio, percent: r.percent } : null)) ?? Promise.resolve(null),
+  bodyVersion: () => pageData.value?.bodyVersion,
+  captureOverride: headerOffset => {
+    if (translationMode.value === 'original') return undefined
+    const version = translationInput.value?.body_version
+    return version ? bookmarkArticle.value?.translatedReadingPosition(headerOffset, version) ?? null : null
+  },
+  load: () => local.value?.getReadingPosition(uuid) ?? Promise.resolve(null),
   save: anchor => local.value?.setReadingPosition(uuid, anchor),
+  savePercent: percent => {
+    if (percent >= CONTINUE_READING_MAX_PERCENT) return local.value?.setReadingPercent(uuid, percent)
+  },
   clear: () => local.value?.clearReadingPosition(uuid)
+})
+
+// Record the visible reading position before resetting the translation and removing its content.
+onBeforeUnmount(() => {
+  clearContent()
+  clearNuxtState(`snapshot-rejected-session-${uuid}`)
 })
 
 // A late switch keeps REST marks until local rows cover them, or until the reader edits marks on this page.
@@ -669,7 +708,7 @@ watch(() => account.context.value.accountKey, () => {
   lastOpenedPanel.value = null
 }, { flush: 'sync' })
 
-const { isSubscriptionExpired, subscriptionStatus, refreshSubscription, loginVerify, showAnalyzed, showChatbot, chatBotQuote, showFeedback, screenLockUpdate } = useBookmark({
+const { isSubscriptionExpired, subscriptionStatus, checkSubscriptionExpired, refreshSubscription, loginVerify, showAnalyzed, showChatbot, chatBotQuote, showFeedback, screenLockUpdate } = useBookmark({
   chatbot,
   quoteScope: () => accountGeneration.value,
   quoteActive: () => activePanel.value === 'chat',
@@ -828,6 +867,63 @@ const hasMarks = computed(() => marks.value?.mark_list?.some(m => !m.is_deleted)
 const isYoutube = computed(() => /<youtube-player\b/i.test(detail.value?.content ?? ''))
 // Podcast body: the audio player, later with the cleaned transcript (slax-pod-article)
 const isPodcast = computed(() => /<slax-media\b[^>]*data-kind="audio"/i.test(detail.value?.content ?? ''))
+const translationCandidate = computed(() => {
+  const bodyVersion = pageData.value?.bodyVersion
+  const metadata = pageData.value?.metadata
+  if (!bodyVersion || !bookmarkUid.value || !detail.value?.content || !isOwner.value ||
+      metadata?.type !== 'article' || metadata.status !== BookmarkParseStatus.SUCCESS || metadata.trashed_at ||
+      isYoutube.value || isPodcast.value || bodyHasYoutubeArticle(detail.value.content) || /class="slax-pod-article"/.test(detail.value.content)) return null
+  return { bookmark_uid: bookmarkUid.value, body_version: bodyVersion }
+})
+const translationInput = computed(() => isPro.value ? translationCandidate.value : null)
+const {
+  status: translationStatus, completion: translationCompletion, units: translationUnits,
+  paragraphs: translationParagraphs, language: translationLanguage, mode: translationMode,
+  ready: translationPrepared, selectLanguage, setVisible: setTranslationVisible, retry: retryTranslation
+} = useBookmarkTranslation(translationInput)
+watch(translationCompletion, result => {
+  if (result?.status === 'unavailable' && result.reason === 'unsupported_prose') {
+    Toast.showToast({ text: t('snapshot_translation.no_eligible_paragraphs') })
+  }
+})
+type TranslationAnchor = ReturnType<InstanceType<typeof BookmarkArticleLocalFirst>['translationAnchor']>
+const translationResume = shallowRef<{ anchor: TranslationAnchor }>()
+watch(() => translationInput.value?.body_version, () => { translationResume.value = undefined })
+
+const showTranslation = async (mode: BookmarkTranslationMode, anchor = bookmarkArticle.value?.translationAnchor() ?? null) => {
+  if (mode === translationMode.value) return
+  cancelReaderRestore()
+  translationResume.value = undefined
+  translationMode.value = mode
+  await nextTick()
+  bookmarkArticle.value?.restoreTranslationAnchor(anchor)
+}
+
+async function requestTranslation(language: BookmarkTranslationLanguage) {
+  if (!translationInput.value || (translationMode.value === 'bilingual' && language === translationLanguage.value)) return
+  const anchor = bookmarkArticle.value?.translationAnchor() ?? null
+  if (translationMode.value === 'original') {
+    selectLanguage(language)
+    return showTranslation('bilingual', anchor)
+  }
+  cancelReaderRestore()
+  selectLanguage(language)
+  await nextTick()
+  bookmarkArticle.value?.restoreTranslationAnchor(anchor)
+}
+
+const resumeTranslation = () => {
+  const saved = translationResume.value
+  if (saved) return showTranslation('bilingual', saved.anchor)
+}
+
+const revealOriginalForReference = () => {
+  if (translationMode.value === 'original') return
+  translationResume.value = { anchor: bookmarkArticle.value?.translationAnchor() ?? null }
+  translationMode.value = 'original'
+  return nextTick()
+}
+
 const podcastBodyHasArticle = computed(() => /class="slax-pod-article"/.test(detail.value?.content ?? ''))
 const podcastMode = ref<'original' | 'translation'>('original')
 const podcastTranslation = ref<PodcastTranslationContent | null>(null)
@@ -1003,7 +1099,7 @@ onMounted(() => {
 })
 
 // 评论面板联动
-const { activeInfoId, pendingSelection, pendingQuote, composeStroke, focusByInfoId, flashMarkByInfoId, composerFocusTick, requestComposerFocus } = useCommentPanel({
+const { activeInfoId, pendingSelection, pendingQuote, composeStroke, focusByInfoId, flashMarkByInfoId, openExistingComment, composerFocusTick, requestComposerFocus } = useCommentPanel({
   activePanel,
   articleSelection: bookmarkArticleSelection,
   allowAction: () => canActOnMarks.value
@@ -1011,7 +1107,14 @@ const { activeInfoId, pendingSelection, pendingQuote, composeStroke, focusByInfo
 
 const replyToUid = ref<string | null>(null)
 
-const onCommentCardClick = (infoId: string) => {
+const onCommentCardClick = async (infoId: string) => {
+  if (translationMode.value === 'bilingual') {
+    cancelReaderRestore()
+    if (isH5.value) activePanel.value = null
+    await nextTick()
+    if (bookmarkArticle.value?.revealTranslationMark(infoId)) return
+  }
+  if (translationMode.value !== 'original') await revealOriginalForReference()
   // 小屏：评论面板以 sheet 覆盖正文，点卡片要跳到正文划线，
   // 先收起评论列表再闪烁，否则高亮被面板挡住看不到
   if (isH5.value) {
@@ -1120,7 +1223,8 @@ const onChatBotQuote = (quote: QuoteData) => {
   chatBotQuote(quote)
 }
 
-const findQuote = (quote: QuoteData) => {
+const findQuote = async (quote: QuoteData) => {
+  if (translationMode.value !== 'original') await revealOriginalForReference()
   cancelReaderRestore()
   bookmarkArticle.value?.findQuote(quote)
 }

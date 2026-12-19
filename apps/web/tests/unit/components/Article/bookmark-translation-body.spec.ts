@@ -1,0 +1,359 @@
+import { nextTick } from 'vue'
+
+import BookmarkTranslationBody from '~/components/Article/BookmarkTranslationBody.vue'
+
+import { type BookmarkTranslationUnit, SNAPSHOT_TRANSLATION_MAX_MARKERS } from '@slax-reader/contracts/bookmark-translation'
+import { mount } from '@vue/test-utils'
+import { expect, it, vi } from 'vitest'
+
+it.each([false, true])('preserves authored breaks and blank presentation with server markers present: %s', async hasServerMarkers => {
+  const blank = hasServerMarkers ? '<template class="oc-blank-flag"></template>' : ''
+  const article = mount(BookmarkTranslationBody, {
+    props: {
+      html: `<p class="grid">First line\nSecond line<br>Third line</p><p> ${blank}</p><pre><code>line1\n  line2</code></pre>`,
+      visible: true,
+      language: 'zh',
+      targetUrl: 'https://example.test/article',
+      units: new Map([['p1', { id: 'p1', source: 'First line Second line⟦C1⟧Third line', occurrence: 0, text: '第一行和第二行⟦C1⟧第三行。' }]])
+    }
+  })
+  try {
+    await nextTick()
+    const [paragraph, empty] = article.findAll('p')
+    expect(paragraph!.classes()).toEqual(['oc-grid'])
+    expect(paragraph!.get('.translation-source').element.textContent).toBe('First line\nSecond lineThird line')
+    expect(paragraph!.findAll('.translation-source br')).toHaveLength(1)
+    expect(paragraph!.findAll('[data-translation-text] br')).toHaveLength(1)
+    expect(paragraph!.find('template').exists()).toBe(false)
+    expect(empty!.findAll(':scope > .oc-blank-flag')).toHaveLength(1)
+    expect(article.get('pre code').element.textContent).toBe('line1\n  line2')
+    await article.setProps({ units: new Map() })
+    expect(paragraph!.find('[data-translation-text]').exists()).toBe(false)
+    expect(paragraph!.findAll('br')).toHaveLength(1)
+  } finally {
+    article.unmount()
+  }
+})
+
+it('opens source disclosures and resizes wide frames with the original reader processors', async () => {
+  const article = mount(BookmarkTranslationBody, {
+    props: {
+      html: '<details><summary>See more</summary><p>More prose.</p></details><iframe width="800"></iframe><iframe width="90"></iframe>',
+      visible: true, targetUrl: 'https://example.test/article', language: 'zh-Hans', units: new Map()
+    }
+  })
+  try {
+    await nextTick()
+    expect(article.get<HTMLDetailsElement>('details').element.open).toBe(true)
+    expect(article.findAll('iframe').map(frame => frame.attributes('width'))).toEqual(['100%', '90'])
+  } finally {
+    article.unmount()
+  }
+})
+
+it('maps the exact source occurrence even when an inline image prevents translation', async () => {
+  const html = '<p>Same phrase.</p><p>Same <img src="/inline.png"><strong>phrase</strong>.</p>'
+  const originalProse = document.createElement('div')
+  originalProse.innerHTML = html
+  const units = new Map([['p1', { id: 'p1', source: 'Same phrase.', occurrence: 0, text: '相同短语。' }]])
+  const article = mount(BookmarkTranslationBody, {
+    props: { html, originalProse, visible: true, targetUrl: 'https://example.test/article', language: 'zh-Hans', units }
+  })
+  try {
+    await nextTick()
+    const range = document.createRange()
+    const text = article.get('p:nth-of-type(2) strong').element.firstChild!
+    range.setStart(text, 0)
+    range.setEnd(text, 6)
+    const mapped = article.vm.resolveSourceRange(range)
+    expect(mapped?.toString()).toBe('phrase')
+    expect(mapped?.startContainer).toBe(originalProse.querySelector('p:nth-of-type(2) strong')!.firstChild)
+    range.selectNodeContents(article.get('[data-translation-text]').element)
+    expect(article.vm.resolveSourceRange(range)).toBeUndefined()
+  } finally {
+    article.unmount()
+  }
+})
+
+it('uses reader sizing for small images when displaying and reopening the bilingual body', async () => {
+  const article = mount(BookmarkTranslationBody, {
+    props: {
+      html: '<figure><img width="300" height="150" src="/figure.png"><figcaption>Photo</figcaption></figure>',
+      visible: true,
+      targetUrl: 'https://example.test/article',
+      language: 'zh',
+      units: new Map()
+    }
+  })
+
+  try {
+    await nextTick()
+    const image = article.get<HTMLImageElement>('img')
+    Object.defineProperties(image.element, {
+      complete: { value: true },
+      naturalWidth: { value: 180 },
+      naturalHeight: { value: 90 }
+    })
+    await image.trigger('load')
+    expect(image.element.style.width).toBe('180px')
+    expect(image.element.style.getPropertyPriority('width')).toBe('important')
+
+    await article.setProps({ visible: false })
+    expect(article.find('img').exists()).toBe(false)
+    await article.setProps({ visible: true })
+    expect(article.get('img').element).toBe(image.element)
+    expect(image.element.style.width).toBe('180px')
+    expect(image.attributes('src')).toBe('/figure.png')
+  } finally {
+    article.unmount()
+  }
+})
+
+it('projects the annotated occurrence of a repeated image and removes its mark with the original', async () => {
+  const source = '<figure><img src="/photo.png" alt="First"><img src="/photo.png" alt="Second"></figure>'
+  const originalProse = document.createElement('div')
+  originalProse.innerHTML = source.replace('<img src="/photo.png" alt="Second">', '<slax-mark data-uuid="image-note" class="slax-mk-comment"><img src="/photo.png" alt="Second"></slax-mark>')
+  const article = mount(BookmarkTranslationBody, {
+    props: {
+      html: source,
+      originalProse,
+      highlightLabel: 'Open highlight discussion',
+      visible: true,
+      targetUrl: 'https://example.test/article',
+      language: 'en',
+      units: new Map()
+    }
+  })
+
+  try {
+    await nextTick()
+    const mark = article.get('slax-mark.slax-mk-comment')
+    expect(mark.attributes('data-uuid')).toBeUndefined()
+    expect(mark.get('img').attributes('alt')).toBe('Second')
+    expect(article.get('figure > img').attributes('alt')).toBe('First')
+    await mark.get('img').trigger('click')
+    expect(article.emitted('openMark')).toEqual([['image-note']])
+
+    const originalMark = originalProse.querySelector('slax-mark')!
+    originalMark.replaceWith(...originalMark.childNodes)
+    await expect.poll(() => article.find('[data-translation-mark]').exists()).toBe(false)
+    expect(article.findAll('figure > img')).toHaveLength(2)
+  } finally {
+    article.unmount()
+  }
+})
+
+it('renders clean protected code when a translation arrives after the source annotation', async () => {
+  const originalProse = document.createElement('div')
+  originalProse.innerHTML = '<p>Learn <code><slax-mark data-uuid="code-note" class="slax-mk-comment">Promise</slax-mark></code> today.</p>'
+  const article = mount(BookmarkTranslationBody, {
+    props: {
+      html: '<p>Learn <code>Promise</code> today.</p>',
+      originalProse,
+      highlightLabel: 'Open highlight discussion',
+      visible: true,
+      targetUrl: 'https://example.test/article',
+      language: 'zh-Hans',
+      units: new Map()
+    }
+  })
+  try {
+    await nextTick()
+    expect(article.get('.translation-source code [data-translation-mark]').text()).toBe('Promise')
+    await article.setProps({ units: new Map([['p1', { id: 'p1', source: 'Learn ⟦C1⟧ today.', occurrence: 0, text: '今天学习⟦C1⟧。' }]]) })
+    expect(article.get('[data-translation-text] code').text()).toBe('Promise')
+    expect(article.find('[data-translation-text] [data-translation-mark]').exists()).toBe(false)
+    expect(article.findAll('[data-translation-mark]')).toHaveLength(1)
+
+    const mark = originalProse.querySelector('slax-mark')!
+    mark.replaceWith(...mark.childNodes)
+    await expect.poll(() => article.find('[data-translation-mark]').exists()).toBe(false)
+    expect(article.get('[data-translation-text] code').text()).toBe('Promise')
+  } finally {
+    article.unmount()
+  }
+})
+
+it.each(['<div>Text<br>on two lines</div>', '<p>' + 'x'.repeat(2401) + '</p>'])('reports when the entire snapshot has no eligible units', async html => {
+  const article = mount(BookmarkTranslationBody, {
+    props: { html, visible: true, targetUrl: 'https://example.test/article', language: 'en', units: new Map() }
+  })
+  try {
+    await nextTick()
+    expect(article.emitted('visibleTargets')?.at(-1)).toEqual([[], false])
+  } finally {
+    article.unmount()
+  }
+})
+
+it('pairs only the validated occurrence and keeps the source isolated when changing display mode', async () => {
+  const paragraph = '<p lang="en">Read <a id="reference" href="/guide"><strong>about <code>Promise</code></strong></a>.</p>'
+  const source = 'Read ⟦A1⟧⟦B2⟧about ⟦C3⟧⟦/B2⟧⟦/A1⟧.'
+  const translated: BookmarkTranslationUnit = { id: 'p2', source, occurrence: 1, text: '阅读⟦A1⟧⟦B2⟧⟦C3⟧指南⟦/B2⟧⟦/A1⟧。' }
+  const article = mount(BookmarkTranslationBody, {
+    props: {
+      html: paragraph + paragraph.replace('reference', 'other-reference') + '<figure><img src="/figure.png"></figure><pre><code>const p = 1</code></pre>',
+      visible: true,
+      targetUrl: 'https://example.test/article',
+      language: 'zh',
+      units: new Map([['p2', translated]])
+    }
+  })
+  try {
+    await nextTick()
+    const [first, second] = article.findAll('p')
+    expect(first!.find('[data-translation-text]').exists()).toBe(false)
+    expect(second!.get('.translation-source').text()).toBe('Read about Promise.')
+    expect(second!.get('[data-translation-text] a').attributes('id')).toBeUndefined()
+    expect(second!.get('[lang="zh"] a').attributes('href')).toBe('https://example.test/guide')
+    expect(second!.get('[lang="zh"] a strong code').text()).toBe('Promise')
+    expect(article.findAll('img')).toHaveLength(1)
+    expect(article.findAll('pre')).toHaveLength(1)
+
+    const invalid = { ...translated, id: 'p1', occurrence: 0, text: '译文丢失行内标记。' }
+    await article.setProps({ units: new Map([['p1', invalid], ['p2', translated]]) })
+    expect(first!.text()).toBe('Read about Promise.')
+    expect(second!.get('.translation-source').text()).toBe('Read about Promise.')
+
+    await article.setProps({ units: new Map([['p1', invalid]]) })
+    expect(second!.find('[data-translation-text]').exists()).toBe(false)
+    expect(second!.get('a').attributes('id')).toMatch(/other-reference$/)
+    expect(second!.get('a code').text()).toBe('Promise')
+  } finally {
+    article.unmount()
+  }
+})
+
+it('uses the original occurrence and text offsets when projecting an existing comment highlight', async () => {
+  const paragraph = '<p>Read <strong data-translation-mark="publisher">this guide</strong> now.</p>'
+  const originalProse = document.createElement('div')
+  originalProse.innerHTML = paragraph + '<p>Read <strong><slax-mark data-uuid="note" class="slax-mk-comment">this guide</slax-mark></strong><slax-mark data-uuid="note" class="slax-mk-comment"> now</slax-mark>.</p>'
+  const translated: BookmarkTranslationUnit = {
+    id: 'p2',
+    source: 'Read ⟦B1⟧this guide⟦/B1⟧ now.',
+    occurrence: 1,
+    text: '现在阅读⟦B1⟧这份指南⟦/B1⟧。'
+  }
+  const article = mount(BookmarkTranslationBody, {
+    props: {
+      html: paragraph + paragraph,
+      visible: true,
+      originalProse,
+      highlightLabel: 'Open highlight discussion',
+      targetUrl: 'https://example.test/article',
+      language: 'zh',
+      units: new Map([['p2', translated]])
+    }
+  })
+  try {
+    await nextTick()
+    const [first, second] = article.findAll('p')
+    const selector = '[data-translation-mark="note"]'
+    expect(first!.find(selector).exists()).toBe(false)
+    expect(second!.findAll(selector).map(mark => mark.element.textContent)).toEqual(['this guide', ' now'])
+    expect(second!.find(`[lang="zh"] ${selector}`).exists()).toBe(false)
+    await second!.get('.translation-source [data-translation-mark="publisher"]').trigger('click')
+    expect(article.emitted('openMark')).toBeUndefined()
+    await second!.get(`strong ${selector}`).trigger('click')
+    expect(article.emitted('openMark')).toEqual([['note']])
+    expect(originalProse.querySelectorAll('slax-mark')).toHaveLength(2)
+
+    originalProse.insertAdjacentHTML('afterbegin', paragraph)
+    await expect.poll(() => article.findAll(selector).length).toBe(0)
+    expect(second!.get('.translation-source').text()).toBe('Read this guide now.')
+    expect(second!.get('.translation-source [data-translation-mark="publisher"]').text()).toBe('this guide')
+  } finally {
+    article.unmount()
+  }
+})
+
+it('renders an unchanged model response once and restores the original after an earlier translation', async () => {
+  const source = 'An ⟦B1⟧English⟦/B1⟧ title.'
+  const translated = { id: 'p1', occurrence: 0, source, text: 'An ⟦B1⟧English⟦/B1⟧ heading.' }
+  const unchanged = { ...translated, text: source }
+  const originalProse = document.createElement('div')
+  originalProse.innerHTML = '<h2>An <strong><slax-mark data-uuid="title-note" class="slax-mk-comment">English</slax-mark></strong> title.</h2><p>One <slax-mark data-uuid="skipped-note" class="slax-mk-comment">paragraph</slax-mark> stays original.</p>'
+  const article = mount(BookmarkTranslationBody, {
+    props: {
+      html: '<h2>An <strong>English</strong> title.</h2><p>One paragraph stays original.</p>',
+      originalProse,
+      highlightLabel: 'Open highlight discussion',
+      visible: true,
+      targetUrl: 'https://example.test/article',
+      language: 'en',
+      units: new Map([['p1', translated]])
+    }
+  })
+  try {
+    await nextTick()
+    expect(article.findAll('.translation-source')).toHaveLength(2)
+    await article.setProps({ units: new Map([['p1', unchanged]]) })
+    expect(article.get('h2').text()).toBe('An English title.')
+    expect(article.get('h2 strong').text()).toBe('English')
+    expect(article.findAll('[data-translation-text]')).toHaveLength(0)
+    await article.get('h2 [data-translation-mark="title-note"]').trigger('click')
+    const skippedMark = article.get('p [data-translation-mark="skipped-note"]')
+    expect(skippedMark.classes()).toContain('translation-mark')
+    await skippedMark.trigger('click')
+    expect(article.emitted('openMark')).toEqual([['title-note'], ['skipped-note']])
+
+    await article.setProps({ visible: false })
+    await article.setProps({ visible: true })
+    expect(article.findAll('[data-translation-mark]')).toHaveLength(2)
+    await article.setProps({ units: new Map([['p1', translated]]) })
+    expect(article.findAll('h2 [data-translation-mark="title-note"]')).toHaveLength(1)
+    expect(article.findAll('[data-translation-text] [data-translation-mark]')).toHaveLength(0)
+  } finally {
+    article.unmount()
+  }
+})
+
+
+it('keeps linked paragraphs readable without URL.canParse', async () => {
+  const nativeUrl = URL
+  vi.stubGlobal('URL', new Proxy(nativeUrl, {
+    get: (target, key) => key === 'canParse' ? undefined : Reflect.get(target, key)
+  }))
+  const article = mount(BookmarkTranslationBody, {
+    props: {
+      html: '<p id="note">Read <a href="/guide">guide</a> <a href="#note">note</a> <a href="http://[">bad</a> <a href="javascript:void(0)">script</a>.</p>',
+      visible: true, targetUrl: 'https://example.test/article', language: 'en', units: new Map()
+    }
+  })
+  try {
+    await nextTick()
+    const links = article.findAll('a')
+    expect(article.get('.translation-source').text()).toBe('Read guide note bad script.')
+    expect(links[0]!.attributes('href')).toBe('https://example.test/guide')
+    expect(links[1]!.attributes('href')).toBe(`#${article.get('p').attributes('id')}`)
+    expect(links[2]!.attributes('href')).toBeUndefined()
+    expect(links[3]!.attributes('href')).toBeUndefined()
+  } finally {
+    article.unmount()
+    vi.unstubAllGlobals()
+  }
+})
+
+it('observes units at the marker limit and leaves an oversized neighbor in the source', async () => {
+  vi.stubGlobal('IntersectionObserver', class { observe() {} disconnect() {} })
+  const bounds = vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue({ top: 30, bottom: 60, height: 30, width: 280 } as DOMRect)
+  const atLimit = '<strong>word</strong>'.repeat(SNAPSHOT_TRANSLATION_MAX_MARKERS / 2)
+  const article = mount(BookmarkTranslationBody, {
+    attachTo: document.body,
+    props: {
+      html: `<p>${atLimit}</p><p>${atLimit}<code>fixed</code></p><p>Plain neighbor.</p>`,
+      visible: true, targetUrl: 'https://example.test/article', language: 'zh-Hans', units: new Map()
+    }
+  })
+  try {
+    await nextTick()
+    const targets = article.emitted('visibleTargets')?.at(-1)?.[0] as { unit: { id: string; markers: unknown[] } }[]
+    expect(article.emitted('visibleTargets')?.at(-1)?.[1]).toBe(true)
+    expect(targets.map(({ unit }) => [unit.id, unit.markers.length])).toEqual([['p1', SNAPSHOT_TRANSLATION_MAX_MARKERS], ['p3', 0]])
+    expect(article.findAll('p')[1]!.get('.translation-source code').text()).toBe('fixed')
+  } finally {
+    article.unmount()
+    bounds.mockRestore()
+    vi.unstubAllGlobals()
+  }
+})

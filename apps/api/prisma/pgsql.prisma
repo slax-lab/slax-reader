@@ -634,6 +634,21 @@ model sr_user_receive_activity_record {
     @@index([metadata])
 }
 
+model sr_user_bookmark_translation {
+    user_bookmark_id Int
+    body_version     String
+    target_language  String
+    // Versions 1–2 store legacy complete/negative progress rows. Version 3 stores a viewport paragraph map.
+    format_version   Int
+    model            String
+    payload          Json
+    created_at       DateTime @default(now())
+
+    // The PostgreSQL delete trigger owns cleanup, including deletes by older API Workers.
+
+    @@id([user_bookmark_id, body_version, target_language, format_version])
+}
+
 model sr_user_bookmark_overview {
     id   Int    @id @default(autoincrement())
     uuid String @unique @default(dbgenerated("gen_random_uuid()"))

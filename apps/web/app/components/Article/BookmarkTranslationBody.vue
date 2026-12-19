@@ -1,0 +1,404 @@
+<template>
+  <div ref="body" class="html-text bookmark-translation-body" @click.capture="onMarkClick" @keydown="onMarkKey" />
+</template>
+
+<script setup lang="ts">
+import { isNewsletterBookmarkTarget } from '~/utils/bookmarkSource'
+
+import { BLANK_FLAG_CLASS, BlankMarkProcessor } from './processors/blank-mark.processor'
+import { ClassIsolationProcessor } from './processors/class-isolation.processor'
+import { DetailsProcessor } from './processors/details.processor'
+import { IFrameProcessor } from './processors/iframe.processor'
+import { ImageProcessor } from './processors/image.processor'
+import { observeTableLayout } from './processors/table-layout.processor'
+import { ArticleStyle } from './processors/types'
+import { projectTranslationHighlights, translationHighlightNodes } from './Selection/translationHighlights'
+import {
+  type BookmarkTranslationUnit,
+  parseSnapshotTranslation,
+  SNAPSHOT_TRANSLATION_MAX_CHARS,
+  SNAPSHOT_TRANSLATION_MAX_CONTEXT,
+  SNAPSHOT_TRANSLATION_MAX_MARKERS,
+  snapshotTranslationMarkers,
+  type SnapshotTranslationSource,
+  snapshotTranslationSource,
+  snapshotTranslationTargets} from '@slax-reader/contracts/bookmark-translation'
+import Preview from '~/components/ImagePreview'
+import { type BookmarkTranslationParagraphStatus, type BookmarkTranslationTarget,isVisibleTranslationTarget } from '~/composables/bookmark/useBookmarkTranslation'
+
+const props = defineProps<{
+  html: string
+  language: string
+  units: ReadonlyMap<string, BookmarkTranslationUnit>
+  targetUrl: string
+  articleStyle?: ArticleStyle
+  visible: boolean
+  paragraphs?: ReadonlyMap<string, BookmarkTranslationParagraphStatus>
+  originalProse?: HTMLElement
+  highlightLabel?: string
+  loadingLabel?: string
+  retryLabel?: string
+}>()
+const emit = defineEmits<{
+  visibleTargets: [targets: BookmarkTranslationTarget[], hasEligible: boolean]
+  retry: [id: string]
+  openMark: [id: string]
+  screenLockUpdate: [locked: boolean]
+}>()
+const body = ref<HTMLElement>()
+const idPrefix = `translation-${useId()}-`
+const blankFlag = `template.${BLANK_FLAG_CLASS}`
+type Target = BookmarkTranslationTarget & { source: SnapshotTranslationSource<Element>; sourceCopy: HTMLElement; output: HTMLElement; applied?: string }
+const targets: Target[] = []
+const sourceText = new WeakMap<Element, string>()
+const highlightProjection = { rows: new WeakMap<Element, string>(), marks: new WeakMap<Element, string>() }
+let held: DocumentFragment | undefined
+const layoutCleanups: (() => void)[] = []
+let highlightTimer: ReturnType<typeof setTimeout> | undefined
+onScopeDispose(clearLayout)
+onScopeDispose(() => clearTimeout(highlightTimer))
+
+watch([body, () => props.html], ([root, html]) => {
+  if (!root) return
+  const template = document.createElement('template')
+  template.innerHTML = html
+  held = template.content
+  const inertDocument = held.ownerDocument
+  const container = inertDocument.createElement('div')
+  const prose = inertDocument.createElement('div')
+  prose.className = 'html-text'
+  container.appendChild(prose)
+  prose.appendChild(held)
+  root.replaceChildren()
+  targets.length = 0
+  prose.querySelectorAll(`script, ${blankFlag}`).forEach(node => node.remove())
+  new ClassIsolationProcessor().process({ container })
+  new IFrameProcessor().process({ container: prose })
+  new DetailsProcessor().process({ container: prose })
+  const ids = new Set<string>()
+  for (const node of prose.querySelectorAll('[id]')) {
+    ids.add(node.id)
+    node.id = idPrefix + node.id
+  }
+  for (const anchor of prose.querySelectorAll<HTMLAnchorElement>('a[href]')) {
+    const href = anchor.getAttribute('href')!
+    if (href.startsWith('#')) {
+      if (ids.has(href.slice(1))) anchor.setAttribute('href', `#${idPrefix}${href.slice(1)}`)
+      continue
+    }
+    let url: URL
+    try {
+      url = new URL(href, props.targetUrl)
+    } catch {
+      anchor.removeAttribute('href')
+      continue
+    }
+    if (!['http:', 'https:', 'mailto:'].includes(url.protocol)) {
+      anchor.removeAttribute('href')
+      continue
+    }
+    anchor.href = url.href
+    anchor.target = '_blank'
+    anchor.rel = 'noopener noreferrer'
+  }
+  const occurrences = new Map<string, number>()
+  const nodes = snapshotTranslationTargets<Element>(prose)
+  const extracted = nodes.map(node => {
+    sourceText.set(node, node.textContent ?? '')
+    return snapshotTranslationSource(node)
+  })
+  new BlankMarkProcessor().process({ container })
+  for (const [index, node] of nodes.entries()) {
+    const source = extracted[index]
+    if (!source) continue
+    const occurrence = occurrences.get(source.source) ?? 0
+    occurrences.set(source.source, occurrence + 1)
+    const sourceCopy = document.createElement('span')
+    sourceCopy.className = 'translation-source'
+    const output = document.createElement('span')
+    output.className = 'translation-output'
+    const hints = [node.closest('[lang]')?.getAttribute('lang') ?? '']
+    for (const marker of source.markers.values()) {
+      if (marker.kind === 'open') hints.push(marker.node.getAttribute('lang') ?? '')
+      // Keep protected nodes separate from the source DOM where annotations are drawn.
+      if (marker.kind === 'keep') marker.node = marker.node.cloneNode(true) as Element
+    }
+    for (const child of Array.from(node.childNodes)) {
+      if (!(child instanceof Element && child.matches(blankFlag))) sourceCopy.appendChild(child)
+    }
+    node.appendChild(sourceCopy)
+    node.appendChild(output)
+    targets.push({
+      node, source, sourceCopy, output, hints,
+      unit: {
+        id: `p${index + 1}`, source: source.source, occurrence, markers: snapshotTranslationMarkers(source),
+        before: extracted[index - 1]?.source.slice(-SNAPSHOT_TRANSLATION_MAX_CONTEXT),
+        after: extracted[index + 1]?.source.slice(0, SNAPSHOT_TRANSLATION_MAX_CONTEXT)
+      }
+    })
+  }
+  for (const child of Array.from(prose.childNodes)) held.appendChild(child)
+  apply()
+  display()
+  observeTargets()
+}, { flush: 'post' })
+
+watch([() => props.units, () => props.paragraphs, () => props.language], apply, { flush: 'post' })
+watch(() => props.visible, () => { display(); observeTargets() }, { flush: 'post' })
+watch([() => props.originalProse, () => props.visible], ([original, active], _, onCleanup) => {
+  if (!original || !active) return
+  const observer = new MutationObserver(refreshHighlights)
+  observer.observe(original, { childList: true, subtree: true, attributes: true, attributeFilter: ['data-uuid', 'class'] })
+  onCleanup(() => observer.disconnect())
+  refreshHighlights()
+}, { flush: 'post', immediate: true })
+
+let viewportObserver: IntersectionObserver | undefined
+
+function observeTargets() {
+  viewportObserver?.disconnect()
+  if (!props.visible) return
+  const eligible = targets.filter(({ unit }) =>
+    unit.source.length <= SNAPSHOT_TRANSLATION_MAX_CHARS && unit.markers.length <= SNAPSHOT_TRANSLATION_MAX_MARKERS
+  )
+  if (!eligible.length) {
+    emit('visibleTargets', [], false)
+    return
+  }
+  if (typeof IntersectionObserver === 'undefined') return
+  const boundary = Math.max(0, Math.round(document.querySelector('.snapshot-topbar')?.getBoundingClientRect().bottom ?? 0))
+  const notify = () => emit('visibleTargets', eligible.filter(target => isVisibleTranslationTarget(target.sourceCopy)).map(target => ({ ...target, node: target.sourceCopy })), true)
+  viewportObserver = new IntersectionObserver(notify, { rootMargin: `-${boundary}px 0px 0px`, threshold: [0, 0.05] })
+  for (const target of eligible) viewportObserver.observe(target.sourceCopy)
+  notify()
+}
+
+onScopeDispose(() => viewportObserver?.disconnect())
+
+function refreshHighlights() {
+  if (!body.value || !props.originalProse || !props.visible || !props.highlightLabel) return
+  projectTranslationHighlights(props.originalProse, body.value, sourceText, highlightProjection, props.highlightLabel)
+}
+
+function clickedMarkId(event: Event) {
+  const target = event.target
+  if (!(target instanceof Element)) return
+  const mark = target.closest('[data-translation-mark]')
+  if (mark) return highlightProjection.marks.get(mark)
+}
+
+function onMarkClick(event: MouseEvent) {
+  const id = clickedMarkId(event)
+  if (!id) return
+  event.preventDefault()
+  if (event.target instanceof HTMLImageElement) event.stopPropagation()
+  if (window.getSelection()?.isCollapsed !== false) emit('openMark', id)
+}
+
+function onMarkKey(event: KeyboardEvent) {
+  if (event.key !== 'Enter' && event.key !== ' ') return
+  const id = clickedMarkId(event)
+  if (!id) return
+  event.preventDefault()
+  emit('openMark', id)
+}
+
+let flashed: HTMLElement[] = []
+function revealMark(id: string) {
+  if (!props.visible || !body.value) return false
+  const marks = translationHighlightNodes(body.value, id, highlightProjection.marks)
+  if (!marks.length) return false
+  clearTimeout(highlightTimer)
+  for (const mark of flashed) mark.classList.remove('is-current', 'hl-flash')
+  flashed = marks
+  marks[0]!.scrollIntoView({ behavior: 'instant', block: 'center' })
+  for (const mark of marks) mark.classList.add(mark.localName === 'slax-mark' ? 'hl-flash' : 'is-current')
+  highlightTimer = setTimeout(() => {
+    for (const mark of marks) mark.classList.remove('is-current', 'hl-flash')
+    flashed = []
+  }, 1600)
+  return true
+}
+
+function resolveSourceRange(range: Range) {
+  const original = props.originalProse
+  if (!original || !body.value) return
+  const blocks = snapshotTranslationTargets(body.value)
+  const block = blocks.find(node => node.contains(range.commonAncestorContainer))
+  if (!block) return
+  const row = block.querySelector(':scope > .translation-source') ?? block
+  if (!row.contains(range.commonAncestorContainer)) return
+  const text = sourceText.get(block)
+  if (row.textContent !== text) return
+  const sameText = (node: Element, value: string | null | undefined) => node.localName === block.localName && value === text
+  const sourceMatches = snapshotTranslationTargets(original).filter(node => sameText(node, node.textContent))
+  const targetMatches = blocks.filter(node => sameText(node, sourceText.get(node)))
+  const source = sourceMatches[targetMatches.indexOf(block)]
+  if (!source || sourceMatches.length !== targetMatches.length) return
+
+  const prefix = document.createRange()
+  prefix.selectNodeContents(row)
+  prefix.setEnd(range.startContainer, range.startOffset)
+  const start = prefix.toString().length
+  const end = start + range.toString().length
+  const walker = document.createTreeWalker(source, NodeFilter.SHOW_TEXT)
+  const mapped = document.createRange()
+  let consumed = 0
+  let began = false
+  for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+    const next = consumed + (node as Text).length
+    if (!began && start < next) {
+      mapped.setStart(node, start - consumed)
+      began = true
+    }
+    if (began && end <= next) {
+      mapped.setEnd(node, end - consumed)
+      return mapped.toString() === range.toString() ? mapped : undefined
+    }
+    consumed = next
+  }
+}
+
+defineExpose({ sourceText: (node: Element) => sourceText.get(node), revealMark, resolveSourceRange })
+
+function clearLayout() {
+  for (const cleanup of layoutCleanups.splice(0)) cleanup()
+}
+
+function display() {
+  const root = body.value
+  if (!root || !held) return
+  clearLayout()
+  if (props.visible) {
+    root.appendChild(held)
+    new ImageProcessor().process({
+      container: root,
+      url: new URL(props.targetUrl),
+      articleStyle: props.articleStyle ?? ArticleStyle.Default,
+      callbacks: {
+        screenLockUpdate: locked => emit('screenLockUpdate', locked),
+        showImagePreview: Preview.showImagePreview
+      },
+      cleanups: layoutCleanups
+    })
+    const stopTableLayout = observeTableLayout(root, isNewsletterBookmarkTarget(props.targetUrl))
+    if (stopTableLayout) layoutCleanups.push(stopTableLayout)
+    refreshHighlights()
+  } else {
+    for (const child of Array.from(root.childNodes)) held.appendChild(child)
+  }
+}
+
+function apply() {
+  const boundary = document.querySelector('.snapshot-topbar')?.getBoundingClientRect().bottom ?? 0
+  const anchor = props.visible ? targets.find(({ sourceCopy }) => isVisibleTranslationTarget(sourceCopy))?.sourceCopy : undefined
+  const anchorTop = anchor?.getBoundingClientRect().top
+  const bySource = new Map(Array.from(props.units.values(), unit => [JSON.stringify([unit.source, unit.occurrence]), unit]))
+  for (const target of targets) {
+    const unit = bySource.get(JSON.stringify([target.unit.source, target.unit.occurrence]))
+    const text = unit && unit.text !== target.source.source ? unit.text : undefined
+    const progress = props.paragraphs?.get(target.unit.id)
+    const signature = JSON.stringify([props.language, text, progress])
+    if (target.applied === signature) continue
+    target.applied = signature
+    target.output.replaceChildren()
+    if (text) {
+      const tokens = parseSnapshotTranslation(target.source, text)
+      if (!tokens) continue
+      const translation = document.createElement('span')
+      translation.dataset.translationText = ''
+      translation.lang = props.language
+      const parents: Element[] = [translation]
+      for (const token of tokens) {
+        const parent = parents[parents.length - 1]!
+        if (typeof token === 'string' || token.kind === 'literal') {
+          parent.appendChild(document.createTextNode(typeof token === 'string' ? token : token.text))
+        } else if (token.kind === 'close') {
+          parents.pop()
+        } else {
+          const node = token.node.cloneNode(token.kind === 'keep') as Element
+          node.removeAttribute('id')
+          parent.appendChild(node)
+          if (token.kind === 'open') parents.push(node)
+        }
+      }
+      target.output.appendChild(translation)
+    } else if (progress === 'loading' || progress === 'offscreen') {
+      const indicator = document.createElement('span')
+      indicator.className = 'translation-pending'
+      if (progress === 'loading') indicator.setAttribute('role', 'status')
+      else indicator.classList.add('is-offscreen')
+      const spinner = document.createElement('span')
+      spinner.className = 'i-svg-spinners:90-ring'
+      spinner.setAttribute('aria-hidden', 'true')
+      indicator.appendChild(spinner)
+      indicator.appendChild(document.createTextNode(props.loadingLabel ?? ''))
+      target.output.appendChild(indicator)
+    } else if (progress === 'failed') {
+      const button = document.createElement('button')
+      button.className = 'translation-retry'
+      button.type = 'button'
+      button.textContent = props.retryLabel ?? ''
+      button.addEventListener('click', () => emit('retry', target.unit.id))
+      target.output.appendChild(button)
+    }
+  }
+  if (anchor && anchorTop !== undefined && anchor.getBoundingClientRect().bottom > boundary) {
+    const delta = anchor.getBoundingClientRect().top - anchorTop
+    if (delta) window.scrollBy({ top: delta, behavior: 'instant' })
+  }
+  refreshHighlights()
+}
+</script>
+
+<style scoped>
+.html-text :deep(.translation-source) {
+  display: block;
+  line-height: inherit;
+  overflow-wrap: anywhere;
+}
+@media (prefers-reduced-motion: reduce) {
+  .html-text :deep(.translation-pending > span) { animation: none; }
+}
+.html-text :deep(.translation-output:not(:empty)) {
+  display: block;
+  margin-block-start: 0.35em;
+  overflow-anchor: none;
+}
+.html-text :deep(.translation-pending),
+.html-text :deep(.translation-retry) {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4em;
+  font: var(--slax-font-size-sm, 13px)/1.5 var(--slax-font-sans);
+  color: var(--slax-accent);
+}
+.html-text :deep(.translation-pending.is-offscreen) { visibility: hidden; }
+.html-text :deep(.translation-retry) {
+  background: transparent;
+  border: 0;
+  cursor: pointer;
+  padding: 0;
+}
+:global([data-slax-theme='eink'] .translation-pending .i-svg-spinners\:90-ring) {
+  animation: none;
+}
+.html-text :deep(.translation-mark[role='button']) {
+  cursor: pointer;
+  color: inherit;
+  text-decoration: underline dashed;
+  text-decoration-color: color-mix(in srgb, var(--slax-accent) 50%, transparent);
+  text-decoration-thickness: 1.5px;
+  text-underline-offset: 6px;
+}
+.html-text :deep(.translation-mark.slax-mk-comment) {
+  text-decoration-style: solid;
+}
+.html-text :deep(.translation-mark:is(:hover, .is-current)) {
+  background: var(--slax-accent-bg);
+}
+.html-text :deep(.translation-mark:focus-visible) {
+  outline: 2px solid var(--slax-accent);
+  outline-offset: 2px;
+}
+</style>

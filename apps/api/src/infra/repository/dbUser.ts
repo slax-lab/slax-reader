@@ -147,6 +147,10 @@ export class UserRepo {
     this.repoPg = prismaPg
   }
 
+  public async deleteBookmarkRelations(userId: number) {
+    return this.prismaPg().sr_user_bookmark.deleteMany({ where: { user_id: userId } })
+  }
+
   public async deleteNewsletterBatch(userId: number): Promise<{ content_key: string | null }[]> {
     return this.prismaPg()
       .$queryRaw`DELETE FROM sr_newsletter_feed WHERE user_id=${userId} AND id IN (SELECT id FROM sr_newsletter_feed WHERE user_id=${userId} LIMIT 100) RETURNING content_key`

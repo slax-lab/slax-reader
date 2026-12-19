@@ -12,6 +12,7 @@ import { BookmarkService } from '@/domain/bookmark'
 import { CollectionService } from '@/domain/collection'
 import { BookmarkOrchestrator } from '@/domain/orchestrator/bookmark'
 import { BookmarkAiOrchestrator } from '@/domain/orchestrator/bookmarkAi'
+import { BookmarkTranslationOrchestrator } from '@/domain/orchestrator/bookmarkTranslation'
 import { BookmarkAddOrchestrator } from '@/domain/orchestrator/bookmarkAdd'
 import { CollectionOrchestrator } from '@/domain/orchestrator/collection'
 import { ImportService } from '@/domain/import'
@@ -117,6 +118,7 @@ for (const dependency of [
   CollectionService,
   BookmarkOrchestrator,
   BookmarkAiOrchestrator,
+  BookmarkTranslationOrchestrator,
   BookmarkAddOrchestrator,
   CollectionOrchestrator,
   ImportService,

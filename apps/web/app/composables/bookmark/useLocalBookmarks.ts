@@ -9,6 +9,7 @@ import type { BookmarkItem, BookmarkTag } from '@commons/frontend-types/models'
 import { useQuery } from '@powersync/vue'
 import type { PowerSyncDatabase } from '@powersync/web'
 import { bookmarkContentType } from '@slax-reader/contracts/pdf'
+import type { ReadingAnchor } from '~/composables/useReadingPosition'
 
 const WHERE_BY_TAB: Record<string, string> = {
   inbox: 'archive_status = 0 AND deleted_at IS NULL',
@@ -373,22 +374,42 @@ export const useLocalBookmarks = (database?: PowerSyncDatabase) => {
     return { id: id as unknown as number, id_kind: 'uuid', name: tagName, show_name: tagName, source: 'mine', last_used_at: null, display: true }
   }
 
-  const getReadingPosition = (uuid: string) =>
-    db.getOptional<{
-      anchor_index: number
-      anchor_ratio: number
+  const getReadingPosition = async (uuid: string): Promise<ReadingAnchor | null> => {
+    const row = await db.getOptional<{
+      index: number
+      ratio: number
       percent: number
-    }>('SELECT anchor_index, anchor_ratio, percent FROM local_reading_state WHERE id = ?', [uuid])
+      paragraphIndex: number | null
+      paragraphRatio: number | null
+      paragraphVersion: string | null
+    }>(
+      `SELECT anchor_index AS "index", anchor_ratio AS ratio, percent,
+              json_extract(paragraph_anchor, '$.index') AS paragraphIndex,
+              json_extract(paragraph_anchor, '$.ratio') AS paragraphRatio,
+              json_extract(paragraph_anchor, '$.bodyVersion') AS paragraphVersion
+       FROM local_reading_state WHERE id = ?`,
+      [uuid]
+    )
+    if (!row) return null
+    const { index, ratio, percent, paragraphIndex, paragraphRatio, paragraphVersion } = row
+    const paragraph = paragraphIndex !== null && paragraphRatio !== null && paragraphVersion !== null
+      ? { index: paragraphIndex, ratio: paragraphRatio, bodyVersion: paragraphVersion }
+      : undefined
+    return { index, ratio, percent, paragraph }
+  }
 
-  const setReadingPosition = (uuid: string, pos: { index: number; ratio: number; percent: number }) =>
+  const setReadingPosition = (uuid: string, pos: ReadingAnchor) =>
     db.execute(
       `INSERT INTO ps_data_local__local_reading_state (id, data)
-       VALUES (?, json_object('anchor_index', ?, 'anchor_ratio', ?, 'percent', ?, 'updated_at', ?))
+       VALUES (?, json_object('anchor_index', ?, 'anchor_ratio', ?, 'percent', ?, 'paragraph_anchor', json(?), 'updated_at', ?))
        ON CONFLICT(id) DO UPDATE SET data = excluded.data`,
-      [uuid, pos.index, pos.ratio, pos.percent, nowIso()]
+      [uuid, pos.index, pos.ratio, pos.percent, pos.paragraph ? JSON.stringify(pos.paragraph) : null, nowIso()]
     )
 
   const clearReadingPosition = (uuid: string) => db.execute('DELETE FROM local_reading_state WHERE id = ?', [uuid])
+
+  const setReadingPercent = (uuid: string, percent: number) =>
+    db.execute(`UPDATE ps_data_local__local_reading_state SET data = json_set(data, '$.percent', ?) WHERE id = ?`, [percent, uuid])
 
   // The next setReadingPosition replaces the JSON and drops dismissed_at, so a dismissed bookmark qualifies again once read further.
   const dismissContinueReading = (uuid: string) =>
@@ -415,6 +436,7 @@ export const useLocalBookmarks = (database?: PowerSyncDatabase) => {
     getReadingPosition,
     setReadingPosition,
     clearReadingPosition,
+    setReadingPercent,
     watchContinueReading,
     dismissContinueReading
   }

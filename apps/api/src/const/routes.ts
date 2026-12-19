@@ -5,6 +5,7 @@ export const AI_ROUTES: readonly string[] = [
   '/v1/aigc/chat',
   '/v1/bookmark/overview',
   '/v1/bookmark/outline',
+  '/v1/bookmark/translation',
   '/v1/bookmark/search',
   '/v1/search',
   '/v1/recommendations/articles',
