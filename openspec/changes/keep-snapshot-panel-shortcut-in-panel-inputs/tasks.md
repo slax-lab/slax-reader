@@ -9,5 +9,5 @@
 ## 2. Verification
 
 - [x] 2.1 Run the Web unit tests, lint, typecheck, and `openspec validate --all --strict`; all pass
-- [ ] 2.2 In a running environment on macOS, open a snapshot, toggle the panel repeatedly with ⌃⇧Z while the AI Chat box auto-focuses, and confirm ⌘⇧Z redo works in the chat box and the title editor; record evidence in `validation.md`
-- [ ] 2.3 Obtain the change requester's hands-on acceptance before opening the pull request
+- [x] 2.2 In a running environment on macOS, open a snapshot, toggle the panel repeatedly with ⌃⇧Z while the AI Chat box auto-focuses, and confirm ⌘⇧Z redo works in the chat box and the title editor; record evidence in `validation.md`
+- [x] 2.3 Obtain the change requester's hands-on acceptance before opening the pull request
