@@ -32,7 +32,7 @@ Not exercised in the running app, with reasons:
 
 ## Acceptance
 
-Pending: hands-on acceptance by the change requester in the local environment.
+The change requester accepted the fix hands-on on December 19, 2026 in the local environment above.
 
 ## Local review
 
