@@ -5,9 +5,12 @@ import { currentHeadingIndex, currentPageReadFraction, getReaderHeaderOffset } f
 const TITLE_SELECTOR = '.bookmark-detail .article-title'
 const BODY_SELECTOR = '.bookmark-detail .html-text'
 const HEADING_SELECTOR = 'h2, h3'
+const CONTENT_SELECTOR = '.snapshot-content'
 // A heading counts as current once it reaches this far below the top bar.
 const READING_LINE_GAP = 24
 const JUMP_GAP = 12
+
+const normalize = (text: string | null | undefined) => (text ?? '').replace(/\s+/g, ' ').trim()
 
 export interface ArticleHeading {
   text: string
@@ -36,6 +39,8 @@ export function useArticleContext() {
   const measure = () => {
     frame = 0
     const header = getReaderHeaderOffset()
+    // The reader layout can be recreated while the page stays mounted; never measure detached headings.
+    if (elements.some(el => !el.isConnected)) scheduleCollect()
     const titleEl = document.querySelector<HTMLElement>(TITLE_SELECTOR)
     title.value = titleEl?.textContent?.trim() ?? ''
     titlePast.value = !!titleEl && titleEl.getBoundingClientRect().bottom <= header
@@ -49,16 +54,25 @@ export function useArticleContext() {
   const collect = () => {
     collectFrame = 0
     const body = document.querySelector<HTMLElement>(BODY_SELECTOR)
-    const next = body ? [...body.querySelectorAll<HTMLElement>(HEADING_SELECTOR)].filter(el => el.textContent?.trim()) : []
-    const changed = next.length !== elements.length || next.some((el, i) => el !== elements[i] || el.textContent?.trim() !== headings.value[i]?.text)
+    const next = body ? [...body.querySelectorAll<HTMLElement>(HEADING_SELECTOR)].filter(el => normalize(el.textContent)) : []
+    const changed = next.length !== elements.length || next.some((el, i) => el !== elements[i] || normalize(el.textContent) !== headings.value[i]?.text)
     if (changed) {
       elements = next
-      headings.value = next.map(el => ({ text: el.textContent!.replace(/\s+/g, ' ').trim(), level: el.tagName === 'H2' ? 2 : 3 }))
+      headings.value = next.map(el => ({ text: normalize(el.textContent), level: el.tagName === 'H2' ? 2 : 3 }))
     }
     schedule()
   }
   const scheduleCollect = () => {
     if (!collectFrame) collectFrame = requestAnimationFrame(collect)
+  }
+
+  const touchesContent = (node: Node) =>
+    node instanceof Element ? node.matches(CONTENT_SELECTOR) || !!node.querySelector(CONTENT_SELECTOR) || !!node.closest(CONTENT_SELECTOR) : !!node.parentElement?.closest(CONTENT_SELECTOR)
+  const affectsContent = (record: MutationRecord) => {
+    if (touchesContent(record.target)) return true
+    for (const node of record.addedNodes) if (node instanceof Element && touchesContent(node)) return true
+    for (const node of record.removedNodes) if (node instanceof Element && (node.matches(CONTENT_SELECTOR) || node.querySelector(CONTENT_SELECTOR))) return true
+    return false
   }
 
   const jumpTo = (index: number) => {
@@ -74,13 +88,13 @@ export function useArticleContext() {
   onMounted(() => {
     window.addEventListener('scroll', schedule, { passive: true })
     window.addEventListener('resize', schedule, { passive: true })
-    // The body renders late and is replaced on re-render (local takeover, YouTube or podcast article swaps).
-    // Watch only the reading content, not the top bar, so the card's own live text does not trigger re-collects.
-    const root = document.querySelector('.bookmark-detail .snapshot-content')
-    if (root) {
-      observer = new MutationObserver(scheduleCollect)
-      observer.observe(root, { childList: true, subtree: true, characterData: true })
-    }
+    // The body renders late and is replaced on re-render (local takeover, YouTube or podcast article swaps), and the
+    // whole reader layout is recreated when the page reloads its content. Observe a stable ancestor and react only to
+    // mutations in or around the reading content, so the card's own live text does not trigger re-collects.
+    observer = new MutationObserver(records => {
+      if (records.some(affectsContent)) scheduleCollect()
+    })
+    observer.observe(document.body, { childList: true, subtree: true, characterData: true })
     collect()
   })
 

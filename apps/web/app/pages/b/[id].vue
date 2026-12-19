@@ -1528,6 +1528,10 @@ renderServerData()
     @media (max-width: 768px) {
       display: none;
     }
+
+    @media (prefers-reduced-motion: reduce) {
+      transition: none;
+    }
   }
 
   .app-name {

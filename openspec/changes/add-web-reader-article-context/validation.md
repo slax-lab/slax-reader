@@ -23,7 +23,8 @@
 | 768px | top-bar title `display: none`; button present | Pass |
 | 375px | no title; card spans the width below the top bar; current section and percentage correct | Pass |
 | 320px | top bar does not overflow (`scrollWidth <= clientWidth`); button present | Pass |
-| Unit and component tests | `readingProgress.spec.ts` (6), `SnapshotArticleInfo.spec.ts` (5), `useReadingPosition.spec.ts` and `useReflowAnchor.spec.ts` (30) pass | Pass |
+| Reader layout recreated while the page stays mounted | replaced `.snapshot-content` with a fresh copy in the running app, then opened the card and chose "Further reading": 8 entries listed and the new node's heading landed at 64px | Pass |
+| Unit and component tests | `readingProgress.spec.ts` (6), `SnapshotArticleInfo.spec.ts` (5), `useArticleContext.spec.ts` (1, layout removed and recreated with whitespace-normalized headings), `useReadingPosition.spec.ts` and `useReflowAnchor.spec.ts` (30) pass | Pass |
 | Typecheck and lint | `vue-tsc --noEmit` and `eslint` on changed files clean | Pass |
 | OpenSpec | `openspec validate --all --strict`: 204 passed, 0 failed | Pass |
 | Full Web suite | `vitest run`: 30 test files fail on this branch; the same 30 files fail on unchanged `origin/dev` in this environment (compared file by file). No new failures | Pass (pre-existing failures) |

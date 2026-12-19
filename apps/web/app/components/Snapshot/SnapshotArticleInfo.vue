@@ -96,7 +96,9 @@ watch(isOpen, open => {
   justify-content: center;
   border-radius: 8px;
   cursor: pointer;
-  transition: all 0.15s;
+  transition:
+    color var(--slax-dur-fast),
+    background-color var(--slax-dur-fast);
   color: var(--slax-text-light);
   background: transparent;
 
@@ -250,8 +252,21 @@ watch(isOpen, open => {
 .article-info-pop-enter-active,
 .article-info-pop-leave-active {
   transition:
-    opacity 0.18s ease,
-    transform 0.18s ease;
+    opacity var(--slax-dur-normal) var(--slax-ease-spring),
+    transform var(--slax-dur-normal) var(--slax-ease-spring);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .article-info-btn,
+  .article-info-pop-enter-active,
+  .article-info-pop-leave-active {
+    transition: none;
+  }
+
+  .article-info-pop-enter-from,
+  .article-info-pop-leave-to {
+    transform: none;
+  }
 }
 
 [data-slax-theme='eink'] .article-info-card {
