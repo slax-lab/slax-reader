@@ -18,5 +18,5 @@
 
 - [x] 3.1 Run Web lint, typecheck, unit tests, and `openspec validate --all --strict`, and record results in `validation.md`.
 - [x] 3.2 Exercise `pages/b/[id]` in a running environment: change size with an open and a streaming chat, expand a wide code block and table; record evidence in `validation.md` per `docs/DEFINITION-OF-DONE.md`.
-- [ ] 3.4 Exercise chat on `pages/s/[id]` and on a PDF bookmark (expected Standard size) in a running environment, and record the result in `validation.md`.
+- [x] 3.4 Exercise chat on a PDF bookmark (expected Standard size) in a running environment, and record the result in `validation.md`. The shared snapshot page `pages/s/[id]` is deprecated and no longer offered, so it was dropped from this check.
 - [x] 3.3 Obtain the change requester's hands-on acceptance (`DESIGN.md` section 10.2) before opening the pull request.
