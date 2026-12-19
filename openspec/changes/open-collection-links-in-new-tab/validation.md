@@ -8,7 +8,7 @@
 
 ## Running-environment check (hover stability)
 
-The local dev server has no configured API, so `/c/[id]` cannot render real collection data. The hover behavior was exercised in Chromium (Playwright 1.66) on a harness page built from the real component SCSS (compiled with the repository's `sass`), the real `/c/[id]` page SCSS, and `styles/theme.tokens.css`, with the requester's collection title and description. The pointer was moved onto the subscribed control and held still while the control width and title height were sampled every 16 ms for about one second, at viewport widths from 700 to 1400 px in 10 px steps.
+Before the local API environment was prepared, `/c/[id]` could not render collection data, so hover stability was first measured on a harness. The hover behavior was exercised in Chromium (Playwright 1.66) on a harness page built from the real component SCSS (compiled with the repository's `sass`), the real `/c/[id]` page SCSS, and `styles/theme.tokens.css`, with the requester's collection title and description. The pointer was moved onto the subscribed control and held still while the control width and title height were sampled every 16 ms for about one second, at viewport widths from 700 to 1400 px in 10 px steps.
 
 - Before (`origin/dev` component): the control toggled between collapsed and revealed up to 39 times per second at 770-890 px, and the title re-wrapped between one and two lines. This reproduces the reported flicker.
 - After: at all 71 widths the control revealed once and stayed revealed, and the title height did not change while hovered.
@@ -19,5 +19,6 @@ On 2026-12-19 the change requester exercised the change in a local environment r
 
 ## Declared gaps
 
-- Discover compact variants and light, dark, and e-ink themes were not exercised in a browser.
-- Hands-on acceptance by the change requester (`DESIGN.md` §10.2) is pending and is not a declarable gap.
+- Light, dark, and e-ink themes were not exercised in a browser; the harness and the hands-on session used the default light theme.
+- Discover compact variants were checked only during hands-on acceptance, without automated layout measurement.
+- The installed-PWA click handling was verified by unit tests only.

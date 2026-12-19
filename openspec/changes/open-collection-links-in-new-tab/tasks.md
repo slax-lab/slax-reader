@@ -8,7 +8,8 @@
 ## 2. Stable subscribed control
 
 - [x] 2.1 Make `SubscribeCollectionButton` reserve its revealed width so hover and focus-visible reveal unsubscribe without changing its layout size; verify in the running app that hovering on a collection page with a wrapping title causes no title re-wrap or flicker
-- [x] 2.2 Regression-check the control on Discover (cover, drawer, chip) and at a narrow collection-page viewport, in light, dark, and e-ink themes; record results
+- [x] 2.2 Regression-check the control on Discover and at a narrow collection-page viewport in the default light theme; record results
+- [ ] 2.3 Regression-check the control in dark and e-ink themes (declared gap in `validation.md`)
 
 ## 3. Verification
 
