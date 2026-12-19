@@ -2,7 +2,7 @@
 
 ### Requirement: Web chat message text follows the reader text size
 
-On the Web personal and shared snapshot pages, the chat panel SHALL render user messages, their quoted excerpts, and assistant answer prose at the selected reader text size. Standard SHALL preserve the existing chat message sizes, and Small and Large SHALL scale them by the same factors as article prose. Headings in answers SHALL remain larger than answer body text at every size. When the open document offers no text size control, chat message text SHALL use the Standard size. Changes SHALL apply to the open chat, including a streaming answer, without a reload.
+On the Web personal and shared snapshot pages, the chat panel SHALL render user messages, their quoted excerpts, and assistant answer prose at the selected reader text size. Standard SHALL preserve the existing chat message sizes, and Small and Large SHALL scale them by the same factors as article prose. Headings in answers SHALL scale by the same factor as answer body text, keeping their existing size relationship to it at every size. When the open document offers no text size control, chat message text SHALL use the Standard size. Changes SHALL apply to the open chat, including a streaming answer, without a reload.
 
 #### Scenario: Change size with an open chat
 

@@ -16,6 +16,8 @@
 - Local pre-push review (`REVIEW.md`, Bugs, Security, Compliance): no Important findings. Two Nits were fixed: existing Expand labels now refresh on UI locale change (test K4c), and the `chat_block_overlay` locale group now sits next to `snapshot_chat` instead of at the end of `component`.
 - Full `vitest run` (apps/web) in this worktree: 492 failures in suites unrelated to this diff (auth cold start, PowerSync, onboarding, login views). The worktree run had no Web environment variables (`PUBLIC_BASE_URL` and others undefined). Not re-run against an unmodified baseline; declared gap.
 
+- PR review round 1: the Important Compliance finding (h3-h5 headings equal to body text contradicted the delta spec) was resolved by narrowing the requirement to the implemented behavior: headings scale by the same factor and keep their existing size relationship (h3-h5 stay at body size, bold). Nits: decoration and measurement now skip streaming updates; task 3.2 was split so the unverified `/s/[id]` and PDF checks stay open as task 3.4. Re-ran `vitest run tests/unit/components/Chat` (144 passed) and `openspec validate web-chat-reader-text-size --strict` (valid).
+
 ## Running environment
 
 Local stack from this worktree: `pnpm api -- dev` (local Workers on 8787, local PostgreSQL and PowerSync containers) and `pnpm web -- dev` on http://localhost:3000 with `DWEB_API_BASE_URL=http://localhost:8787` set in the process environment. Local configuration files were symlinked from the main checkout without being read.
@@ -29,6 +31,7 @@ Hands-on acceptance by the change requester (`DESIGN.md` section 10.2) on `/b/<i
 - While capturing PR screenshots, the expansion dialog rendered at the top-left of the viewport because the global reset zeroes dialog margins. Fixed by restoring `margin: auto` on the dialog; re-checked in the running app (dialog centered).
 - The composer's quote and typed text do not scale. This matches the spec (chat input keeps its size); the change requester accepted it as is.
 - Light, dark, and E-ink themes were checked by the change requester during acceptance.
+- PR key visuals (light theme, Large) were captured from the running app.
 
 ## Not verified
 

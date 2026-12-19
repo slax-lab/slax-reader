@@ -604,7 +604,8 @@ onMounted(() => {
 
 onUpdated(() => {
   hydrateDiagrams()
-  nextTick(decorateBlocks)
+  // Streaming deltas cannot change completed blocks; decorate and measure once the answer lands
+  if (!bufferMessage.value) nextTick(decorateBlocks)
 })
 
 onUnmounted(() => {
