@@ -34,9 +34,12 @@ Hands-on acceptance by the change requester (`DESIGN.md` section 10.2) on `/b/<i
 - Light, dark, and E-ink themes were checked by the change requester during acceptance.
 - PR key visuals (light theme, Large) were captured from the running app.
 
+## Post-merge verification
+
+- PDF bookmark (`https://arxiv.org/pdf/1706.03762`, saved to the local test account after enabling the PDF Lab): the More menu offers no Reading appearance control, and a quoted chat question rendered the quote, user message, and answer at the Standard size while the saved preference was Large. Hands-on check by the change requester on 2026-12-19, dark theme.
+- Shared snapshot page `pages/s/[id]`: deprecated and no longer offered to readers; not verified and out of scope.
+
 ## Not verified
 
-- Shared snapshot page `pages/s/[id]`: same component and prop wiring as `pages/b/[id]`, not exercised separately.
-- Chat on a PDF bookmark (expected Standard size): no PDF bookmark in the test account.
 - Mermaid diagrams next to the new Expand control: covered by unit test K3 only.
 - Narrow Web layout widths.
