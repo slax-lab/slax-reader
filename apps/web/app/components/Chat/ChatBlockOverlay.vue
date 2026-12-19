@@ -33,6 +33,8 @@ onMounted(() => dialog.value?.showModal())
 
 <style lang="scss" scoped>
 .chat-block-overlay {
+  // The global reset zeroes margins; restore the UA auto margins that center a modal dialog
+  margin: auto;
   width: min(1100px, 92vw);
   max-height: 86vh;
   padding: 0;

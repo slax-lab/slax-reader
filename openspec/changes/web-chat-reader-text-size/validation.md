@@ -26,6 +26,7 @@ Hands-on acceptance by the change requester (`DESIGN.md` section 10.2) on `/b/<i
 
 - Switching Small, Standard, and Large changed user messages, quoted excerpts, and assistant answers together with the article, without a reload; code blocks, tables, and chat controls kept their size.
 - First pass found no Expand control on a wide highlighted code block. Cause: highlighted code scrolls on the inner `code.hljs` element (`styles/code-highlight.css`), while detection only measured the `pre`. Fixed by measuring the `pre` and its direct `code` child; covered by test K4b. Re-test: the control appears and the overlay interaction behaves as specified.
+- While capturing PR screenshots, the expansion dialog rendered at the top-left of the viewport because the global reset zeroes dialog margins. Fixed by restoring `margin: auto` on the dialog; re-checked in the running app (dialog centered).
 - The composer's quote and typed text do not scale. This matches the spec (chat input keeps its size); the change requester accepted it as is.
 - Light, dark, and E-ink themes were checked by the change requester during acceptance.
 
