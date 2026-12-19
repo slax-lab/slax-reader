@@ -54,7 +54,7 @@ const mountPanel = (props: any = {}) =>
     props,
     // attachTo: v-ime-guard 靠 document 捕获阶段拦截 Enter，元素必须真实挂在 document 树上才生效
     attachTo: document.body,
-    global: { stubs: { QuestionMessage: true, TipsMessage: true, DotLoading: true, MermaidDiagramOverlay: true } }
+    global: { stubs: { QuestionMessage: true, TipsMessage: true, DotLoading: true, MermaidDiagramOverlay: true, ChatBlockOverlay: true } }
   })
 
 // 触发 SSE 回调的辅助
@@ -613,6 +613,105 @@ describe('SnapshotChatPanel.vue', () => {
       const wrapper = await mountWithDiagram()
       await wrapper.find('.chat-messages').trigger('click')
       expect(wrapper.findComponent({ name: 'MermaidDiagramOverlay' }).exists()).toBe(false)
+    })
+  })
+  describe('K. reader text size and block expansion', () => {
+    const blocksMarkup = '<p>intro</p><pre><code>const a = 1</code></pre><table><tr><td>a</td></tr></table>'
+    const flush = async () => {
+      for (let i = 0; i < 4; i++) await nextTick()
+    }
+    const completeAnswer = async (content: string) => {
+      emit({ type: 'CONTENT', data: { CONTENT: content } })
+      await nextTick()
+      setChatting(false)
+      await flush()
+    }
+    const setWidths = (el: Element, scrollWidth: number, clientWidth: number) => {
+      Object.defineProperty(el, 'scrollWidth', { configurable: true, value: scrollWidth })
+      Object.defineProperty(el, 'clientWidth', { configurable: true, value: clientWidth })
+    }
+
+    it('K1: maps the text size to the panel scale and defaults to Standard', async () => {
+      const wrapper = mountPanel({ bookmarkId: 1 })
+      const root = wrapper.find('.snapshot-chat-panel').element as HTMLElement
+      expect(root.style.getPropertyValue('--chat-text-scale')).toBe('1')
+      await wrapper.setProps({ textSize: 'large' })
+      expect(root.style.getPropertyValue('--chat-text-scale')).toBe('1.125')
+      await wrapper.setProps({ textSize: 'small' })
+      expect(root.style.getPropertyValue('--chat-text-scale')).toBe('0.875')
+    })
+
+    it('K2: wraps code blocks and tables of completed answers with a labeled Expand control', async () => {
+      const wrapper = mountPanel({ bookmarkId: 1 })
+      await completeAnswer(blocksMarkup)
+      const buttons = wrapper.findAll('.chat-block-expand')
+      expect(wrapper.findAll('.chat-block')).toHaveLength(2)
+      expect(buttons.map(b => b.attributes('aria-label'))).toEqual(['component.snapshot_chat.expand_code', 'component.snapshot_chat.expand_table'])
+      expect(buttons.every(b => b.attributes('type') === 'button')).toBe(true)
+    })
+
+    it('K3: leaves the streaming answer and mermaid placeholders unwrapped', async () => {
+      const wrapper = mountPanel({ bookmarkId: 1 })
+      emit({ type: 'CONTENT', data: { CONTENT: blocksMarkup + '<pre><code><div class="mermaid-placeholder">graph TD;</div></code></pre>' } })
+      await flush()
+      expect(wrapper.find('.chat-block').exists()).toBe(false)
+      setChatting(false)
+      await flush()
+      expect(wrapper.findAll('.chat-block')).toHaveLength(2)
+    })
+
+    it('K4: marks only overflowing blocks and re-measures on update', async () => {
+      const wrapper = mountPanel({ bookmarkId: 1 })
+      await completeAnswer(blocksMarkup)
+      const [code, table] = wrapper.findAll('.chat-block').map(b => b.element)
+      setWidths(code!.querySelector('pre')!, 800, 400)
+      setWidths(table!.querySelector('table')!, 300, 400)
+      await wrapper.setProps({ textSize: 'large' })
+      await flush()
+      expect(code!.classList.contains('is-overflow')).toBe(true)
+      expect(table!.classList.contains('is-overflow')).toBe(false)
+      setWidths(code!.querySelector('pre')!, 400, 400)
+      await wrapper.setProps({ textSize: 'standard' })
+      await flush()
+      expect(code!.classList.contains('is-overflow')).toBe(false)
+    })
+
+    it('K4b: detects overflow on the inner code element of highlighted blocks', async () => {
+      const wrapper = mountPanel({ bookmarkId: 1 })
+      await completeAnswer('<pre class="code-block-wrapper"><div class="code-block-header"></div><code class="hljs code-block-body">x</code></pre>')
+      const block = wrapper.find('.chat-block').element
+      setWidths(block.querySelector('pre')!, 400, 400)
+      setWidths(block.querySelector('code')!, 900, 380)
+      await wrapper.setProps({ textSize: 'large' })
+      await flush()
+      expect(block.classList.contains('is-overflow')).toBe(true)
+    })
+
+    it('K4c: relabels existing Expand controls when the locale changes', async () => {
+      const locale = ref('en')
+      mockUseI18n.mockReturnValue({ locale, t: (key: string) => `${locale.value}:${key}` })
+      const wrapper = mountPanel({ bookmarkId: 1 })
+      await completeAnswer(blocksMarkup)
+      const [code, table] = wrapper.findAll('.chat-block-expand')
+      expect(code!.text()).toBe('en:component.snapshot_chat.expand_block')
+      locale.value = 'zh'
+      await flush()
+      expect(code!.text()).toBe('zh:component.snapshot_chat.expand_block')
+      expect(table!.attributes('aria-label')).toBe('zh:component.snapshot_chat.expand_table')
+    })
+
+    it('K5: Expand opens the overlay with the block and closing returns focus', async () => {
+      const wrapper = mountPanel({ bookmarkId: 1 })
+      await completeAnswer(blocksMarkup)
+      const button = wrapper.findAll('.chat-block-expand')[1]!
+      await button.trigger('click')
+      const overlay = wrapper.findComponent({ name: 'ChatBlockOverlay' })
+      expect(overlay.props('kind')).toBe('table')
+      expect(overlay.props('html')).toContain('<table')
+      overlay.vm.$emit('close')
+      await flush()
+      expect(wrapper.findComponent({ name: 'ChatBlockOverlay' }).exists()).toBe(false)
+      expect(document.activeElement).toBe(button.element)
     })
   })
 })

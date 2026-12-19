@@ -186,7 +186,8 @@
             <NuxtErrorBoundary v-if="isOwner && !isSubscriptionExpired && (!detail.pdf || detail.pdf.text_status === 'ready')" :key="accountGeneration">
               <KeepAlive>
                 <SnapshotChatPanel v-if="activePanel === 'chat'" ref="chatbot" :bookmark-uid="bookmarkUid"
-                  :is-appeared="activePanel === 'chat'" @dismiss="activePanel = null" @find-quote="findQuote" />
+                  :is-appeared="activePanel === 'chat'" :text-size="appearanceAvailable ? appearance.size : 'standard'"
+                  @dismiss="activePanel = null" @find-quote="findQuote" />
               </KeepAlive>
               <template #error>
                 <div class="panel-load-error">

@@ -721,7 +721,15 @@
       "copied": "Copied",
       "empty_desc": "Or select text to ask about a specific part",
       "empty_title": "Ask AI anything about this article",
+      "expand_block": "Expand",
+      "expand_code": "Expand code block",
+      "expand_table": "Expand table",
       "scroll_to_bottom": "Jump to latest"
+    },
+    "chat_block_overlay": {
+      "close": "Close",
+      "code": "Code",
+      "table": "Table"
     },
     "snapshot_comment": {
       "empty_desc": "No comments yet.\nSelect text in this article to leave one."
