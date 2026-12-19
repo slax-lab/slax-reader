@@ -660,6 +660,19 @@ describe('SnapshotChatPanel.vue', () => {
       expect(wrapper.findAll('.chat-block')).toHaveLength(2)
     })
 
+    it('K3b: decorates an answer that lands while a related-question buffer starts', async () => {
+      const wrapper = mountPanel({ bookmarkId: 1 })
+      emit({ type: 'CONTENT', data: { CONTENT: blocksMarkup } })
+      await nextTick()
+      emit({ type: 'FUNCTION', data: { FUNCTION: { name: 'relatedQuestion', args: 'q' } } })
+      await flush()
+      const completed = wrapper.findAll('.chat-msg-ai:not(.chat-msg-ai--buffer) .chat-block')
+      const streaming = wrapper.findAll('.chat-msg-ai--buffer .chat-block')
+      expect(streaming).toHaveLength(0)
+      expect(wrapper.find('.chat-msg-ai--buffer').exists()).toBe(true)
+      expect(completed).toHaveLength(2)
+    })
+
     it('K4: marks only overflowing blocks and re-measures on update', async () => {
       const wrapper = mountPanel({ bookmarkId: 1 })
       await completeAnswer(blocksMarkup)

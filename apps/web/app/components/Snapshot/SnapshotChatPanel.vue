@@ -602,11 +602,11 @@ onMounted(() => {
   }
 })
 
-onUpdated(() => {
-  hydrateDiagrams()
-  // Streaming deltas cannot change completed blocks; decorate and measure once the answer lands
-  if (!bufferMessage.value) nextTick(decorateBlocks)
-})
+onUpdated(hydrateDiagrams)
+
+// Streaming deltas cannot change completed blocks, so decorate and measure only when an answer
+// lands in the list (even if a related-question buffer starts right after) or the text size changes
+watch([() => messageList.value.length, () => props.textSize], () => nextTick(decorateBlocks), { flush: 'post' })
 
 onUnmounted(() => {
   blockResizeObserver?.disconnect()

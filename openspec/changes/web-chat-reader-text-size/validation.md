@@ -17,6 +17,7 @@
 - Full `vitest run` (apps/web) in this worktree: 492 failures in suites unrelated to this diff (auth cold start, PowerSync, onboarding, login views). The worktree run had no Web environment variables (`PUBLIC_BASE_URL` and others undefined). Not re-run against an unmodified baseline; declared gap.
 
 - PR review round 1: the Important Compliance finding (h3-h5 headings equal to body text contradicted the delta spec) was resolved by narrowing the requirement to the implemented behavior: headings scale by the same factor and keep their existing size relationship (h3-h5 stay at body size, bold). Nits: decoration and measurement now skip streaming updates; task 3.2 was split so the unverified `/s/[id]` and PDF checks stay open as task 3.4. Re-ran `vitest run tests/unit/components/Chat` (144 passed) and `openspec validate web-chat-reader-text-size --strict` (valid).
+- PR review round 2 (no Important findings): fixed the Nit where an answer finalized just before a related-question buffer was left undecorated; decoration now runs when the message list grows or the text size changes (test K3b; 145 Chat tests passed). Remaining Nits answered on the PR: the panel-resize path is covered by hands-on resizing only (jsdom lacks `ResizeObserver`); chat scroll position during a text-size change relies on native scroll anchoring and was not separately recorded; intrinsic width changes without a container resize (late images in a table) are not re-measured.
 
 ## Running environment
 
