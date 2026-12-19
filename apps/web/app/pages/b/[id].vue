@@ -952,14 +952,11 @@ const toggleSidePanel = () => {
   onUserPanelChange(restore ?? null)
 }
 onKeyStroke(['z', 'Z'], e => {
-  const ctrlFire = (e.ctrlKey && !isMac) || ((e.ctrlKey || e.metaKey) && isMac)
-  if (!ctrlFire || !e.shiftKey) return
-  // 输入框放行原生 redo
-  const el = e.target as HTMLElement | null
-  if (el && (el.isContentEditable || el.tagName === 'INPUT' || el.tagName === 'TEXTAREA')) return
-  if (!sidePanels.value.length) return
+  if (!isSidePanelShortcut(e, isMac) || !sidePanels.value.length) return
   e.preventDefault()
+  const closing = activePanel.value !== null
   toggleSidePanel()
+  if (closing) releaseSidePanelFocus()
 })
 
 // 小屏点击面板：切换 activePanel
