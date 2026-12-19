@@ -13,8 +13,11 @@ The local dev server has no configured API, so `/c/[id]` cannot render real coll
 - Before (`origin/dev` component): the control toggled between collapsed and revealed up to 39 times per second at 770-890 px, and the title re-wrapped between one and two lines. This reproduces the reported flicker.
 - After: at all 71 widths the control revealed once and stayed revealed, and the title height did not change while hovered.
 
+## Hands-on acceptance
+
+On 2026-12-19 the change requester exercised the change in a local environment running this branch (local API Workers on `localhost:8787`, local PowerSync, Web dev on `localhost:3000`) with a local test account: subscribing to a local collection, hovering the subscribed control on its collection page, opening "View collection" from the Inbox collection header and from the starred-bookmark card, and checking Discover. The requester reported that all interactions behaved as expected and accepted the change.
+
 ## Declared gaps
 
-- The new-tab links were verified by unit and integration tests only; the Inbox and starred surfaces need signed-in data that the unconfigured local API cannot provide.
 - Discover compact variants and light, dark, and e-ink themes were not exercised in a browser.
 - Hands-on acceptance by the change requester (`DESIGN.md` §10.2) is pending and is not a declarable gap.
