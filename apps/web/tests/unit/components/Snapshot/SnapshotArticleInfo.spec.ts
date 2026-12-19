@@ -69,7 +69,9 @@ describe('article info card', () => {
     await wrapper.get('.article-info-btn').trigger('click')
     const toc = wrapper.findAll('.info-toc button')[0]!
     ;(toc.element as HTMLElement).focus()
-    await wrapper.get('.article-info-card').trigger('keydown', { key: 'Escape' })
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))
+    await wrapper.vm.$nextTick()
+    await wrapper.vm.$nextTick()
     expect(wrapper.find('.article-info-card').exists()).toBe(false)
     expect(document.activeElement).toBe(wrapper.get('.article-info-btn').element)
     wrapper.unmount()

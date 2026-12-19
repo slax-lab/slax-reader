@@ -75,9 +75,12 @@ export function useArticleContext() {
     window.addEventListener('scroll', schedule, { passive: true })
     window.addEventListener('resize', schedule, { passive: true })
     // The body renders late and is replaced on re-render (local takeover, YouTube or podcast article swaps).
-    const root = document.querySelector('.bookmark-detail') ?? document.body
-    observer = new MutationObserver(scheduleCollect)
-    observer.observe(root, { childList: true, subtree: true, characterData: true })
+    // Watch only the reading content, not the top bar, so the card's own live text does not trigger re-collects.
+    const root = document.querySelector('.bookmark-detail .snapshot-content')
+    if (root) {
+      observer = new MutationObserver(scheduleCollect)
+      observer.observe(root, { childList: true, subtree: true, characterData: true })
+    }
     collect()
   })
 

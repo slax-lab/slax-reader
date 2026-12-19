@@ -14,7 +14,7 @@
       <AppIcon name="snapshot.article-info" :size="17" />
     </button>
     <Transition name="article-info-pop">
-      <section v-if="isOpen" :id="cardId" class="article-info-card" :aria-labelledby="titleId" v-on-click-outside="onOutside" @keydown.esc.stop="closeAndFocus">
+      <section v-if="isOpen" :id="cardId" class="article-info-card" :aria-labelledby="titleId" v-on-click-outside="onOutside">
         <p v-if="source" class="info-source">{{ source }}</p>
         <h2 :id="titleId" class="info-title">{{ title }}</h2>
         <div class="info-meta">
@@ -66,10 +66,6 @@ const trigger = ref<HTMLButtonElement | null>(null)
 const percent = computed(() => Math.round(props.fraction * 100))
 const currentHeading = computed(() => (props.currentIndex >= 0 ? props.headings[props.currentIndex] : undefined))
 
-const closeAndFocus = () => {
-  close()
-  trigger.value?.focus()
-}
 // The trigger toggles on its own; ignore outside clicks that land on it.
 const onOutside = (event: PointerEvent) => {
   if (trigger.value?.contains(event.target as Node)) return
@@ -80,7 +76,7 @@ const choose = (index: number) => {
   emit('jump', index)
 }
 
-// useExclusivePopover closes on Escape anywhere; return focus when that happens from inside the card.
+// useExclusivePopover closes on Escape; return focus to the trigger when focus was inside the card.
 watch(isOpen, open => {
   if (!open && wrapEl.value?.contains(document.activeElement)) trigger.value?.focus()
 })
