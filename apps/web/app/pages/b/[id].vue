@@ -22,7 +22,21 @@
           <template #theme-switcher>
             <ClientOnly><ThemeSwitcher /></ClientOnly>
           </template>
+          <template #center>
+            <!-- Plain text on purpose: clicking or selecting it must never move the reading position. -->
+            <span class="topbar-article-title" :class="{ shown: articleContext.titlePast.value }" :aria-hidden="!articleContext.titlePast.value">{{ articleContext.title.value }}</span>
+          </template>
           <template #right>
+            <ClientOnly>
+              <SnapshotArticleInfo
+                :source="articleSource"
+                :title="articleContext.title.value"
+                :headings="articleContext.headings.value"
+                :current-index="articleContext.currentIndex.value"
+                :fraction="articleContext.fraction.value"
+                @jump="articleContext.jumpTo"
+              />
+            </ClientOnly>
             <ClientOnly>
               <SnapshotForkButton
                 v-if="!isOwner && bookmarkUid"
@@ -240,6 +254,7 @@ import SnapshotDetailLayout from '~/components/Layouts/SnapshotDetailLayout.vue'
 import SnapshotSidePanel from '~/components/Layouts/SnapshotSidePanel.vue'
 import PodcastBar from '~/components/Snapshot/PodcastBar.vue'
 import PodcastTranslation from '~/components/Snapshot/PodcastTranslation.vue'
+import SnapshotArticleInfo from '~/components/Snapshot/SnapshotArticleInfo.vue'
 import SnapshotBottomToolbar, { type BottomToolbarAction } from '~/components/Snapshot/SnapshotBottomToolbar.vue'
 import SnapshotCommentComposer from '~/components/Snapshot/SnapshotCommentComposer.vue'
 import SnapshotCommentList from '~/components/Snapshot/SnapshotCommentList.vue'
@@ -285,6 +300,7 @@ import { showLoginModal } from '~/components/Modal'
 import type { SnapshotPanelId } from '~/components/Snapshot/panels'
 import Toast, { ToastType } from '~/components/Toast'
 import { useBookmark } from '~/composables/bookmark/useBookmark'
+import { useArticleContext } from '~/composables/useArticleContext'
 import { useCommentPanel } from '~/composables/useCommentPanel'
 import { isLocallyFirstStar, useFirstStarCollectionCue } from '~/composables/useFirstStarCollectionDiscovery'
 import { articleHasKatex, loadKatexStyles } from '~/composables/useKatexStyles'
@@ -1318,6 +1334,18 @@ const bottomToolbarAction = (action: BottomToolbarAction, event: MouseEvent) => 
   else if (action.id === 'star') starBookmark(trackDom)
 }
 
+const articleContext = useArticleContext()
+const articleSource = computed(() => {
+  const name = detail.value?.site_name?.trim()
+  if (name) return name
+  const host = detail.value?.host_url?.trim() || ''
+  try {
+    return host ? new URL(/^[a-z][a-z\d+.-]*:\/\//i.test(host) ? host : `https://${host}`).hostname.replace(/^www\./i, '') : ''
+  } catch {
+    return host
+  }
+})
+
 const twitterShareText = computed(() => {
   const m = detail.value
   if (!m) return ''
@@ -1474,6 +1502,33 @@ renderServerData()
 
   // 勿设 flex，会挤偏正文
   --style: w-full relative;
+
+  .topbar-article-title {
+    max-width: 520px;
+    font-family: var(--slax-font-serif);
+    font-size: 15px;
+    font-weight: 500;
+    color: var(--slax-text);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    cursor: text;
+    user-select: text;
+    opacity: 0;
+    visibility: hidden;
+    transition:
+      opacity var(--slax-dur-normal),
+      visibility var(--slax-dur-normal);
+
+    &.shown {
+      opacity: 1;
+      visibility: visible;
+    }
+
+    @media (max-width: 768px) {
+      display: none;
+    }
+  }
 
   .app-name {
     --style: 'flex items-center gap-10px text-brand font-serif font-500 line-height-28px cursor-pointer transition-opacity duration-fast hover:opacity-80';
