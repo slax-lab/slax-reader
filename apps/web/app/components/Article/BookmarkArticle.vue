@@ -310,30 +310,34 @@ function translatedReadingPosition(boundary: number, bodyVersion: string): Omit<
     const { top, bottom, height } = node.getBoundingClientRect()
     return bottom > boundary && top < window.innerHeight && height > 0
   }
-  const visibleBlock = Array.from(translated.children).find(isAtReadingPosition)
-  if (!visibleBlock) return null
+  const sourceChildren = Array.from(original.children)
   const derivedBlocks = translationReadingBlocks()
-  const current = derivedBlocks.find(({ node }) => visibleBlock.contains(node) && isAtReadingPosition(node))
-  if (!current) return null
-  const sourceBlocks = translationReadingBlocks(false).filter(block => block.key === current.key)
-  if (sourceBlocks.length !== derivedBlocks.filter(block => block.key === current.key).length) return null
-  const source = sourceBlocks[current.occurrence]
-  if (!source) return null
+  const sourceBlocks = translationReadingBlocks(false)
+  const ratioAtBoundary = (node: Element) => {
+    const { top, height } = node.getBoundingClientRect()
+    return Math.min(1, Math.max(0, (boundary - top) / height))
+  }
+  for (const current of derivedBlocks) {
+    if (!isAtReadingPosition(current.node)) continue
+    const matches = sourceBlocks.filter(block => block.key === current.key)
+    if (matches.length !== derivedBlocks.filter(block => block.key === current.key).length) continue
+    const source = matches[current.occurrence]
+    if (!source) continue
 
-  const topLevel = (node: Element, root: HTMLElement): Element => {
-    while (node.parentElement && node.parentElement !== root) node = node.parentElement
-    return node
+    const index = sourceChildren.findIndex(node => node.contains(source.node))
+    if (index < 0) continue
+    const paragraphRatio = ratioAtBoundary(current.node)
+    return {
+      index,
+      ratio: current.node.parentElement === translated ? paragraphRatio : 0,
+      paragraph: { index: source.index, ratio: paragraphRatio, bodyVersion }
+    }
   }
-  const index = Array.from(original.children).indexOf(topLevel(source.node, original))
-  if (index < 0) return null
-  const { top, height } = current.node.getBoundingClientRect()
-  const paragraphRatio = Math.min(1, Math.max(0, (boundary - top) / height))
-  const ratio = current.node === visibleBlock ? paragraphRatio : 0
-  return {
-    index,
-    ratio,
-    paragraph: { index: source.index, ratio: paragraphRatio, bodyVersion }
-  }
+
+  const bilingualChildren = Array.from(translated.children)
+  if (bilingualChildren.length !== sourceChildren.length || bilingualChildren.some((node, index) => node.localName !== sourceChildren[index]?.localName)) return null
+  const index = bilingualChildren.findIndex(isAtReadingPosition)
+  return index < 0 ? null : { index, ratio: ratioAtBoundary(bilingualChildren[index]!) }
 }
 
 function outlineProse() {

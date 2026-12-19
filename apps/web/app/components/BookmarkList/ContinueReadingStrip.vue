@@ -6,12 +6,18 @@
     </div>
     <ul class="cr-list">
       <li v-for="item in items" :key="item.id" class="cr-card" :class="{ 'menu-open': openId === item.id }">
-        <NuxtLink class="cr-link" :to="eventEntryUrl(`/b/${item.id}`, 'continue_reading')" target="_blank" rel="noopener noreferrer">
-          <span class="cr-title">{{ item.title || $t('page.bookmarks_index.continue_reading.untitled') }}</span>
-          <span class="cr-bar" aria-hidden="true"><i :style="{ width: `${item.percent}%` }" /></span>
-          <span class="cr-meta">
-            <span class="cr-site">{{ item.site }}</span>
-            <span class="cr-progress">{{ $t('page.bookmarks_index.continue_reading.progress', { percent: item.percent, time: formatReadAt(item.readAt) }) }}</span>
+        <NuxtLink
+          class="cr-link"
+          :to="eventEntryUrl(`/b/${item.id}`, 'continue_reading')"
+          target="_blank"
+          rel="noopener noreferrer"
+          :title="titleOf(item)"
+          :aria-label="`${titleOf(item)}, ${progressOf(item)}`"
+        >
+          <span class="cr-title">{{ titleOf(item) }}</span>
+          <span class="cr-row">
+            <span class="cr-bar" aria-hidden="true"><i :style="{ width: `${item.percent}%` }" /></span>
+            <span class="cr-progress">{{ progressOf(item) }}</span>
           </span>
         </NuxtLink>
         <button
@@ -50,7 +56,7 @@ type Action = 'remove' | 'archive' | 'delete'
 const ACTIONS: Action[] = ['remove', 'archive', 'delete']
 
 const emit = defineEmits<{ (e: 'hide'): void }>()
-const { t, locale } = useI18n()
+const { t } = useI18n()
 
 const trackClick = (elementId: string) => eventLog({ event_name: 'element_clicked', properties: { screen_name: 'bookmarks', element_id: elementId } })
 const hide = () => {
@@ -126,14 +132,8 @@ const run = async (action: Action, item: ContinueReadingItem) => {
   Toast.showToast({ text: t(DONE_KEY[action]), type: ToastType.Success })
 }
 
-const startOfDay = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime()
-const formatReadAt = (d: Date) => {
-  const time = new Intl.DateTimeFormat(locale.value, { hour: '2-digit', minute: '2-digit', hour12: false }).format(d)
-  const days = Math.round((startOfDay(new Date()) - startOfDay(d)) / 86_400_000)
-  if (days <= 0) return t('page.bookmarks_index.continue_reading.today', { time })
-  if (days === 1) return t('page.bookmarks_index.continue_reading.yesterday', { time })
-  return new Intl.DateTimeFormat(locale.value, { month: 'short', day: 'numeric' }).format(d)
-}
+const titleOf = (item: ContinueReadingItem) => item.title || t('page.bookmarks_index.continue_reading.untitled')
+const progressOf = (item: ContinueReadingItem) => t('page.bookmarks_index.continue_reading.progress', { percent: item.percent })
 </script>
 
 <style lang="scss" scoped>
@@ -205,9 +205,9 @@ const formatReadAt = (d: Date) => {
 .cr-link {
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 12px;
   height: 100%;
-  padding: 14px 16px 12px;
+  padding: 16px 18px 14px;
   border-radius: inherit;
   color: inherit;
   text-decoration: none;
@@ -218,10 +218,11 @@ const formatReadAt = (d: Date) => {
   }
 }
 
+// Two lines with fixed height so bars align; room for the More control is always reserved so lines never rewrap on hover.
 .cr-title {
   display: -webkit-box;
   min-height: 2.8em;
-  padding-right: 20px;
+  padding-right: 26px;
   overflow: hidden;
   font-family: var(--slax-font-serif);
   font-size: var(--slax-fs-body);
@@ -231,9 +232,16 @@ const formatReadAt = (d: Date) => {
   -webkit-box-orient: vertical;
 }
 
+.cr-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
 .cr-bar {
   display: block;
-  height: 3px;
+  flex: 1;
+  height: 4px;
   border-radius: 2px;
   background: var(--slax-border);
 
@@ -245,25 +253,18 @@ const formatReadAt = (d: Date) => {
   }
 }
 
-.cr-meta {
-  display: flex;
-  justify-content: space-between;
-  gap: 8px;
+.cr-progress {
+  flex: none;
   font-size: var(--slax-fs-tag);
-  color: var(--slax-text-light);
+  font-variant-numeric: tabular-nums;
+  color: var(--slax-text-muted);
   white-space: nowrap;
-}
-
-.cr-site {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
 }
 
 .cr-more {
   position: absolute;
-  top: 8px;
-  right: 8px;
+  top: 12px;
+  right: 12px;
   display: grid;
   place-items: center;
   width: 24px;

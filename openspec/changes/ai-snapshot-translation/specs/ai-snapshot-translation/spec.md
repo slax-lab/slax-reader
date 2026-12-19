@@ -72,6 +72,23 @@ The browser SHALL keep source annotations independent of translated display node
 - **AND** existing image comments SHALL remain attached to their original source images
 - **AND** an existing image annotation’s visual mark SHALL appear on the corresponding bilingual source image and open the same annotation
 
+#### Scenario: Select text in a source paragraph containing an inline image
+
+- **WHEN** the reader selects text in an original paragraph that remains untranslated in bilingual mode
+- **THEN** safely mapped source text SHALL keep the original highlight and comment actions
+
+#### Scenario: Save reading position around media
+
+- **WHEN** a top-level image or code block is visible above a source paragraph in bilingual mode
+- **THEN** saving reading position SHALL use the visible source paragraph when it maps to Original
+- **AND** when no visible paragraph maps, a matching top-level source block SHALL provide the fallback anchor
+
+#### Scenario: Switch views in an article with authored line breaks and embeds
+
+- **WHEN** the reader switches between Original and bilingual views
+- **THEN** source whitespace and authored line breaks SHALL follow the Web reader line-break rules
+- **AND** source disclosure blocks and iframe widths SHALL follow the existing original reader behavior
+
 #### Scenario: Copy or quote the visible selection
 
 - **WHEN** a selection contains translated text or both source and translated text

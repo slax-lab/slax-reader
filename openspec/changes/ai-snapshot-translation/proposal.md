@@ -67,3 +67,5 @@ The requester asked for horizontal breathing room on each side of the selection 
 The requester then reported that existing image comment marks disappeared on entering bilingual mode. The fix retains those marks and routes clicks and comment jumps to their existing image annotation.
 
 The requester approved fixing residual inline-code comment marks, explaining when a snapshot has no eligible paragraphs, and logging cache capacity and write errors while keeping generated translations readable.
+
+The requester approved the follow-up to align with the current Web reader line-break rules, restore source annotations on mixed text and image paragraphs, preserve reading position around media, and match the original treatment of disclosure blocks and embedded frames. They requested API and Web regression runs, updated evidence, and a local acceptance preview before updating PR #838.

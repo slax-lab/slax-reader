@@ -7,8 +7,9 @@ import { isNewsletterBookmarkTarget } from '~/utils/bookmarkSource'
 
 import { BLANK_FLAG_CLASS, BlankMarkProcessor } from './processors/blank-mark.processor'
 import { ClassIsolationProcessor } from './processors/class-isolation.processor'
+import { DetailsProcessor } from './processors/details.processor'
+import { IFrameProcessor } from './processors/iframe.processor'
 import { ImageProcessor } from './processors/image.processor'
-import { PRELINE_FLAG_CLASS, PreLineProcessor } from './processors/preline.processor'
 import { observeTableLayout } from './processors/table-layout.processor'
 import { ArticleStyle } from './processors/types'
 import { projectTranslationHighlights, translationHighlightNodes } from './Selection/translationHighlights'
@@ -46,7 +47,7 @@ const emit = defineEmits<{
 }>()
 const body = ref<HTMLElement>()
 const idPrefix = `translation-${useId()}-`
-const presentationFlags = `template.${PRELINE_FLAG_CLASS}, template.${BLANK_FLAG_CLASS}`
+const blankFlag = `template.${BLANK_FLAG_CLASS}`
 type Target = BookmarkTranslationTarget & { source: SnapshotTranslationSource<Element>; sourceCopy: HTMLElement; output: HTMLElement; applied?: string }
 const targets: Target[] = []
 const sourceText = new WeakMap<Element, string>()
@@ -70,8 +71,10 @@ watch([body, () => props.html], ([root, html]) => {
   prose.appendChild(held)
   root.replaceChildren()
   targets.length = 0
-  prose.querySelectorAll(`script, ${presentationFlags}`).forEach(node => node.remove())
+  prose.querySelectorAll(`script, ${blankFlag}`).forEach(node => node.remove())
   new ClassIsolationProcessor().process({ container })
+  new IFrameProcessor().process({ container: prose })
+  new DetailsProcessor().process({ container: prose })
   const ids = new Set<string>()
   for (const node of prose.querySelectorAll('[id]')) {
     ids.add(node.id)
@@ -105,7 +108,6 @@ watch([body, () => props.html], ([root, html]) => {
     return snapshotTranslationSource(node)
   })
   new BlankMarkProcessor().process({ container })
-  new PreLineProcessor().process({ container })
   for (const [index, node] of nodes.entries()) {
     const source = extracted[index]
     if (!source) continue
@@ -122,7 +124,7 @@ watch([body, () => props.html], ([root, html]) => {
       if (marker.kind === 'keep') marker.node = marker.node.cloneNode(true) as Element
     }
     for (const child of Array.from(node.childNodes)) {
-      if (!(child instanceof Element && child.matches(presentationFlags))) sourceCopy.appendChild(child)
+      if (!(child instanceof Element && child.matches(blankFlag))) sourceCopy.appendChild(child)
     }
     node.appendChild(sourceCopy)
     node.appendChild(output)
@@ -220,18 +222,22 @@ function revealMark(id: string) {
 
 function resolveSourceRange(range: Range) {
   const original = props.originalProse
-  if (!original) return
-  const target = targets.find(({ sourceCopy }) => sourceCopy.contains(range.startContainer) && sourceCopy.contains(range.endContainer))
-  if (!target) return
-  const text = sourceText.get(target.node)
-  const sameText = (node: Element, value: string | null | undefined) => node.localName === target.node.localName && value === text
+  if (!original || !body.value) return
+  const blocks = snapshotTranslationTargets(body.value)
+  const block = blocks.find(node => node.contains(range.commonAncestorContainer))
+  if (!block) return
+  const row = block.querySelector(':scope > .translation-source') ?? block
+  if (!row.contains(range.commonAncestorContainer)) return
+  const text = sourceText.get(block)
+  if (row.textContent !== text) return
+  const sameText = (node: Element, value: string | null | undefined) => node.localName === block.localName && value === text
   const sourceMatches = snapshotTranslationTargets(original).filter(node => sameText(node, node.textContent))
-  const targetMatches = targets.filter(entry => sameText(entry.node, sourceText.get(entry.node)))
-  const source = sourceMatches[targetMatches.indexOf(target)]
-  if (!source || sourceMatches.length !== targetMatches.length || target.sourceCopy.textContent !== text) return
+  const targetMatches = blocks.filter(node => sameText(node, sourceText.get(node)))
+  const source = sourceMatches[targetMatches.indexOf(block)]
+  if (!source || sourceMatches.length !== targetMatches.length) return
 
   const prefix = document.createRange()
-  prefix.selectNodeContents(target.sourceCopy)
+  prefix.selectNodeContents(row)
   prefix.setEnd(range.startContainer, range.startOffset)
   const start = prefix.toString().length
   const end = start + range.toString().length

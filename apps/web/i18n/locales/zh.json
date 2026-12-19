@@ -1043,9 +1043,7 @@
       "continue_reading": {
         "title": "继续阅读",
         "untitled": "无标题",
-        "progress": "读到 {percent}% · {time}",
-        "today": "今天 {time}",
-        "yesterday": "昨天 {time}",
+        "progress": "读到 {percent}%",
         "more_actions": "更多操作",
         "remove": "从继续阅读中移出",
         "archive": "归档",

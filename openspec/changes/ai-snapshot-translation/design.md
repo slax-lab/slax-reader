@@ -53,3 +53,9 @@ Process the mounted bilingual article images with the original reader’s image 
 Keep detached copies of protected inline nodes before applying source annotations. Report that translation is unavailable only when the entire extracted article has no units within the shared character and marker limits. Return the reader to Original and show the existing toast. An empty viewport may still have eligible content farther down.
 
 Preserve the validated translation response when caching reaches capacity or a write fails. Record separate structured events for those cache outcomes with paragraph counts and the translation run ID. Keep the current cache key, capacity and provider limits.
+
+## Source presentation and anchors
+
+Use the Web reader's current whitespace rules on both surfaces. Reuse the reader's disclosure and iframe processors for the bilingual source DOM. Markable source text and translatable prose have separate eligibility. Map text selections within a source block by exact text and occurrence, whether or not that block can be sent for translation.
+
+When saving bilingual reading position, find the first visible source paragraph that maps back to Original across the visible area. If no paragraph maps, save the visible top-level block and its relative offset when the two layouts have matching top-level structure. Keep the existing scroll completion calculation.

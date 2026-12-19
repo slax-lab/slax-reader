@@ -79,3 +79,9 @@
 - [x] Preserve clean inline code and explain snapshots without eligible prose.
 - [x] Distinguish cache capacity skips and write errors in logs.
 - [x] Run the regression suites and prepare the acceptance preview.
+
+## 13. Source presentation and reading continuity
+
+- [x] Align with the current Web reader line-break rules and reuse disclosure and iframe processors.
+- [x] Map source selections in mixed text and image paragraphs and preserve reading progress across media.
+- [x] Run API and Web regressions and record the running acceptance preview.

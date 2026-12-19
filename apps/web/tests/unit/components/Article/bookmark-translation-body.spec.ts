@@ -6,29 +6,70 @@ import { type BookmarkTranslationUnit, SNAPSHOT_TRANSLATION_MAX_MARKERS } from '
 import { mount } from '@vue/test-utils'
 import { expect, it, vi } from 'vitest'
 
-it.each([false, true])('preserves source presentation with server presentation markers present: %s', async hasServerMarkers => {
-  const preline = hasServerMarkers ? '<template class="oc-preline-flag"></template>' : ''
+it.each([false, true])('preserves authored breaks and blank presentation with server markers present: %s', async hasServerMarkers => {
   const blank = hasServerMarkers ? '<template class="oc-blank-flag"></template>' : ''
   const article = mount(BookmarkTranslationBody, {
     props: {
-      html: `<p class="grid">First line\nSecond line${preline}</p><p> ${blank}</p><figure><img src="/image.png"></figure>`,
+      html: `<p class="grid">First line\nSecond line<br>Third line</p><p> ${blank}</p><pre><code>line1\n  line2</code></pre>`,
       visible: true,
       language: 'zh',
       targetUrl: 'https://example.test/article',
-      units: new Map([['p1', { id: 'p1', source: 'First line Second line', occurrence: 0, text: '第一行和第二行。' }]])
+      units: new Map([['p1', { id: 'p1', source: 'First line Second line⟦C1⟧Third line', occurrence: 0, text: '第一行和第二行⟦C1⟧第三行。' }]])
     }
   })
   try {
     await nextTick()
     const [paragraph, empty] = article.findAll('p')
     expect(paragraph!.classes()).toEqual(['oc-grid'])
-    expect(paragraph!.get('.translation-source').element.textContent).toBe('First line\nSecond line')
-    expect(paragraph!.findAll(':scope > .oc-preline-flag')).toHaveLength(1)
+    expect(paragraph!.get('.translation-source').element.textContent).toBe('First line\nSecond lineThird line')
+    expect(paragraph!.findAll('.translation-source br')).toHaveLength(1)
+    expect(paragraph!.findAll('[data-translation-text] br')).toHaveLength(1)
+    expect(paragraph!.find('template').exists()).toBe(false)
     expect(empty!.findAll(':scope > .oc-blank-flag')).toHaveLength(1)
-    expect(article.findAll('img')).toHaveLength(1)
+    expect(article.get('pre code').element.textContent).toBe('line1\n  line2')
     await article.setProps({ units: new Map() })
     expect(paragraph!.find('[data-translation-text]').exists()).toBe(false)
-    expect(paragraph!.findAll(':scope > .oc-preline-flag')).toHaveLength(1)
+    expect(paragraph!.findAll('br')).toHaveLength(1)
+  } finally {
+    article.unmount()
+  }
+})
+
+it('opens source disclosures and resizes wide frames with the original reader processors', async () => {
+  const article = mount(BookmarkTranslationBody, {
+    props: {
+      html: '<details><summary>See more</summary><p>More prose.</p></details><iframe width="800"></iframe><iframe width="90"></iframe>',
+      visible: true, targetUrl: 'https://example.test/article', language: 'zh-Hans', units: new Map()
+    }
+  })
+  try {
+    await nextTick()
+    expect(article.get<HTMLDetailsElement>('details').element.open).toBe(true)
+    expect(article.findAll('iframe').map(frame => frame.attributes('width'))).toEqual(['100%', '90'])
+  } finally {
+    article.unmount()
+  }
+})
+
+it('maps the exact source occurrence even when an inline image prevents translation', async () => {
+  const html = '<p>Same phrase.</p><p>Same <img src="/inline.png"><strong>phrase</strong>.</p>'
+  const originalProse = document.createElement('div')
+  originalProse.innerHTML = html
+  const units = new Map([['p1', { id: 'p1', source: 'Same phrase.', occurrence: 0, text: '相同短语。' }]])
+  const article = mount(BookmarkTranslationBody, {
+    props: { html, originalProse, visible: true, targetUrl: 'https://example.test/article', language: 'zh-Hans', units }
+  })
+  try {
+    await nextTick()
+    const range = document.createRange()
+    const text = article.get('p:nth-of-type(2) strong').element.firstChild!
+    range.setStart(text, 0)
+    range.setEnd(text, 6)
+    const mapped = article.vm.resolveSourceRange(range)
+    expect(mapped?.toString()).toBe('phrase')
+    expect(mapped?.startContainer).toBe(originalProse.querySelector('p:nth-of-type(2) strong')!.firstChild)
+    range.selectNodeContents(article.get('[data-translation-text]').element)
+    expect(article.vm.resolveSourceRange(range)).toBeUndefined()
   } finally {
     article.unmount()
   }
