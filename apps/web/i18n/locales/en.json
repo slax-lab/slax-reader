@@ -1040,9 +1040,7 @@
       "continue_reading": {
         "title": "Continue reading",
         "untitled": "Untitled",
-        "progress": "{percent}% read · {time}",
-        "today": "Today {time}",
-        "yesterday": "Yesterday {time}",
+        "progress": "{percent}% read",
         "more_actions": "More actions",
         "remove": "Remove from Continue reading",
         "archive": "Archive",
