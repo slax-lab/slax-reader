@@ -111,13 +111,13 @@
               </span>
             </span>
             <span class="feed-featured-actions">
-              <button class="feed-home-btn" type="button" @click="openCollectionHome">
+              <a class="feed-home-btn" :href="collectionHomeUrl" target="_blank" rel="noopener" @click="keepInstalledPwaInPlace($event, collectionHomeUrl)">
                 {{ $t('page.bookmarks_index.collection_feed.view_home') }}
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
                   <path d="M5 12h14" />
                   <path d="M13 6l6 6-6 6" />
                 </svg>
-              </button>
+              </a>
               <button v-if="feedExpired" class="feed-renew-btn" type="button" @click="openCollectionHome">
                 {{ $t('page.bookmarks_index.collection_feed.renew') }}
               </button>
@@ -606,6 +606,11 @@ const openCollectionHome = () => {
   const code = activeCollection.value?.code
   if (code) navigateTo(eventEntryUrl(`/c/${code}`, 'inbox'), { external: true })
 }
+
+const collectionHomeUrl = computed(() => {
+  const code = activeCollection.value?.code
+  return code ? eventEntryUrl(`/c/${code}`, 'inbox') : undefined
+})
 
 const collectionBookmarks = computed(() => bookmarks.value as unknown as CollectionBookmarkItem[])
 
@@ -1139,6 +1144,7 @@ onUnmounted(() => {
   font-size: 13px;
   font-weight: 400;
   line-height: 1;
+  text-decoration: none;
   cursor: pointer;
   white-space: nowrap;
 
