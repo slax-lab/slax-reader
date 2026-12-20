@@ -68,6 +68,7 @@ const nestedImage = async (source: URL, env: Env, mode: string) => {
 }
 
 export async function handleImageProxy(ctx: ContextManager, request: Request): Promise<Response> {
+  const startedAt = performance.now()
   const params = await RequestUtils.query<{ u: string; r: string; d: string; m?: string }>(request)
   if (!params?.u) return Failed(NotFound('action not found'))
   if (!params.d) return new Response(null, { status: 403 })
@@ -91,9 +92,22 @@ export async function handleImageProxy(ctx: ContextManager, request: Request): P
   if ((rss && range !== null) || (range !== null && !isSafeRange(range))) return new Response(null, { status: 400 })
   const inner = await nestedImage(new URL(decoded), ctx.env, params.m || '')
   if (inner) sourceUrl = inner.sourceUrl
+  const phases: Record<string, number> = {}
+  const timedResponse = (source: 'cache' | 'r2' | 'upstream', response: Response) => {
+    const elapsed = performance.now() - startedAt
+    if (elapsed < 500 || rss || range || request.method !== 'GET' || response.status !== 200 || !isSafeImageMime(response.headers.get('Content-Type') || '')) return response
+    const rayId = request.headers.get('CF-Ray')
+    if (rayId && /^[0-9a-f]{8,32}(?:-[a-z]{3})?$/i.test(rayId)) {
+      console.info('image.timing', { ray_id: rayId, source, total_ms: Math.round(elapsed), ...phases })
+    }
+    return response
+  }
+
   const cache = typeof caches !== 'undefined' ? caches.default : undefined
   const cacheKey = new Request(inner?.cacheUrl ?? request.url, { method: 'GET' })
+  const cacheStart = performance.now()
   const cached = !range && cache ? await cache.match(cacheKey) : undefined
+  if (!range && cache) phases.cache_match_ms = Math.round(performance.now() - cacheStart)
   if (cached) {
     if (!(rss ? isSafeImageMime : isSafeMediaMime)(cached.headers.get('Content-Type') || '')) {
       await cached.body?.cancel()
@@ -103,12 +117,14 @@ export async function handleImageProxy(ctx: ContextManager, request: Request): P
       const bytes = await readImage(cached.body, maxImageBytes)
       return bytes ? responseImage(bytes, cached.headers.get('Content-Type') || '', true) : new Response(null, { status: 413 })
     }
-    if (cached.status === 200 && cached.body) return responseImage(cached.body, cached.headers.get('Content-Type')!, true, 200, cached.headers)
+    if (cached.status === 200 && cached.body) return timedResponse('cache', responseImage(cached.body, cached.headers.get('Content-Type')!, true, 200, cached.headers))
     await cached.body?.cancel()
   }
 
   const fileKey = `${rss ? 'rss-image' : 'image'}/${await hashSHA256(inner?.u ?? params.u)}`
+  const r2Start = performance.now()
   const object = range ? null : await ctx.env.OSS.get(fileKey)
+  if (!range) phases.r2_get_ms = Math.round(performance.now() - r2Start)
   if (rss && object && (object.size > maxImageBytes || !isSafeImageMime(object.httpMetadata?.contentType || ''))) {
     await object.body.cancel()
     return new Response(null, { status: 415 })
@@ -116,7 +132,7 @@ export async function handleImageProxy(ctx: ContextManager, request: Request): P
   if (object && !object.customMetadata?.large) {
     const response = responseImage(object.body, object.httpMetadata?.contentType || '', true)
     if (cache && response.status === 200 && isSafeImageMime(response.headers.get('Content-Type') || '')) ctx.execution.waitUntil(cache.put(cacheKey, response.clone()))
-    return response
+    return timedResponse('r2', response)
   }
   await object?.body.cancel()
 
@@ -125,7 +141,9 @@ export async function handleImageProxy(ctx: ContextManager, request: Request): P
   if (range) headers.set('Range', range)
   let imageResponse: Response
   try {
+    const upstreamStart = performance.now()
     imageResponse = await publicFetch(sourceUrl, { method: request.method, headers }, { maxBytes: rss ? maxImageBytes : 128 * 1024 * 1024, timeoutMs: rss ? 30_000 : 120_000 })
+    phases.upstream_response_ms = Math.round(performance.now() - upstreamStart)
   } catch {
     return new Response(null, { status: 502 })
   }
@@ -156,7 +174,9 @@ export async function handleImageProxy(ctx: ContextManager, request: Request): P
   const trustedImage = ['mmbiz.qpic.cn', 'xhscdn.com', 'twimg.com'].some(host => hostname === host || hostname.endsWith(`.${host}`))
   let body: Uint8Array | null
   try {
+    const bodyStart = performance.now()
     body = await readImage(imageResponse.body, !rss && trustedImage ? maxTrustedImageBytes : maxImageBytes)
+    phases.upstream_body_ms = Math.round(performance.now() - bodyStart)
   } catch {
     return new Response(null, { status: 502 })
   }
@@ -166,5 +186,5 @@ export async function handleImageProxy(ctx: ContextManager, request: Request): P
   const response = responseImage(body, imageMime, true)
   response.headers.set('Content-Length', String(body.byteLength))
   if (cache) ctx.execution.waitUntil(cache.put(cacheKey, response.clone()))
-  return response
+  return timedResponse('upstream', response)
 }
