@@ -25,6 +25,28 @@ describe('WechatHeaderProcessor', () => {
   it('match() 仅在 mp.weixin.qq.com 返回 true', () => {
     expect(processor.match(buildContext('', 'https://mp.weixin.qq.com/s/x'))).toBe(true)
     expect(processor.match(buildContext('', 'https://example.com/'))).toBe(false)
+    expect(processor.match(buildContext('', 'https://mp.weixin.qq.com.example.org/'))).toBe(false)
+    expect(processor.match(buildContext('', 'https://notmp.weixin.qq.com/'))).toBe(false)
+    expect(processor.match(buildContext('', 'slax-newsletter://mp.weixin.qq.com/'))).toBe(false)
+    expect(processor.match({ ...buildContext(''), articleStyle: ArticleStyle.PhotoSwipeTopic })).toBe(false)
+  })
+
+  it.each([
+    '<p>Opening prose<span id="profileBt">Profile</span></p>',
+    '<p><span id="profileBt">Profile</span></p><div><span id="meta_content_hide_info"></span></div>',
+    '<div><h2>First</h2><section><p><span id="profileBt">Profile</span></p></section></div>'
+  ])('keeps genuine text and lower-priority markers visible in cached HTML: %s', html => {
+    const ctx = buildContext(html)
+    processor.process(ctx)
+    expect(ctx.container.querySelector('p')!.style.display).not.toBe('none')
+  })
+
+  it('overrides visible inline styles even when a cached paragraph already has hidden', () => {
+    const ctx = buildContext('<p hidden style="display:block!important;color:red"><span id="profileBt">Profile</span></p>')
+    processor.process(ctx)
+    const paragraph = ctx.container.querySelector('p')!
+    expect(paragraph.style.display).toBe('none')
+    expect(paragraph.style.color).toBe('red')
   })
 
   it('meta_content_hide_info 命中：所属 p 在首链时被隐藏', () => {

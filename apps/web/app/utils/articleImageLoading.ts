@@ -1,3 +1,4 @@
+import { findWechatHeader } from './wechatHeader.ts'
 import type { DefaultTreeAdapterTypes } from 'parse5'
 import { defaultTreeAdapter, html as parse5Html, parseFragment } from 'parse5'
 
@@ -17,6 +18,7 @@ const INERT_TAGS = new Set(['script', 'style', 'template', 'noscript'])
 export interface ArticleImageLoadingOptions {
   enabled: boolean
   excludedPresentation: boolean
+  wechat?: boolean
 }
 
 interface Patch {
@@ -136,7 +138,7 @@ function estimatedSize(element: Element, declarations: Map<string, Declaration>)
   return { width: estimatedWidth, height: Math.min(height, positivePx(declarations.get('max-height')?.value) ?? height) }
 }
 
-function selectImages(fragment: DefaultTreeAdapterTypes.DocumentFragment) {
+function selectImages(fragment: DefaultTreeAdapterTypes.DocumentFragment, hiddenParagraph?: Element) {
   const images: Element[] = []
   const eager = new Set<Element>()
   let selected: Element | null = null
@@ -151,7 +153,7 @@ function selectImages(fragment: DefaultTreeAdapterTypes.DocumentFragment) {
     let { hidden, header, inert } = item
     if (isElement(node)) {
       const declarations = styles(node)
-      hidden ||= attr(node, 'hidden') !== undefined || declarations.get('display')?.value === 'none' || declarations.get('visibility')?.value === 'hidden'
+      hidden ||= node === hiddenParagraph || attr(node, 'hidden') !== undefined || declarations.get('display')?.value === 'none' || declarations.get('visibility')?.value === 'hidden'
       inert ||= INERT_TAGS.has(node.tagName)
       const tokens = classes(node)
       if (node.namespaceURI === HTML_NS && node.tagName === 'img' && !inert) {
@@ -253,12 +255,35 @@ function imagePatches(html: string, image: Element, eager: boolean, highPriority
 const establishedRendering = (html: string): string => html.replace(/<img/g, '<img loading="lazy"')
 
 export function applyArticleImageLoading(html: string, options: ArticleImageLoadingOptions): string {
-  if (!options.enabled || options.excludedPresentation) return establishedRendering(html)
+  if (options.excludedPresentation || (!options.enabled && !options.wechat)) return establishedRendering(html)
   try {
     const context = defaultTreeAdapter.createElement('div', HTML_NS, [])
     const fragment = parseFragment(context, html, { scriptingEnabled: true, sourceCodeLocationInfo: true })
-    const { images, selected, eager } = selectImages(fragment)
-    const patches = images.flatMap(image => imagePatches(html, image, eager.has(image), image === selected)).sort((a, b) => b.start - a.start)
+    const header = options.wechat ? findWechatHeader(fragment) : undefined
+    const patches: Patch[] = []
+    if (header && attr(header, 'hidden') === undefined) {
+      const tag = header.sourceCodeLocation?.startTag
+      if (!tag || !/^<p[\t\n\f\r />]/i.test(html.slice(tag.startOffset, tag.endOffset))) throw new Error('Missing paragraph source span')
+      const start = tag.startOffset + 2
+      patches.push({ start, end: start, value: ' hidden=""' })
+    }
+    // An inline display can override hidden. Insert a fixed final declaration
+    // inside the source quotes (or at the end of an unquoted attribute).
+    if (header) {
+      const display = styles(header).get('display')
+      if (display && display.value !== 'none') {
+        const style = header.sourceCodeLocation?.attrs?.style
+        if (!style) throw new Error('Missing paragraph style span')
+        const end = style.endOffset
+        const start = html[end - 1] === '"' || html[end - 1] === "'" ? end - 1 : end
+        patches.push({ start, end: start, value: ';display:none!important' })
+      }
+    }
+    if (options.enabled) {
+      const { images, selected, eager } = selectImages(fragment, header)
+      for (const image of images) patches.push(...imagePatches(html, image, eager.has(image), image === selected))
+    }
+    patches.sort((a, b) => b.start - a.start)
     let boundary = html.length
     let result = ''
     for (const patch of patches) {
@@ -266,7 +291,8 @@ export function applyArticleImageLoading(html: string, options: ArticleImageLoad
       result = patch.value + html.slice(patch.end, boundary) + result
       boundary = patch.start
     }
-    return html.slice(0, boundary) + result
+    result = html.slice(0, boundary) + result
+    return options.enabled ? result : establishedRendering(result)
   } catch {
     return establishedRendering(html)
   }
