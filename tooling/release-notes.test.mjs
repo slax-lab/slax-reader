@@ -112,6 +112,14 @@ test('platform claims follow native files and summaries', () => {
   assert.equal(app(item('新增字号调整。', { sources: [4], platforms: ['iOS', 'Android'] }), [detail]), '')
 })
 
+test('malformed items and duplicate platforms are validation errors', () => {
+  const prs = [pr(1, { mobileFiles: { ios: 0, android: 0, shared: 3 } })]
+  const app = (items) => validateSelection({ app: { items } }, { app: { prs } }).join('\n')
+  assert.match(app([null]), /each item must be an object/)
+  assert.match(app([item('新增夜间模式。', { sources: 1, platforms: ['iOS', 'Android'] })]), /each item must be an object/)
+  assert.match(app([item('新增夜间模式。', { platforms: ['iOS', 'iOS'] })]), /platforms must be iOS and\/or Android/)
+})
+
 test('copy edits change wording only', () => {
   const selection = { app: { items: [item('新增 A。', { platforms: ['iOS'] })] } }
   const edited = applyWording(selection, { 'app.0': { 'zh-Hans': '新增 B。', en: 'Added B.', platforms: ['Android'] } })
@@ -129,6 +137,8 @@ test('translations must cover every locale and keep fixed names', () => {
   assert.match(validateTranslation({ 'site.Web.0': { ...full, fr: 'Passkey !' } }, items).join('\n'), /fr: exclamation/)
   assert.match(validateTranslation({ 'site.Web.0': { ...full, ja: 'Passkey iOS' } }, items).join('\n'), /ja: a site item must not name a platform/)
   assert.match(validateTranslation({ 'site.Web.0': { ...full, ko: 'Passkey 안드로이드' } }, items).join('\n'), /ko: a site item must not name a platform/)
+  assert.match(validateTranslation({ 'site.Web.0': { ...full, de: 'Passkey in der Web' } }, items).join('\n'), /de: a site item must not name a platform/)
+  assert.match(validateTranslation({ 'site.Web.0': { ...full, fr: 'Passkey extension navigateur' } }, items).join('\n'), /fr: a site item must not name a platform/)
   const ext = { 'site.Extensions.0': { 'zh-Hans': '新增浏览器扩展快捷键。', en: 'Added a Browser Extension shortcut.' } }
   const extFull = Object.fromEntries(LOCALES.slice(2).map((l) => [l, `${{ 'zh-Hant': '瀏覽器擴充功能', ja: 'ブラウザ拡張', ko: '브라우저 확장 프로그램', de: 'Browser-Erweiterung', fr: 'extension navigateur', es: 'extensión de navegador', 'pt-BR': 'extensão de navegador', id: 'ekstensi browser', vi: 'tiện ích trình duyệt' }[l]} ...`]))
   assert.deepEqual(validateTranslation({ 'site.Extensions.0': extFull }, ext), [])

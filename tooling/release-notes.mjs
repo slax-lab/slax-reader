@@ -53,8 +53,8 @@ function prCommits(range) {
 }
 
 function openspecFor(body) {
-  const id = body.match(/OpenSpec:\s*`?([a-z0-9-]+)`?/i)?.[1]
-  if (!id) return null
+  const id = body.match(/OpenSpec:\s*`?([a-z0-9][a-z0-9-]*)`?/i)?.[1]
+  if (!id || /^n\/?a$/i.test(body.match(/OpenSpec:\s*`?([^`\s]+)/i)?.[1] ?? '')) return null
   const archive = join(root, 'openspec/changes/archive')
   const dirs = [join(root, 'openspec/changes', id), ...(existsSync(archive) ? readdirSync(archive).filter((d) => d.endsWith(`-${id}`)).map((d) => join(archive, d)) : [])]
   const dir = dirs.find((d) => existsSync(join(d, 'proposal.md')))
@@ -79,9 +79,26 @@ async function describe(commit) {
   return entry
 }
 
+// A hotfix branch is merged into the branch that needed it and then propagated to the others with
+// new pull requests; only its first merge is a release, so later propagation merges are dropped.
+const hotfixFirst = new Map()
+async function isHotfixPropagation(pr) {
+  const head = prCache.get(pr)?.head?.ref ?? ''
+  if (!head.startsWith('hotfix/')) return false
+  if (!hotfixFirst.has(head)) {
+    const merged = ((await github(`repos/${REPO}/pulls?state=closed&per_page=100&head=${REPO.split('/')[0]}:${encodeURIComponent(head)}`)) ?? []).filter((p) => p.merged_at)
+    hotfixFirst.set(head, merged.sort((a, b) => a.merged_at.localeCompare(b.merged_at))[0]?.number ?? pr)
+  }
+  return hotfixFirst.get(head) !== pr
+}
+
 async function describeAll(commits) {
   const unique = [...new Map(commits.map((c) => [c.pr, c])).values()]
-  const described = await Promise.all(unique.map(describe))
+  const described = []
+  for (const commit of unique) {
+    const entry = await describe(commit)
+    if (!(await isHotfixPropagation(commit.pr))) described.push(entry)
+  }
   // The prompt relies on merge order to describe only the final state.
   return described.sort((a, b) => a.mergedAt.localeCompare(b.mergedAt) || a.pr - b.pr)
 }

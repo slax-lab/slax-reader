@@ -91,9 +91,14 @@ export function flatten(object, prefix = '', out = {}) {
 
 function checkList(errors, where, items, prs, { site, mobile, wording }, excluded) {
   if (!Array.isArray(items)) return errors.push(`${where}: missing item list`)
+  if (excluded !== undefined && !Array.isArray(excluded)) return errors.push(`${where}: excluded must be a list`)
   const known = new Map(prs.map((p) => [p.pr, p]))
   const counts = {}
   for (const it of items) {
+    if (!it || typeof it !== 'object' || (it.sources !== undefined && !Array.isArray(it.sources)) || (it.platforms !== undefined && !Array.isArray(it.platforms)) || typeof (it['zh-Hans'] ?? '') !== 'string' || typeof (it.en ?? '') !== 'string') {
+      errors.push(`${where}: each item must be an object with string zh-Hans and en, and array sources and platforms: ${JSON.stringify(it)}`)
+      continue
+    }
     const zh = it['zh-Hans'] ?? ''
     const en = it.en ?? ''
     const sources = it.sources ?? []
@@ -124,7 +129,7 @@ function checkList(errors, where, items, prs, { site, mobile, wording }, exclude
     }
     const platforms = mobile ? it.platforms ?? [] : ['all']
     if (mobile) {
-      if (!platforms.length || platforms.some((p) => p !== 'iOS' && p !== 'Android')) errors.push(`${where}: platforms must be iOS and/or Android: ${zh}`)
+      if (!platforms.length || new Set(platforms).size !== platforms.length || platforms.some((p) => p !== 'iOS' && p !== 'Android')) errors.push(`${where}: platforms must be iOS and/or Android: ${zh}`)
       if (it.type === 'feature') {
         const text = cited.map((p) => `${p.title} ${p.summary} ${(p.openspec?.requirements ?? []).join(' ')}`).join(' ')
         const stated = ['iOS', 'Android'].filter((p) => onePlatformPhrase(p).test(text))
@@ -145,9 +150,10 @@ function checkList(errors, where, items, prs, { site, mobile, wording }, exclude
       if (it.type in counts[p]) counts[p][it.type]++
     }
   }
+  const valid = items.filter((it) => it && typeof it === 'object' && (it.sources === undefined || Array.isArray(it.sources)))
   const order = { feature: 0, experience: 1, fix: 2 }
-  for (let i = 1; i < items.length; i++) if (order[items[i].type] < order[items[i - 1].type]) errors.push(`${where}: order items as features, then experience, then fix`)
-  const covered = new Set([...items.flatMap((it) => it.sources ?? []), ...(excluded ?? []).map((e) => e.pr)])
+  for (let i = 1; i < valid.length; i++) if (order[valid[i].type] < order[valid[i - 1].type]) errors.push(`${where}: order items as features, then experience, then fix`)
+  const covered = new Set([...valid.flatMap((it) => it.sources ?? []), ...(excluded ?? []).map((e) => e?.pr)])
   const missing = prs.map((p) => p.pr).filter((n) => !covered.has(n))
   if (missing.length) errors.push(`${where}: every pull request must be cited by an item or listed in excluded; missing ${missing.map((n) => `#${n}`).join(' ')}`)
   for (const [p, c] of Object.entries(counts)) {
@@ -202,7 +208,8 @@ export function validateTranslation(translation, items) {
       if (/reader|阅读器|閱讀器|リーダー|리더/i.test(v.replace(/Slax Reader/g, ''))) errors.push(`${id}.${l}: uses reader for a place: ${v}`)
       for (const k of keep) if (has(s.en, k) && !v.includes(k)) errors.push(`${id}.${l}: lost ${k}: ${v}`)
       if (/browser extension/i.test(s.en) && !v.toLowerCase().includes(EXTENSION_NAMES[l].toLowerCase())) errors.push(`${id}.${l}: use "${EXTENSION_NAMES[l]}" for the browser extension: ${v}`)
-      if (id.startsWith('site.') && /\b(iOS|Android|iPhone)\b|安卓|アンドロイド|안드로이드|아이폰/.test(v) && !/\b(iOS|Android|iPhone)\b/.test(s.en)) errors.push(`${id}.${l}: a site item must not name a platform: ${v}`)
+      const platformWords = /\b(iOS|Android|iPhone|App|Web)\b|安卓|アンドロイド|안드로이드|아이폰/
+      if (id.startsWith('site.') && ((platformWords.test(v.replace(/AI Chat/g, '')) && !platformWords.test(s.en.replace(/AI Chat/g, ''))) || (!/browser extension/i.test(s.en) && v.toLowerCase().includes(EXTENSION_NAMES[l].toLowerCase())))) errors.push(`${id}.${l}: a site item must not name a platform: ${v}`)
     }
   }
   return errors
