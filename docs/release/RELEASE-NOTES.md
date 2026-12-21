@@ -13,7 +13,7 @@
 | --- | --- | --- |
 | Push to `main` (production promotion or hotfix), or manual run | `release-notes.yml`, `site` job | slax-home changelog files for 11 locales as an artifact; with `SLAX_HOME_TOKEN`, a commit on the single open slax-home pull request (branch `bot/reader-changelog`), created when none is open. A manual run publishes only with the `publish` input; by default it is a dry run |
 | Mobile build-number bump on `dev` | `mobile-eas-build.yml`, `notes` job | iOS and Android App texts; the iOS Simplified Chinese text becomes the TestFlight "What to Test"; Google Play texts appear in the job summary and artifact |
-| Push to `main` that changes the Mobile build number, or manual run with `app_store` (for example after TestFlight processing finished late) | `release-notes.yml`, `app-store` job | If the build is valid in TestFlight and newer than the live build: App notes for that build, the App Store version created or updated with `eas metadata:pull` / `eas metadata:push` and the release notes filled in every App Store localization that has a generated locale (others keep their text and are listed in the summary), and the build attached with the App Store Connect key stored in EAS. Never submitted for review; the Google Play text is in the artifact |
+| Push to `main` that changes the Mobile build number, or manual run with `app_store` (for example after TestFlight processing finished late) | `release-notes.yml`, `app-store` job | If the build is valid in TestFlight and newer than the live build: App notes for that build, the App Store version created or updated with `eas metadata:pull` / `eas metadata:push` and the release notes filled in every App Store localization that has a generated locale (others keep their text and are listed in the summary), and the build attached with the App Store Connect key stored in EAS; a Google Play draft production release for the same version code with release notes in each listing language, using the service account stored in EAS. Neither is submitted for review |
 
 Ranges are computed by `tooling/release-notes.mjs`, not by the model:
 
@@ -43,7 +43,7 @@ Selection, copy editing, and translation are validated by `tooling/release-notes
 | Name | Kind | Used for |
 | --- | --- | --- |
 | `DEEPSEEK_API_KEY` | secret | `deepseek-flash` calls (shared with PR review) |
-| `EXPO_TOKEN` | secret | `eas submit:status`, the build trigger, EAS Metadata, and build selection; all of them use the App Store Connect key stored in EAS |
+| `EXPO_TOKEN` | secret | `eas submit:status`, the build trigger, EAS Metadata, build selection, and the Google Play draft; they use the App Store Connect key and Google Play service account stored in EAS |
 | `SLAX_HOME_TOKEN` | secret | fine-grained token with Contents and Pull requests write on `slax-lab/slax-home`; without it the site run only uploads the artifact |
 | `RELEASE_NOTES_WEB_BASE` | optional variable | Web baseline commit, only when the newest Web entry's version label maps to no commit |
 | `SLAX_HOME_REVIEWERS` | optional variable | overrides the default reviewer, the `reader-core` team, with GitHub users or `team:<slug>` entries |
@@ -61,6 +61,6 @@ GITHUB_TOKEN=$(gh auth token) RELEASE_NOTES_LLM_COMMAND="kimi -m slax/deepseek-f
 
 - Review and merge the slax-home pull request; edits on its branch are kept, and later runs add new files to it.
 - Paste the Google Play text from the `notes` job summary when promoting the internal release.
-- Review the prepared App Store version and submit it for review; select the build only when the run summary says selection failed. Promote the Google Play release and paste its text. EAS cannot submit for App Review, promote a Play release, or write Google Play release notes.
-- Build selection reads the EAS-stored key through eas-cli internals pinned to 24.13.0. When upgrading `eas-version`, check that `select-build` still works.
+- Review the prepared App Store version and submit it for review; select the build only when the run summary says selection failed. In Play Console, review the draft production release and send it for review; create it by hand only when the summary says the draft failed.
+- Build selection and the Google Play draft read the EAS-stored credentials through eas-cli internals pinned to 24.13.0. When upgrading `eas-version`, check that `select-build` and `play-draft` still work.
 - After the first `app-store` run, confirm in App Store Connect that only the version, release notes, and build changed: `eas metadata:push` sends the whole pulled store configuration. Keep the review notes current in App Store Connect, because each push sends them back unchanged.

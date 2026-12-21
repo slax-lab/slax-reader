@@ -77,13 +77,14 @@ Each app item SHALL carry the platforms it applies to. A feature item from share
 
 ### Requirement: Main prepares the App Store version without submitting it
 
-When a push to `main` changes the Mobile build number, or a maintainer runs the workflow manually with the App Store option, for a build that is newer than the live App Store build and valid in TestFlight, the workflow SHALL generate the App notes for that build, create or update the editable App Store version for its marketing version through EAS Metadata, and write the iOS text of the matching locale into the release notes of every existing App Store localization that has a generated locale, changing no other field it pulled; localizations without a generated locale SHALL keep their release notes and be listed in the run summary. It SHALL attach that build to the version using the App Store Connect API key stored in EAS for submissions; when that fails, the run SHALL continue and its summary SHALL ask for manual build selection. It SHALL NOT submit the version for review, and the Google Play text SHALL be delivered in the artifact for manual entry.
+When a push to `main` changes the Mobile build number, or a maintainer runs the workflow manually with the App Store option, for a build that is newer than the live App Store build and valid in TestFlight, the workflow SHALL generate the App notes for that build, create or update the editable App Store version for its marketing version through EAS Metadata, and write the iOS text of the matching locale into the release notes of every existing App Store localization that has a generated locale, changing no other field it pulled; localizations without a generated locale SHALL keep their release notes and be listed in the run summary. It SHALL attach that build to the version using the App Store Connect API key stored in EAS for submissions; when that fails, the run SHALL continue and its summary SHALL ask for manual build selection. Using the Google Play service account stored in EAS, it SHALL also create a draft release on the production track for that version code once it is on the internal track, with the Android text of the matching locale as release notes for each listing language that has a generated locale, keeping live and staged releases and replacing an earlier draft; a failure SHALL leave the release to a human and be reported in the summary. It SHALL NOT submit the App Store version for review or send the Google Play release for review.
 
 #### Scenario: Promotion with a new Mobile build
 
 - **WHEN** a promotion to `main` raises the Mobile build number to a valid TestFlight build newer than the live build
 - **THEN** the App Store version exists with generated release notes and the build attached
-- **AND** nothing is submitted for review
+- **AND** a Google Play draft production release with generated release notes references the build
+- **AND** nothing is submitted or sent for review
 
 #### Scenario: Build not ready or no Mobile change
 

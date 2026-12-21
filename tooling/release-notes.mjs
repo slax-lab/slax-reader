@@ -11,6 +11,7 @@ import {
   ascLocale, mergeEntry, uiLabels, validateSelection, validateTranslation, withAppleReleaseNotes, worthPublishing,
 } from './release-notes/lib.mjs'
 import { appStoreConnectToken, selectBuild } from './release-notes/app-store-connect.mjs'
+import { googleAccessToken, preparePlayDraft } from './release-notes/google-play.mjs'
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 const prompt = (name) => readFileSync(join(root, 'tooling/release-notes/prompts', `${name}.md`), 'utf8')
@@ -425,15 +426,16 @@ function appRelease(before, head, force) {
   console.log(JSON.stringify(out))
 }
 
-// Use the App Store Connect key EAS already stores for submissions, read the way eas-cli reads it,
-// so no second key has to be created or kept in GitHub.
-async function ascKeyFromEas() {
+// Use the store credentials EAS already keeps for submissions, read the way eas-cli reads them,
+// so no second App Store Connect key or Google Play service account has to live in GitHub.
+async function easContext() {
   if (!process.env.EXPO_TOKEN) throw new Error('EXPO_TOKEN is not set')
   const config = readFileSync(join(root, 'apps/mobile/app.config.ts'), 'utf8')
   const projectId = config.match(/easProjectId = '([0-9a-f-]{36})'/)?.[1]
   const bundleIdentifier = config.match(/bundleIdentifier: uiFixture \? fixtureIosId : '([\w.]+)'/)?.[1]
+  const packageName = config.match(/package: uiFixture \? fixtureAndroidId : '([\w.]+)'/)?.[1]
   const projectName = config.match(/slug: uiFixture \? '[\w-]+' : '([\w-]+)'/)?.[1]
-  if (!projectId || !bundleIdentifier || !projectName) throw new Error('cannot read the EAS project, slug and bundle identifier from apps/mobile/app.config.ts')
+  if (!projectId || !bundleIdentifier || !packageName || !projectName) throw new Error('cannot read the EAS project, slug, bundle identifier and package from apps/mobile/app.config.ts')
   let dir = dirname(realpathSync(execFileSync('sh', ['-c', 'command -v eas'], { encoding: 'utf8' }).trim()))
   while (!existsSync(join(dir, 'package.json')) || JSON.parse(readFileSync(join(dir, 'package.json'), 'utf8')).name !== 'eas-cli') {
     if (dirname(dir) === dir) throw new Error('cannot locate the installed eas-cli package')
@@ -442,14 +444,41 @@ async function ascKeyFromEas() {
   const eas = createRequire(join(dir, 'package.json'))
   const { createGraphqlClient } = eas('./build/commandUtils/context/contextUtils/createGraphqlClient')
   const { getOwnerAccountForProjectIdAsync } = eas('./build/project/projectUtils')
-  const { getAscApiKeyForAppSubmissionsAsync } = eas('./build/credentials/ios/api/GraphqlClient')
-  const { AppStoreConnectApiKeyQuery } = eas('./build/graphql/queries/AppStoreConnectApiKeyQuery')
   const graphqlClient = createGraphqlClient({ accessToken: process.env.EXPO_TOKEN, sessionSecret: null })
   const account = await getOwnerAccountForProjectIdAsync(graphqlClient, projectId)
+  return { eas, graphqlClient, account, projectName, bundleIdentifier, packageName }
+}
+
+async function ascKeyFromEas() {
+  const { eas, graphqlClient, account, projectName, bundleIdentifier } = await easContext()
+  const { getAscApiKeyForAppSubmissionsAsync } = eas('./build/credentials/ios/api/GraphqlClient')
+  const { AppStoreConnectApiKeyQuery } = eas('./build/graphql/queries/AppStoreConnectApiKeyQuery')
   const stored = await getAscApiKeyForAppSubmissionsAsync(graphqlClient, { account, projectName, bundleIdentifier })
   if (!stored) throw new Error(`EAS has no App Store Connect API key for ${bundleIdentifier}`)
   const key = await AppStoreConnectApiKeyQuery.getByIdAsync(graphqlClient, stored.id)
   return { keyId: key.keyIdentifier, issuerId: key.issuerIdentifier, privateKey: key.keyP8 }
+}
+
+async function playKeyFromEas() {
+  const { eas, graphqlClient, account, projectName, packageName } = await easContext()
+  const { getAndroidAppCredentialsWithCommonFieldsAsync } = eas('./build/credentials/android/api/GraphqlClient')
+  const { GoogleServiceAccountKeyQuery } = eas('./build/graphql/queries/GoogleServiceAccountKeyQuery')
+  const credentials = await getAndroidAppCredentialsWithCommonFieldsAsync(graphqlClient, { account, projectName, androidApplicationIdentifier: packageName })
+  const id = credentials?.googleServiceAccountKeyForSubmissions?.id
+  if (!id) throw new Error(`EAS has no Google Play service account key for ${packageName}`)
+  const { keyJson } = await GoogleServiceAccountKeyQuery.getByIdAsync(graphqlClient, id)
+  return { packageName, serviceAccount: typeof keyJson === 'string' ? JSON.parse(keyJson) : keyJson }
+}
+
+async function playDraftCommand(dir) {
+  const result = JSON.parse(readFileSync(join(dir, 'result.json'), 'utf8'))
+  const { packageName, serviceAccount } = await playKeyFromEas()
+  const token = await googleAccessToken(serviceAccount)
+  const { languages, skipped } = await preparePlayDraft({ packageName, versionCode: result.meta.buildNumber, releaseName: `${result.meta.version} (${result.meta.buildNumber})`, notesFor: (l) => result.texts.Android[l], token })
+  const lines = [`Google Play draft release ${result.meta.version} (${result.meta.buildNumber}) created on the production track with release notes in ${languages.join(', ')}; it was not sent for review.`]
+  if (skipped.length) lines.push(`Listing languages without generated text have no release notes in this draft: ${skipped.join(', ')}.`)
+  console.log(lines.join('\n'))
+  if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, `${lines.join('\n')}\n`)
 }
 
 async function selectBuildCommand(version, buildNumber) {
@@ -477,6 +506,7 @@ const usage = `Usage:
   node tooling/release-notes.mjs app --out <dir> --live-build <number> [--head <ref> | --build <number> [--dev-ref <ref>]]
   node tooling/release-notes.mjs app-release --before <sha> [--head <ref>] [--force]
   node tooling/release-notes.mjs select-build --version <version> --build <number>
+  node tooling/release-notes.mjs play-draft --dir <app notes dir>
   node tooling/release-notes.mjs open-site-pr --dir <dir>
   node tooling/release-notes.mjs apple-metadata --dir <dir> --config <store.config.json>`
 
@@ -495,6 +525,7 @@ async function main() {
     await appCommand(resolve(option('out') ?? 'release-notes'), end, live)
   } else if (command === 'app-release') appRelease(option('before'), head, rest.includes('--force'))
   else if (command === 'select-build') await selectBuildCommand(option('version'), Number(option('build')))
+  else if (command === 'play-draft') await playDraftCommand(resolve(option('dir') ?? 'release-notes'))
   else if (command === 'open-site-pr') await openSitePr(resolve(option('dir') ?? 'release-notes'))
   else if (command === 'apple-metadata') appleMetadata(resolve(option('dir') ?? 'release-notes'), resolve(option('config')))
   else { console.log(usage); if (command && command !== '--help') process.exitCode = 1; return }

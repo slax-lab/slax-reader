@@ -6,6 +6,7 @@ import {
   siteFiles, uiLabels, validateSelection, validateTranslation, withAppleReleaseNotes,
 } from './release-notes/lib.mjs'
 import { appStoreConnectToken, selectBuild } from './release-notes/app-store-connect.mjs'
+import { playLocale, preparePlayDraft } from './release-notes/google-play.mjs'
 
 const pr = (n, extra = {}) => ({ pr: n, title: `PR ${n}`, summary: '', touches: ['Web'], openspec: null, ...extra })
 const item = (zh, extra = {}) => ({ type: 'feature', 'zh-Hans': zh, en: 'Added a thing.', sources: [1], ...extra })
@@ -262,4 +263,28 @@ test('selecting a build attaches the valid build to the editable version only', 
   assert.ok(calls.every((c) => !/reviewSubmission/.test(c)))
   const live = async () => reply({ data: [{ id: 'V0', attributes: { appStoreState: 'READY_FOR_SALE' } }] })
   await assert.rejects(selectBuild({ appId: 'A', version: '1.0.38', buildNumber: 813, token: 't', fetch: live }), /not in an editable state/)
+})
+
+test('Google Play drafts keep live releases, use listing languages, and are never sent for review', async () => {
+  const calls = []
+  let put
+  const reply = (body, status = 200) => ({ ok: status < 300, status, json: async () => body, text: async () => JSON.stringify(body) })
+  const fetch = async (url, init = {}) => {
+    const path = url.replace('https://androidpublisher.googleapis.com/androidpublisher/v3/applications/com.slax.reader', '')
+    calls.push(`${init.method ?? 'GET'} ${path}`)
+    if (path === '/edits') return reply({ id: 'E1' })
+    if (path.endsWith('/tracks/internal')) return reply({ releases: [{ versionCodes: ['814'], status: 'completed' }] })
+    if (path.endsWith('/listings')) return reply({ listings: [{ language: 'en-US' }, { language: 'zh-CN' }, { language: 'ar' }] })
+    if (path.endsWith('/tracks/production') && !init.method) return reply({ releases: [{ versionCodes: ['813'], status: 'completed' }, { versionCodes: ['812'], status: 'draft' }] })
+    if (init.method === 'PUT') { put = JSON.parse(init.body); return reply(put) }
+    return reply({})
+  }
+  const result = await preparePlayDraft({ packageName: 'com.slax.reader', versionCode: 814, releaseName: '1.0.39 (814)', notesFor: (l) => `notes ${l}`, token: 't', fetch })
+  assert.deepEqual(result, { languages: ['en-US', 'zh-CN'], skipped: ['ar'] })
+  assert.deepEqual(put.releases, [{ versionCodes: ['813'], status: 'completed' }, { name: '1.0.39 (814)', versionCodes: ['814'], status: 'draft', releaseNotes: [{ language: 'en-US', text: 'notes en' }, { language: 'zh-CN', text: 'notes zh-Hans' }] }])
+  assert.equal(calls.at(-1), 'POST /edits/E1:commit')
+  assert.ok(calls.every((c) => !/sendForReview|changesNotSentForReview=false/.test(c)))
+  assert.equal(playLocale('zh-TW'), 'zh-Hant')
+  const missing = async (url, init = {}) => (url.endsWith('/tracks/internal') ? reply({ releases: [] }) : url.endsWith('/edits') ? reply({ id: 'E2' }) : reply({}))
+  await assert.rejects(preparePlayDraft({ packageName: 'com.slax.reader', versionCode: 815, releaseName: 'x', notesFor: () => 'x', token: 't', fetch: missing }), /not on the internal track/)
 })

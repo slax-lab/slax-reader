@@ -12,6 +12,7 @@
 
 - [x] 2.1 Add `.github/workflows/release-notes.yml` (push to `main`, manual dispatch with dry run) that generates site notes, uploads them, and opens or updates the slax-home pull request when `SLAX_HOME_TOKEN` is set; verify with a workflow test.
 - [x] 2.2 Add a notes job to `.github/workflows/mobile-eas-build.yml`, pass iOS notes to `--what-to-test`, publish Android notes in the summary, and keep the trigger independent of notes failures; update `tooling/ci-workflow.test.mjs`.
+- [x] 2.4 Add the `play-draft` command and workflow step (Google Play draft production release with release notes, EAS-stored service account, never sent for review); verify with a mocked Android Publisher API test and the workflow test.
 - [x] 2.3 Add the `app-store` job to `release-notes.yml` (EAS Metadata version and release notes, build selection with the EAS-stored App Store Connect key, no review submission) with `app-release`, `app --build`, and `select-build` commands; verify `select-build` with unit tests, the job with workflow tests, and `app-release` and `app --build` with local runs on real history.
 
 ## 3. Documentation
