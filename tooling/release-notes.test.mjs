@@ -48,6 +48,7 @@ test('a compliant item passes and rule violations are reported', () => {
     ['阅读器支持调整正文字号。', /阅读器/],
     ['新增 Reader 设置。', /Reader/],
     ['新增夜间模式啦。', /colloquial/],
+    ['新增夜间模式呀。', /colloquial/],
     ['新增夜间模式；支持跟随系统。', /semicolon/],
     ['新增夜间模式，可跟随系统，也可手动切换。', /one comma/],
     ['未登录时分享的链接，登录后确认收藏。', /lead with 新增 or 支持/],
@@ -60,6 +61,8 @@ test('a compliant item passes and rule violations are reported', () => {
   assert.match(errorsFor(item('新增夜间模式。', { sources: [9] })).join('\n'), /source #9/)
   assert.match(errorsFor(item('新增夜间模式。', { en: 'Added night mode on Web.' })).join('\n'), /must not name a platform/)
   assert.match(errorsFor(item('新增夜间模式。', { en: 'Added night mode to the browser extension.' })).join('\n'), /must not name a platform/)
+  assert.match(errorsFor(item('新增夜间模式。', { en: 'Added night mode on android.' })).join('\n'), /must not name a platform/)
+  assert.deepEqual(errorsFor(item('支持收藏网页。', { en: 'Save web pages to read later.' })), [])
   assert.match(errorsFor(item('新增夜间模式。', { en: ' ' })).join('\n'), /needs both zh-Hans and en/)
 })
 

@@ -123,7 +123,8 @@ function labelsFor(prs) {
 }
 
 async function slaxHomeEntries() {
-  const token = process.env.SLAX_HOME_TOKEN || process.env.GITHUB_TOKEN
+  // slax-home is public; without its own token the reads go unauthenticated, because the slax-reader token cannot read it.
+  const token = process.env.SLAX_HOME_TOKEN || null
   const open = (await github(`repos/${SLAX_HOME}/pulls?state=open&head=${SLAX_HOME.split('/')[0]}:${SITE_BRANCH}`, { token })) ?? []
   // The open branch goes first so its extended entries, with their newer source commits, win over main's copies.
   const refs = [...(open.length ? [SITE_BRANCH] : []), 'main']
@@ -301,7 +302,8 @@ async function generate(input) {
       // Shortened en and zh-Hans text must still satisfy every wording rule, not only the length limit.
       errors = [...validateSelection(edited, input), ...validateTranslation(translation, wordingItems())]
     }
-    if (overLimit(edited, translation, 'iOS').length) throw new Error(`App Store text is over ${STORE_LIMITS.iOS} characters`)
+    const iosOver = overLimit(edited, translation, 'iOS')
+    if (iosOver.length) throw new Error(`App Store text is over ${STORE_LIMITS.iOS} characters in ${iosOver.join(', ')}`)
   }
   return { selection: edited, translation, warnings }
 }

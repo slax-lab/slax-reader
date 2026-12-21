@@ -149,14 +149,15 @@ jobs:
           EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
       - name: Create the Google Play draft release with release notes
         id: play
-        if: steps.notes.outcome == 'success'
+        # Independent of the App Store steps above, so it still runs when one of them fails.
+        if: ${{ !cancelled() && steps.notes.outcome == 'success' }}
         # Uses the Google Play service account stored in EAS; a failure leaves the release to a human.
         continue-on-error: true
         run: node tooling/release-notes.mjs play-draft --dir "$RUNNER_TEMP/release-notes"
         env:
           EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
       - name: Record the remaining manual steps
-        if: steps.notes.outcome == 'success'
+        if: ${{ !cancelled() && steps.notes.outcome == 'success' }}
         run: |
           {
             if [ "$IOS_READY" = 'true' ]; then

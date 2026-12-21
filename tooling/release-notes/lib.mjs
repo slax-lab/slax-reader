@@ -10,11 +10,12 @@ const KEY_PAIRS = [['Option', 'Alt'], ['Cmd|Command', 'Ctrl|Control']]
 const BANNED = [
   [/(?<!Slax )Reader/, 'uses "Reader" for a place'],
   [/阅读器/, 'uses 阅读器'],
-  [/[啦哦呢吧！!？?]/, 'colloquial particle, exclamation or question'],
+  [/[啦哦呢吧呀啊嘛吗！!？?]/, 'colloquial particle, exclamation or question'],
   [/；|;/, 'semicolon joins two sentences'],
   [/收件箱|插件|安卓|IOS|收藏夹|通行证|通行密钥|passkey/, 'non-canonical term'],
 ]
-const PLATFORM_WORD = /(^|[^A-Za-z])(App|Web|iOS|Android|浏览器扩展|[Bb]rowser [Ee]xtension|网页端|移动端)([^A-Za-z]|$)/
+// iOS and Android are matched in any case; App and Web only capitalized, so "web pages" stays allowed.
+const PLATFORM_WORD = /(^|[^A-Za-z])(App|Web|[iI][oO][sS]|[aA]ndroid|ANDROID|浏览器扩展|[Bb]rowser [Ee]xtension|网页端|移动端)([^A-Za-z]|$)/
 const has = (text, key) => new RegExp(`\\b(${key})\\b`).test(text)
 // Explicit statements that a capability exists on one platform, as opposed to a platform detail inside a shared change.
 const onePlatformPhrase = (p) => new RegExp(`\\b${p}[- ]only\\b|\\bonly (on|for|in) ${p}\\b|\\b${p} share extension\\b`, 'i')
@@ -208,7 +209,7 @@ export function validateTranslation(translation, items) {
       if (/reader|阅读器|閱讀器|リーダー|리더/i.test(v.replace(/Slax Reader/g, ''))) errors.push(`${id}.${l}: uses reader for a place: ${v}`)
       for (const k of keep) if (has(s.en, k) && !v.includes(k)) errors.push(`${id}.${l}: lost ${k}: ${v}`)
       if (/browser extension/i.test(s.en) && !v.toLowerCase().includes(EXTENSION_NAMES[l].toLowerCase())) errors.push(`${id}.${l}: use "${EXTENSION_NAMES[l]}" for the browser extension: ${v}`)
-      const platformWords = /\b(iOS|Android|iPhone|App|Web)\b|安卓|アンドロイド|안드로이드|아이폰/
+      const platformWords = /\b(iOS|ios|IOS|Android|android|iPhone|App|Web)\b|安卓|アンドロイド|안드로이드|아이폰/
       if (id.startsWith('site.') && ((platformWords.test(v.replace(/AI Chat/g, '')) && !platformWords.test(s.en.replace(/AI Chat/g, ''))) || (!/browser extension/i.test(s.en) && v.toLowerCase().includes(EXTENSION_NAMES[l].toLowerCase())))) errors.push(`${id}.${l}: a site item must not name a platform: ${v}`)
     }
   }
