@@ -1,4 +1,4 @@
-import { collectionCopy, headlineCopy } from '@/utils/publisherCopy'
+import { collectionCopy, headlineCopy, headlineSource } from '@/utils/publisherCopy'
 import { compareDiscoveryMembers, TRACE_MEMBER_WINDOW } from '../utils/discoveryRankTrace'
 import { inject, injectable } from '../decorators/di'
 import { ContentRecommendationRepo, type ArticleRecommendationRow } from '../infra/repository/dbContentRecommendation'
@@ -65,7 +65,7 @@ function discoveryArticle(member: DiscoveryRow): DiscoveryArticlePreview {
   return {
     bookmark_uuid: member.uuid,
     ...headlineCopy(member),
-    title: decodeEntities(member.alias_title || member.title),
+    title: decodeEntities(headlineSource(member.alias_title, member.title)),
     site_name: member.site_name,
     url: member.target_url,
     added_at: new Date(addedAt(member)).toISOString(),

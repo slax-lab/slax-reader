@@ -126,3 +126,16 @@ synchronization disabled.
   configuration differed from CI. The initial GitHub API job passed its full
   generation, lint, type check and test steps. Check the current PR head
   separately for the final CI result.
+
+## Review of bd8a8500
+
+The first automated review's Important subscription finding is addressed by
+`6445cc8c`, including the REST data and integration checks above. All six CI
+gates and configuration checks passed on that revision. The review also
+identified three smaller issues. The fork attribution link now keeps the
+active language, Discover searches the original object for each displayed
+Collection, and whitespace-only aliases fall back to the bookmark title for
+both source comparison and publication. After these adjustments the API
+and Web type checks, 171 API tests, 97 affected Web tests and 12 local
+server-rendered variants passed. Rechecked link destinations, alias fallback,
+filtering and the authorization boundary in the three local review passes.

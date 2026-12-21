@@ -1,6 +1,6 @@
 import type { PublisherCopyRequest } from '@slax-reader/contracts/collections'
 import { isPublisherUser } from '@/utils/publishedTime'
-import { collectionCopy, headlineCopy, mergeCopy, type StoredCollectionCopy } from '@/utils/publisherCopy'
+import { collectionCopy, headlineCopy, headlineSource, mergeCopy, type StoredCollectionCopy } from '@/utils/publisherCopy'
 import type {
   ShareCollectionInfo as userShareCollectInfo,
   ShareCollectionItem as shareCollectionItem,
@@ -61,7 +61,7 @@ export class CollectionService {
       const item = await this.bookmarkRepo.getUserBookmarkByUId(id, owner)
       if (!item || item.deleted_at || !item.bookmark || (item.bookmark.private_user && item.bookmark.private_user !== owner)) throw BookmarkNotFoundError()
       // Compare the exact source in PowerSync and Reader. Only the translator receives decoded text.
-      const source = item.alias_title || item.bookmark.title
+      const source = headlineSource(item.alias_title, item.bookmark.title)
       const result = mergeCopy(source, item.title_translations, request)
       if (request.values) await this.bookmarkRepo.saveTitleTranslations(item.id, { source, values: result.values })
       return result

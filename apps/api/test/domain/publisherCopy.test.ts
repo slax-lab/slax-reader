@@ -10,6 +10,7 @@ describe('publisher copy', () => {
     const first = mergeCopy('A &amp; B', null, request)
     const title_translations = mergeCopy('A & B', first, { ...request, values: { en: 'A & B' } })
     expect(headlineCopy({ title: 'A & B', title_translations })).toEqual({ title_translations: { zh: '甲与乙', en: 'A & B' } })
+    expect(headlineCopy({ alias_title: '   ', title: 'A & B', title_translations })).toEqual({ title_translations: { zh: '甲与乙', en: 'A & B' } })
     expect(headlineCopy({ alias_title: 'Updated', title: 'A & B', title_translations })).toEqual({})
     expect(collectionCopy({ display_name: 'New', description: 'A & B', translations: { display_name: first, description: first } })).toEqual({
       translations: { description: request.values }

@@ -23,7 +23,7 @@ describe('Fork attribution', () => {
       }
     })
     // The shared test harness stubs NuxtLink with an anchor and forwards `to`.
-    expect(wrapper.find('a').attributes('to')).toBe('/b/source')
+    expect(wrapper.find('a').attributes('to')).toBe('/en/b/source')
     expect(wrapper.get('a').text()).toBe('Saved from Reader')
   })
   it('removes the link when access to the source is revoked', async () => {

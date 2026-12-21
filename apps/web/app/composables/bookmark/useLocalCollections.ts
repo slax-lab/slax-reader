@@ -196,7 +196,7 @@ function rowToItem(r: LocalCollectionBookmarkRow, locale: string): CollectionBoo
   return {
     id: r.id as unknown as number,
     title: r.m_title ?? '',
-    alias_title: localCopy(r.title_translations, r.alias_title || r.m_title, locale) ?? r.alias_title ?? '',
+    alias_title: localCopy(r.title_translations, r.alias_title?.trim() ? r.alias_title : r.m_title, locale) ?? r.alias_title ?? '',
     host_url: r.m_host_url ?? '',
     target_url: r.m_target_url ?? '',
     content_icon: r.m_content_icon ?? '',

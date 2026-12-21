@@ -216,6 +216,7 @@ const discovery = computed(() => {
     articles: data.value!.articles.map(localArticle),
     collections: data.value!.collections.map(item => ({
       ...item,
+      original: item,
       name: item.translations?.display_name?.[lang] || item.name,
       description: item.translations?.description?.[lang] || item.description,
       previews: item.previews.map(localArticle)
@@ -243,7 +244,7 @@ const dateline = computed(() => new Intl.DateTimeFormat(locale.value === 'zh' ? 
 const clientNow = ref(0)
 
 const query = useState('discovery-filter', () => '')
-const wall = computed(() => collections.value.filter((_, index) => matchesDiscoveryQuery(data.value!.collections[index]!, query.value)))
+const wall = computed(() => collections.value.filter(item => matchesDiscoveryQuery(item.original, query.value)))
 
 const byCode = computed(() => new Map(collections.value.map(collection => [collection.code, collection])))
 const collectionOf = (article: DiscoveryArticle) => byCode.value.get(article.collection_code)

@@ -10,9 +10,13 @@ function current(source: string, stored: unknown) {
   return copy && copy.source === source ? copy.values : undefined
 }
 
+export function headlineSource(alias: string | null | undefined, title: string) {
+  return alias?.trim() ? alias : title
+}
+
 export function headlineCopy(item: { alias_title?: string | null; title?: string | null; title_translations?: unknown }) {
   if (!item.title_translations) return {}
-  const title_translations = current(item.alias_title || item.title || '', item.title_translations)
+  const title_translations = current(headlineSource(item.alias_title, item.title || ''), item.title_translations)
   return title_translations ? { title_translations } : {}
 }
 
