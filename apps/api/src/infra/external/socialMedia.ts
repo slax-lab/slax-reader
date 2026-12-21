@@ -8,11 +8,125 @@ import { TikHubYoutubeCaptionTrack, TikHubYoutubeCaptionListData, TikHubYoutubeC
 import { YoutubeCue } from '@/utils/htmlBuilder'
 import { buildYoutubeCaptionDocument, captionBaseLanguage, captionKindFromTrack, toCompatCues, type YoutubeCaptionDocument } from '@/utils/youtubeCaption'
 import { FetchThreePartyError } from '@/const/err'
-import { TweetArticleAPIResponse, TweetArticleInfo, TweetInfo, TwitterAPIResponse, TwitterMentionsAPIResponse } from '@/const/twitterapi/struct'
+import { TweetArticleInfo, TweetInfo, TwitterMentionsAPIResponse } from '@/const/twitterapi/struct'
+import type { TikHubTweet, TikHubTweetArticle, TikHubTweetAuthor, TikHubTweetResponse } from '@/const/moreapi/twitter'
 import { fetchToutiaoArticle } from './toutiao'
 import { fetchZhihuByUrl } from './zhihu'
 
 type YoutubeCaptionData = Partial<TikHubYoutubeCaptionListData & TikHubYoutubeCaptionContentData> & { status?: string; job_id?: string }
+
+const tweetDate = (value: string | undefined): string => {
+  const date = value ? new Date(value) : null
+  return date && !Number.isNaN(date.getTime()) ? date.toISOString() : ''
+}
+
+const tweetAuthor = (author: TikHubTweetAuthor | undefined): TweetInfo['author'] => {
+  const userName = author?.screen_name || ''
+  const url = userName ? `https://x.com/${userName}` : ''
+  return {
+    id: author?.rest_id || '',
+    userName,
+    name: author?.name || userName,
+    profilePicture: author?.image || author?.avatar || '',
+    url,
+    twitterUrl: url,
+    description: '',
+    location: '',
+    createdAt: '',
+    followers: author?.sub_count ?? 0,
+    following: 0
+  } as TweetInfo['author']
+}
+
+const statusUrl = (userName: string, id: string) => `https://x.com/${userName || 'i'}/status/${id}`
+
+// TikHub splits photos and videos; videos keep only MP4 variants, highest bitrate last as buildTweet expects.
+const tweetMedia = (tweet: TikHubTweet) => {
+  const indices = tweet.entities?.media?.[0]?.indices ?? []
+  const photos = (tweet.media?.photo ?? []).filter(photo => photo.media_url_https).map(photo => ({ type: 'photo', media_url_https: photo.media_url_https!, indices }))
+  const videos = (tweet.media?.video ?? []).flatMap(video => {
+    const variants = (video.variants ?? []).filter(variant => variant.content_type === 'video/mp4' && variant.url).sort((a, b) => (a.bitrate ?? 0) - (b.bitrate ?? 0))
+    return variants.length
+      ? [{ type: 'video', media_url_https: video.media_url_https ?? '', indices, video_info: { variants: variants.map(variant => ({ url: variant.url! })) } }]
+      : []
+  })
+  return [...photos, ...videos]
+}
+
+export function tikHubTweetInfo(tweet: TikHubTweet): TweetInfo | null {
+  if (!tweet.id) return null
+  const author = tweetAuthor(tweet.author)
+  const url = statusUrl(author.userName, tweet.id)
+  const media = tweetMedia(tweet)
+  const quoted = tweet.quoted?.tweet_id ? tweet.quoted : null
+  const quotedAuthor = quoted ? tweetAuthor(quoted.author) : null
+  return {
+    type: 'tweet',
+    id: tweet.id,
+    url,
+    twitterUrl: url,
+    text: tweet.text ?? '',
+    source: '',
+    retweetCount: tweet.retweets ?? 0,
+    replyCount: tweet.replies ?? 0,
+    likeCount: tweet.likes ?? 0,
+    quoteCount: tweet.quotes ?? 0,
+    viewCount: Number(tweet.views) || 0,
+    bookmarkCount: tweet.bookmarks ?? 0,
+    createdAt: tweetDate(tweet.created_at),
+    lang: tweet.lang ?? '',
+    isReply: Boolean(tweet.in_reply_to_status_id_str),
+    inReplyToId: tweet.in_reply_to_status_id_str ?? '',
+    conversationId: tweet.conversation_id ?? '',
+    inReplyToUserId: tweet.in_reply_to_user_id_str ?? '',
+    inReplyToUsername: tweet.in_reply_to_screen_name ?? '',
+    isPinned: false,
+    author,
+    extendedEntities: media.length ? { media } : undefined,
+    card: {},
+    place: {},
+    entities: {
+      urls: (tweet.entities?.urls ?? [])
+        .filter(entity => entity.url)
+        .map(entity => ({ url: entity.url!, expanded_url: entity.expanded_url ?? '', display_url: entity.display_url ?? '', indices: entity.indices ?? [] }))
+    },
+    isRetweet: false,
+    isQuote: Boolean(quoted),
+    isConversationControlled: false,
+    quoted_tweet:
+      quoted && quotedAuthor
+        ? ({
+            id: quoted.tweet_id,
+            url: statusUrl(quotedAuthor.userName, quoted.tweet_id!),
+            text: quoted.text ?? '',
+            createdAt: tweetDate(quoted.created_at),
+            author: quotedAuthor
+          } as TweetInfo)
+        : null,
+    retweeted_tweet: null
+  } as TweetInfo
+}
+
+export function tikHubTweetArticle(tweet: TikHubTweet, article: TikHubTweetArticle): TweetArticleInfo {
+  return {
+    id: tweet.id ?? '',
+    author: tweetAuthor(tweet.author),
+    replyCount: tweet.replies ?? 0,
+    likeCount: tweet.likes ?? 0,
+    quoteCount: tweet.quotes ?? 0,
+    viewCount: Number(tweet.views) || 0,
+    createdAt: tweetDate(tweet.created_at),
+    title: article.title ?? '',
+    preview_text: article.preview_text ?? '',
+    cover_media_img_url: typeof article.cover_media === 'string' ? article.cover_media : '',
+    // Image positions in full_text are blank lines; only text paragraphs remain.
+    contents: (article.full_text ?? '')
+      .split(/\n+/)
+      .map(line => line.trim())
+      .filter(Boolean)
+      .map(text => ({ type: 'unstyled' as const, text }))
+  }
+}
 
 function youtubeCaptionLanguage(code: unknown): string {
   return typeof code === 'string' ? captionBaseLanguage(code).split('-')[0] : ''
@@ -427,62 +541,33 @@ export class SocialMediaApi {
     return content
   }
 
-  /**
-   * 获取Twitter帖子详情
-   */
-  public static async fetchTwitter(env: Env, tweetIds: string[]): Promise<TweetInfo[]> {
-    const url = new URL('https://api.twitterapi.io/twitter/tweets')
-    url.searchParams.append('tweet_ids', tweetIds.join(','))
-
-    const resp = (await fetch(url.toString(), {
-      method: 'GET',
-      headers: {
-        'Content-Type': 'application/json',
-        'X-API-Key': env.APIFY_API_TOKEN
-      }
-    })) as Response
-
-    if (!resp.ok) {
-      console.error(`fetch ${url} failed, response is not ok: ${await resp.text()}`)
+  private static async fetchTikHubTweet(env: Env, tweetId: string): Promise<TikHubTweet | null> {
+    const respData = await SocialMediaApi.fetchTikHub<TikHubTweetResponse>(env, '/api/v1/twitter/web/fetch_tweet_detail', { searchParams: { tweet_id: tweetId } })
+    if (respData.code !== 200) {
+      console.error(`fetch tikhub tweet failed, response code: ${respData.code}, message: ${respData.message}`)
       throw FetchThreePartyError()
     }
-
-    const data = await resp.json<TwitterAPIResponse>()
-    if (data.status !== 'success') {
-      console.error(`fetch ${url} failed, response is not ok: ${data.msg}`)
-      throw FetchThreePartyError()
-    }
-
-    return data.tweets
+    return respData.data ?? null
   }
 
   /**
-   * 获取Twitter文章详情
+   * 获取Twitter帖子详情（TikHub）。拿不到推文的 ID 不出现在结果里
+   */
+  public static async fetchTwitter(env: Env, tweetIds: string[]): Promise<TweetInfo[]> {
+    const tweets = await Promise.all(tweetIds.map(id => SocialMediaApi.fetchTikHubTweet(env, id)))
+    return tweets.flatMap(tweet => {
+      const info = tweet && tikHubTweetInfo(tweet)
+      return info ? [info] : []
+    })
+  }
+
+  /**
+   * 获取Twitter文章详情：TikHub 推文详情里的 article，正文是纯文本、不含内嵌图片
    */
   public static async fetchTwitterArticle(env: Env, tweetId: string): Promise<TweetArticleInfo> {
-    const url = new URL('https://api.twitterapi.io/twitter/article')
-    url.searchParams.append('tweet_id', tweetId)
-
-    const resp = (await fetch(url.toString(), {
-      method: 'GET',
-      headers: {
-        'Content-Type': 'application/json',
-        'X-API-Key': env.APIFY_API_TOKEN
-      }
-    })) as Response
-
-    if (!resp.ok) {
-      console.error(`fetch ${url} failed, response is not ok: ${await resp.text()}`)
-      throw FetchThreePartyError()
-    }
-
-    const data = await resp.json<TweetArticleAPIResponse>()
-    if (data.status !== 'success') {
-      console.error(`fetch ${url} failed, response is not ok: ${data.msg}`)
-      throw FetchThreePartyError()
-    }
-
-    return data.article
+    const tweet = await SocialMediaApi.fetchTikHubTweet(env, tweetId)
+    if (!tweet?.article) throw FetchThreePartyError('Twitter article unavailable')
+    return tikHubTweetArticle(tweet, tweet.article)
   }
 
   /**

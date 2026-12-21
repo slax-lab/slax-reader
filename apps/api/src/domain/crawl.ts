@@ -46,7 +46,7 @@ import { ContextManager } from '@/utils/context'
 import type { CrawlWorkflowParams } from '@/entry/core/workflows/crawlWorkflow'
 import type { ImportParseWorkflowParams } from '@/entry/core/workflows/importParseWorkflow'
 import { hasArticleMedia, MIN_FRAME_PROSE, prepareArticleFrame } from '@/utils/parserUtils/processArticleFrame'
-import { prepareFxArticle } from '@/utils/parserUtils/processTwitterArticle'
+import { prepareFxArticle, tweetFromFxEmbed } from '@/utils/parserUtils/processTwitterArticle'
 import { Preparse } from '@/utils/parserUtils/type'
 import { LogsService } from './logs'
 import { SlaxAlertBotClient } from '@/infra/external/slaxAlertBot'
@@ -424,6 +424,32 @@ export class CrawlService {
     })
   }
 
+  // An FxEmbed document as article content; `untitled` marks a provider preview whose article title is unknown.
+  private static fxEmbedArticle(document: Document, sourceUrl: string): { article: Extract<TwitterFetched, { kind: 'article' }>; untitled: boolean } | null {
+    const prepared = prepareFxArticle(document)
+    if (!prepared.usable) return null
+    const embedded = { kind: 'article' as const, sourceUrl, viaFxEmbedHtml: document.toString(), fallbackTweetInfo: null }
+    if (!prepared.preview) return { article: embedded, untitled: false }
+    if (prepared.title) return { article: { ...embedded, embedArticleTitle: prepared.title }, untitled: false }
+    return { article: { ...embedded, embedArticleTitle: 'X Article' }, untitled: true }
+  }
+
+  // The single FxEmbed attempt after the status lookup failed. Ordinary posts render as an untitled provider
+  // preview, so only a titled article body is kept as an article; otherwise the embed metadata becomes the tweet.
+  private async fetchTwitterFromEmbed(ctx: ContextManager, url: string): Promise<TwitterFetched | null> {
+    let document: Document
+    try {
+      document = (await this.fetchWithFxEmbed(ctx, url)).document
+    } catch {
+      return null
+    }
+    const embed = CrawlService.fxEmbedArticle(document, url)
+    if (embed && !embed.untitled) return embed.article
+    const tweetInfo = tweetFromFxEmbed(document, url)
+    if (tweetInfo) return { kind: 'tweet', tweetInfo, quoteTweetHtml: '' }
+    return embed?.article ?? null
+  }
+
   private async fetchTwitterArticleFromProviders(
     ctx: ContextManager,
     sourceUrl: string,
@@ -433,15 +459,10 @@ export class CrawlService {
     let untitledEmbed: Extract<TwitterFetched, { kind: 'article' }> | null = null
     try {
       const { document } = await this.fetchWithFxEmbed(ctx, fetchUrl)
-      const prepared = prepareFxArticle(document)
-      if (prepared.usable) {
-        const embedded = { kind: 'article' as const, sourceUrl, viaFxEmbedHtml: document.toString(), fallbackTweetInfo: null }
-        if (!prepared.preview) return embedded
-        if (prepared.title) return { ...embedded, embedArticleTitle: prepared.title }
-        untitledEmbed = { ...embedded, embedArticleTitle: 'X Article' }
-      } else {
-        console.log(`fxembed returned no usable article body for ${sourceUrl}`)
-      }
+      const embed = CrawlService.fxEmbedArticle(document, sourceUrl)
+      if (embed && !embed.untitled) return embed.article
+      if (embed) untitledEmbed = embed.article
+      else console.log(`fxembed returned no usable article body for ${sourceUrl}`)
     } catch (fxErr) {
       console.log(`fxembed article capture failed for ${sourceUrl}: ${fxErr}`)
     }
@@ -1095,10 +1116,9 @@ export class CrawlService {
       tweetId = fetched.tweetId
       tweetInfo = fetched.tweetInfo
     } catch (error) {
-      const emptyTweet = error instanceof MultiLangError && error.name === ErrorName.FETCH_THREE_PRATRY_ERROR && error.message.endsWith('Failed to fetch tweet')
-      if (!emptyTweet) throw error
-      const article = await this.fetchTwitterArticleFromProviders(ctx, url, CrawlService.extractTweetId(url))
-      if (article) return article
+      // Any failed lookup, including a missing tweet, gets one FxEmbed attempt without repeating the status provider.
+      const fallback = await this.fetchTwitterFromEmbed(ctx, url)
+      if (fallback) return fallback
       throw error
     }
 
@@ -1157,6 +1177,9 @@ export class CrawlService {
     const cleanText = tweetInfo.text.replaceAll('\n', ' ')
     const title = `Tweet: ${cleanText.substring(0, 30)}`
     const byline = tweetInfo.author.name
+    // An FxEmbed fallback tweet has no creation time.
+    const createdAt = new Date(tweetInfo.createdAt)
+    const publishedAt = Number.isNaN(createdAt.getTime()) ? undefined : createdAt
     const content = await this.snapshots.capture(
       bookmarkId,
       userBookmarkUuid,
@@ -1166,7 +1189,7 @@ export class CrawlService {
         description: cleanText.substring(0, 30),
         byline,
         site_name: 'Twitter',
-        published_at: new Date(tweetInfo.createdAt)
+        published_at: publishedAt
       },
       null,
       ctx.get('snapshotCaptureRevision')
@@ -1179,7 +1202,7 @@ export class CrawlService {
       excerpt: cleanText.substring(0, 20),
       byline,
       siteName: 'Twitter',
-      publishedTime: new Date(tweetInfo.createdAt),
+      publishedTime: publishedAt,
       contentKey,
       publishedRevision: content.publishedRevision
     }
