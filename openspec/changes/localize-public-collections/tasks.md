@@ -16,7 +16,7 @@
 
 - [x] 3.1 Add scoped language routes, preference resolution and public access matching. Test explicit versus automatic language, anonymous and signed-in visits, exit to private pages, agreement routes, legacy redirects and external shortcuts.
 - [x] 3.2 Add accessible Discover and Collection controls and localized display fields. Test keyboard switching, bilingual filtering, missing fields, drawer, lead and strip cards, subscription feed and reader title on narrow and wide layouts.
-- [x] 3.3 Propagate language across links, share, pagination, return paths and available translation controls. Test Back, scroll, selection anchors, payment return, subscription, login and event attribution without changing body permissions.
+- [x] 3.3 Propagate the public language across links, sharing, pagination and return paths. Test Back, scroll, selection anchors, payment return, subscription, login and event attribution. Preserve existing body translation behavior and permissions.
 - [x] 3.4 Update SSR, metadata, sitemap and both sides of cache handling. Extend discoveryCache and shareCacheIsolation tests for explicit and automatic routes, theme, credentials, stale titles, revocation and offline reopening.
 
 ## 4. Integration and review

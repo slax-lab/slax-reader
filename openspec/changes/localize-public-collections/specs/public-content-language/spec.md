@@ -36,7 +36,8 @@ Authorized readers SHALL see available translations with per-field fallback to t
 #### Scenario: Article and subscriber continuity
 - **WHEN** a subscriber opens a localized title and subsequently changes language
 - **THEN** the same publication and annotations remain accessible under the same permissions, including existing offline reopen and revocation behavior
-- **AND** the selected language is the initial target where body translation is already available, without starting translation or overriding an explicit reader selection
+- **AND** Reader displays the published title, Collection name and description in the selected language wherever each field appears, falling back to the original for each missing translation
+- **AND** choosing a public language neither requests new translations nor changes the translation target or reading mode for article bodies or podcast transcripts
 
 ### Requirement: Localized publication and isolation
 
