@@ -91,6 +91,7 @@
               ref="chatbot"
               :share-code="shareCode"
               :is-appeared="activePanel === 'chat'"
+              :text-size="appearanceAvailable ? appearance.size : 'standard'"
               @dismiss="activePanel = null"
               @find-quote="findQuote"
             />

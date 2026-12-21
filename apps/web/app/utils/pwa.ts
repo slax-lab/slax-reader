@@ -16,3 +16,11 @@ export const pwaOpen = (options: { url: string; target?: string }) => {
     window.open(options.url, options.target || '_blank')
   }
 }
+
+/** New-tab links stay in the installed PWA window, matching pwaOpen; modified clicks keep native link behavior. */
+export const keepInstalledPwaInPlace = (event: MouseEvent, url: string | undefined) => {
+  if (!url || event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
+  if (!pwaRuntime.getInstalled()) return
+  event.preventDefault()
+  navigateTo(url, { external: true })
+}

@@ -14,9 +14,13 @@ interface HighlightProjection {
   marks: WeakMap<Element, string>
 }
 
+export function translationAnnotationBlocks(root: HTMLElement): Element[] {
+  return [...snapshotTranslationTargets(root), ...root.querySelectorAll('pre')]
+}
+
 function groupBlocks(root: HTMLElement, textOf: (block: Element) => string | null | undefined) {
   const groups = new Map<string, Element[]>()
-  for (const block of snapshotTranslationTargets(root)) {
+  for (const block of translationAnnotationBlocks(root)) {
     const text = textOf(block)
     if (!text) continue
     const key = `${block.localName}:${text}`

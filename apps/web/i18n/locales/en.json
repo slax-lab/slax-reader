@@ -441,6 +441,12 @@
     "snapshot_article_source": {
       "label": "Source:"
     },
+    "snapshot_article_info": {
+      "button": "Article info and contents",
+      "current": "Current: {section}",
+      "progress": "{percent}% read",
+      "contents": "Contents"
+    },
     "chat_tips_message": {
       "generate_question_title": "You might want to ask..."
     },
@@ -717,7 +723,15 @@
       "copied": "Copied",
       "empty_desc": "Or select text to ask about a specific part",
       "empty_title": "Ask AI anything about this article",
+      "expand_block": "Expand",
+      "expand_code": "Expand code block",
+      "expand_table": "Expand table",
       "scroll_to_bottom": "Jump to latest"
+    },
+    "chat_block_overlay": {
+      "close": "Close",
+      "code": "Code",
+      "table": "Table"
     },
     "snapshot_comment": {
       "empty_desc": "No comments yet.\nSelect text in this article to leave one."

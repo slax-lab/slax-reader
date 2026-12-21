@@ -85,3 +85,9 @@
 - [x] Align with the current Web reader line-break rules and reuse disclosure and iframe processors.
 - [x] Map source selections in mixed text and image paragraphs and preserve reading progress across media.
 - [x] Run API and Web regressions and record the running acceptance preview.
+
+## 14. Bilingual navigation and code annotations
+
+- [x] Align with dev's shared page progress and make the article info card follow the visible reader.
+- [x] Retain source code-block annotations and preserve the position within a tall image across mode or language changes.
+- [x] Run the API and Web regressions and record the local acceptance preview.

@@ -12,7 +12,7 @@ import { IFrameProcessor } from './processors/iframe.processor'
 import { ImageProcessor } from './processors/image.processor'
 import { observeTableLayout } from './processors/table-layout.processor'
 import { ArticleStyle } from './processors/types'
-import { projectTranslationHighlights, translationHighlightNodes } from './Selection/translationHighlights'
+import { projectTranslationHighlights, translationAnnotationBlocks, translationHighlightNodes } from './Selection/translationHighlights'
 import {
   type BookmarkTranslationUnit,
   parseSnapshotTranslation,
@@ -103,6 +103,7 @@ watch([body, () => props.html], ([root, html]) => {
   }
   const occurrences = new Map<string, number>()
   const nodes = snapshotTranslationTargets<Element>(prose)
+  for (const block of prose.querySelectorAll('pre')) sourceText.set(block, block.textContent ?? '')
   const extracted = nodes.map(node => {
     sourceText.set(node, node.textContent ?? '')
     return snapshotTranslationSource(node)
@@ -223,7 +224,7 @@ function revealMark(id: string) {
 function resolveSourceRange(range: Range) {
   const original = props.originalProse
   if (!original || !body.value) return
-  const blocks = snapshotTranslationTargets(body.value)
+  const blocks = translationAnnotationBlocks(body.value)
   const block = blocks.find(node => node.contains(range.commonAncestorContainer))
   if (!block) return
   const row = block.querySelector(':scope > .translation-source') ?? block
@@ -231,7 +232,7 @@ function resolveSourceRange(range: Range) {
   const text = sourceText.get(block)
   if (row.textContent !== text) return
   const sameText = (node: Element, value: string | null | undefined) => node.localName === block.localName && value === text
-  const sourceMatches = snapshotTranslationTargets(original).filter(node => sameText(node, node.textContent))
+  const sourceMatches = translationAnnotationBlocks(original).filter(node => sameText(node, node.textContent))
   const targetMatches = blocks.filter(node => sameText(node, sourceText.get(node)))
   const source = sourceMatches[targetMatches.indexOf(block)]
   if (!source || sourceMatches.length !== targetMatches.length) return

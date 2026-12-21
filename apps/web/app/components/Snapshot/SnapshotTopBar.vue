@@ -5,6 +5,9 @@
         <slot name="left" />
         <slot name="theme-switcher" />
       </div>
+      <div v-if="$slots.center" class="topbar-center">
+        <slot name="center" />
+      </div>
       <div class="topbar-right">
         <slot name="right" />
       </div>
@@ -33,6 +36,14 @@
 
 .topbar-left {
   --style: flex items-center gap-12px;
+}
+
+.topbar-center {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  justify-content: center;
+  padding: 0 16px;
 }
 
 .topbar-right {

@@ -89,6 +89,21 @@ The browser SHALL keep source annotations independent of translated display node
 - **THEN** source whitespace and authored line breaks SHALL follow the Web reader line-break rules
 - **AND** source disclosure blocks and iframe widths SHALL follow the existing original reader behavior
 
+#### Scenario: Follow the article table of contents in bilingual mode
+
+- **WHEN** the reader opens the article info card or chooses a section in bilingual mode
+- **THEN** the card SHALL use original heading labels and use the visible heading positions for the current section and jumps
+
+#### Scenario: Annotate a preformatted source code block
+
+- **WHEN** the reader selects code in a preformatted source block or opens an existing mark on that block in bilingual mode
+- **THEN** the reader SHALL preserve the original mark and comment actions, code layout, and jumps to the visible source mark
+
+#### Scenario: Change translation with only a tall source image in view
+
+- **WHEN** the reader changes the translation language or toggles translation while a matching top-level image fills the reading area
+- **THEN** the reader SHALL preserve the relative position inside that image across the layout change
+
 #### Scenario: Copy or quote the visible selection
 
 - **WHEN** a selection contains translated text or both source and translated text

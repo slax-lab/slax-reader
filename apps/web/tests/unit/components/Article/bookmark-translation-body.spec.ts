@@ -75,6 +75,35 @@ it('maps the exact source occurrence even when an inline image prevents translat
   }
 })
 
+it('maps and reveals annotations spanning lines inside preformatted source code', async () => {
+  const snippet = '  const x = 1\n  run(x)'
+  const html = `<p>Eligible prose.</p><pre><code>${snippet}</code></pre>`
+  const originalProse = document.createElement('div')
+  originalProse.innerHTML = html.replace(snippet, `<slax-mark data-uuid="code-block-note" class="slax-mk-comment">${snippet}</slax-mark>`)
+  const article = mount(BookmarkTranslationBody, {
+    props: {
+      html, originalProse, highlightLabel: 'Open highlight discussion',
+      visible: true, targetUrl: 'https://example.test/article', language: 'zh-Hans', units: new Map()
+    }
+  })
+  try {
+    await nextTick()
+    const mark = article.get('pre [data-translation-mark="code-block-note"]')
+    expect(article.get('pre code').element.textContent).toBe(snippet)
+    expect(article.find('pre .translation-output').exists()).toBe(false)
+    const range = document.createRange()
+    range.selectNodeContents(mark.element)
+    expect(article.vm.resolveSourceRange(range)?.toString()).toBe(snippet)
+    await mark.trigger('click')
+    expect(article.emitted('openMark')).toEqual([['code-block-note']])
+    const scroll = vi.spyOn(mark.element, 'scrollIntoView')
+    expect(article.vm.revealMark('code-block-note')).toBe(true)
+    expect(scroll).toHaveBeenCalled()
+  } finally {
+    article.unmount()
+  }
+})
+
 it('uses reader sizing for small images when displaying and reopening the bilingual body', async () => {
   const article = mount(BookmarkTranslationBody, {
     props: {

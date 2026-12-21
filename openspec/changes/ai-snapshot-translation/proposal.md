@@ -69,3 +69,5 @@ The requester then reported that existing image comment marks disappeared on ent
 The requester approved fixing residual inline-code comment marks, explaining when a snapshot has no eligible paragraphs, and logging cache capacity and write errors while keeping generated translations readable.
 
 The requester approved the follow-up to align with the current Web reader line-break rules, restore source annotations on mixed text and image paragraphs, preserve reading position around media, and match the original treatment of disclosure blocks and embedded frames. They requested API and Web regression runs, updated evidence, and a local acceptance preview before updating PR #838.
+
+The requester approved aligning with the latest Web reader changes and fixing the bilingual table of contents, source code-block annotations, and viewport position when switching translation around tall images. Translation cache behavior stays outside this follow-up. The requester asked for API and Web regression runs and a local acceptance preview before updating PR #838.

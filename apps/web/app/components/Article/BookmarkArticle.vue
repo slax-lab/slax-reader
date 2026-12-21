@@ -287,7 +287,7 @@ const findQuote = (quote: QuoteData) => (props.detail.pdf ? pdfSelection.value?.
 const translationBody = ref<InstanceType<typeof BookmarkTranslationBody>>()
 
 function translationReadingBlocks(translated = translationVisible.value) {
-  const current = translated ? translationDetail.value : articleProse.value
+  const current = outlineProse(translated)
   if (!current) return []
   const occurrences = new Map<string, number>()
   return snapshotTranslationTargets(current).flatMap((node, index) => {
@@ -301,15 +301,31 @@ function translationReadingBlocks(translated = translationVisible.value) {
   })
 }
 
+function isAtReadingPosition(node: Element, boundary: number) {
+  const { top, bottom, height } = node.getBoundingClientRect()
+  return bottom > boundary && top < window.innerHeight && height > 0
+}
+
+function topLevelViewportAnchor(prose: HTMLElement, boundary: number) {
+  const children = Array.from(prose.children)
+  const index = children.findIndex(node => isAtReadingPosition(node, boundary))
+  if (index < 0) return null
+  const { top, height } = children[index]!.getBoundingClientRect()
+  const offset = top - boundary
+  return { index, offset, progress: Math.max(0, -offset / height), tags: children.map(node => node.localName) }
+}
+
+function matchingTopLevelBlock(prose: HTMLElement, { index, tags }: { index: number; tags: string[] }) {
+  const children = Array.from(prose.children)
+  if (children.length !== tags.length || children.some((node, i) => node.localName !== tags[i])) return
+  return children[index]
+}
+
 function translatedReadingPosition(boundary: number, bodyVersion: string): Omit<ReadingAnchor, 'percent'> | null {
   const original = articleProse.value
-  const translated = translationDetail.value?.querySelector<HTMLElement>(':scope > .html-text')
+  const translated = outlineProse(true)
   if (!translationVisible.value || !original || !translated) return null
 
-  const isAtReadingPosition = (node: Element) => {
-    const { top, bottom, height } = node.getBoundingClientRect()
-    return bottom > boundary && top < window.innerHeight && height > 0
-  }
   const sourceChildren = Array.from(original.children)
   const derivedBlocks = translationReadingBlocks()
   const sourceBlocks = translationReadingBlocks(false)
@@ -318,7 +334,7 @@ function translatedReadingPosition(boundary: number, bodyVersion: string): Omit<
     return Math.min(1, Math.max(0, (boundary - top) / height))
   }
   for (const current of derivedBlocks) {
-    if (!isAtReadingPosition(current.node)) continue
+    if (!isAtReadingPosition(current.node, boundary)) continue
     const matches = sourceBlocks.filter(block => block.key === current.key)
     if (matches.length !== derivedBlocks.filter(block => block.key === current.key).length) continue
     const source = matches[current.occurrence]
@@ -334,15 +350,12 @@ function translatedReadingPosition(boundary: number, bodyVersion: string): Omit<
     }
   }
 
-  const bilingualChildren = Array.from(translated.children)
-  if (bilingualChildren.length !== sourceChildren.length || bilingualChildren.some((node, index) => node.localName !== sourceChildren[index]?.localName)) return null
-  const index = bilingualChildren.findIndex(isAtReadingPosition)
-  return index < 0 ? null : { index, ratio: ratioAtBoundary(bilingualChildren[index]!) }
+  const fallback = topLevelViewportAnchor(translated, boundary)
+  return fallback && matchingTopLevelBlock(original, fallback) ? { index: fallback.index, ratio: fallback.progress } : null
 }
 
-function outlineProse() {
-  if (!translationVisible.value) return articleProse.value
-  if (translationMode.value === 'bilingual') return translationDetail.value?.querySelector<HTMLElement>(':scope > .html-text') ?? undefined
+function outlineProse(translated = translationVisible.value) {
+  return translated ? translationDetail.value?.querySelector<HTMLElement>(':scope > .html-text') ?? undefined : articleProse.value
 }
 
 const translationBoundary = () => Math.max(0, document.querySelector('.snapshot-topbar')?.getBoundingClientRect().bottom ?? 0)
@@ -355,14 +368,19 @@ const translationAnchor = () => {
     const offset = top - boundary
     return { key, occurrence, offset, progress: Math.max(0, -offset / height) }
   }
-  return null
+  const prose = outlineProse()
+  return prose ? topLevelViewportAnchor(prose, boundary) : null
 }
 
 const restoreTranslationAnchor = (anchor: ReturnType<typeof translationAnchor>) => {
   if (!anchor) return
-  const target = translationReadingBlocks().find(block => block.key === anchor.key && block.occurrence === anchor.occurrence)
+  const prose = outlineProse()
+  if (!prose) return
+  const target = 'key' in anchor
+    ? translationReadingBlocks().find(block => block.key === anchor.key && block.occurrence === anchor.occurrence)?.node
+    : matchingTopLevelBlock(prose, anchor)
   if (!target) return
-  const { top, height } = target.node.getBoundingClientRect()
+  const { top, height } = target.getBoundingClientRect()
   const offset = anchor.offset < 0 ? -height * anchor.progress : anchor.offset
   window.scrollBy({ top: top - translationBoundary() - offset, behavior: 'instant' })
 }

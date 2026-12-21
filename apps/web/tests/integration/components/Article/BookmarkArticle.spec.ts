@@ -394,6 +394,39 @@ describe('Article/BookmarkArticle', () => {
     }
   })
 
+  it('restores the relative position in a tall figure after switching back to the original', async () => {
+    const wrapper = mountWithApp(BookmarkArticle, {
+      props: {
+        detail: buildDetail({ content: '<p>Before image</p><figure><img src="/tall.jpg"></figure><p>After image</p>' }),
+        translationMode: 'bilingual',
+        translationLanguage: 'zh-Hans',
+        translationUnits: new Map()
+      },
+      global: { stubs }
+    })
+    const viewport = vi.spyOn(window, 'innerHeight', 'get').mockReturnValue(600)
+    const scroll = vi.spyOn(window, 'scrollBy').mockImplementation(() => {})
+    try {
+      await flushPromises()
+      const [before, figure, after] = Array.from(wrapper.get('.bookmark-translation-body').element.children)
+      const rect = (top: number, bottom: number) => ({ top, bottom, height: bottom - top }) as DOMRect
+      vi.spyOn(before!, 'getBoundingClientRect').mockReturnValue(rect(-400, -320))
+      vi.spyOn(figure!, 'getBoundingClientRect').mockReturnValue(rect(-200, 800))
+      vi.spyOn(after!, 'getBoundingClientRect').mockReturnValue(rect(820, 860))
+      const anchor = wrapper.vm.translationAnchor()
+      expect(anchor).toMatchObject({ index: 1, progress: 0.2 })
+      await wrapper.setProps({ translationMode: 'original' })
+      vi.spyOn(wrapper.get('.html-text:not(.bookmark-translation-body) figure').element, 'getBoundingClientRect')
+        .mockReturnValue(rect(-380, 620))
+      wrapper.vm.restoreTranslationAnchor(anchor)
+      expect(scroll).toHaveBeenLastCalledWith({ top: -180, behavior: 'instant' })
+    } finally {
+      wrapper.unmount()
+      scroll.mockRestore()
+      viewport.mockRestore()
+    }
+  })
+
   describe('交互', () => {
     it('websiteClick：article-url 已移至 SnapshotArticleSource，BookmarkArticle 内不含 .article-url 按钮', async () => {
       const wrapper = mountWithApp(BookmarkArticle, { props: { detail: buildDetail() }, global: { stubs } })
