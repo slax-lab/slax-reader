@@ -9,6 +9,10 @@ on:
         description: Open or update the slax-home pull request
         type: boolean
         default: false
+      app_store:
+        description: Prepare the App Store version for the Mobile build on main (retry after TestFlight processing)
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -57,7 +61,7 @@ jobs:
           SLAX_HOME_REVIEWERS: ${{ vars.SLAX_HOME_REVIEWERS }}
 
   app-store:
-    if: github.repository == 'slax-lab/slax-reader' && github.event_name == 'push'
+    if: github.repository == 'slax-lab/slax-reader' && (github.event_name == 'push' || inputs.app_store)
     runs-on: ubuntu-latest
     timeout-minutes: 30
     permissions:
@@ -77,9 +81,10 @@ jobs:
           node-version: 22.22.2
       - name: Check for a new Mobile build on main
         id: release
-        run: node tooling/release-notes.mjs app-release --before "$BEFORE"
+        run: node tooling/release-notes.mjs app-release --before "$BEFORE" ${FORCE:+--force}
         env:
           BEFORE: ${{ github.event.before }}
+          FORCE: ${{ inputs.app_store && 'yes' || '' }}
       - if: steps.release.outputs.changed == 'true'
         uses: pnpm/action-setup@v4
       - if: steps.release.outputs.changed == 'true'

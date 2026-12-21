@@ -170,6 +170,11 @@ test('an App platform file with only a fix item is not published', () => {
   assert.deepEqual([...new Set(files.map((f) => f.path.split('/').pop()))], ['2026-12-17-app-v1.0.39-ios.md'])
 })
 
+test('a section with a named fix is published', () => {
+  const selection = { site: { sections: { Web: [{ ...item('修复了部分文章无法打开的问题。'), type: 'fix' }] } } }
+  assert.equal(siteFiles(selection, translationFor(selection), { date: '2026-12-17', appVersion: '1.0.39', extensionVersion: '1.17.9' }).length, LOCALES.length)
+})
+
 test('web borrows the extension version when there is no App section', () => {
   const selection = { site: { sections: { Web: [item('新增「发现」页面。')] } } }
   const files = siteFiles(selection, translationFor(selection), { date: '2026-12-17', appVersion: '1.0.39', extensionVersion: '1.17.9' })

@@ -226,8 +226,9 @@ export function overLimit(selection, translation, platform) {
   return LOCALES.filter((l) => [...appText(selection, translation, l, platform)].length > STORE_LIMITS[platform])
 }
 
-// A site section with nothing but the generic fix line is not worth a changelog entry.
-export const worthPublishing = (list) => (list ?? []).some((it) => it.type !== 'fix')
+// A site section with nothing but the generic fix line is not worth a changelog entry; a named fix is.
+export const GENERIC_FIX = '修复了一些已知问题。'
+export const worthPublishing = (list) => (list ?? []).some((it) => it.type !== 'fix' || it['zh-Hans'] !== GENERIC_FIX)
 
 export function siteFiles(selection, translation, { date, appVersion, extensionVersion }) {
   const sections = Object.fromEntries(Object.entries(selection.site?.sections ?? {}).filter(([, list]) => worthPublishing(list)))

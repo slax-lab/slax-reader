@@ -13,7 +13,7 @@
 | --- | --- | --- |
 | Push to `main` (production promotion or hotfix), or manual run (site only) | `release-notes.yml`, `site` job | slax-home changelog files for 11 locales as an artifact; with `SLAX_HOME_TOKEN`, a commit on the single open slax-home pull request (branch `bot/reader-changelog`), created when none is open |
 | Mobile build-number bump on `dev` | `mobile-eas-build.yml`, `notes` job | iOS and Android App texts; the iOS Simplified Chinese text becomes the TestFlight "What to Test"; Google Play texts appear in the job summary and artifact |
-| Push to `main` that changes the Mobile build number | `release-notes.yml`, `app-store` job | If the build is valid in TestFlight and newer than the live build: App notes for that build, the App Store version created or updated with `eas metadata:pull` / `eas metadata:push` and its release notes filled in every existing localization, and the build attached with the App Store Connect key stored in EAS. Never submitted for review; the Google Play text is in the artifact |
+| Push to `main` that changes the Mobile build number, or manual run with `app_store` (for example after TestFlight processing finished late) | `release-notes.yml`, `app-store` job | If the build is valid in TestFlight and newer than the live build: App notes for that build, the App Store version created or updated with `eas metadata:pull` / `eas metadata:push` and its release notes filled in every existing localization, and the build attached with the App Store Connect key stored in EAS. Never submitted for review; the Google Play text is in the artifact |
 
 Ranges are computed by `tooling/release-notes.mjs`, not by the model:
 

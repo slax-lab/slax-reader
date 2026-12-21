@@ -77,7 +77,7 @@ Each app item SHALL carry the platforms it applies to. A feature item from share
 
 ### Requirement: Main prepares the App Store version without submitting it
 
-When a push to `main` changes the Mobile build number to a build that is newer than the live App Store build and valid in TestFlight, the workflow SHALL generate the App notes for that build, create or update the editable App Store version for its marketing version through EAS Metadata, and write the iOS text into the release notes of every existing App Store localization, changing no other field it pulled. It SHALL attach that build to the version using the App Store Connect API key stored in EAS for submissions; when that fails, the run SHALL continue and its summary SHALL ask for manual build selection. It SHALL NOT submit the version for review, and the Google Play text SHALL be delivered in the artifact for manual entry.
+When a push to `main` changes the Mobile build number, or a maintainer runs the workflow manually with the App Store option, for a build that is newer than the live App Store build and valid in TestFlight, the workflow SHALL generate the App notes for that build, create or update the editable App Store version for its marketing version through EAS Metadata, and write the iOS text into the release notes of every existing App Store localization, changing no other field it pulled. It SHALL attach that build to the version using the App Store Connect API key stored in EAS for submissions; when that fails, the run SHALL continue and its summary SHALL ask for manual build selection. It SHALL NOT submit the version for review, and the Google Play text SHALL be delivered in the artifact for manual entry.
 
 #### Scenario: Promotion with a new Mobile build
 
@@ -89,3 +89,4 @@ When a push to `main` changes the Mobile build number to a build that is newer t
 
 - **WHEN** the push does not change the Mobile build number, or the build is not yet valid in TestFlight
 - **THEN** no App Store metadata is written
+- **AND** a manual run with the App Store option can prepare the version once the build is valid
