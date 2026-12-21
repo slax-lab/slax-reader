@@ -50,7 +50,7 @@ export function parseEntry(name, text) {
   if (!fm) return null
   const field = (k) => fm[1].match(new RegExp(`^${k}:\\s*(.+)$`, 'm'))?.[1].trim()
   const platforms = JSON.parse(field('platforms') ?? '[]')
-  return { name, version: field('version')?.replace(/^"|"$/g, ''), date: field('date'), platforms, body: fm[2].trim() }
+  return { name, version: field('version')?.replace(/^"|"$/g, ''), date: field('date'), platforms, source: field('source')?.replace(/^"|"$/g, ''), body: fm[2].trim() }
 }
 
 const semver = (v) => (v ?? '').split('.').map(Number)
@@ -202,7 +202,7 @@ export function validateTranslation(translation, items) {
     if (!translation[id]) { errors.push(`missing item ${id}`); continue }
     for (const l of TRANSLATED_LOCALES) {
       const v = translation[id][l]
-      if (!v) { errors.push(`${id}: missing ${l}`); continue }
+      if (typeof v !== 'string' || !v.trim()) { errors.push(`${id}: missing ${l} text`); continue }
       if (/^\s*[-•]/.test(v)) errors.push(`${id}.${l}: starts with a bullet`)
       if (/[!！?？;；]/.test(v)) errors.push(`${id}.${l}: exclamation, question mark or semicolon: ${v}`)
       if (/reader|阅读器|閱讀器|リーダー|리더/i.test(v.replace(/Slax Reader/g, ''))) errors.push(`${id}.${l}: uses reader for a place: ${v}`)
@@ -237,14 +237,16 @@ export function overLimit(selection, translation, platform) {
 export const GENERIC_FIX = '修复了一些已知问题。'
 export const worthPublishing = (list) => (list ?? []).some((it) => it.type !== 'fix' || it['zh-Hans'] !== GENERIC_FIX)
 
-export function siteFiles(selection, translation, { date, appVersion, extensionVersion }) {
+export function siteFiles(selection, translation, { date, appVersion, extensionVersion, head }) {
   const sections = Object.fromEntries(Object.entries(selection.site?.sections ?? {}).filter(([, list]) => worthPublishing(list)))
   const webVersion = sections.App?.length ? appVersion : extensionVersion
   const files = []
   const add = (name, version, platforms, ids) => {
     for (const l of LOCALES) {
       const body = ids.map((id) => `- ${textFor(selection, translation, id, l)}`).join('\n')
-      files.push({ path: `src/content/reader-changelog/${l}/${name}`, content: `---\nversion: "${version}"\ndate: ${date}\nplatforms: ${JSON.stringify(platforms).replace(/","/g, '", "')}\n---\n\n${body}\n` })
+      // `source` records the slax-reader commit the entry covers, so the next run starts exactly there.
+      const source = head ? `\nsource: "${head}"` : ''
+      files.push({ path: `src/content/reader-changelog/${l}/${name}`, content: `---\nversion: "${version}"\ndate: ${date}\nplatforms: ${JSON.stringify(platforms).replace(/","/g, '", "')}${source}\n---\n\n${body}\n` })
     }
   }
   const ids = (k, keep = () => true) => (sections[k] ?? []).map((it, i) => [it, `site.${k}.${i}`]).filter(([it]) => keep(it)).map(([, id]) => id)
@@ -264,7 +266,11 @@ export function mergeEntry(existing, generated) {
   const known = new Set(bullets(existing))
   const added = bullets(generated).filter((line) => !known.has(line))
   if (!added.length) return existing
-  const lines = existing.replace(/\s*$/, '').split('\n')
+  // The extended entry now covers the newer commit.
+  const source = generated.match(/^source: .+$/m)?.[0]
+  let base = existing
+  if (source) base = /^source: .+$/m.test(base) ? base.replace(/^source: .+$/m, source) : base.replace(/^(---\n[\s\S]*?)\n---/, `$1\n${source}\n---`)
+  const lines = base.replace(/\s*$/, '').split('\n')
   // Keep a shared closing line, such as the generic fix line, at the end.
   const last = lines.at(-1)
   const at = last.startsWith('- ') && bullets(generated).includes(last) ? lines.length - 1 : lines.length

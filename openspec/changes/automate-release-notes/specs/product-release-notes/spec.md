@@ -22,7 +22,7 @@ The generator SHALL derive each list's pull requests from repository history: si
 
 ### Requirement: Notes follow fixed selection and wording rules
 
-Each list SHALL contain at most four feature items, at most one experience item, and at most one fix item per platform, ordered features first. Polish SHALL merge into the experience item and bug fixes into one generic fix item unless a fix was widespread and visible. Internal, infrastructure, telemetry, Labs-only, and test-page changes SHALL be omitted, and an empty list SHALL be allowed. Every item SHALL cite the pull requests it comes from, and every pull request SHALL be cited or listed as excluded.
+Generated site files SHALL record the slax-reader commit they cover, and the next run SHALL start from that commit; entries without it SHALL be mapped through their version label. Each list SHALL contain at most four feature items, at most one experience item, and at most one fix item per platform, ordered features first. Polish SHALL merge into the experience item and bug fixes into one generic fix item unless a fix was widespread and visible. Internal, infrastructure, telemetry, Labs-only, and test-page changes SHALL be omitted, and an empty list SHALL be allowed. Every item SHALL cite the pull requests it comes from, and every pull request SHALL be cited or listed as excluded.
 
 #### Scenario: Several fixes and a layout polish
 
@@ -77,7 +77,7 @@ Each app item SHALL carry the platforms it applies to. A feature item from share
 
 ### Requirement: Main prepares the App Store version without submitting it
 
-When a push to `main` changes the Mobile build number, or a maintainer runs the workflow manually with the App Store option, for a build that is newer than the live App Store build and valid in TestFlight, the workflow SHALL generate the App notes for that build, create or update the editable App Store version for its marketing version through EAS Metadata, and write the iOS text into the release notes of every existing App Store localization, changing no other field it pulled. It SHALL attach that build to the version using the App Store Connect API key stored in EAS for submissions; when that fails, the run SHALL continue and its summary SHALL ask for manual build selection. It SHALL NOT submit the version for review, and the Google Play text SHALL be delivered in the artifact for manual entry.
+When a push to `main` changes the Mobile build number, or a maintainer runs the workflow manually with the App Store option, for a build that is newer than the live App Store build and valid in TestFlight, the workflow SHALL generate the App notes for that build, create or update the editable App Store version for its marketing version through EAS Metadata, and write the iOS text of the matching locale into the release notes of every existing App Store localization that has a generated locale, changing no other field it pulled; localizations without a generated locale SHALL keep their release notes and be listed in the run summary. It SHALL attach that build to the version using the App Store Connect API key stored in EAS for submissions; when that fails, the run SHALL continue and its summary SHALL ask for manual build selection. It SHALL NOT submit the version for review, and the Google Play text SHALL be delivered in the artifact for manual entry.
 
 #### Scenario: Promotion with a new Mobile build
 

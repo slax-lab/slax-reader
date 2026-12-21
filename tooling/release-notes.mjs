@@ -8,7 +8,7 @@ import { fileURLToPath } from 'node:url'
 import {
   APP_LINES, LOCALES, STORE_LIMITS, appItemIds, appText, applyWording, compareVersions, flatten, itemIds,
   markdownSection, mobileFileCounts, overLimit, parseEntry, prNumberFromSubject, productsOf, publishedBaselines, siteFiles,
-  mergeEntry, uiLabels, validateSelection, validateTranslation, withAppleReleaseNotes, worthPublishing,
+  ascLocale, mergeEntry, uiLabels, validateSelection, validateTranslation, withAppleReleaseNotes, worthPublishing,
 } from './release-notes/lib.mjs'
 import { appStoreConnectToken, selectBuild } from './release-notes/app-store-connect.mjs'
 
@@ -155,19 +155,21 @@ async function siteInput(head, date) {
   const sections = {}
   const ranges = {}
 
-  const extBase = published.Extensions && extensionCommit(head, published.Extensions.version)
+  // Generated entries record the commit they cover; older hand-written entries are mapped through their version label.
+  const sourceOf = (entry) => (entry?.source && /^[0-9a-f]{40}$/.test(entry.source) && isAncestor(entry.source, head) ? entry.source : null)
+  const extBase = published.Extensions && (sourceOf(published.Extensions) || extensionCommit(head, published.Extensions.version))
   if (extBase && compareVersions(extensionVersion, published.Extensions.version) > 0) {
     ranges.Extensions = { from: extBase, label: `Browser Extension ${published.Extensions.version} to ${extensionVersion}` }
     sections.Extensions = prCommits(`${extBase}..${head}`).filter((c) => touches(c, 'apps/extension/'))
   }
-  const appBase = published.App && appVersionCommit(head, published.App.version)
+  const appBase = published.App && (sourceOf(published.App) || appVersionCommit(head, published.App.version))
   if (appBase && compareVersions(appVersion, published.App.version) > 0) {
     ranges.App = { from: appBase, label: `App ${published.App.version} to ${appVersion}` }
     sections.App = prCommits(`${appBase}..${head}`).filter((c) => touches(c, 'apps/mobile/'))
   }
   if (published.Web) {
     const label = published.Web.version
-    const webBase = process.env.RELEASE_NOTES_WEB_BASE || (published.Extensions && label === published.Extensions.version ? extBase : null) || extensionCommit(head, label) || appVersionCommit(head, label)
+    const webBase = process.env.RELEASE_NOTES_WEB_BASE || sourceOf(published.Web) || (published.Extensions && label === published.Extensions.version ? extBase : null) || extensionCommit(head, label) || appVersionCommit(head, label)
     if (!webBase) throw new Error(`cannot map the Web entry ${published.Web.name} (version ${label}) to a commit; set RELEASE_NOTES_WEB_BASE`)
     const extensionIds = new Set((sections.Extensions ?? []).map((c) => c.pr))
     ranges.Web = { from: webBase, label: `Web and backend changes since the ${published.Web.date} Web entry` }
@@ -178,7 +180,7 @@ async function siteInput(head, date) {
   for (const [k, commits] of Object.entries(sections)) if (commits.length) described[k] = { release: ranges[k].label, prs: await describeAll(commits) }
   const recent = entries.filter((e) => Object.values(published).some((p) => p && e.date >= p.date)).map((e) => `### ${e.name}\n${e.body}`).join('\n\n')
   const allPrs = Object.values(described).flatMap((s) => s.prs)
-  return { input: { site: { sections: described, alreadyPublished: recent }, uiLabels: labelsFor(allPrs) }, meta: { date, appVersion, extensionVersion, ranges, openPullRequest: openPullRequest?.number ?? null } }
+  return { input: { site: { sections: described, alreadyPublished: recent }, uiLabels: labelsFor(allPrs) }, meta: { date, head, appVersion, extensionVersion, ranges, openPullRequest: openPullRequest?.number ?? null } }
 }
 
 async function appInput(head, liveBuild) {
@@ -271,7 +273,8 @@ async function generate(input) {
       const over = overLimit(edited, translation, 'Android')
       if (!over.length && !errors.length) break
       if (attempt > 3) throw new Error(`shortening still fails after 3 attempts:\n${[...errors, ...over.map((l) => `${l}: Google Play text over ${STORE_LIMITS.Android} characters`)].join('\n')}`)
-      const targets = over.length ? over : ['en', 'zh-Hans']
+      const named = errors.map((e) => e.match(/^app\.\d+\.([A-Za-z-]+):/)?.[1]).filter(Boolean)
+      const targets = [...new Set([...over, ...named, ...(errors.some((e) => /^app[:.[]/.test(e) && !/^app\.\d+\.[A-Za-z-]+:/.test(e)) ? ['en', 'zh-Hans'] : [])])]
       const limits = Object.fromEntries(targets.map((l) => [l, STORE_LIMITS.Android - [...APP_LINES.opener].length - [...APP_LINES.closers.Android[l]].length - 20]))
       const current = Object.fromEntries(appItemIds(edited, 'Android').map((id) => [id, Object.fromEntries([...new Set(['en', ...targets])].map((l) => [l, translation[id][l]]))]))
       const retry = errors.length ? `\n\nThe previous shortening failed these checks; fix them as well:\n${errors.join('\n')}` : ''
@@ -445,6 +448,12 @@ function appleMetadata(dir, configPath) {
   const result = JSON.parse(readFileSync(join(dir, 'result.json'), 'utf8'))
   const config = JSON.parse(readFileSync(configPath, 'utf8'))
   writeFileSync(configPath, `${JSON.stringify(withAppleReleaseNotes(config, result.meta.version, (l) => result.texts.iOS[l]), null, 2)}\n`)
+  const kept = Object.keys(config.apple?.info ?? {}).filter((code) => !ascLocale(code))
+  if (kept.length) {
+    const note = `App Store localizations without generated text kept their release notes: ${kept.join(', ')}. Update them in App Store Connect.`
+    console.log(`::warning::${note}`)
+    if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, `${note}\n`)
+  }
 }
 
 const usage = `Usage:

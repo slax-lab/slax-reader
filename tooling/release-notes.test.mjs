@@ -134,6 +134,7 @@ test('translations must cover every locale and keep fixed names', () => {
   assert.deepEqual(validateTranslation({ 'site.Web.0': full }, items), [])
   assert.match(validateTranslation({ 'site.Web.0': { ...full, ja: 'パスキー' } }, items).join('\n'), /ja: lost Passkey/)
   assert.match(validateTranslation({ 'site.Web.0': { ...full, de: undefined } }, items).join('\n'), /missing de/)
+  assert.match(validateTranslation({ 'site.Web.0': { ...full, ko: { text: 'x' } } }, items).join('\n'), /missing ko text/)
   assert.match(validateTranslation({ 'site.Web.0': { ...full, fr: 'Passkey !' } }, items).join('\n'), /fr: exclamation/)
   assert.match(validateTranslation({ 'site.Web.0': { ...full, ja: 'Passkey iOS' } }, items).join('\n'), /ja: a site item must not name a platform/)
   assert.match(validateTranslation({ 'site.Web.0': { ...full, ko: 'Passkey 안드로이드' } }, items).join('\n'), /ko: a site item must not name a platform/)
@@ -158,12 +159,13 @@ test('site files follow the slax-home layout', () => {
     Web: [item('新增「发现」页面。')],
     App: [item('新增夜间模式。', { platforms: ['iOS', 'Android'] }), item('新增分享暂存功能。', { platforms: ['iOS'] })],
   } } }
-  const files = siteFiles(selection, translationFor(selection), { date: '2026-12-17', appVersion: '1.0.39', extensionVersion: '1.17.9' })
+  const files = siteFiles(selection, translationFor(selection), { date: '2026-12-17', appVersion: '1.0.39', extensionVersion: '1.17.9', head: 'a'.repeat(40) })
   const names = [...new Set(files.map((f) => f.path.split('/').pop()))].sort()
   assert.deepEqual(names, ['2026-12-17-app-v1.0.39-ios.md', '2026-12-17-app-v1.0.39.md', '2026-12-17-v1.0.39-web.md', '2026-12-17-v1.17.9.md'])
   assert.equal(files.length, names.length * LOCALES.length)
   const ios = files.find((f) => f.path === 'src/content/reader-changelog/zh-Hans/2026-12-17-app-v1.0.39-ios.md')
-  assert.equal(ios.content, '---\nversion: "1.0.39"\ndate: 2026-12-17\nplatforms: ["iOS"]\n---\n\n- 新增分享暂存功能。\n')
+  assert.equal(ios.content, `---\nversion: "1.0.39"\ndate: 2026-12-17\nplatforms: ["iOS"]\nsource: "${'a'.repeat(40)}"\n---\n\n- 新增分享暂存功能。\n`)
+  assert.equal(parseEntry('x.md', ios.content).source, 'a'.repeat(40))
   assert.match(files.find((f) => f.path.endsWith('en/2026-12-17-v1.17.9.md')).content, /platforms: \["Extensions"\]/)
   assert.doesNotMatch(files.map((f) => f.content).join(''), /Ciallo/)
 })
@@ -190,6 +192,7 @@ test('a same-day entry is extended instead of replaced', () => {
   const generated = '---\nversion: "1.17.9"\ndate: 2026-12-17\nplatforms: ["Web"]\n---\n\n- 新增「阅读日历」。\n- 修复了一些已知问题。\n'
   assert.equal(mergeEntry(existing, generated), existing.replace('- 修复了一些已知问题。', '- 新增「阅读日历」。\n- 修复了一些已知问题。'))
   assert.equal(mergeEntry('---\n---\n\n- A\n', '---\n---\n\n- B\n'), '---\n---\n\n- A\n- B\n')
+  assert.equal(mergeEntry('---\nversion: "1"\n---\n\n- A\n', '---\nversion: "1"\nsource: "b"\n---\n\n- B\n'), '---\nversion: "1"\nsource: "b"\n---\n\n- A\n- B\n')
   assert.equal(mergeEntry(existing, existing), existing)
 })
 
