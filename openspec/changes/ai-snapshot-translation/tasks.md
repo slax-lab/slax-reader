@@ -91,3 +91,11 @@
 - [x] Align with dev's shared page progress and make the article info card follow the visible reader.
 - [x] Retain source code-block annotations and preserve the position within a tall image across mode or language changes.
 - [x] Run the API and Web regressions and record the local acceptance preview.
+
+## 15. Final review follow-up
+
+- [x] Reuse the existing subscription-only read and compare query counts for generated and cached batches.
+- [x] Read the paragraph anchor from local JSON without a PowerSync schema change and verify old reading positions.
+- [x] Check for unmarked foreign phrases inside English sentences and verify that ordinary English still skips translation.
+- [x] Remove the unpublished cache methods while retaining the viewport cache format and stored rows.
+- [x] Review the diff, run API and Web regressions, record the results, and prepare the running acceptance preview.

@@ -27,13 +27,29 @@ function isUncertainEnglish(fragment: string) {
   return count >= 2 && count <= 18 && (text.match(letters)?.length ?? 0) >= 4 && !isReliableLanguage(text, 'en')
 }
 
-function englishSentenceHasForeignEdge(sentence: string) {
+function englishSentenceHasForeignPhrase(sentence: string) {
   const words = sentence.match(wordPattern) ?? []
   if (words.length < 5) return false
   for (const count of [2, 3, 4]) {
     for (const edge of [words.slice(0, count), words.slice(-count)]) {
       const result = eld.detect(edge.join(' '))
       if ((result.language === 'es' || result.language === 'fr') && result.isReliable()) return true
+    }
+  }
+  for (const count of [3, 4, 2]) {
+    for (let start = 1; start + count < words.length; start++) {
+      const fragment = words.slice(start, start + count)
+      // A capitalized name inside a sentence is weak language evidence.
+      if (fragment.every(word => /^\p{Lu}/u.test(word))) continue
+      const phrase = fragment.join(' ')
+      if (phrase.length < 9) continue
+      const result = eld.detect(phrase)
+      if ((result.language !== 'es' && result.language !== 'fr') || !result.isReliable()) continue
+      const scores = result.getScores()
+      const score = scores[result.language] ?? 0
+      // Two-word windows need stronger evidence when ELD gives no English score.
+      const minimum = count === 2 && scores.en === undefined ? 0.8 : 0.77
+      if (score >= minimum && score - (scores.en ?? 0) >= 0.2) return true
     }
   }
   return false
@@ -65,7 +81,7 @@ function isEnglish(text: string, source: string) {
         .split(/\s*[—–:;]\s*/u)
         .slice(1)
         .some(isUncertainEnglish) ||
-      englishSentenceHasForeignEdge(segment)
+      englishSentenceHasForeignPhrase(segment)
     )
       return false
   }

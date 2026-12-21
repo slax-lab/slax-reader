@@ -24,6 +24,8 @@ Pro readers should be able to translate the part of a saved article they are rea
 
 Web bookmark details, the AI Worker, the shared translation contract, and the existing PostgreSQL cache. This revision uses a distinct payload format within the existing table.
 
+The requester approved the final review follow-up. Read only the subscription for translation eligibility, store the optional paragraph anchor in the existing local reading-state JSON, and check for unmarked foreign phrases inside English sentences. Remove the unpublished complete and progress cache code while retaining the viewport format and its existing data.
+
 ## Requirements discovery
 
 The change requester exercised the clickable reader and retry demos during design. The change requester approved the initial translation implementation in conversation on 2026-12-11. During the local preview they clarified that the first release includes both translation-only and paragraph bilingual reading. On 2026-12-11, the change requester approved implementation after choosing the revised interactive preview with both translated layouts. The preview covered first-batch entry, layout switching, and comment jump and resume at 320 px and 375 px. The revised scope retains the explicit return to the original, ordinary HTML eligibility, and DeepSeek Flash. Hands-on acceptance of the implemented UI follows DESIGN.md §10.2.

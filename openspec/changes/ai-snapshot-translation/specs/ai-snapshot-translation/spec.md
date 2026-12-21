@@ -170,6 +170,11 @@ The browser SHALL detect confident same-language matches before sending a paragr
 - **WHEN** the visible source paragraphs or chosen language change
 - **THEN** the same-language message SHALL appear only when the current window contains eligible source paragraphs and every one of them is a confident match for that language
 
+#### Scenario: A foreign phrase occurs inside an English sentence
+
+- **WHEN** the target is English and an otherwise English sentence contains an unmarked foreign phrase that the detector identifies with high confidence
+- **THEN** the paragraph SHALL remain eligible for translation
+
 
 ### Requirement: Handle release and input boundaries
 

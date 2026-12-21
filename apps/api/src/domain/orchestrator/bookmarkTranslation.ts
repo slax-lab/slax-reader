@@ -97,8 +97,8 @@ export class BookmarkTranslationOrchestrator {
     )
       return { status: 'unavailable' }
 
-    const profile = await this.profiles.getUserInfo(ctx)
-    if (profile.subscription.subscription_type === SubscriptionType.NO_SUBSCRIPTION || !(Number(profile.subscription.subscription_end_at) > Date.now())) {
+    const subscription = await this.profiles.getUserSubscriptionInfo(ctx)
+    if (subscription.subscription_type === SubscriptionType.NO_SUBSCRIPTION || !(Number(subscription.subscription_end_at) > Date.now())) {
       return { status: 'unavailable' }
     }
     if (await this.forks.mediaRef(source.id)) return { status: 'unavailable' }

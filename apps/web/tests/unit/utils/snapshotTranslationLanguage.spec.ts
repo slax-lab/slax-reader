@@ -1,6 +1,7 @@
-import { describe, expect, it } from 'vitest'
-import { snapshotTranslationSource } from '@slax-reader/contracts/bookmark-translation'
 import { isAlreadyInTranslationLanguage } from '~/utils/snapshotTranslationLanguage'
+
+import { snapshotTranslationSource } from '@slax-reader/contracts/bookmark-translation'
+import { describe, expect, it } from 'vitest'
 
 function shouldSkip(html: string, target: string) {
   const root = document.createElement('div')
@@ -16,6 +17,16 @@ describe('snapshot translation language detection', () => {
     ['short heading', '<p>Arrays</p>', 'en', false],
     ['a visible language hint', '<p>Readers can check <span lang="fr">the saved article</span> and open it again at any time.</p>', 'en', false],
     ['a quoted Spanish phrase', '<p>Once I got back to the city, I overheard a group of friends saying “No pasa nada,” before they went home.</p>', 'en', false],
+    ['an unmarked Spanish phrase in the middle', '<p>After my friend said no pasa nada we kept walking toward the station.</p>', 'en', false],
+    ['a two-word Spanish phrase in the middle', '<p>The shop owner said muchas gracias and then handed the receipt back to me.</p>', 'en', false],
+    ['a Spanish well-wish in the middle', '<p>The waiter said buen provecho while handing the dinner menu to the new customers.</p>', 'en', false],
+    ['a Spanish reassurance with overlapping evidence', '<p>We looked up the words no hay problema before making the next phone call.</p>', 'en', false],
+    ['ordinary English with a Spanish place name', '<p>After visiting Los Angeles we met the project team in San Francisco.</p>', 'en', true],
+    ['ordinary English with short words', '<p>When she said much appreciated the rest of us walked back to the station without further discussion.</p>', 'en', true],
+    ['ordinary English with database terms', '<p>When validated translations exceed the cache row capacity or a cache write fails.</p>', 'en', true],
+    ['ordinary English with cache reuse', '<p>Detect confidently same-language prose before model batching while preserving cache reuse, coverage, and bounded retries.</p>', 'en', true],
+    ['ordinary English with a product term', '<p>The change requester exercised the clickable reader and retry demos during design.</p>', 'en', true],
+    ['an unmarked French phrase in the middle', '<p>When my friend said je ne sais pas we stayed near the station and waited for the next train.</p>', 'en', false],
     [
       'an unmarked Spanish sentence tail',
       '<p>If a person knocks over some crates in your shop and you want to reassure them that it’s not a problem, you’d say no pasa nada.</p>',

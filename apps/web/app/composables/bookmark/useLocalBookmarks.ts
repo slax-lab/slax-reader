@@ -383,11 +383,13 @@ export const useLocalBookmarks = (database?: PowerSyncDatabase) => {
       paragraphRatio: number | null
       paragraphVersion: string | null
     }>(
-      `SELECT anchor_index AS "index", anchor_ratio AS ratio, percent,
-              json_extract(paragraph_anchor, '$.index') AS paragraphIndex,
-              json_extract(paragraph_anchor, '$.ratio') AS paragraphRatio,
-              json_extract(paragraph_anchor, '$.bodyVersion') AS paragraphVersion
-       FROM local_reading_state WHERE id = ?`,
+      `SELECT json_extract(data, '$.anchor_index') AS "index",
+              json_extract(data, '$.anchor_ratio') AS ratio,
+              json_extract(data, '$.percent') AS percent,
+              json_extract(data, '$.paragraph_anchor.index') AS paragraphIndex,
+              json_extract(data, '$.paragraph_anchor.ratio') AS paragraphRatio,
+              json_extract(data, '$.paragraph_anchor.bodyVersion') AS paragraphVersion
+       FROM ps_data_local__local_reading_state WHERE id = ?`,
       [uuid]
     )
     if (!row) return null

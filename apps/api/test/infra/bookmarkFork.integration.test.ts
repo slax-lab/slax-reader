@@ -1021,31 +1021,6 @@ describe.runIf(!!url)('Fork publication against PostgreSQL', () => {
     expect((await repo.snapshot(original!.id))?.status).toBe('pending')
   })
 
-  it('updates incomplete translation progress and removes it when publishing a complete entry', async () => {
-    const now = new Date()
-    const raw = await client.sr_bookmark.create({
-      data: { target_url: `https://translation-progress.test/${crypto.randomUUID()}`, created_at: now, updated_at: now, published_at: now }
-    })
-    raws.push(raw.id)
-    const relation = await client.sr_user_bookmark.create({ data: { user_id: users[1], bookmark_id: raw.id, updated_at: now } })
-    const translations = new BookmarkTranslationRepo(() => client)
-    const key = { user_bookmark_id: relation.id, body_version: 'v1', target_language: 'fr', format_version: 2 }
-    const first = { anchor: 0, source: 'Saved article', text: 'Article enregistré' }
-    const second = { anchor: 1, source: 'Second paragraph', text: 'Deuxième paragraphe' }
-    await translations.saveProgress(key, 'deepseek-flash', [first])
-    await translations.saveProgress(key, 'deepseek-flash', [first, second])
-    expect(await translations.findProgress(key)).toEqual([first, second])
-    expect(await translations.find({ ...key, target_language: 'en' })).toBeUndefined()
-    expect(await translations.findProgress({ ...key, body_version: 'v2' })).toEqual([])
-    expect(await translations.find(key)).toBeUndefined()
-
-    const complete = [first, second].map(({ anchor, ...unit }) => ({ id: `p${anchor + 1}`, occurrence: 0, ...unit }))
-    await translations.save(key, 'deepseek-flash', complete)
-    await translations.saveProgress(key, 'deepseek-flash', [first])
-    expect(await translations.find(key)).toEqual(complete)
-    expect(await translations.findProgress(key)).toEqual([])
-  })
-
   it('merges two viewport writes without replacing an existing paragraph', async () => {
     const now = new Date()
     const raw = await client.sr_bookmark.create({
@@ -1169,7 +1144,7 @@ describe.runIf(!!url)('Fork publication against PostgreSQL', () => {
     expect(await saving).toEqual({ canonical: paragraphs, written: 1, skippedAtLimit: 0 })
     if (mode === 'single') expect(await deleting).toBeNull()
     expect(await client.sr_user_bookmark.findUnique({ where: { id: relation.id } })).toBeNull()
-    expect(await new BookmarkTranslationRepo(() => client).find(key)).toBeUndefined()
+    expect(await client.sr_user_bookmark_translation.count({ where: { user_bookmark_id: relation.id } })).toBe(0)
   })
 
   it('preserves an existing relation rebound by a concurrent re-save', async () => {

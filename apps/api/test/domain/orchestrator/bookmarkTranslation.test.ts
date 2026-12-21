@@ -17,7 +17,7 @@ const plain = { id: 'p2', source: 'Later paragraph.', occurrence: 0, markers: []
 const richText = '参阅⟦A2⟧⟦B3⟧讲解 ⟦C4⟧⟦/B3⟧⟦/A2⟧和 ⟦L1⟧。'
 const input: BookmarkTranslationRequest = { bookmark_uid: uuid, body_version: 'version-1', target_language: 'zh-Hans', units: [rich, plain] }
 
-function fixture({ pro = true, owner = true, media = false } = {}) {
+function fixture({ pro = true, expired = false, owner = true, media = false } = {}) {
   const lookup = vi.fn(async () => owner ? {
     id: 16, type: 0, deleted_at: null,
     bookmark: { id: 11, status: 'success', private_user: 0, moderation_result: 0, content_key: 'html/body/source.html', target_url: 'https://example.com/post' }
@@ -42,7 +42,7 @@ function fixture({ pro = true, owner = true, media = false } = {}) {
   const service = new BookmarkTranslationOrchestrator(
     { getUserBookmarkByUId: lookup } as never, repo as never, (() => ({ headBookmarkBody: head })) as never,
     (() => ({ bookmarkTranslationLock: () => lock })) as never, model as never,
-    { getUserInfo: async () => ({ subscription: { subscription_type: pro ? 2 : 0, subscription_end_at: new Date(Date.now() + 10_000) }, ai_lang: 'en' }) } as never,
+    { getUserSubscriptionInfo: async () => ({ subscription_type: pro ? 2 : 0, subscription_end_at: new Date(Date.now() + (expired ? -10_000 : 10_000)) }) } as never,
     { mediaRef: async () => media } as never
   )
   const background: Promise<unknown>[] = []
@@ -123,7 +123,7 @@ describe('viewport bookmark translation', () => {
     expect(f.repo.mergeParagraphs).not.toHaveBeenCalled()
   })
 
-  it.each([{ pro: false }, { owner: false }, { media: true }])('rejects ineligible requests %o', async options => {
+  it.each([{ pro: false }, { expired: true }, { owner: false }, { media: true }])('rejects ineligible requests %o', async options => {
     const f = fixture(options)
     expect((await f.run()).at(-1)).toEqual({ type: 'done', status: 'unavailable' })
     expect(f.model.chat).not.toHaveBeenCalled()
