@@ -44,11 +44,13 @@ function englishSentenceHasForeignPhrase(sentence: string) {
       const phrase = fragment.join(' ')
       if (phrase.length < 9) continue
       const result = eld.detect(phrase)
-      if ((result.language !== 'es' && result.language !== 'fr') || !result.isReliable()) continue
+      if (result.language !== 'es' && result.language !== 'fr') continue
+      const reliable = result.isReliable()
       const scores = result.getScores()
-      const score = scores[result.language] ?? 0
-      // Two-word windows need stronger evidence when ELD gives no English score.
-      const minimum = count === 2 && scores.en === undefined ? 0.8 : 0.77
+      if (!reliable && (count !== 2 || result.language !== 'es' || scores.en === undefined)) continue
+      // Phrases shared by Spanish and Portuguese can still both score well above English.
+      const score = reliable ? scores[result.language] ?? 0 : Math.min(scores.es ?? 0, scores.pt ?? 0)
+      const minimum = !reliable || (count === 2 && scores.en === undefined) ? 0.8 : 0.77
       if (score >= minimum && score - (scores.en ?? 0) >= 0.2) return true
     }
   }
