@@ -63,7 +63,7 @@ Site output SHALL be formal, without the App opener or closers, written in all 1
 
 ### Requirement: App notes are separate for iOS and Android
 
-Each app item SHALL carry the platforms it applies to; an item from shared code SHALL cover both platforms unless the pull request states the capability exists on one platform. The App Store text SHALL contain only iOS items and the Google Play text only Android items, each opening with `Ciallo～(∠・ω< )⌒☆` and closing with its fixed line ("吃了碗南宁老友粉" for iOS, "吃了碗柳州螺蛳粉" for Android, with fixed translations). Google Play text SHALL stay within 500 characters per locale and App Store text within 4,000.
+Each app item SHALL carry the platforms it applies to. A feature item from shared code SHALL cover both platforms unless the pull request states the capability exists on one platform; experience and fix items may name one platform for a platform-specific detail. The App Store text SHALL contain only iOS items and the Google Play text only Android items, each opening with `Ciallo～(∠・ω< )⌒☆` and closing with its fixed line ("吃了碗南宁老友粉" for iOS, "吃了碗柳州螺蛳粉" for Android, with fixed translations). Google Play text SHALL stay within 500 characters per locale and App Store text within 4,000.
 
 #### Scenario: iOS-only capability
 
