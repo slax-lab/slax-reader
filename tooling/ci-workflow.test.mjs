@@ -283,10 +283,14 @@ test('mobile EAS workflow gates the cloud builds on preflight and Mobile CI, the
   assert.equal(w.jobs.mobile.uses, './.github/workflows/mobile-ci.yml')
   assert.deepEqual(w.jobs.mobile.with, {full_validation: true})
   assert.match(w.jobs.mobile.if, /needs\.preflight\.outputs\.changed == 'true'/)
-  assert.deepEqual(w.jobs.eas.needs, ['preflight', 'mobile'])
+  assert.deepEqual(w.jobs.eas.needs, ['preflight', 'mobile', 'notes'])
   assert.match(w.jobs.eas.if, /needs\.preflight\.outputs\.changed == 'true'/)
   assert.match(w.jobs.eas.if, /needs\.mobile\.result == 'success'/)
+  assert.match(w.jobs.eas.if, /!cancelled\(\)/)
+  assert.doesNotMatch(w.jobs.eas.if, /needs\.notes\.result/)
   const build = w.jobs.eas.steps.find(step => step.run?.includes('eas build'))
+  assert.match(build.run, /--what-to-test "\$WHAT_TO_TEST"/)
+  assert.equal(build.env.WHAT_TO_TEST, '${{ needs.notes.outputs.what_to_test }}')
   assert.match(build.run, /--platform all/)
   assert.doesNotMatch(build.run, /--platform ios/)
   assert.match(build.run, /--no-wait/)
@@ -294,6 +298,37 @@ test('mobile EAS workflow gates the cloud builds on preflight and Mobile CI, the
   assert.match(build.run, /--auto-submit(?!-with-profile)/)
   assert.equal(build['working-directory'], 'apps/mobile')
   assert.equal(w.jobs.eas.permissions, undefined)
+  assert.deepEqual(w.jobs.notes.needs, 'preflight')
+  assert.match(w.jobs.notes.steps.find(step => step.id === 'live').run, /eas submit:status --platform ios --json --non-interactive/)
+  assert.match(w.jobs.notes.steps.find(step => step.id === 'notes').run, /node tooling\/release-notes\.mjs app/)
+  assert.equal(w.jobs['app-store-notes'], undefined)
+})
+
+test('site release notes run on main and publish only with a slax-home token', () => {
+  const w = workflow('release-notes')
+  assert.deepEqual(w.on.push.branches, ['main'])
+  assert.equal(w.permissions.contents, 'read')
+  const steps = w.jobs.site.steps
+  assert.match(steps.find(step => step.name?.startsWith('Generate')).run, /release-notes\.mjs site/)
+  const publish = steps.find(step => step.name?.startsWith('Open or update'))
+  assert.match(publish.if, /env\.HAS_SLAX_HOME_TOKEN == 'true'/)
+  assert.equal(publish.env.SLAX_HOME_TOKEN, '${{ secrets.SLAX_HOME_TOKEN }}')
+  assert.equal(w.jobs.site.env.HAS_SLAX_HOME_TOKEN, "${{ secrets.SLAX_HOME_TOKEN != '' }}")
+})
+
+test('main prepares the App Store version without submitting it for review', () => {
+  const job = workflow('release-notes').jobs['app-store']
+  assert.doesNotMatch(job.if, /vars\./)
+  const run = job.steps.map(step => step.run ?? '').join('\n')
+  assert.match(run, /release-notes\.mjs app-release --before/)
+  assert.match(run, /release-notes\.mjs app --out .* --build "\$BUILD"/)
+  assert.match(run, /eas metadata:pull[\s\S]*apple-metadata[\s\S]*eas metadata:push/)
+  assert.doesNotMatch(run, /submit-for-review|reviewSubmissions|eas submit --platform/)
+  const select = job.steps.find(step => step.name?.startsWith('Select the build'))
+  assert.match(select.run, /select-build/)
+  assert.equal(select['continue-on-error'], true)
+  assert.equal(select.env.EXPO_TOKEN, '${{ secrets.EXPO_TOKEN }}')
+  assert.doesNotMatch(JSON.stringify(job), /ASC_PRIVATE_KEY/)
 })
 
 test('ordinary review workflows retain ready transitions without a bot allowlist', () => {

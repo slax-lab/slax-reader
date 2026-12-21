@@ -1,0 +1,245 @@
+import { readFileSync } from 'node:fs'
+
+export const LOCALES = ['en', 'zh-Hans', 'zh-Hant', 'ja', 'ko', 'de', 'fr', 'es', 'pt-BR', 'id', 'vi']
+export const TRANSLATED_LOCALES = LOCALES.slice(2)
+export const STORE_LIMITS = { iOS: 4000, Android: 500 }
+export const APP_LINES = JSON.parse(readFileSync(new URL('./app-lines.json', import.meta.url), 'utf8'))
+
+const KEYS = ['Option', 'Alt', 'Ctrl', 'Control', 'Shift', 'Cmd', 'Command']
+const KEY_PAIRS = [['Option', 'Alt'], ['Cmd|Command', 'Ctrl|Control']]
+const BANNED = [
+  [/(?<!Slax )Reader/, 'uses "Reader" for a place'],
+  [/阅读器/, 'uses 阅读器'],
+  [/[啦哦呢吧！!？?]/, 'colloquial particle, exclamation or question'],
+  [/；|;/, 'semicolon joins two sentences'],
+  [/收件箱|插件|安卓|IOS|收藏夹|通行证|通行密钥|passkey/, 'non-canonical term'],
+]
+const PLATFORM_WORD = /(^|[^A-Za-z])(App|Web|iOS|Android|浏览器扩展|Browser Extension|网页端|移动端)([^A-Za-z]|$)/
+const has = (text, key) => new RegExp(`\\b(${key})\\b`).test(text)
+
+export function prNumberFromSubject(subject) {
+  if (/from slax-lab\/(dev|beta|main)$/.test(subject)) return null
+  const n = subject.match(/^Merge pull request #(\d+)/)?.[1] ?? subject.match(/\(#(\d+)\)$/)?.[1]
+  return n ? Number(n) : null
+}
+
+export function productsOf(files) {
+  const names = { mobile: 'App', web: 'Web', extension: 'Extensions', cli: 'CLI', api: 'API' }
+  return [...new Set(files.flatMap((f) => { const m = f.match(/^apps\/(mobile|web|extension|cli|api)\//); return m ? [names[m[1]]] : [] }))]
+}
+
+export function mobileFileCounts(files) {
+  const counts = { ios: 0, android: 0, shared: 0 }
+  for (const f of files.filter((f) => f.startsWith('apps/mobile/'))) {
+    const rel = f.slice('apps/mobile/'.length)
+    if (/(^|\/)ios\//.test(rel) || /\.(swift|m|mm|plist|entitlements|xcconfig|pbxproj)$/.test(rel)) counts.ios++
+    else if (/(^|\/)android\//.test(rel) || /\.(kt|java|gradle)$/.test(rel)) counts.android++
+    else counts.shared++
+  }
+  return counts
+}
+
+export function markdownSection(body, name) {
+  return body.match(new RegExp(`##\\s*${name}\\s*\\n([\\s\\S]*?)(\\n##\\s|$)`, 'i'))?.[1].trim() ?? ''
+}
+
+export function parseEntry(name, text) {
+  const fm = text.match(/^---\n([\s\S]*?)\n---\n?([\s\S]*)$/)
+  if (!fm) return null
+  const field = (k) => fm[1].match(new RegExp(`^${k}:\\s*(.+)$`, 'm'))?.[1].trim()
+  const platforms = JSON.parse(field('platforms') ?? '[]')
+  return { name, version: field('version')?.replace(/^"|"$/g, ''), date: field('date'), platforms, body: fm[2].trim() }
+}
+
+const semver = (v) => (v ?? '').split('.').map(Number)
+export function compareVersions(a, b) {
+  const [x, y] = [semver(a), semver(b)]
+  for (let i = 0; i < 3; i++) if ((x[i] ?? 0) !== (y[i] ?? 0)) return (x[i] ?? 0) - (y[i] ?? 0)
+  return 0
+}
+
+// Newest published entry per platform group. Web entries borrow an App or Extension version label.
+export function publishedBaselines(entries) {
+  const latest = {}
+  const group = (e) => (e.platforms.includes('Web') ? 'Web' : e.platforms.includes('Extensions') ? 'Extensions' : e.platforms.some((p) => p === 'iOS' || p === 'Android') ? 'App' : null)
+  for (const e of entries) {
+    const g = group(e)
+    if (!g) continue
+    const cur = latest[g]
+    if (!cur || e.date > cur.date || (e.date === cur.date && compareVersions(e.version, cur.version) > 0)) latest[g] = e
+  }
+  return latest
+}
+
+export function uiLabels(en, zh, corpus, fixed = ['Inbox', 'My Inbox', 'Extension', 'Collections', 'Collection', 'Android', 'Desktop', 'AI Chat', 'Chat']) {
+  const labels = {}
+  for (const [key, value] of Object.entries(en)) {
+    if (!zh[key] || value.length < 4 || value.length > 32 || !/^[A-Z][A-Za-z ]+$/.test(value) || value.split(' ').length > 4 || fixed.includes(value)) continue
+    const escaped = value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+    const pattern = value.includes(' ') ? `\\b${escaped}\\b` : `\\b${escaped} (page|tab|panel|view|strip|menu)\\b`
+    if (new RegExp(pattern).test(corpus)) labels[value] ??= zh[key]
+  }
+  return labels
+}
+
+export function flatten(object, prefix = '', out = {}) {
+  for (const [k, v] of Object.entries(object)) typeof v === 'string' ? (out[prefix + k] = v) : flatten(v, `${prefix}${k}.`, out)
+  return out
+}
+
+function checkList(errors, where, items, prs, { site, mobile, wording }, excluded) {
+  if (!Array.isArray(items)) return errors.push(`${where}: missing item list`)
+  const known = new Map(prs.map((p) => [p.pr, p]))
+  const counts = {}
+  for (const it of items) {
+    const zh = it['zh-Hans'] ?? ''
+    const en = it.en ?? ''
+    const sources = it.sources ?? []
+    if (!['feature', 'experience', 'fix'].includes(it.type)) errors.push(`${where}: unknown type ${it.type}`)
+    if (!sources.length) errors.push(`${where}: item has no sources: ${zh}`)
+    for (const s of sources) if (!known.has(s)) errors.push(`${where}: source #${s} is not in this list's input`)
+    const cited = sources.map((n) => known.get(n)).filter(Boolean)
+    const sourceText = cited.map((p) => JSON.stringify(p)).join(' ')
+    const hasKey = KEYS.some((k) => has(zh, k))
+    const limit = hasKey ? 60 : 32
+    if (wording) {
+      if ([...zh].length > limit) errors.push(`${where}: zh-Hans is ${[...zh].length} characters, limit ${limit}: ${zh}`)
+      if (en.split(/\s+/).length > 20) errors.push(`${where}: en is longer than 20 words: ${en}`)
+      if (!zh.endsWith('。')) errors.push(`${where}: zh-Hans must end with 。: ${zh}`)
+      if ((zh.match(/，/g) ?? []).length > 1) errors.push(`${where}: keep one idea per item, with at most one comma; drop the less important detail: ${zh}`)
+      if (it.type === 'feature' && !/^(新增|支持)/.test(zh)) errors.push(`${where}: a feature item must lead with 新增 or 支持 and name the feature instead of narrating a flow: ${zh}`)
+      for (const [re, msg] of BANNED) for (const t of [zh, en]) if (re.test(t)) errors.push(`${where}: ${msg}: ${t}`)
+    }
+    if (wording && site && PLATFORM_WORD.test(zh.replace(/AI Chat/g, ''))) errors.push(`${where}: a site item must not name a platform: ${zh}`)
+    for (const k of KEYS) if (has(zh, k) && !has(sourceText, k)) errors.push(`${where}: key ${k} does not appear in the cited pull requests: ${zh}`)
+    if (hasKey) {
+      const spec = cited.map((p) => (p.openspec?.requirements ?? []).join(' ')).join(' ')
+      for (const [mac, other] of KEY_PAIRS) {
+        const named = [mac, other].filter((k) => has(zh, k))
+        if (named.length === 1 && has(spec, named[0] === mac ? other : mac)) errors.push(`${where}: the cited requirements give a different key on another platform (${mac} / ${other}); name the key for every platform: ${zh}`)
+      }
+    }
+    const platforms = mobile ? it.platforms ?? [] : ['all']
+    if (mobile) {
+      if (!platforms.length || platforms.some((p) => p !== 'iOS' && p !== 'Android')) errors.push(`${where}: platforms must be iOS and/or Android: ${zh}`)
+      if (it.type === 'feature') {
+        const text = cited.map((p) => `${p.title} ${p.summary}`).join(' ')
+        for (const [p, other] of [['iOS', 'Android'], ['Android', 'iOS']]) {
+          const nativeOnlyOther = cited.length && cited.every((c) => c.mobileFiles && c.mobileFiles[p.toLowerCase()] === 0 && c.mobileFiles[other.toLowerCase()] > 0)
+          if (platforms.includes(p) && has(text, other) && !has(text, p) && nativeOnlyOther) errors.push(`${where}: cited pull requests describe this for ${other} only, but the item claims ${p}: ${zh}`)
+        }
+        if (platforms.length === 1 && cited.length && cited.every((c) => c.mobileFiles && c.mobileFiles.ios === 0 && c.mobileFiles.android === 0)) errors.push(`${where}: the cited pull requests change only shared code that runs on both platforms; use ["iOS", "Android"] unless the summary says the capability itself exists on one platform only: ${zh}`)
+      }
+    }
+    for (const p of platforms) {
+      counts[p] ??= { feature: 0, experience: 0, fix: 0 }
+      if (it.type in counts[p]) counts[p][it.type]++
+    }
+  }
+  const covered = new Set([...items.flatMap((it) => it.sources ?? []), ...(excluded ?? []).map((e) => e.pr)])
+  const missing = prs.map((p) => p.pr).filter((n) => !covered.has(n))
+  if (missing.length) errors.push(`${where}: every pull request must be cited by an item or listed in excluded; missing ${missing.map((n) => `#${n}`).join(' ')}`)
+  for (const [p, c] of Object.entries(counts)) {
+    const w = p === 'all' ? where : `${where}[${p}]`
+    if (c.feature > 4) errors.push(`${w}: more than 4 feature items`)
+    if (c.experience > 1) errors.push(`${w}: more than 1 experience item`)
+    if (c.fix > 1) errors.push(`${w}: more than 1 fix item`)
+  }
+}
+
+// Selection is checked for facts and structure; wording rules apply once copy editing is done.
+export function validateSelection(out, input, { wording = true } = {}) {
+  const errors = []
+  if (input.site) {
+    for (const [k, items] of Object.entries(out.site?.sections ?? {})) {
+      if (!input.site.sections[k]) { errors.push(`site: unexpected section ${k}`); continue }
+      checkList(errors, `site.${k}`, items, input.site.sections[k].prs, { site: true, mobile: k === 'App', wording }, out.site?.excluded)
+    }
+  }
+  if (input.app) checkList(errors, 'app', out.app?.items, input.app.prs, { site: false, mobile: true, wording }, out.app?.excluded)
+  return errors
+}
+
+export function itemIds(selection) {
+  const ids = {}
+  for (const [k, list] of Object.entries(selection.site?.sections ?? {})) list.forEach((it, i) => (ids[`site.${k}.${i}`] = it))
+  for (const [i, it] of (selection.app?.items ?? []).entries()) ids[`app.${i}`] = it
+  return ids
+}
+
+export function applyWording(selection, edits) {
+  const draft = structuredClone(selection)
+  const ids = itemIds(draft)
+  for (const [id, v] of Object.entries(edits ?? {})) if (ids[id] && v?.['zh-Hans'] && v?.en) Object.assign(ids[id], { 'zh-Hans': v['zh-Hans'], en: v.en })
+  return draft
+}
+
+export function validateTranslation(translation, items) {
+  const errors = []
+  const keep = ['Inbox', 'AI Chat', 'PDF', 'Android', 'iOS', 'Passkey', ...KEYS]
+  for (const [id, s] of Object.entries(items)) {
+    if (!translation[id]) { errors.push(`missing item ${id}`); continue }
+    for (const l of TRANSLATED_LOCALES) {
+      const v = translation[id][l]
+      if (!v) { errors.push(`${id}: missing ${l}`); continue }
+      if (/^\s*[-•]/.test(v)) errors.push(`${id}.${l}: starts with a bullet`)
+      if (/reader|阅读器|閱讀器|リーダー|리더/i.test(v.replace(/Slax Reader/g, ''))) errors.push(`${id}.${l}: uses reader for a place: ${v}`)
+      for (const k of keep) if (has(s.en, k) && !v.includes(k)) errors.push(`${id}.${l}: lost ${k}: ${v}`)
+    }
+  }
+  return errors
+}
+
+export function textFor(selection, translation, id, locale) {
+  const item = itemIds(selection)[id]
+  return locale === 'en' || locale === 'zh-Hans' ? item[locale] : translation[id]?.[locale]
+}
+
+export function appItemIds(selection, platform) {
+  return (selection.app?.items ?? []).map((it, i) => [it, `app.${i}`]).filter(([it]) => it.platforms?.includes(platform)).map(([, id]) => id)
+}
+
+export function appText(selection, translation, locale, platform) {
+  const lines = appItemIds(selection, platform).map((id) => `- ${textFor(selection, translation, id, locale)}`)
+  return [APP_LINES.opener, '', ...lines, `- ${APP_LINES.closers[platform][locale]}`].join('\n')
+}
+
+export function overLimit(selection, translation, platform) {
+  return LOCALES.filter((l) => [...appText(selection, translation, l, platform)].length > STORE_LIMITS[platform])
+}
+
+// A site section with nothing but the generic fix line is not worth a changelog entry.
+export const worthPublishing = (list) => (list ?? []).some((it) => it.type !== 'fix')
+
+export function siteFiles(selection, translation, { date, appVersion, extensionVersion }) {
+  const sections = Object.fromEntries(Object.entries(selection.site?.sections ?? {}).filter(([, list]) => worthPublishing(list)))
+  const webVersion = sections.App?.length ? appVersion : extensionVersion
+  const files = []
+  const add = (name, version, platforms, ids) => {
+    for (const l of LOCALES) {
+      const body = ids.map((id) => `- ${textFor(selection, translation, id, l)}`).join('\n')
+      files.push({ path: `src/content/reader-changelog/${l}/${name}`, content: `---\nversion: "${version}"\ndate: ${date}\nplatforms: ${JSON.stringify(platforms).replace(/","/g, '", "')}\n---\n\n${body}\n` })
+    }
+  }
+  const ids = (k, keep = () => true) => (sections[k] ?? []).map((it, i) => [it, `site.${k}.${i}`]).filter(([it]) => keep(it)).map(([, id]) => id)
+  const same = (it, ps) => [...(it.platforms ?? [])].sort().join() === [...ps].sort().join()
+  for (const [suffix, ps] of [['', ['iOS', 'Android']], ['-ios', ['iOS']], ['-android', ['Android']]]) {
+    const picked = ids('App', (it) => same(it, ps))
+    if (picked.length) add(`${date}-app-v${appVersion}${suffix}.md`, appVersion, ps, picked)
+  }
+  if (ids('Web').length) add(`${date}-v${webVersion}-web.md`, webVersion, ['Web'], ids('Web'))
+  if (ids('Extensions').length) add(`${date}-v${extensionVersion}.md`, extensionVersion, ['Extensions'], ids('Extensions'))
+  return files
+}
+
+const ASC_LOCALES = { 'en-US': 'en', 'en-GB': 'en', 'en-AU': 'en', 'en-CA': 'en', 'zh-Hans': 'zh-Hans', 'zh-Hant': 'zh-Hant', ja: 'ja', ko: 'ko', 'de-DE': 'de', 'fr-FR': 'fr', 'fr-CA': 'fr', 'es-ES': 'es', 'es-MX': 'es', 'pt-BR': 'pt-BR', id: 'id', vi: 'vi' }
+export const ascLocale = (code) => ASC_LOCALES[code] ?? 'en'
+
+// Replace only the version and each existing localization's release notes in a pulled EAS store config.
+export function withAppleReleaseNotes(config, version, notesFor) {
+  if (!config?.apple?.info) throw new Error('store config has no apple.info')
+  const next = structuredClone(config)
+  next.apple.version = version
+  for (const [code, info] of Object.entries(next.apple.info)) info.releaseNotes = notesFor(ascLocale(code))
+  return next
+}

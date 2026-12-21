@@ -46,9 +46,61 @@ jobs:
     with:
       full_validation: true
 
+  notes:
+    needs: preflight
+    if: ${{ needs.preflight.outputs.changed == 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      what_to_test: ${{ steps.notes.outputs.what_to_test }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22.22.2
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - uses: expo/expo-github-action@v8
+        with:
+          eas-version: 24.13.0
+          token: ${{ secrets.EXPO_TOKEN }}
+      - name: Read the live App Store build
+        id: live
+        working-directory: apps/mobile
+        run: |
+          build=$(eas submit:status --platform ios --json --non-interactive | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>process.stdout.write(String(JSON.parse(s).ios?.live?.buildNumber??"")))')
+          [[ "$build" =~ ^[0-9]+$ ]]
+          echo "build=$build" >> "$GITHUB_OUTPUT"
+      - name: Generate the App release notes
+        id: notes
+        run: |
+          node tooling/release-notes.mjs app --out "$RUNNER_TEMP/release-notes" --live-build "$LIVE_BUILD"
+          {
+            echo 'what_to_test<<WHAT_TO_TEST_EOF'
+            cat "$RUNNER_TEMP/release-notes/what-to-test.txt"
+            echo 'WHAT_TO_TEST_EOF'
+          } >> "$GITHUB_OUTPUT"
+        env:
+          LIVE_BUILD: ${{ steps.live.outputs.build }}
+          GITHUB_TOKEN: ${{ github.token }}
+          DEEPSEEK_API_KEY: ${{ secrets.DEEPSEEK_API_KEY }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-notes-app-${{ needs.preflight.outputs.version }}-${{ needs.preflight.outputs.build }}
+          path: ${{ runner.temp }}/release-notes/
+          if-no-files-found: error
+          retention-days: 90
+
   eas:
-    needs: [preflight, mobile]
-    if: ${{ needs.preflight.outputs.changed == 'true' && needs.mobile.result == 'success' }}
+    needs: [preflight, mobile, notes]
+    if: ${{ !cancelled() && needs.preflight.outputs.changed == 'true' && needs.mobile.result == 'success' }}
     runs-on: ubuntu-latest
     concurrency:
       group: mobile-eas-${{ needs.preflight.outputs.version }}-${{ needs.preflight.outputs.build }}
@@ -69,8 +121,15 @@ jobs:
         working-directory: apps/mobile
         # Official EAS CI pattern: exit after the trigger; EAS performs the builds and
         # submits each finished build with the matching `production` submit profile.
-        run: eas build --platform all --profile production --non-interactive --no-wait --auto-submit
+        # Missing notes never block the trigger; TestFlight then has no "What to Test" text.
+        run: |
+          notes=()
+          if [ -n "$WHAT_TO_TEST" ]; then notes=(--what-to-test "$WHAT_TO_TEST"); fi
+          eas build --platform all --profile production --non-interactive --no-wait --auto-submit "${notes[@]}"
+        env:
+          WHAT_TO_TEST: ${{ needs.notes.outputs.what_to_test }}
       - name: Record trigger
         run: |
           echo "Triggered EAS builds for ${{ needs.preflight.outputs.version }} (${{ needs.preflight.outputs.build }}) on iOS and Android with auto-submit." >> "$GITHUB_STEP_SUMMARY"
           echo "EAS submits each finished build to TestFlight (iOS) and the Play internal track (Android); this workflow does not wait for them." >> "$GITHUB_STEP_SUMMARY"
+          echo "Release notes: ${{ needs.notes.result }}. Copy the Google Play text from the notes job summary when promoting." >> "$GITHUB_STEP_SUMMARY"

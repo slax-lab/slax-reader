@@ -1,0 +1,153 @@
+name: Release notes
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      publish:
+        description: Open or update the slax-home pull request
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-notes-site
+  cancel-in-progress: false
+  queue: max
+
+jobs:
+  site:
+    if: github.repository == 'slax-lab/slax-reader'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      pull-requests: read
+    env:
+      HAS_SLAX_HOME_TOKEN: ${{ secrets.SLAX_HOME_TOKEN != '' }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24.15.0'
+      - name: Generate the slax-home changelog entry
+        run: node tooling/release-notes.mjs site --out "$RUNNER_TEMP/release-notes"
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          DEEPSEEK_API_KEY: ${{ secrets.DEEPSEEK_API_KEY }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-notes-site-${{ github.sha }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/release-notes/
+          if-no-files-found: error
+          retention-days: 30
+      - name: Open or update the slax-home pull request
+        if: env.HAS_SLAX_HOME_TOKEN == 'true' && (github.event_name == 'push' || inputs.publish)
+        run: node tooling/release-notes.mjs open-site-pr --dir "$RUNNER_TEMP/release-notes"
+        env:
+          SLAX_HOME_TOKEN: ${{ secrets.SLAX_HOME_TOKEN }}
+          SLAX_HOME_REVIEWERS: ${{ vars.SLAX_HOME_REVIEWERS }}
+
+  app-store:
+    if: github.repository == 'slax-lab/slax-reader'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      pull-requests: read
+    concurrency:
+      group: app-store-draft
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22.22.2
+      - name: Check for a new Mobile build on main
+        id: release
+        run: node tooling/release-notes.mjs app-release --before "$BEFORE"
+        env:
+          BEFORE: ${{ github.event.before }}
+      - if: steps.release.outputs.changed == 'true'
+        uses: pnpm/action-setup@v4
+      - if: steps.release.outputs.changed == 'true'
+        run: pnpm install --frozen-lockfile
+      - if: steps.release.outputs.changed == 'true'
+        uses: expo/expo-github-action@v8
+        with:
+          eas-version: 24.13.0
+          token: ${{ secrets.EXPO_TOKEN }}
+      - name: Read the App Store state
+        id: store
+        if: steps.release.outputs.changed == 'true'
+        working-directory: apps/mobile
+        run: |
+          eas submit:status --platform ios --json --non-interactive > "$RUNNER_TEMP/store-status.json"
+          node -e '
+            const s = JSON.parse(require("fs").readFileSync(process.argv[1], "utf8")).ios
+            const live = Number(s?.live?.buildNumber)
+            const build = Number(process.argv[2])
+            const ready = (s?.testFlightBuilds ?? []).some((b) => Number(b.buildNumber) === build && b.processingState === "VALID" && !b.expired)
+            if (!Number.isInteger(live)) throw new Error("no live App Store build")
+            const out = `live=${live}\nproceed=${build > live && ready}\n`
+            require("fs").appendFileSync(process.env.GITHUB_OUTPUT, out)
+            console.log(out)
+            if (!ready) console.log(`Build ${build} is not a valid TestFlight build yet; nothing is written.`)
+          ' "$RUNNER_TEMP/store-status.json" "$BUILD"
+        env:
+          BUILD: ${{ steps.release.outputs.build }}
+      - name: Generate the App release notes
+        if: steps.store.outputs.proceed == 'true'
+        run: node tooling/release-notes.mjs app --out "$RUNNER_TEMP/release-notes" --live-build "$LIVE" --build "$BUILD"
+        env:
+          LIVE: ${{ steps.store.outputs.live }}
+          BUILD: ${{ steps.release.outputs.build }}
+          GITHUB_TOKEN: ${{ github.token }}
+          DEEPSEEK_API_KEY: ${{ secrets.DEEPSEEK_API_KEY }}
+      - if: steps.store.outputs.proceed == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-notes-app-store-${{ steps.release.outputs.version }}-${{ steps.release.outputs.build }}
+          path: ${{ runner.temp }}/release-notes/
+          if-no-files-found: error
+          retention-days: 90
+      - name: Create the App Store version and fill in the release notes
+        if: steps.store.outputs.proceed == 'true'
+        working-directory: apps/mobile
+        run: |
+          eas metadata:pull --non-interactive
+          node ../../tooling/release-notes.mjs apple-metadata --dir "$RUNNER_TEMP/release-notes" --config store.config.json
+          eas metadata:push --non-interactive
+      - name: Select the build for the App Store version
+        id: select
+        if: steps.store.outputs.proceed == 'true'
+        # Uses the App Store Connect key stored in EAS; a failure leaves build selection to a human.
+        continue-on-error: true
+        run: node tooling/release-notes.mjs select-build --version "$VERSION" --build "$BUILD"
+        env:
+          VERSION: ${{ steps.release.outputs.version }}
+          BUILD: ${{ steps.release.outputs.build }}
+          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+      - name: Record the remaining manual steps
+        if: steps.store.outputs.proceed == 'true'
+        run: |
+          {
+            echo "App Store version $VERSION was created or updated with generated release notes; it was not submitted for review."
+            if [ "$SELECTED" = 'success' ]; then echo "Build $BUILD is selected."; else echo "Build selection failed; select build $BUILD in App Store Connect."; fi
+            echo 'Review the text in App Store Connect, then submit for review manually. Copy the Google Play text from the artifact when promoting.'
+          } >> "$GITHUB_STEP_SUMMARY"
+        env:
+          VERSION: ${{ steps.release.outputs.version }}
+          BUILD: ${{ steps.release.outputs.build }}
+          SELECTED: ${{ steps.select.outcome }}

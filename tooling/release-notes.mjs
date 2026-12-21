@@ -1,0 +1,432 @@
+#!/usr/bin/env node
+import { execFileSync, spawnSync } from 'node:child_process'
+import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
+import { createRequire } from 'node:module'
+import { tmpdir } from 'node:os'
+import { dirname, join, resolve } from 'node:path'
+import { fileURLToPath } from 'node:url'
+import {
+  APP_LINES, LOCALES, STORE_LIMITS, appItemIds, appText, applyWording, compareVersions, flatten, itemIds,
+  markdownSection, mobileFileCounts, overLimit, parseEntry, prNumberFromSubject, productsOf, publishedBaselines, siteFiles,
+  uiLabels, validateSelection, validateTranslation, withAppleReleaseNotes, worthPublishing,
+} from './release-notes/lib.mjs'
+import { appStoreConnectToken, selectBuild } from './release-notes/app-store-connect.mjs'
+
+const root = resolve(dirname(fileURLToPath(import.meta.url)), '..')
+const prompt = (name) => readFileSync(join(root, 'tooling/release-notes/prompts', `${name}.md`), 'utf8')
+const REPO = process.env.GITHUB_REPOSITORY || 'slax-lab/slax-reader'
+const SLAX_HOME = 'slax-lab/slax-home'
+const SITE_BRANCH = 'bot/reader-changelog'
+// The Reader team maintains slax-home; SLAX_HOME_REVIEWERS overrides it with users or team:<slug> entries.
+const DEFAULT_REVIEWERS = 'team:reader-core'
+const MAX_ATTEMPTS = 4
+const log = []
+
+const git = (...args) => execFileSync('git', ['-C', root, ...args], { encoding: 'utf8', maxBuffer: 64 << 20 }).trim()
+const tryGit = (...args) => { try { return git(...args) } catch { return '' } }
+const isDocumentation = (file) => /\.md$/i.test(file) || /^(docs|openspec)\//.test(file)
+const isAncestor = (a, b) => spawnSync('git', ['-C', root, 'merge-base', '--is-ancestor', a, b]).status === 0
+
+async function github(path, { token = process.env.GITHUB_TOKEN || process.env.GH_TOKEN, method = 'GET', body } = {}) {
+  const response = await fetch(`https://api.github.com/${path}`, {
+    method,
+    headers: { Accept: 'application/vnd.github+json', 'X-GitHub-Api-Version': '2022-11-28', ...(token ? { Authorization: `Bearer ${token}` } : {}), ...(body ? { 'Content-Type': 'application/json' } : {}) },
+    body: body ? JSON.stringify(body) : undefined,
+  })
+  if (response.status === 404) return null
+  if (!response.ok) throw new Error(`GitHub ${method} ${path} failed with ${response.status}: ${(await response.text()).slice(0, 300)}`)
+  return response.status === 204 ? null : response.json()
+}
+
+// ---------------------------------------------------------------- inputs
+
+function prCommits(range) {
+  const out = []
+  for (const line of git('log', '--format=%H%x09%s', range).split('\n').filter(Boolean)) {
+    const [sha, subject] = line.split('\t')
+    const pr = prNumberFromSubject(subject)
+    // Documentation never ships to users, so it does not place a pull request on a platform.
+    const files = git('diff', '--name-only', `${sha}^1`, sha).split('\n').filter((f) => f && !isDocumentation(f))
+    if (pr && files.length) out.push({ sha, pr, files })
+  }
+  return out
+}
+
+function openspecFor(body) {
+  const id = body.match(/OpenSpec:\s*`?([a-z0-9-]+)`?/i)?.[1]
+  if (!id) return null
+  const archive = join(root, 'openspec/changes/archive')
+  const dirs = [join(root, 'openspec/changes', id), ...(existsSync(archive) ? readdirSync(archive).filter((d) => d.endsWith(`-${id}`)).map((d) => join(archive, d)) : [])]
+  const dir = dirs.find((d) => existsSync(join(d, 'proposal.md')))
+  if (!dir) return { id }
+  const requirements = []
+  const specs = join(dir, 'specs')
+  if (existsSync(specs)) for (const capability of readdirSync(specs)) {
+    const file = join(specs, capability, 'spec.md')
+    if (existsSync(file)) for (const m of readFileSync(file, 'utf8').matchAll(/### Requirement: (.+)\n+([^\n]+)/g)) requirements.push(`${m[1]}: ${m[2].slice(0, 300)}`)
+  }
+  return { id, whatChanges: markdownSection(readFileSync(join(dir, 'proposal.md'), 'utf8'), 'What Changes').slice(0, 700), requirements: requirements.slice(0, 4) }
+}
+
+const prCache = new Map()
+async function describe(commit) {
+  if (!prCache.has(commit.pr)) prCache.set(commit.pr, await github(`repos/${REPO}/pulls/${commit.pr}`))
+  const pr = prCache.get(commit.pr)
+  if (!pr) throw new Error(`pull request #${commit.pr} not found`)
+  const body = pr.body ?? ''
+  const entry = { pr: commit.pr, title: pr.title, mergedAt: (pr.merged_at ?? '').slice(0, 10), touches: productsOf(commit.files), summary: (markdownSection(body, 'Change summary') || body).slice(0, 900), openspec: openspecFor(body) }
+  if (commit.files.some((f) => f.startsWith('apps/mobile/'))) entry.mobileFiles = mobileFileCounts(commit.files)
+  return entry
+}
+
+async function describeAll(commits) {
+  const unique = [...new Map(commits.map((c) => [c.pr, c])).values()].sort((a, b) => a.pr - b.pr)
+  return Promise.all(unique.map(describe))
+}
+
+const touches = (commit, ...prefixes) => commit.files.some((f) => prefixes.some((p) => f.startsWith(p)))
+const versionAt = (ref, file) => JSON.parse(git('show', `${ref}:${file}`)).version
+function changeCommit(head, file, needle) {
+  return git('log', head, '--first-parent', '--format=%H', `-S${needle}`, '--', file).split('\n').filter(Boolean).at(-1) ?? null
+}
+function extensionCommit(head, version) {
+  const tag = tryGit('rev-parse', '--verify', '--quiet', `refs/tags/ext-v${version}^{commit}`)
+  return tag || changeCommit(head, 'apps/extension/package.json', `"version": "${version}"`)
+}
+const appVersionCommit = (head, version) => changeCommit(head, 'apps/mobile/package.json', `"version": "${version}"`)
+
+function labelsFor(prs) {
+  const en = flatten(JSON.parse(readFileSync(join(root, 'apps/web/i18n/locales/en.json'), 'utf8')))
+  const zh = flatten(JSON.parse(readFileSync(join(root, 'apps/web/i18n/locales/zh.json'), 'utf8')))
+  const corpus = prs.map((p) => `${p.title}\n${p.summary}\n${p.openspec?.whatChanges ?? ''}\n${(p.openspec?.requirements ?? []).join('\n')}`).join('\n')
+  return uiLabels(en, zh, corpus)
+}
+
+async function slaxHomeEntries() {
+  const token = process.env.SLAX_HOME_TOKEN || process.env.GITHUB_TOKEN
+  const open = (await github(`repos/${SLAX_HOME}/pulls?state=open&head=${SLAX_HOME.split('/')[0]}:${SITE_BRANCH}`, { token })) ?? []
+  const refs = ['main', ...(open.length ? [SITE_BRANCH] : [])]
+  const entries = new Map()
+  for (const ref of refs) {
+    const listing = (await github(`repos/${SLAX_HOME}/contents/src/content/reader-changelog/en?ref=${encodeURIComponent(ref)}`, { token })) ?? []
+    for (const file of listing.filter((f) => f.name.endsWith('.md')).sort((a, b) => b.name.localeCompare(a.name)).slice(0, 20)) {
+      if (entries.has(file.name)) continue
+      const text = await (await fetch(file.download_url)).text()
+      const entry = parseEntry(file.name, text)
+      if (entry) entries.set(file.name, entry)
+    }
+  }
+  return { entries: [...entries.values()], openPullRequest: open[0] ?? null }
+}
+
+async function siteInput(head, date) {
+  const { entries, openPullRequest } = await slaxHomeEntries()
+  const published = publishedBaselines(entries)
+  const extensionVersion = versionAt(head, 'apps/extension/package.json')
+  const appVersion = versionAt(head, 'apps/mobile/package.json')
+  const sections = {}
+  const ranges = {}
+
+  const extBase = published.Extensions && extensionCommit(head, published.Extensions.version)
+  if (extBase && compareVersions(extensionVersion, published.Extensions.version) > 0) {
+    ranges.Extensions = { from: extBase, label: `Browser Extension ${published.Extensions.version} to ${extensionVersion}` }
+    sections.Extensions = prCommits(`${extBase}..${head}`).filter((c) => touches(c, 'apps/extension/'))
+  }
+  const appBase = published.App && appVersionCommit(head, published.App.version)
+  if (appBase && compareVersions(appVersion, published.App.version) > 0) {
+    ranges.App = { from: appBase, label: `App ${published.App.version} to ${appVersion}` }
+    sections.App = prCommits(`${appBase}..${head}`).filter((c) => touches(c, 'apps/mobile/'))
+  }
+  if (published.Web) {
+    const label = published.Web.version
+    const webBase = process.env.RELEASE_NOTES_WEB_BASE || (published.Extensions && label === published.Extensions.version ? extBase : null) || extensionCommit(head, label) || appVersionCommit(head, label)
+    if (!webBase) throw new Error(`cannot map the Web entry ${published.Web.name} (version ${label}) to a commit; set RELEASE_NOTES_WEB_BASE`)
+    const extensionIds = new Set((sections.Extensions ?? []).map((c) => c.pr))
+    ranges.Web = { from: webBase, label: `Web and backend changes since the ${published.Web.date} Web entry` }
+    sections.Web = prCommits(`${webBase}..${head}`).filter((c) => touches(c, 'apps/web/', 'apps/api/') && !extensionIds.has(c.pr) && !(touches(c, 'apps/extension/') && extBase && isAncestor(c.sha, extBase)))
+  }
+
+  const described = {}
+  for (const [k, commits] of Object.entries(sections)) if (commits.length) described[k] = { release: ranges[k].label, prs: await describeAll(commits) }
+  const recent = entries.filter((e) => Object.values(published).some((p) => p && e.date >= p.date)).map((e) => `### ${e.name}\n${e.body}`).join('\n\n')
+  const allPrs = Object.values(described).flatMap((s) => s.prs)
+  return { input: { site: { sections: described, alreadyPublished: recent }, uiLabels: labelsFor(allPrs) }, meta: { date, appVersion, extensionVersion, ranges, openPullRequest: openPullRequest?.number ?? null } }
+}
+
+async function appInput(head, liveBuild) {
+  const base = changeCommit(head, 'apps/mobile/package.json', `"buildNumber": ${liveBuild},`)
+  if (!base) throw new Error(`no commit on ${head} sets apps/mobile/package.json buildNumber ${liveBuild}`)
+  const pkg = JSON.parse(git('show', `${head}:apps/mobile/package.json`))
+  const prs = await describeAll(prCommits(`${base}..${head}`).filter((c) => touches(c, 'apps/mobile/')))
+  return { input: { app: { release: `App ${pkg.version} (${pkg.buildNumber}), changes since the live store build ${liveBuild}`, prs }, uiLabels: labelsFor(prs) }, meta: { version: pkg.version, buildNumber: pkg.buildNumber, liveBuild, base } }
+}
+
+// ---------------------------------------------------------------- model
+
+async function callModel(step, text) {
+  const started = Date.now()
+  let raw
+  if (process.env.RELEASE_NOTES_LLM_COMMAND) {
+    const [cmd, ...args] = process.env.RELEASE_NOTES_LLM_COMMAND.split(' ').filter(Boolean)
+    const r = spawnSync(cmd, [...args, text], { encoding: 'utf8', maxBuffer: 16 << 20, cwd: process.env.RELEASE_NOTES_LLM_CWD || tmpdir(), stdio: ['ignore', 'pipe', 'ignore'] })
+    if (r.status !== 0) throw new Error(`${step}: model command exited with ${r.status}`)
+    raw = r.stdout
+  } else {
+    if (!process.env.DEEPSEEK_API_KEY) throw new Error('DEEPSEEK_API_KEY is not set')
+    const response = await fetch('https://api.deepseek.com/chat/completions', {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${process.env.DEEPSEEK_API_KEY}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ model: process.env.RELEASE_NOTES_MODEL || 'deepseek-flash', messages: [{ role: 'user', content: text }], response_format: { type: 'json_object' }, temperature: 0.3 }),
+      signal: AbortSignal.timeout(240_000),
+    })
+    if (!response.ok) throw new Error(`${step}: DeepSeek returned ${response.status}: ${(await response.text()).slice(0, 300)}`)
+    raw = (await response.json()).choices?.[0]?.message?.content ?? ''
+  }
+  const entry = { step, seconds: Math.round((Date.now() - started) / 1000), raw }
+  log.push(entry)
+  try { entry.json = JSON.parse(raw.slice(raw.indexOf('{'), raw.lastIndexOf('}') + 1)) } catch (e) { entry.parseError = String(e) }
+  return entry
+}
+
+async function withRetries(step, first, validate, retry) {
+  let entry = await callModel(`${step}#1`, first)
+  for (let attempt = 2; ; attempt++) {
+    const errors = entry.json ? await validate(entry.json) : [`reply is not valid JSON: ${entry.parseError}`]
+    entry.errors = errors
+    if (!errors.length) return entry.json
+    if (attempt > MAX_ATTEMPTS) throw new Error(`${step} still fails after ${MAX_ATTEMPTS} attempts:\n${errors.join('\n')}`)
+    entry = await callModel(`${step}#${attempt}`, retry(entry, errors))
+  }
+}
+
+const jsonOf = (entry) => entry.raw.slice(entry.raw.indexOf('{'), entry.raw.lastIndexOf('}') + 1)
+
+async function generate(input) {
+  const select = prompt('select')
+  const rules = select.slice(0, select.lastIndexOf('# Input'))
+  const selection = await withRetries('select', `${select}\n${JSON.stringify(input)}`, (o) => validateSelection(o, input, { wording: false }), (prev, errors) =>
+    `Your previous reply failed these checks. Return the complete corrected JSON object only. Rewrite only the items the errors name, using the pull requests in the input for facts, and keep everything else as it is. Fix the wording of a named item; do not drop it, merge it away, or move it to another type to avoid the error. Do not use any tools.\n\n## Errors\n${errors.join('\n')}\n\n## Rules\n${rules}\n## Previous reply\n${jsonOf(prev)}\n\n## Input\n${JSON.stringify(input)}`)
+
+  const warnings = []
+  const prs = new Map([...Object.values(input.site?.sections ?? {}).flatMap((s) => s.prs), ...(input.app?.prs ?? [])].map((p) => [p.pr, p]))
+  const copyInput = Object.fromEntries(Object.entries(itemIds(selection)).map(([id, it]) => [id, { type: it.type, 'zh-Hans': it['zh-Hans'], en: it.en, from: (it.sources ?? []).map((n) => prs.get(n)?.summary?.slice(0, 400)) }]))
+  let edited = selection
+  if (Object.keys(copyInput).length) {
+    const copyedit = `${prompt('copyedit')}\n${JSON.stringify(copyInput, null, 1)}`
+    let reviewRounds = 0
+    const edits = await withRetries('copyedit', copyedit, async (e) => {
+      const draft = applyWording(selection, e)
+      const errors = validateSelection(draft, input)
+      if (errors.length) return errors
+      const items = Object.fromEntries(Object.entries(itemIds(draft)).map(([id, it]) => [id, { 'zh-Hans': it['zh-Hans'], en: it.en }]))
+      const review = await callModel('review', `${prompt('review')}\n${JSON.stringify(items, null, 1)}`)
+      const problems = Object.entries(review.json ?? {}).filter(([id, v]) => items[id] && v?.clear === false).map(([id, v]) => `${id}: an end user would not understand this item (${v.problem}): ${items[id]['zh-Hans']}`)
+      review.errors = problems
+      if (problems.length && ++reviewRounds > 2) { warnings.push(...problems); return [] }
+      return problems
+    }, (prev, errors) => `${copyedit}\n\nYour previous reply failed these checks; return the complete corrected JSON:\n${errors.join('\n')}\n\nPrevious reply:\n${jsonOf(prev)}`)
+    edited = applyWording(selection, edits)
+  }
+
+  const items = Object.fromEntries(Object.entries(itemIds(edited)).map(([id, it]) => [id, { 'zh-Hans': it['zh-Hans'], en: it.en }]))
+  let translation = {}
+  if (Object.keys(items).length) {
+    const translate = `${prompt('translate')}\n${JSON.stringify(items, null, 1)}`
+    translation = await withRetries('translate', translate, (t) => validateTranslation(t, items), (prev, errors) => `${translate}\n\nYour previous reply failed these checks; return the complete corrected JSON:\n${errors.join('\n')}\n\nPrevious reply:\n${jsonOf(prev)}`)
+  }
+  for (const [id, v] of Object.entries(items)) translation[id] = { ...translation[id], ...v }
+
+  if (input.app) {
+    for (let attempt = 1; ; attempt++) {
+      const over = overLimit(edited, translation, 'Android')
+      if (!over.length) break
+      if (attempt > 2) throw new Error(`Google Play text is over ${STORE_LIMITS.Android} characters in ${over.join(', ')}`)
+      const limits = Object.fromEntries(over.map((l) => [l, STORE_LIMITS.Android - [...APP_LINES.opener].length - [...APP_LINES.closers.Android[l]].length - 20]))
+      const current = Object.fromEntries(appItemIds(edited, 'Android').map((id) => [id, Object.fromEntries(['en', ...over].map((l) => [l, translation[id][l]]))]))
+      const r = await callModel(`shorten#${attempt}`, `${prompt('shorten')}\n${JSON.stringify({ limits, items: current }, null, 1)}`)
+      for (const [id, v] of Object.entries(r.json ?? {})) for (const [l, t] of Object.entries(v ?? {})) if (over.includes(l) && translation[id] && typeof t === 'string') {
+        translation[id][l] = t.replace(/^\s*[-•]\s+/, '')
+        if (l === 'en' || l === 'zh-Hans') itemIds(edited)[id][l] = translation[id][l]
+      }
+    }
+    if (overLimit(edited, translation, 'iOS').length) throw new Error(`App Store text is over ${STORE_LIMITS.iOS} characters`)
+  }
+  return { selection: edited, translation, warnings }
+}
+
+// ---------------------------------------------------------------- output
+
+function write(dir, name, content) {
+  const file = join(dir, name)
+  mkdirSync(dirname(file), { recursive: true })
+  writeFileSync(file, content)
+}
+
+function finish(dir, result, extra) {
+  write(dir, 'result.json', `${JSON.stringify({ ...extra, ...result }, null, 1)}\n`)
+  write(dir, 'model-log.json', `${JSON.stringify(log.map(({ json, ...e }) => e), null, 1)}\n`)
+}
+
+const sourceList = (items) => [...new Set(items.flatMap((it) => it.sources ?? []))].sort((a, b) => a - b).map((n) => `#${n}`).join(' ')
+
+async function siteCommand(dir, head) {
+  const date = process.env.RELEASE_NOTES_DATE || git('log', '-1', '--format=%cs', head)
+  const { input, meta } = await siteInput(head, date)
+  rmSync(dir, { recursive: true, force: true })
+  mkdirSync(dir, { recursive: true })
+  if (!Object.keys(input.site.sections).length) {
+    finish(dir, { selection: null }, { meta, input })
+    write(dir, 'summary.md', '## Site release notes\n\nNo platform has unpublished changes.\n')
+    return
+  }
+  const result = await generate(input)
+  const files = siteFiles(result.selection, result.translation, meta)
+  for (const f of files) write(join(dir, 'slax-home'), f.path, f.content)
+  finish(dir, result, { meta, input, files: files.map((f) => f.path) })
+  const sections = result.selection.site.sections
+  const lines = ['## Site release notes', '', ...Object.entries(sections).filter(([, v]) => worthPublishing(v)).flatMap(([k, v]) => [`**${k}** (${input.site.sections[k].release})`, '', ...v.map((it) => `- ${it['zh-Hans']} (${(it.sources ?? []).map((n) => `#${n}`).join(' ')})`), ''])]
+  if (result.warnings.length) lines.push('### Needs human review', '', ...result.warnings.map((w) => `- ${w}`), '')
+  write(dir, 'summary.md', `${lines.join('\n')}\n`)
+}
+
+async function appCommand(dir, head, liveBuild) {
+  const { input, meta } = await appInput(head, liveBuild)
+  rmSync(dir, { recursive: true, force: true })
+  mkdirSync(dir, { recursive: true })
+  const result = input.app.prs.length ? await generate(input) : { selection: { app: { items: [] } }, translation: {}, warnings: [] }
+  const texts = Object.fromEntries(['iOS', 'Android'].map((p) => [p, Object.fromEntries(LOCALES.map((l) => [l, appText(result.selection, result.translation, l, p)]))]))
+  finish(dir, result, { meta, input, texts })
+  write(dir, 'what-to-test.txt', `${texts.iOS['zh-Hans']}\n`)
+  const block = (p) => LOCALES.map((l) => `<details><summary>${l} (${[...texts[p][l]].length} / ${STORE_LIMITS[p]})</summary>\n\n\`\`\`text\n${texts[p][l]}\n\`\`\`\n\n</details>`).join('\n')
+  write(dir, 'summary.md', [`## App ${meta.version} (${meta.buildNumber}) release notes`, '', `Changes since the live App Store build ${liveBuild}: ${sourceList(result.selection.app.items) || 'none'}`, '', '### Google Play (copy into the release when promoting)', '', block('Android'), '', '### App Store', '', block('iOS'), ...(result.warnings.length ? ['', '### Needs human review', '', ...result.warnings.map((w) => `- ${w}`)] : []), ''].join('\n'))
+}
+
+async function openSitePr(dir) {
+  const token = process.env.SLAX_HOME_TOKEN
+  if (!token) throw new Error('SLAX_HOME_TOKEN is not set')
+  const result = JSON.parse(readFileSync(join(dir, 'result.json'), 'utf8'))
+  if (!result.files?.length) { console.log('No site files to publish.'); return }
+  const work = join(tmpdir(), `slax-home-${Date.now()}`)
+  const basic = Buffer.from(`x-access-token:${token}`).toString('base64')
+  if (process.env.GITHUB_ACTIONS) console.log(`::add-mask::${basic}`)
+  // The credential travels in the environment, so a failing git command cannot print it with its arguments.
+  const env = { ...process.env, GIT_CONFIG_COUNT: '1', GIT_CONFIG_KEY_0: 'http.https://github.com/.extraheader', GIT_CONFIG_VALUE_0: `AUTHORIZATION: basic ${basic}` }
+  const g = (...args) => execFileSync('git', ['-C', work, ...args], { encoding: 'utf8', env }).trim()
+  execFileSync('git', ['clone', '--quiet', '--depth=1', '--no-single-branch', `https://github.com/${SLAX_HOME}.git`, work], { env })
+  const open = result.meta.openPullRequest
+  const append = Boolean(open && g('ls-remote', '--heads', 'origin', SITE_BRANCH))
+  g('checkout', '--quiet', '-B', SITE_BRANCH, append ? `origin/${SITE_BRANCH}` : 'origin/main')
+  for (const path of result.files) {
+    mkdirSync(dirname(join(work, path)), { recursive: true })
+    writeFileSync(join(work, path), readFileSync(join(dir, 'slax-home', path)))
+  }
+  g('add', '--', ...result.files)
+  if (!g('status', '--porcelain')) { console.log('slax-home already contains these files.'); return }
+  g('-c', 'user.name=slax-release-notes', '-c', 'user.email=release-notes@slax.com', 'commit', '--quiet', '-m', `docs: add Reader changelog for ${result.meta.date}`)
+  // A leftover branch from a merged or closed pull request is replaced; an open one is appended to.
+  g('push', '--quiet', ...(append ? [] : ['--force']), 'origin', SITE_BRANCH)
+  const summary = readFileSync(join(dir, 'summary.md'), 'utf8')
+  const source = process.env.GITHUB_SERVER_URL && process.env.GITHUB_RUN_ID ? `${process.env.GITHUB_SERVER_URL}/${REPO}/actions/runs/${process.env.GITHUB_RUN_ID}` : REPO
+  let number = open
+  if (number) {
+    const pr = await github(`repos/${SLAX_HOME}/pulls/${number}`, { token })
+    await github(`repos/${SLAX_HOME}/pulls/${number}`, { token, method: 'PATCH', body: { body: `${pr.body ?? ''}\n\n---\n\n${summary}\nGenerated by ${source}.` } })
+  } else {
+    const pr = await github(`repos/${SLAX_HOME}/pulls`, { token, method: 'POST', body: { title: 'docs: update Slax Reader changelog', head: SITE_BRANCH, base: 'main', body: `Generated from merged slax-reader pull requests. Review the wording in every locale before merging; edits on this branch are kept.\n\n${summary}\nGenerated by ${source}.` } })
+    number = pr.number
+  }
+  const reviewers = (process.env.SLAX_HOME_REVIEWERS || DEFAULT_REVIEWERS).split(',').map((s) => s.trim()).filter(Boolean)
+  try {
+    await github(`repos/${SLAX_HOME}/pulls/${number}/requested_reviewers`, { token, method: 'POST', body: { reviewers: reviewers.filter((r) => !r.startsWith('team:')), team_reviewers: reviewers.filter((r) => r.startsWith('team:')).map((r) => r.slice(5)) } })
+  } catch (error) {
+    console.log(`::warning::Could not request reviewers ${reviewers.join(', ')}: ${error.message}`)
+  }
+  console.log(`https://github.com/${SLAX_HOME}/pull/${number}`)
+}
+
+// A main push releases an App version only when it brings a new Mobile build number.
+function appRelease(before, head) {
+  const read = (ref) => { try { return JSON.parse(git('show', `${ref}:apps/mobile/package.json`)) } catch { return null } }
+  const current = read(head)
+  const previous = before && !/^0+$/.test(before) ? read(before) : null
+  const changed = Boolean(current && (!previous || previous.buildNumber !== current.buildNumber))
+  const out = { changed, version: current?.version ?? '', build: current?.buildNumber ?? '' }
+  if (process.env.GITHUB_OUTPUT) appendFileSync(process.env.GITHUB_OUTPUT, Object.entries(out).map(([k, v]) => `${k}=${v}\n`).join(''))
+  console.log(JSON.stringify(out))
+}
+
+// Use the App Store Connect key EAS already stores for submissions, read the way eas-cli reads it,
+// so no second key has to be created or kept in GitHub.
+async function ascKeyFromEas() {
+  if (!process.env.EXPO_TOKEN) throw new Error('EXPO_TOKEN is not set')
+  const config = readFileSync(join(root, 'apps/mobile/app.config.ts'), 'utf8')
+  const projectId = config.match(/easProjectId = '([0-9a-f-]{36})'/)?.[1]
+  const bundleIdentifier = config.match(/bundleIdentifier: uiFixture \? fixtureIosId : '([\w.]+)'/)?.[1]
+  const projectName = config.match(/slug: uiFixture \? '[\w-]+' : '([\w-]+)'/)?.[1]
+  if (!projectId || !bundleIdentifier || !projectName) throw new Error('cannot read the EAS project, slug and bundle identifier from apps/mobile/app.config.ts')
+  let dir = dirname(realpathSync(execFileSync('sh', ['-c', 'command -v eas'], { encoding: 'utf8' }).trim()))
+  while (!existsSync(join(dir, 'package.json')) || JSON.parse(readFileSync(join(dir, 'package.json'), 'utf8')).name !== 'eas-cli') {
+    if (dirname(dir) === dir) throw new Error('cannot locate the installed eas-cli package')
+    dir = dirname(dir)
+  }
+  const eas = createRequire(join(dir, 'package.json'))
+  const { createGraphqlClient } = eas('./build/commandUtils/context/contextUtils/createGraphqlClient')
+  const { getOwnerAccountForProjectIdAsync } = eas('./build/project/projectUtils')
+  const { getAscApiKeyForAppSubmissionsAsync } = eas('./build/credentials/ios/api/GraphqlClient')
+  const { AppStoreConnectApiKeyQuery } = eas('./build/graphql/queries/AppStoreConnectApiKeyQuery')
+  const graphqlClient = createGraphqlClient({ accessToken: process.env.EXPO_TOKEN, sessionSecret: null })
+  const account = await getOwnerAccountForProjectIdAsync(graphqlClient, projectId)
+  const stored = await getAscApiKeyForAppSubmissionsAsync(graphqlClient, { account, projectName, bundleIdentifier })
+  if (!stored) throw new Error(`EAS has no App Store Connect API key for ${bundleIdentifier}`)
+  const key = await AppStoreConnectApiKeyQuery.getByIdAsync(graphqlClient, stored.id)
+  return { keyId: key.keyIdentifier, issuerId: key.issuerIdentifier, privateKey: key.keyP8 }
+}
+
+async function selectBuildCommand(version, buildNumber) {
+  const appId = JSON.parse(readFileSync(join(root, 'apps/mobile/eas.json'), 'utf8')).submit?.production?.ios?.ascAppId
+  if (!appId) throw new Error('apps/mobile/eas.json has no submit.production.ios.ascAppId')
+  const result = await selectBuild({ appId, version, buildNumber, token: appStoreConnectToken(await ascKeyFromEas()) })
+  console.log(`Selected build ${version} (${buildNumber}) for App Store version ${version}; it was not submitted for review.`)
+  return result
+}
+
+function appleMetadata(dir, configPath) {
+  const result = JSON.parse(readFileSync(join(dir, 'result.json'), 'utf8'))
+  const config = JSON.parse(readFileSync(configPath, 'utf8'))
+  writeFileSync(configPath, `${JSON.stringify(withAppleReleaseNotes(config, result.meta.version, (l) => result.texts.iOS[l]), null, 2)}\n`)
+}
+
+const usage = `Usage:
+  node tooling/release-notes.mjs site --out <dir> [--head <ref>]
+  node tooling/release-notes.mjs app --out <dir> --live-build <number> [--head <ref> | --build <number> [--dev-ref <ref>]]
+  node tooling/release-notes.mjs app-release --before <sha> [--head <ref>]
+  node tooling/release-notes.mjs select-build --version <version> --build <number>
+  node tooling/release-notes.mjs open-site-pr --dir <dir>
+  node tooling/release-notes.mjs apple-metadata --dir <dir> --config <store.config.json>`
+
+async function main() {
+  const [command, ...rest] = process.argv.slice(2)
+  const option = (name) => { const i = rest.indexOf(`--${name}`); return i >= 0 ? rest[i + 1] : undefined }
+  const head = git('rev-parse', option('head') ?? 'HEAD')
+  if (command === 'site') await siteCommand(resolve(option('out') ?? 'release-notes'), head)
+  else if (command === 'app') {
+    const live = Number(option('live-build'))
+    if (!Number.isInteger(live)) throw new Error('--live-build must be the live App Store build number')
+    // --build ends the range at the dev commit that produced that build, so later unbuilt changes stay out.
+    const build = option('build')
+    const end = build ? changeCommit(option('dev-ref') ?? 'origin/dev', 'apps/mobile/package.json', `"buildNumber": ${Number(build)},`) : head
+    if (!end) throw new Error(`no dev commit sets apps/mobile/package.json buildNumber ${build}`)
+    await appCommand(resolve(option('out') ?? 'release-notes'), end, live)
+  } else if (command === 'app-release') appRelease(option('before'), head)
+  else if (command === 'select-build') await selectBuildCommand(option('version'), Number(option('build')))
+  else if (command === 'open-site-pr') await openSitePr(resolve(option('dir') ?? 'release-notes'))
+  else if (command === 'apple-metadata') appleMetadata(resolve(option('dir') ?? 'release-notes'), resolve(option('config')))
+  else { console.log(usage); if (command && command !== '--help') process.exitCode = 1; return }
+  const summary = option('out') && join(resolve(option('out')), 'summary.md')
+  if (process.env.GITHUB_STEP_SUMMARY && summary && existsSync(summary)) appendFileSync(process.env.GITHUB_STEP_SUMMARY, readFileSync(summary, 'utf8'))
+}
+
+if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  main().catch((error) => { console.error(error.message); process.exitCode = 1 })
+}
+

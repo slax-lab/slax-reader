@@ -1,0 +1,31 @@
+{
+  "opener": "Ciallo～(∠・ω< )⌒☆",
+  "closers": {
+    "iOS": {
+      "en": "Had a bowl of Nanning Laoyou noodles",
+      "zh-Hans": "吃了碗南宁老友粉",
+      "zh-Hant": "吃了碗南寧老友粉",
+      "ja": "南寧の老友粉を一杯食べました",
+      "ko": "난닝 라오유펀을 한 그릇 먹었어요",
+      "de": "Eine Schüssel Nanning-Laoyou-Nudeln gegessen",
+      "fr": "J’ai mangé un bol de nouilles Laoyou de Nanning",
+      "es": "Comí un tazón de fideos Laoyou de Nanning",
+      "pt-BR": "Comi uma tigela de macarrão Laoyou de Nanning",
+      "id": "Makan semangkuk mi Laoyou Nanning",
+      "vi": "Đã ăn một bát bún Laoyou Nam Ninh"
+    },
+    "Android": {
+      "en": "Had a bowl of Liuzhou luosifen",
+      "zh-Hans": "吃了碗柳州螺蛳粉",
+      "zh-Hant": "吃了碗柳州螺螄粉",
+      "ja": "柳州の螺螄粉を一杯食べました",
+      "ko": "류저우 뤄쓰펀을 한 그릇 먹었어요",
+      "de": "Eine Schüssel Liuzhou-Luosifen gegessen",
+      "fr": "J’ai mangé un bol de luosifen de Liuzhou",
+      "es": "Comí un tazón de luosifen de Liuzhou",
+      "pt-BR": "Comi uma tigela de luosifen de Liuzhou",
+      "id": "Makan semangkuk luosifen Liuzhou",
+      "vi": "Đã ăn một bát bún ốc Liễu Châu"
+    }
+  }
+}
