@@ -80,8 +80,10 @@ async function describe(commit) {
 }
 
 async function describeAll(commits) {
-  const unique = [...new Map(commits.map((c) => [c.pr, c])).values()].sort((a, b) => a.pr - b.pr)
-  return Promise.all(unique.map(describe))
+  const unique = [...new Map(commits.map((c) => [c.pr, c])).values()]
+  const described = await Promise.all(unique.map(describe))
+  // The prompt relies on merge order to describe only the final state.
+  return described.sort((a, b) => a.mergedAt.localeCompare(b.mergedAt) || a.pr - b.pr)
 }
 
 const touches = (commit, ...prefixes) => commit.files.some((f) => prefixes.some((p) => f.startsWith(p)))
@@ -109,11 +111,16 @@ async function slaxHomeEntries() {
   const entries = new Map()
   for (const ref of refs) {
     const listing = (await github(`repos/${SLAX_HOME}/contents/src/content/reader-changelog/en?ref=${encodeURIComponent(ref)}`, { token })) ?? []
-    for (const file of listing.filter((f) => f.name.endsWith('.md')).sort((a, b) => b.name.localeCompare(a.name)).slice(0, 20)) {
-      if (entries.has(file.name)) continue
-      const text = await (await fetch(file.download_url)).text()
-      const entry = parseEntry(file.name, text)
-      if (entry) entries.set(file.name, entry)
+    // Read newest first until every platform group has its latest entry, however old it is.
+    const found = new Set()
+    for (const file of listing.filter((f) => f.name.endsWith('.md')).sort((a, b) => b.name.localeCompare(a.name))) {
+      if (found.size === 3 && entries.size >= 12) break
+      if (!entries.has(file.name)) {
+        const entry = parseEntry(file.name, await (await fetch(file.download_url)).text())
+        if (entry) entries.set(file.name, entry)
+      }
+      const entry = entries.get(file.name)
+      for (const group of Object.keys(publishedBaselines(entry ? [entry] : []))) found.add(group)
     }
   }
   return { entries: [...entries.values()], openPullRequest: open[0] ?? null }

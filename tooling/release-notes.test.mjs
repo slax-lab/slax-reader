@@ -53,6 +53,7 @@ test('a compliant item passes and rule violations are reported', () => {
   for (const [zh, pattern] of cases) assert.match(errorsFor(item(zh)).join('\n'), pattern, zh)
   assert.match(errorsFor(item('新增夜间模式。', { sources: [9] })).join('\n'), /source #9/)
   assert.match(errorsFor(item('新增夜间模式。', { en: 'Added night mode on Web.' })).join('\n'), /must not name a platform/)
+  assert.match(errorsFor(item('新增夜间模式。', { en: ' ' })).join('\n'), /needs both zh-Hans and en/)
 })
 
 test('selection is checked for structure only, wording after copy editing', () => {
@@ -127,6 +128,7 @@ test('translations must cover every locale and keep fixed names', () => {
   assert.match(validateTranslation({ 'site.Web.0': { ...full, de: undefined } }, items).join('\n'), /missing de/)
   assert.match(validateTranslation({ 'site.Web.0': { ...full, fr: 'Passkey !' } }, items).join('\n'), /fr: exclamation/)
   assert.match(validateTranslation({ 'site.Web.0': { ...full, ja: 'Passkey iOS' } }, items).join('\n'), /ja: a site item must not name a platform/)
+  assert.match(validateTranslation({ 'site.Web.0': { ...full, ko: 'Passkey 안드로이드' } }, items).join('\n'), /ko: a site item must not name a platform/)
   const ext = { 'site.Extensions.0': { 'zh-Hans': '新增浏览器扩展快捷键。', en: 'Added a Browser Extension shortcut.' } }
   const extFull = Object.fromEntries(LOCALES.slice(2).map((l) => [l, `${{ 'zh-Hant': '瀏覽器擴充功能', ja: 'ブラウザ拡張', ko: '브라우저 확장 프로그램', de: 'Browser-Erweiterung', fr: 'extension navigateur', es: 'extensión de navegador', 'pt-BR': 'extensão de navegador', id: 'ekstensi browser', vi: 'tiện ích trình duyệt' }[l]} ...`]))
   assert.deepEqual(validateTranslation({ 'site.Extensions.0': extFull }, ext), [])

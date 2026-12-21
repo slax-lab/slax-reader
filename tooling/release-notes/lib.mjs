@@ -99,6 +99,7 @@ function checkList(errors, where, items, prs, { site, mobile, wording }, exclude
     const sources = it.sources ?? []
     if (!['feature', 'experience', 'fix'].includes(it.type)) errors.push(`${where}: unknown type ${it.type}`)
     if (!sources.length) errors.push(`${where}: item has no sources: ${zh}`)
+    if (!zh.trim() || !en.trim()) errors.push(`${where}: an item needs both zh-Hans and en text: ${zh || en || '(empty)'}`)
     for (const s of sources) if (!known.has(s)) errors.push(`${where}: source #${s} is not in this list's input`)
     const cited = sources.map((n) => known.get(n)).filter(Boolean)
     const sourceText = cited.map((p) => JSON.stringify(p)).join(' ')
@@ -201,7 +202,7 @@ export function validateTranslation(translation, items) {
       if (/reader|阅读器|閱讀器|リーダー|리더/i.test(v.replace(/Slax Reader/g, ''))) errors.push(`${id}.${l}: uses reader for a place: ${v}`)
       for (const k of keep) if (has(s.en, k) && !v.includes(k)) errors.push(`${id}.${l}: lost ${k}: ${v}`)
       if (/browser extension/i.test(s.en) && !v.toLowerCase().includes(EXTENSION_NAMES[l].toLowerCase())) errors.push(`${id}.${l}: use "${EXTENSION_NAMES[l]}" for the browser extension: ${v}`)
-      if (id.startsWith('site.') && /\b(iOS|Android)\b/.test(v) && !/\b(iOS|Android)\b/.test(s.en)) errors.push(`${id}.${l}: a site item must not name a platform: ${v}`)
+      if (id.startsWith('site.') && /\b(iOS|Android|iPhone)\b|安卓|アンドロイド|안드로이드|아이폰/.test(v) && !/\b(iOS|Android|iPhone)\b/.test(s.en)) errors.push(`${id}.${l}: a site item must not name a platform: ${v}`)
     }
   }
   return errors
