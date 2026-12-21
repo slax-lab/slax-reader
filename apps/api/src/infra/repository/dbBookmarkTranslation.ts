@@ -126,6 +126,7 @@ export class BookmarkTranslationRepo {
 
   private async withLiveBookmark(key: TranslationKey, write: (tx: Prisma.TransactionClient) => Promise<void>) {
     return this.prismaPg().$transaction(async tx => {
+      await tx.$executeRaw`SET LOCAL lock_timeout = '750ms'`
       const rows = await tx.$queryRaw<{ id: number }[]>`
         SELECT id FROM sr_user_bookmark
         WHERE id = ${key.user_bookmark_id} AND deleted_at IS NULL
