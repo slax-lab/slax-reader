@@ -394,7 +394,7 @@ export default defineNuxtPlugin({
         }
       }
       if (recoveringSnapshotSession.value || snapshotNavigation.value) return
-      const snapshot = /^\/b\/([^/]+)\/?$/.exec(window.location.pathname)
+      const snapshot = /^\/(?:(?:en|zh)\/)?b\/([^/]+)\/?$/.exec(window.location.pathname)
       if (topLevel && snapshot) {
         // Snapshot metadata decides whether to clear the session and reload this same article.
         await nuxtApp.runWithContext(() => refreshNuxtData(`content-${snapshot[1]}`))

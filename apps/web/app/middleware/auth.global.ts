@@ -2,6 +2,7 @@ import { acquisitionUtmQuery } from '~/utils/acquisitionAttribution'
 import { localizedAgreementPath } from '~/utils/agreementRoutes'
 import { readStringCookie } from '~/utils/authCookie'
 import { isProviderLinkState } from '~/utils/providerLink'
+import { publicPath } from '~/utils/publicLanguage'
 
 import { isServer } from '@commons/frontend-utils/is'
 import { EMAIL_LOGIN_PATH, EMAIL_LOGIN_WEB_PATH } from '@slax-reader/contracts/email-auth'
@@ -46,6 +47,7 @@ export default defineNuxtRouteMiddleware((to, from) => {
     '/x/ext-bridge'
   ]
   const isToAuthWhiteList =
+    publicPath.test(to.path) ||
     localizedAgreementPath.test(to.path) ||
     /^\/[^/]+-reader\/?$/.test(to.path) || // [blogger]-reader 博主页
     authWhiteList.some(p => (p.endsWith('/') ? to.path.startsWith(p) : to.path === p || to.path.startsWith(`${p}/`)))

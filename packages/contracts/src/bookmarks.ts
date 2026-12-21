@@ -134,7 +134,7 @@ export function readerBookmarkUuid(target: string, readerOrigins: readonly strin
       }
     })
     if (!trusted) return null
-    return /^\/b\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\/?$/i.exec(url.pathname)?.[1]?.toLowerCase() ?? null
+    return /^\/(?:(?:en|zh)\/)?b\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\/?$/i.exec(url.pathname)?.[1]?.toLowerCase() ?? null
   } catch {
     return null
   }

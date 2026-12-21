@@ -280,6 +280,7 @@ import { httpOriginalUrl } from '~/utils/bookmarkSource'
 import { pickInitialPanel } from '~/utils/initialPanel'
 import type { PdfTitlePreview } from '~/utils/pdfPreview'
 import { pdfTitlePreview } from '~/utils/pdfPreview'
+import { explicitLanguage, languageLinks } from '~/utils/publicLanguage'
 import { cancelReaderRestore, shouldScrollReaderToTop } from '~/utils/readerStartup'
 import { getTokenUserId } from '~/utils/sessionOwner'
 
@@ -330,7 +331,7 @@ const SnapshotAIPanel = defineAsyncComponent({ loader: () => loadPanelCode('ai',
 const SnapshotChatPanel = defineAsyncComponent({ loader: () => loadPanelCode('chat', () => import('~/components/Snapshot/SnapshotChatPanel.vue')), loadingComponent: SnapshotPanelLoading, timeout: PANEL_CODE_TIMEOUT, suspensible: false })
 
 const { t, locale } = useI18n()
-definePageMeta({ key: route => String(route.params.id), scrollToTop: shouldScrollReaderToTop })
+definePageMeta({ path: '/:lang(en|zh)?/b/:id', key: route => route.path, scrollToTop: shouldScrollReaderToTop })
 const account = useAccountContext()
 // Page data belongs to the signed-in account: a token rotation or identity re-check for the same account
 // must not discard the article being read.
@@ -392,7 +393,7 @@ const {
 
   if (import.meta.server) {
     if (contentRequestEvent) contentRequestEvent.context.__snapshotCacheMetadata = res.metadata
-    const title = pdfTitlePreview(res.metadata)
+    const title = pdfTitlePreview(res.metadata, locale.value)
     if (title) {
       const event = contentRequestEvent
       if (event) {
@@ -422,7 +423,7 @@ if (import.meta.server && recoveringSession.value) {
 const clientReady = import.meta.client ? new Promise<void>(resolve => onNuxtReady(resolve)) : undefined
 const pdfPlaceholder = ref<PdfTitlePreview>()
 watch(() => pageData.value?.metadata, metadata => {
-  pdfPlaceholder.value = metadata ? pdfTitlePreview(metadata) : undefined
+  pdfPlaceholder.value = metadata ? pdfTitlePreview(metadata, locale.value) : undefined
 }, { immediate: true })
 
 let pdfTextPoll: ReturnType<typeof setTimeout> | undefined
@@ -578,6 +579,8 @@ const detail = computed<SnapshotBookmarkDetail | null>(() => {
     content: pageData.value?.body ?? '',
     marks: marks.value
   } as SnapshotBookmarkDetail
+  const translated = meta.title_translations?.[locale.value]
+  if (translated && meta.role === 'visitor') return { ...base, title: translated, alias_title: translated }
   if (localHasRow.value) {
     return {
       ...base,
@@ -1371,7 +1374,7 @@ const defineSeo = () => {
 
   useHead({
     titleTemplate: title,
-    link: [{ rel: 'canonical', href: m.pdf?.source === 'upload' ? selfUrl : m.target_url }]
+    link: [{ rel: 'canonical', href: explicitLanguage(route.path) || m.pdf?.source === 'upload' ? selfUrl : m.target_url }, ...languageLinks(requestUrl.origin, route.path)]
   })
 
   useSeoMeta({

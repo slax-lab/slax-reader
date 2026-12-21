@@ -40,6 +40,7 @@ export interface bookmarkPO {
   bookmark_id?: number
   title: string
   alias_title?: string
+  title_translations?: unknown
   host_url: string
   target_url: string
   content_icon: string
@@ -661,6 +662,10 @@ export class BookmarkRepo {
     return await this.prismaPg().sr_bookmark.update({ where: { id: bmId }, data: { status, updated_at: new Date() } })
   }
 
+  public async saveTitleTranslations(id: number, title_translations: import('@prisma/hyperdrive-client').Prisma.InputJsonObject) {
+    await this.prismaPg().sr_user_bookmark.update({ where: { id }, data: { title_translations } })
+  }
+
   public async updateBookmarkAliasTitle(bmId: number, userId: number, alias_title: string) {
     return await this.prismaPg().sr_user_bookmark.update({
       where: { user_id_bookmark_id: { user_id: userId, bookmark_id: bmId } },
@@ -1224,6 +1229,7 @@ export class BookmarkRepo {
         bookmark.uuid,
         bookmark.title,
         user_bookmark.alias_title,
+        user_bookmark.title_translations,
         bookmark.host_url,
         bookmark.target_url,
         bookmark.site_name,

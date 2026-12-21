@@ -1,3 +1,4 @@
+import { collectionCopy, headlineCopy, headlineSource } from '@/utils/publisherCopy'
 import { compareDiscoveryMembers, TRACE_MEMBER_WINDOW } from '../utils/discoveryRankTrace'
 import { inject, injectable } from '../decorators/di'
 import { ContentRecommendationRepo, type ArticleRecommendationRow } from '../infra/repository/dbContentRecommendation'
@@ -63,7 +64,8 @@ const addedAt = (member: DiscoveryRow) => member.starred_at ?? member.created_at
 function discoveryArticle(member: DiscoveryRow): DiscoveryArticlePreview {
   return {
     bookmark_uuid: member.uuid,
-    title: decodeEntities(member.alias_title || member.title),
+    ...headlineCopy(member),
+    title: decodeEntities(headlineSource(member.alias_title, member.title)),
     site_name: member.site_name,
     url: member.target_url,
     added_at: new Date(addedAt(member)).toISOString(),
@@ -157,6 +159,7 @@ export class ContentRecommendationService {
       pool.collections.push({
         id: entry.id,
         code: stats.collection_code,
+        ...collectionCopy(stats),
         name: stats.display_name,
         description: stats.description,
         avatar: stats.avatar && /^https?:\/\//i.test(stats.avatar) ? stats.avatar : '',
@@ -223,6 +226,7 @@ export class ContentRecommendationService {
     result.collections = ordered.map(entry => ({
       code: entry.code,
       name: entry.name,
+      ...(entry.translations && { translations: entry.translations }),
       description: entry.description,
       avatar: entry.avatar,
       article_count: entry.member_count,

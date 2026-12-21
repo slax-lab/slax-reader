@@ -30,6 +30,8 @@ export interface LocalCollectionItem {
 // - first_mark（= first_comment）：仅作者的首条评论(type 2/5)，可能为空（例如只有划线没评论）
 // 故 UI 需分别判空，不能用 count > 0 推断 first_mark 存在，反之亦然。
 export interface CollectionBookmarkItem extends BookmarkItem {
+  bookmark_user_uuid?: string
+  title_translations?: import('@slax-reader/contracts/collections').PublicTranslations
   mark_count: number
   first_mark: { content: string; comment: string; source: string } | null
   // 入栏时间：用 starred_at
@@ -37,6 +39,7 @@ export interface CollectionBookmarkItem extends BookmarkItem {
 }
 
 export interface LocalCollectionRow {
+  translations?: string | null
   id: string
   code: string | null
   name: string | null
@@ -54,6 +57,7 @@ export interface LocalCollectionRow {
 }
 
 interface LocalCollectionBookmarkRow {
+  title_translations?: string | null
   m_pdf_document_id: string | null
   id: string
   owner_id: string
@@ -79,7 +83,7 @@ interface LocalCollectionBookmarkRow {
 }
 
 const BOOKMARK_COLS = `
-  cb.id, cb.owner_id, cb.alias_title, cb.created_at, cb.updated_at, cb.starred_at,
+  cb.id, cb.owner_id, cb.alias_title, cb.title_translations, cb.created_at, cb.updated_at, cb.starred_at,
   JSON_EXTRACT(cb.metadata, '$.pdf_document_id')             AS m_pdf_document_id,
   JSON_EXTRACT(cb.metadata, '$.bookmark.title')              AS m_title,
   JSON_EXTRACT(cb.metadata, '$.bookmark.target_url')         AS m_target_url,
@@ -104,6 +108,7 @@ export const SUBSCRIBED_SQL = `
   SELECT
     c.id                       AS id,
     c.collection_code          AS code,
+    c.translations,
     c.display_name             AS name,
     c.avatar                   AS avatar,
     c.description              AS description,
@@ -160,13 +165,20 @@ export async function setCollectionLastRead(db: PowerSyncDatabase, collectionCod
   return true
 }
 
-function rowToCollection(r: LocalCollectionRow): LocalCollectionItem {
+function localCopy(json: string | null | undefined, source: string | null, locale: string, field?: string) {
+  if (!json) return
+  const stored = JSON.parse(json)
+  const copy = field ? stored?.[field] : stored
+  if (copy?.source === source) return copy?.values?.[locale] as string | undefined
+}
+
+function rowToCollection(r: LocalCollectionRow, locale: string): LocalCollectionItem {
   return {
     id: r.id,
     code: r.code ?? '',
-    name: r.name ?? '',
+    name: localCopy(r.translations, r.name, locale, 'display_name') ?? r.name ?? '',
     avatar: r.avatar ?? '',
-    description: r.description ?? '',
+    description: localCopy(r.translations, r.description, locale, 'description') ?? r.description ?? '',
     owner_id: r.owner_id ?? '',
     type: r.type ?? 1,
     status: r.status ?? 0,
@@ -179,12 +191,12 @@ function rowToCollection(r: LocalCollectionRow): LocalCollectionItem {
   }
 }
 
-function rowToItem(r: LocalCollectionBookmarkRow): CollectionBookmarkItem {
+function rowToItem(r: LocalCollectionBookmarkRow, locale: string): CollectionBookmarkItem {
   const hasFirst = !!(r.mp_content || r.mp_comment)
   return {
     id: r.id as unknown as number,
     title: r.m_title ?? '',
-    alias_title: r.alias_title ?? '',
+    alias_title: localCopy(r.title_translations, r.alias_title?.trim() ? r.alias_title : r.m_title, locale) ?? r.alias_title ?? '',
     host_url: r.m_host_url ?? '',
     target_url: r.m_target_url ?? '',
     content_icon: r.m_content_icon ?? '',
@@ -208,13 +220,13 @@ function rowToItem(r: LocalCollectionBookmarkRow): CollectionBookmarkItem {
 }
 
 export const useLocalCollections = () => {
-  const { $powersync } = useNuxtApp()
+  const { $powersync, $i18n } = useNuxtApp()
   const db = $powersync as PowerSyncDatabase
 
   const watchSubscribedCollections = (enabled: MaybeRef<boolean> = true) => {
     const sql = computed(() => (toValue(enabled) ? SUBSCRIBED_SQL : `SELECT * FROM sr_user_collection WHERE 0`))
     const { data, isLoading, isFetching, error } = useQuery<LocalCollectionRow>(sql, [])
-    const items = computed(() => data.value.map(r => rowToCollection(r as LocalCollectionRow)))
+    const items = computed(() => data.value.map(r => rowToCollection(r as LocalCollectionRow, $i18n?.locale.value)))
     return { items, isLoading, isFetching, error }
   }
 
@@ -234,7 +246,7 @@ export const useLocalCollections = () => {
     )
     const params = computed(() => (on.value ? [toValue(collectionCode)] : []))
     const { data, isLoading, isFetching, error } = useQuery<LocalCollectionBookmarkRow>(sql, params)
-    const items = computed(() => data.value.map(r => rowToItem(r as LocalCollectionBookmarkRow)))
+    const items = computed(() => data.value.map(r => rowToItem(r as LocalCollectionBookmarkRow, $i18n?.locale.value)))
     return { items, isLoading, isFetching, error }
   }
 

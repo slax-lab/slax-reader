@@ -61,7 +61,7 @@ const {
     mockNavigateTo: vi.fn(),
     mockRequest: vi.fn(() => ({ get: vi.fn(), post: mockPost })),
     mockPost,
-    mockUseI18n: vi.fn(() => ({ t: mockT, locale: { value: 'en' } })),
+    mockUseI18n: vi.fn(() => ({ t: mockT, locale: ref('en') })),
     mockT,
     mockUseArticleDetail: vi.fn(),
     mockArticleDetailReturn: articleDetailReturn,
@@ -271,7 +271,7 @@ describe('Article/BookmarkArticle', () => {
       })
       const provenance = wrapper.get('.article-provenance.is-forked')
       expect(provenance.get('a.article-source').attributes('href')).toBe('https://example.com/article')
-      expect(provenance.get('a.fork-attribution').attributes('to')).toBe('/b/source-1')
+      expect(provenance.get('a.fork-attribution').attributes('to')).toBe('/en/b/source-1')
     })
 
     it('mount → 渲染 .bookmark-article + title + source', () => {

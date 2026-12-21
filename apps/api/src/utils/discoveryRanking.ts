@@ -47,6 +47,7 @@ export interface DiscoveryPoolCandidate {
 }
 
 export interface DiscoveryPoolCollection {
+  translations?: import('@slax-reader/contracts/collections').CollectionTranslations
   id: number
   code: string
   name: string

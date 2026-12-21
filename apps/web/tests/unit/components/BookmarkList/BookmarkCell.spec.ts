@@ -222,6 +222,32 @@ describe('components/BookmarkList/BookmarkCell', () => {
       expect(wrapper.find('.article-source').text()).toContain('Example Site')
     })
 
+    it('localizes the subscription headline and card label without changing the editable title', async () => {
+      const bookmark = { ...baseBookmarkItem, alias_title: 'Original alias', title_translations: { en: 'Field Notes', zh: '田野笔记' } }
+      const wrapper = mountCell({ bookmark, isSubscribe: true, collectionCode: 'COL1' })
+      expect(wrapper.get('.article-title').text()).toBe('Field Notes')
+      expect(wrapper.get('.article-card-link').attributes('aria-label')).toBe('Field Notes')
+
+      wrapper.vm.$i18n.locale = 'zh'
+      await wrapper.vm.$nextTick()
+      expect(wrapper.get('.article-title').text()).toBe('田野笔记')
+      expect(wrapper.get('.article-card-link').attributes('aria-label')).toBe('田野笔记')
+
+      await wrapper.get('.edit-title').trigger('click')
+      expect(wrapper.get<HTMLInputElement>('.article-title-input').element.value).toBe('Original alias')
+    })
+
+    it('uses the original alias or title for missing translations and ordinary bookmarks', async () => {
+      const bookmark = { ...baseBookmarkItem, title: 'Source', alias_title: 'Original alias', title_translations: { zh: '田野笔记' } }
+      const wrapper = mountCell({ bookmark, isSubscribe: true, collectionCode: 'COL1' })
+      expect(wrapper.get('.article-title').text()).toBe('Original alias')
+      await wrapper.setProps({ bookmark: { ...bookmark, alias_title: '' } })
+      expect(wrapper.get('.article-title').text()).toBe('Source')
+      await wrapper.setProps({ isSubscribe: false, bookmark: { ...bookmark, title_translations: { en: 'Field Notes' } } })
+      expect(wrapper.get('.article-title').text()).toBe('Original alias')
+      expect(wrapper.get('.article-card-link').attributes('aria-label')).toBe('Original alias')
+    })
+
     it('isSubscribe=true：星标按钮不渲染，操作区只有编辑按钮', () => {
       const wrapper = mountWithApp(BookmarkCell, {
         props: { bookmark: baseBookmarkItem, isSubscribe: true, collectionCode: 'COL1' }
