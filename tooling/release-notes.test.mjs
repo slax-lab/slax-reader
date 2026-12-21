@@ -61,6 +61,19 @@ test('selection is checked for structure only, wording after copy editing', () =
   assert.match(validateSelection({ site: { sections: { Web: [item('新增夜间模式。', { sources: [9] })] } } }, siteInput(), { wording: false }).join('\n'), /source #9/)
 })
 
+test('an omitted section still needs its pull requests excluded', () => {
+  const input = { site: { sections: { Web: { prs: [pr(1)] }, Extensions: { prs: [pr(2)] } } } }
+  assert.match(validateSelection({ site: { sections: { Web: [item('新增夜间模式。')] } } }, input).join('\n'), /site\.Extensions: .*missing #2/)
+  assert.deepEqual(validateSelection({ site: { sections: { Web: [item('新增夜间模式。')] }, excluded: [{ pr: 2, reason: 'internal' }] } }, input), [])
+  assert.match(validateSelection({}, input).join('\n'), /missing site output/)
+})
+
+test('items are ordered features, experience, then fix', () => {
+  const fix = { ...item('修复了一些已知问题。'), type: 'fix' }
+  assert.deepEqual(errorsFor(fix), [])
+  assert.match(validateSelection({ site: { sections: { Web: [fix, item('新增夜间模式。')] } } }, siteInput()).join('\n'), /order items/)
+})
+
 test('every input pull request is cited or excluded', () => {
   const input = siteInput([pr(1), pr(2)])
   assert.match(validateSelection({ site: { sections: { Web: [item('新增夜间模式。')] } } }, input).join('\n'), /missing #2/)
@@ -106,6 +119,7 @@ test('translations must cover every locale and keep fixed names', () => {
   assert.deepEqual(validateTranslation({ 'site.Web.0': full }, items), [])
   assert.match(validateTranslation({ 'site.Web.0': { ...full, ja: 'パスキー' } }, items).join('\n'), /ja: lost Passkey/)
   assert.match(validateTranslation({ 'site.Web.0': { ...full, de: undefined } }, items).join('\n'), /missing de/)
+  assert.match(validateTranslation({ 'site.Web.0': { ...full, fr: 'Passkey !' } }, items).join('\n'), /fr: exclamation/)
 })
 
 const translationFor = (selection) => {

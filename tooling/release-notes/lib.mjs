@@ -136,6 +136,8 @@ function checkList(errors, where, items, prs, { site, mobile, wording }, exclude
       if (it.type in counts[p]) counts[p][it.type]++
     }
   }
+  const order = { feature: 0, experience: 1, fix: 2 }
+  for (let i = 1; i < items.length; i++) if (order[items[i].type] < order[items[i - 1].type]) errors.push(`${where}: order items as features, then experience, then fix`)
   const covered = new Set([...items.flatMap((it) => it.sources ?? []), ...(excluded ?? []).map((e) => e.pr)])
   const missing = prs.map((p) => p.pr).filter((n) => !covered.has(n))
   if (missing.length) errors.push(`${where}: every pull request must be cited by an item or listed in excluded; missing ${missing.map((n) => `#${n}`).join(' ')}`)
@@ -151,9 +153,11 @@ function checkList(errors, where, items, prs, { site, mobile, wording }, exclude
 export function validateSelection(out, input, { wording = true } = {}) {
   const errors = []
   if (input.site) {
-    for (const [k, items] of Object.entries(out.site?.sections ?? {})) {
-      if (!input.site.sections[k]) { errors.push(`site: unexpected section ${k}`); continue }
-      checkList(errors, `site.${k}`, items, input.site.sections[k].prs, { site: true, mobile: k === 'App', wording }, out.site?.excluded)
+    if (!out.site || typeof out.site !== 'object') errors.push('site: missing site output')
+    for (const k of Object.keys(out.site?.sections ?? {})) if (!input.site.sections[k]) errors.push(`site: unexpected section ${k}`)
+    // An omitted section is an empty list, so its pull requests must still be cited or excluded.
+    for (const [k, section] of Object.entries(input.site.sections)) {
+      checkList(errors, `site.${k}`, out.site?.sections?.[k] ?? [], section.prs, { site: true, mobile: k === 'App', wording }, out.site?.excluded)
     }
   }
   if (input.app) checkList(errors, 'app', out.app?.items, input.app.prs, { site: false, mobile: true, wording }, out.app?.excluded)
@@ -183,6 +187,7 @@ export function validateTranslation(translation, items) {
       const v = translation[id][l]
       if (!v) { errors.push(`${id}: missing ${l}`); continue }
       if (/^\s*[-•]/.test(v)) errors.push(`${id}.${l}: starts with a bullet`)
+      if (/[!！?？;；]/.test(v)) errors.push(`${id}.${l}: exclamation, question mark or semicolon: ${v}`)
       if (/reader|阅读器|閱讀器|リーダー|리더/i.test(v.replace(/Slax Reader/g, ''))) errors.push(`${id}.${l}: uses reader for a place: ${v}`)
       for (const k of keep) if (has(s.en, k) && !v.includes(k)) errors.push(`${id}.${l}: lost ${k}: ${v}`)
     }

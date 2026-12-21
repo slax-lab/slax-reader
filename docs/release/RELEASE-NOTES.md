@@ -11,7 +11,7 @@
 
 | Trigger | Workflow | Output |
 | --- | --- | --- |
-| Push to `main` (production promotion or hotfix), or manual run | `release-notes.yml` | slax-home changelog files for 11 locales as an artifact; with `SLAX_HOME_TOKEN`, a commit on the single open slax-home pull request (branch `bot/reader-changelog`), created when none is open |
+| Push to `main` (production promotion or hotfix), or manual run (site only) | `release-notes.yml`, `site` job | slax-home changelog files for 11 locales as an artifact; with `SLAX_HOME_TOKEN`, a commit on the single open slax-home pull request (branch `bot/reader-changelog`), created when none is open |
 | Mobile build-number bump on `dev` | `mobile-eas-build.yml`, `notes` job | iOS and Android App texts; the iOS Simplified Chinese text becomes the TestFlight "What to Test"; Google Play texts appear in the job summary and artifact |
 | Push to `main` that changes the Mobile build number | `release-notes.yml`, `app-store` job | If the build is valid in TestFlight and newer than the live build: App notes for that build, the App Store version created or updated with `eas metadata:pull` / `eas metadata:push` and its release notes filled in every existing localization, and the build attached with the App Store Connect key stored in EAS. Never submitted for review; the Google Play text is in the artifact |
 
@@ -29,7 +29,7 @@ Ranges are computed by `tooling/release-notes.mjs`, not by the model:
 4. **Translate** (`prompts/translate.md`) into zh-Hant, ja, ko, de, fr, es, pt-BR, id, and vi.
 5. **Shorten** (`prompts/shorten.md`) any Google Play locale over 500 characters.
 
-Every stage output is validated by `tooling/release-notes/lib.mjs`; a failure is returned to the model with the errors, at most four attempts, and the run fails without publishing when errors remain. Prompts contain only general rules and fictional examples; never add a real item or an expected answer to a prompt.
+Selection, copy editing, and translation are validated by `tooling/release-notes/lib.mjs`; a failure is returned to the model with the errors, at most four attempts, and the run fails without publishing when errors remain. Shortening has two attempts and its result must pass the translation checks and the length limit. Review replies are advisory: unclear items go back to copy editing. Prompts contain only general rules and fictional examples; never add a real item or an expected answer to a prompt.
 
 ## Wording rules
 

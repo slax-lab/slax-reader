@@ -41,6 +41,7 @@ jobs:
         run: node tooling/release-notes.mjs site --out "$RUNNER_TEMP/release-notes"
         env:
           GITHUB_TOKEN: ${{ github.token }}
+          SLAX_HOME_TOKEN: ${{ secrets.SLAX_HOME_TOKEN }}
           DEEPSEEK_API_KEY: ${{ secrets.DEEPSEEK_API_KEY }}
       - uses: actions/upload-artifact@v4
         with:
@@ -56,7 +57,7 @@ jobs:
           SLAX_HOME_REVIEWERS: ${{ vars.SLAX_HOME_REVIEWERS }}
 
   app-store:
-    if: github.repository == 'slax-lab/slax-reader'
+    if: github.repository == 'slax-lab/slax-reader' && github.event_name == 'push'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     permissions:

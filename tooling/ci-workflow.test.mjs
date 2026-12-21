@@ -313,12 +313,14 @@ test('site release notes run on main and publish only with a slax-home token', (
   const publish = steps.find(step => step.name?.startsWith('Open or update'))
   assert.match(publish.if, /env\.HAS_SLAX_HOME_TOKEN == 'true'/)
   assert.equal(publish.env.SLAX_HOME_TOKEN, '${{ secrets.SLAX_HOME_TOKEN }}')
+  assert.equal(steps.find(step => step.name?.startsWith('Generate')).env.SLAX_HOME_TOKEN, '${{ secrets.SLAX_HOME_TOKEN }}')
   assert.equal(w.jobs.site.env.HAS_SLAX_HOME_TOKEN, "${{ secrets.SLAX_HOME_TOKEN != '' }}")
 })
 
 test('main prepares the App Store version without submitting it for review', () => {
   const job = workflow('release-notes').jobs['app-store']
   assert.doesNotMatch(job.if, /vars\./)
+  assert.match(job.if, /github\.event_name == 'push'/)
   const run = job.steps.map(step => step.run ?? '').join('\n')
   assert.match(run, /release-notes\.mjs app-release --before/)
   assert.match(run, /release-notes\.mjs app --out .* --build "\$BUILD"/)

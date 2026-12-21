@@ -4,7 +4,7 @@ Recorded on 2026-12-18 in the `feat/automate-release-notes` worktree at `origin/
 
 ## Automated checks
 
-- `pnpm test:ci`: 103 passed. It includes `tooling/release-notes.test.mjs` (19 tests, including App Store Connect token signing and build selection with a mocked API) covering pull-request detection, Mobile file counts, published baselines, every validation rule, citation coverage, structure-only selection checks, per-platform limits and platform claims, wording-only copy edits, translation checks, slax-home file layout (including skipping fix-only sections), App texts with opener and closers, the Google Play limit, and App Store config updates.
+- `pnpm test:ci`: 105 passed. It includes `tooling/release-notes.test.mjs` (21 tests, including omitted-section coverage and item order, including App Store Connect token signing and build selection with a mocked API) covering pull-request detection, Mobile file counts, published baselines, every validation rule, citation coverage, structure-only selection checks, per-platform limits and platform claims, wording-only copy edits, translation checks, slax-home file layout (including skipping fix-only sections), App texts with opener and closers, the Google Play limit, and App Store config updates.
 - `pnpm test:preflight`: 144 passed.
 - `tooling/ci-workflow.test.mjs` covers the new `notes` job, the `site` and `app-store` jobs of `release-notes.yml`, and that no review submission is called.
 - `openspec validate --all --strict`: 204 passed.
