@@ -139,3 +139,10 @@ both source comparison and publication. After these adjustments the API
 and Web type checks, 171 API tests, 97 affected Web tests and 12 local
 server-rendered variants passed. Rechecked link destinations, alias fallback,
 filtering and the authorization boundary in the three local review passes.
+
+Frontend CI on eae74251 caught an additional integration expectation for the
+source link inside BookmarkArticle. Its i18n mock returned a plain object
+where the template expects a Vue ref. Updated the test double and expected
+English link. All 21 tests in the article and attribution pair passed. This
+follow-up changes tests and evidence only. The displayed implementation is
+unchanged.
