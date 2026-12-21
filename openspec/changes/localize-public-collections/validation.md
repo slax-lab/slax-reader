@@ -181,3 +181,38 @@ values, old offline records and the accepted language behavior. No unresolved
 Important finding identified locally. The collector writes fields serially.
 Concurrent independent writers to the same JSON column can still lose a
 partial update. Rerun coverage repair to recover missing values.
+
+## Review of 23b8a5d8
+
+Reproduced the subscription filter issue with a failing BookmarkCell test.
+The REST row included an English translation but the card showed the source
+alias. The filtered list now resolves its headline and accessible link name
+from the selected language, with the existing alias and title fallback.
+The editor and ordinary bookmarks still use the original data.
+
+On 2026-12-21, ran Nuxt with a temporary fixture mounting BookmarkListContent
+and two synthetic REST rows. In Chromium at 1280 and 375 px, switched the
+virtualized subscription list between English and Chinese, checked both
+link names, verified fallback for a missing English title and switched the
+same rows to Inbox. At 1280 px the editor opened with the original alias.
+The 375 px server-rendered fixture warned about the responsive text-mode
+class during hydration. Both titles and labels passed after mount. No live
+subscriber login or production sync was exercised.
+
+All 56 BookmarkCell tests passed. The full Web suite passed 3,770 tests
+with three skipped. Changed-file ESLint, Vue type checking and all 208
+strict OpenSpec checks passed. Local Bugs, Security and Compliance review
+confirmed the display-only change is scoped to subscription rows and
+renders plain text without changing eligibility, writes or navigation.
+
+Two review findings were assessed without changing versions.
+
+- The Web plugin passes AppSchema to PowerSync. The installed SDK calls
+  updateSchema during initialization, which executes powersync_replace_schema
+  before readiness. A local data version bump would call disconnectAndClear
+  and risk losing pending writes. This was checked in source, without a
+  device upgrade test.
+- The requester accepts original copy while older Discover entries refresh.
+  Missing translations are optional. The first request after ten minutes
+  can still serve cached data while scheduling a refresh. Redis retains
+  entries for up to 24 hours.
