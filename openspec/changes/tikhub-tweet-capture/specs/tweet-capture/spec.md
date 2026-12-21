@@ -27,12 +27,17 @@ The system SHALL read a saved status from TikHub's tweet detail endpoint by its 
 
 ### Requirement: A failed status lookup falls back to the embed provider once
 
-When the status-detail lookup fails, including an error answer, a missing tweet or a transport failure, the system SHALL fetch the status once from the existing embed provider. An embed with a usable article body SHALL be saved as article content with the original status URL. Otherwise an embed with Open Graph metadata SHALL be saved as a tweet with the author, text and image or video it provides and without a publication date. When the embed provider also fails or provides neither, capture SHALL fail with the original lookup error.
+When the status-detail lookup fails, including an error answer, a missing tweet or a transport failure, the system SHALL fetch the status once from the existing embed provider. An embed whose usable article body has a known article title SHALL be saved as article content with the original status URL. Otherwise an embed with Open Graph metadata SHALL be saved as a tweet with the author, text and image or video it provides and without a publication date; a provider preview without an article title counts as an ordinary post. An untitled article body SHALL be saved as article content only when the embed carries no such metadata. When the embed provider also fails or provides neither, capture SHALL fail with the original lookup error.
 
 #### Scenario: TikHub rejects the request
 
 - **WHEN** TikHub answers a saved status with HTTP 400 or 403
 - **THEN** the system requests the embed provider once and saves its content when usable
+
+#### Scenario: Ordinary post rendered as an untitled preview
+
+- **WHEN** the embed returns an article body in the provider's preview layout without an article title, together with `og:title` and `og:description`
+- **THEN** the post is saved as a tweet from that metadata, not as an article titled "X Article"
 
 #### Scenario: Embed provides only metadata
 
