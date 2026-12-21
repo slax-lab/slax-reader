@@ -131,6 +131,7 @@ jobs:
           if-no-files-found: error
           retention-days: 90
       - name: Create the App Store version and fill in the release notes
+        id: asc
         if: steps.store.outputs.proceed == 'true'
         working-directory: apps/mobile
         run: |
@@ -160,9 +161,11 @@ jobs:
         if: ${{ !cancelled() && steps.notes.outcome == 'success' }}
         run: |
           {
-            if [ "$IOS_READY" = 'true' ]; then
+            if [ "$IOS_READY" = 'true' ] && [ "$ASC" = 'success' ]; then
               echo "App Store version $VERSION was created or updated with generated release notes; it was not submitted for review."
               if [ "$SELECTED" = 'success' ]; then echo "Build $BUILD is selected."; else echo "Build selection failed; select build $BUILD in App Store Connect."; fi
+            elif [ "$IOS_READY" = 'true' ]; then
+              echo "Writing App Store version $VERSION failed; check the job log, then rerun with app_store or prepare it in App Store Connect."
             else
               echo "Build $BUILD is not valid in TestFlight yet; rerun this workflow with app_store once it is."
             fi
@@ -173,5 +176,6 @@ jobs:
           VERSION: ${{ steps.release.outputs.version }}
           BUILD: ${{ steps.release.outputs.build }}
           IOS_READY: ${{ steps.store.outputs.proceed }}
+          ASC: ${{ steps.asc.outcome }}
           SELECTED: ${{ steps.select.outcome }}
           PLAY: ${{ steps.play.outcome }}
