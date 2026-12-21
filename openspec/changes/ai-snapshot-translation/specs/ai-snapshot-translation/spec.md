@@ -180,6 +180,7 @@ The browser SHALL detect confident same-language matches before sending a paragr
 
 - **WHEN** the target is English and the detector finds strong evidence of an unmarked foreign phrase at the start, middle, or end of a sentence
 - **THEN** the paragraph SHALL remain eligible for translation
+- **AND** short sentences and capitalized phrases at sentence edges SHALL remain eligible when the same strong two-language evidence is present
 
 
 ### Requirement: Handle release and input boundaries

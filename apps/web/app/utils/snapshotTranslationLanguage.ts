@@ -27,16 +27,16 @@ function isUncertainEnglish(fragment: string) {
   return count >= 2 && count <= 18 && (text.match(letters)?.length ?? 0) >= 4 && !isReliableLanguage(text, 'en')
 }
 
-function isForeignEnglishFragment(fragment: string[], atEdge: boolean) {
+function isForeignEnglishFragment(fragment: string[], position: 'edge' | 'interior' | 'short') {
   const phrase = fragment.join(' ')
-  // A short or fully capitalized name is weak language evidence.
-  const canUseScores = phrase.length >= 9 && !fragment.every(word => /^\p{Lu}/u.test(word))
-  if (!atEdge && !canUseScores) return false
+  const canUseScores = phrase.length >= 9
+  if (position === 'interior' && (!canUseScores || fragment.every(word => /^\p{Lu}/u.test(word)))) return false
   const result = eld.detect(phrase)
   if (result.language !== 'es' && result.language !== 'fr') return false
   const reliable = result.isReliable()
-  if (atEdge && reliable) return true
-  if (!canUseScores) return false
+  if (position === 'edge' && reliable) return true
+  // Short sentences opt in only on strong evidence from both Spanish and Portuguese.
+  if (!canUseScores || (position === 'short' && reliable)) return false
   const count = fragment.length
   const scores = result.getScores()
   if (!reliable && (count !== 2 || result.language !== 'es' || scores.en === undefined)) return false
@@ -48,13 +48,15 @@ function isForeignEnglishFragment(fragment: string[], atEdge: boolean) {
 
 function englishSentenceHasForeignPhrase(sentence: string) {
   const words = sentence.match(wordPattern) ?? []
-  if (words.length < 5) return false
+  if (words.length < 5) {
+    return words.some((_, start) => start + 1 < words.length && isForeignEnglishFragment(words.slice(start, start + 2), 'short'))
+  }
   for (const count of [2, 3, 4]) {
-    if (isForeignEnglishFragment(words.slice(0, count), true) || isForeignEnglishFragment(words.slice(-count), true)) return true
+    if (isForeignEnglishFragment(words.slice(0, count), 'edge') || isForeignEnglishFragment(words.slice(-count), 'edge')) return true
   }
   for (const count of [3, 4, 2]) {
     for (let start = 1; start + count < words.length; start++) {
-      if (isForeignEnglishFragment(words.slice(start, start + count), false)) return true
+      if (isForeignEnglishFragment(words.slice(start, start + count), 'interior')) return true
     }
   }
   return false
