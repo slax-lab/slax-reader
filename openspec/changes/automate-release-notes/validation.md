@@ -34,6 +34,7 @@ At the change requester's request, the App Store and Google Play steps ran again
 - `eas metadata:pull` showed the live 1.0.38 and no editable version. The first `eas metadata:push` created App Store version 1.0.39 but App Store Connect rejected the release notes: "can't contain the following character(s): ☆" and "must not contain markup language" (the `<` in the opener). It also deleted and re-uploaded every screenshot because the pulled config listed them; the screenshots were unchanged afterwards (6 zh-Hans, 9 en-US). Trials showed `★` and `✧` are rejected too and `Ciallo～(∠・ω＜ )⌒` is accepted. The code now uses that opener for App Store and TestFlight text, fails on characters App Store Connect rejects, and removes `screenshots`/`previews` before pushing.
 - With the fixed code, notes were regenerated, `apple-metadata` produced a config without media keys, and `eas metadata:push` updated the version, both localizations, and review details with no screenshot changes. `select-build` attached build 814. A fresh `eas metadata:pull` shows 1.0.39 with the generated zh-Hans and en-US release notes and the original screenshots. Nothing was submitted for review.
 - `play-draft` read the EAS-stored service account and passed the internal-track, listing, and production-track reads and the draft update, but Google Play refused the commit with 403 "The caller does not have permission"; the edit was deleted, so Play is unchanged. The service account needs production release permission in Play Console. The command now explains this.
+- After the change requester granted that permission, `play-draft` committed: a read of the production track shows a `draft` release `1.0.39 (814)` for version code 814 with zh-CN and en-US notes (`Ciallo～(∠・ω< )⌒☆` … `吃了碗柳州螺蛳粉`), and the live `completed` 1.0.38 (813) release unchanged. Nothing was sent for review.
 
 ## Earlier tuning runs (2026-12-18)
 
@@ -44,6 +45,5 @@ Five site runs and three App runs on earlier code found and led to fixes for: do
 - DeepSeek HTTP calls from GitHub Actions (`DEEPSEEK_API_KEY`, `deepseek-flash`, JSON mode): first exercised by the first workflow run.
 - `open-site-pr` against slax-home: opening a slax-home pull request is an external action; the first `main` run with `SLAX_HOME_TOKEN` exercises it.
 - The `app-store` job with `EXPO_TOKEN` in GitHub Actions: the same App Store commands ran locally with the `eas login` session (see the live run).
-- A committed Google Play draft: blocked by the service account's missing production permission (see the live run); after the permission is granted, a rerun must be checked in Play Console.
 - `eas build --what-to-test` in the trigger: exercised by the next Mobile build-number bump.
 - Translation quality in locales other than zh-Hans, zh-Hant, en, and ja was not reviewed by native speakers.
