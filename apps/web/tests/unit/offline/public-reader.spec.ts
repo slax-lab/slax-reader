@@ -26,6 +26,16 @@ beforeEach(() => {
 afterEach(() => vi.unstubAllGlobals())
 
 describe('offline public reader', () => {
+  it('selects the offline headline when reopening a bare URL after a language change', async () => {
+    network.mockResolvedValueOnce(payload('<p>Text</p>', { title_translations: { zh: '文章', en: 'Article' } }))
+    await savePublicReader(path, appearance)
+    network.mockResolvedValueOnce(payload('<p>Other</p>'))
+    await savePublicReader('/zh/b/other', { ...appearance, locale: 'zh' })
+    const html = await (await openOffline(path)).text()
+    expect(html).toContain('lang="zh"')
+    expect(html).toContain('<title>文章</title>')
+  })
+
   it('reopens the correct language and evicts all variants on denial', async () => {
     for (const locale of ['en', 'zh'] as const) {
       network.mockResolvedValueOnce(payload('<p>Text</p>', { title_translations: { zh: '文章', en: 'Article' } }))

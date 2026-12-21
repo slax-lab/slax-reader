@@ -5,6 +5,11 @@ export function explicitLanguage(path: string) {
   return publicPath.exec(path)?.[1] as PublicLanguage | undefined
 }
 
+export function publicLanguageOverride(path: string, preference: unknown): PublicLanguage | undefined {
+  if (!publicPath.test(path)) return
+  return explicitLanguage(path) || (preference === 'en' || preference === 'zh' ? preference : undefined)
+}
+
 export function localizedPath(path: string, language: string) {
   return '/' + language + path.replace(/^\/(zh|en)(?=\/)/, '')
 }

@@ -579,7 +579,7 @@ const detail = computed<SnapshotBookmarkDetail | null>(() => {
     content: pageData.value?.body ?? '',
     marks: marks.value
   } as SnapshotBookmarkDetail
-  const translated = (meta as SnapshotMetadata & { title_translations?: Partial<Record<'en' | 'zh', string>> }).title_translations?.[locale.value]
+  const translated = meta.title_translations?.[locale.value]
   if (translated && meta.role === 'visitor') return { ...base, title: translated, alias_title: translated }
   if (localHasRow.value) {
     return {

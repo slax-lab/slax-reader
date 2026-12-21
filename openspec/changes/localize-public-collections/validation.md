@@ -160,3 +160,24 @@ harness. All 95 affected tests, the Web type check and a further full local
 Web run (3,763 passed, three skipped) passed. No real owner account or
 production publishing session was used. Local review of the follow-up found
 no change to authorization, subscription eligibility or source copy.
+
+## Review of b04bfb37
+
+The Important cache finding was reproduced by comparing a bare visit with
+a manual preference equal to the browser default. Both render the same
+language but only one restores a previous locale. Shared the override
+resolver with the route middleware and included the restoration state in
+both cache keys. Added regression tests on bare Discover and article URLs.
+The current snapshot contract also describes the translation fields, legacy
+localized redirects suppress the in-app browser tip, and offline records
+resolve the headline at reopen time.
+
+Web rerun after the correction passed 3,768 tests with three skipped,
+including the new cache, offline and redirect cases. Contract and Vue type
+checks, the Web build, changed-file lint (one warning), and all 12 HTTP
+variants passed. Also served both matching-preference cases from a fresh
+Nuxt process. Local review covered cache reads and writes, untrusted cookie
+values, old offline records and the accepted language behavior. No unresolved
+Important finding identified locally. The collector writes fields serially.
+Concurrent independent writers to the same JSON column can still lose a
+partial update. Rerun coverage repair to recover missing values.

@@ -1,4 +1,4 @@
-import { explicitLanguage, PUBLIC_LANGUAGE_COOKIE } from '../../app/utils/publicLanguage'
+import { PUBLIC_LANGUAGE_COOKIE, publicLanguageOverride } from '../../app/utils/publicLanguage'
 
 import { getCookie, getRequestHeader, getRequestHost, getRequestURL, type H3Event } from 'h3'
 
@@ -30,16 +30,19 @@ function defaultLanguage(event: H3Event) {
   return discoveryLocale(getCookie(event, LOCALE_COOKIE), getRequestHeader(event, 'accept-language'))
 }
 
-export function publicResponseLanguage(event: H3Event) {
-  const chosen = getCookie(event, PUBLIC_LANGUAGE_COOKIE)
-  return explicitLanguage(getRequestURL(event).pathname) || (chosen === 'en' || chosen === 'zh' ? chosen : defaultLanguage(event))
+function overrideLanguage(event: H3Event) {
+  return publicLanguageOverride(getRequestURL(event).pathname, getCookie(event, PUBLIC_LANGUAGE_COOKIE))
 }
 
-// The hydration payload also contains the previous locale to restore on leaving a public page.
+export function publicResponseLanguage(event: H3Event) {
+  return overrideLanguage(event) || defaultLanguage(event)
+}
+
+// Only an override stores a locale to restore, even when both languages are equal.
 export function publicLocaleKey(event: H3Event) {
-  const language = publicResponseLanguage(event)
+  const override = overrideLanguage(event)
   const previous = defaultLanguage(event)
-  return language === previous ? language : language + '&previous=' + previous
+  return override ? override + '&previous=' + previous : previous
 }
 
 type Theme = 'light' | 'dark' | 'eink' | 'system'

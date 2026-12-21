@@ -1,4 +1,4 @@
-import { appearancePath, denied, evictPublicReader, publicReaderCache, type ReaderAppearance,readerPath } from './public-reader'
+import { appearancePath, denied, evictPublicReader, publicReaderCache, type ReaderAppearance, readerPath } from './public-reader'
 
 function articleText(html: string): string {
   // Template content stays inert. Only text crosses into persistent storage.
@@ -39,7 +39,7 @@ export async function savePublicReader(path: string, appearance: ReaderAppearanc
     return
   }
   if (!response.ok) return
-  const result = await response.json() as { metadata?: { role?: unknown; type?: unknown; pdf?: unknown; title?: unknown; alias_title?: unknown; title_translations?: Partial<Record<'en' | 'zh', string>> }; body?: unknown }
+  const result = await response.json() as { metadata?: { role?: unknown; type?: unknown; pdf?: unknown; title?: unknown; alias_title?: unknown; title_translations?: import('@slax-reader/contracts/collections').PublicTranslations }; body?: unknown }
   const { metadata, body } = result
   if (metadata?.role !== 'visitor' || metadata.type !== 'article' || metadata.pdf) {
     await evictPublicReader(cache, canonical)
@@ -49,9 +49,8 @@ export async function savePublicReader(path: string, appearance: ReaderAppearanc
   if (typeof body !== 'string') return
   const text = articleText(body)
   if (!text) return
-  const original = typeof metadata.alias_title === 'string' && metadata.alias_title.trim() ? metadata.alias_title : metadata.title
-  const title = metadata.title_translations?.[appearance.locale] || original
+  const title = typeof metadata.alias_title === 'string' && metadata.alias_title.trim() ? metadata.alias_title : metadata.title
   if (typeof title !== 'string') return
-  await cache.put(canonical, Response.json({ title, text }))
+  await cache.put(canonical, Response.json({ title, title_translations: metadata.title_translations, text }))
   if (alias) await cache.put(alias, Response.json(canonical))
 }

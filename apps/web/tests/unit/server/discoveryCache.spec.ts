@@ -137,3 +137,12 @@ it('isolates the default language to restore on exit from the same explicit page
   await get('/zh/discovery', { cookie: 'i18n_redirected=zh' })
   expect(keyOf(cache.match.mock.calls.at(-1)!)).not.toBe(first)
 })
+
+it('separates a manual choice matching the default from an automatic visit', async () => {
+  await get('/discovery', { cookie: 'i18n_redirected=zh' })
+  const automatic = keyOf(cache.match.mock.calls.at(-1)!)
+  await get('/discovery', { cookie: 'i18n_redirected=zh; slax_public_language=zh' })
+  const manual = keyOf(cache.match.mock.calls.at(-1)!)
+  expect(manual).not.toBe(automatic)
+  expect(keyOf(cache.put.mock.calls.at(-1)!)).toBe(manual)
+})

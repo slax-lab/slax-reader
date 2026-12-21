@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { SNAPSHOT_REVISION_HEADER, snapshotMetadataRevision } from '../../../server/utils/shareCache'
+import { SNAPSHOT_REVISION_HEADER, snapshotMetadataRevision, visitorKey } from '../../../server/utils/shareCache'
 
 import * as h3 from 'h3'
 import { afterEach, beforeAll, beforeEach, expect, it, vi } from 'vitest'
@@ -173,4 +173,9 @@ it('keeps explicit article locales separate despite conflicting preference cooki
     await render({ statusCode: 200, body: 'projected page', headers: {} }, { event })
     expect(cache.put.mock.calls.at(-1)![0].url).toContain('/' + lang + '/b/source?t=visitor&host=localhost&locale=' + lang)
   }
+})
+
+it('isolates visitor hydration with and without a matching public preference', () => {
+  const key = (cookie: string) => visitorKey(h3.createEvent({ headers: { cookie }, url: '/b/source' } as never, {} as never))
+  expect(key('i18n_redirected=en')).not.toBe(key('i18n_redirected=en; slax_public_language=en'))
 })

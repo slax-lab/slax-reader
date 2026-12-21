@@ -8,7 +8,7 @@ export interface PdfTitlePreview {
 }
 
 /** The PDF hydration payload carries no document descriptor, notes, or AI output. */
-export function pdfTitlePreview(detail: { type?: string; title: string; alias_title?: string; pdf?: PdfDescriptor; role?: string; title_translations?: Partial<Record<'en' | 'zh',string>> }, locale?: 'en' | 'zh'): PdfTitlePreview | undefined {
+export function pdfTitlePreview(detail: { type?: string; title: string; alias_title?: string; pdf?: PdfDescriptor; role?: string; title_translations?: import('@slax-reader/contracts/collections').PublicTranslations }, locale?: 'en' | 'zh'): PdfTitlePreview | undefined {
   if (detail.type !== 'pdf' && !detail.pdf) return undefined
   return { type: 'pdf', title: (locale && detail.role === 'visitor' && detail.title_translations?.[locale]) || bookmarkDisplayTitle(detail) }
 }

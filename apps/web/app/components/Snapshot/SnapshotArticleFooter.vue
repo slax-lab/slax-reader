@@ -51,7 +51,7 @@ withDefaults(
     // 左侧「Shared via …」署名段是否展示；owner 看自己的快照时不需要，传 false 隐藏
     showVia?: boolean
     // 所属开启中合集
-    collection?: { name: string; code: string; translations?: import('@slax-reader/contracts/collections').CollectionTranslations } | null
+    collection?: import('@slax-reader/contracts/interface').SnapshotCollectionRef | null
   }>(),
   { showVia: true }
 )

@@ -6,6 +6,7 @@ export const denied = (status: number) => [401, 403, 404, 410].includes(status)
 
 export type OfflineArticle = {
   title: string
+  title_translations?: import('@slax-reader/contracts/collections').PublicTranslations
   text: string
 }
 
