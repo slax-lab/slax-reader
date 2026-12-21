@@ -234,6 +234,7 @@ declare module '@slax-reader/contracts/interface' {
 
   // 契约对齐后端 shareCollectionItem（domain/collection.ts）；后端可空字段回空串/0
   export interface UserShareCollectListItem {
+    title_translations?: import('./collections.js').PublicTranslations
     title: string
     // 标题规则同 /bookmarks inbox：truncateTitle(alias_title || title, 48) || target_url
     alias_title?: string
@@ -256,6 +257,7 @@ declare module '@slax-reader/contracts/interface' {
   }
 
   export interface UserShareCollectInfoResp {
+    translations?: import('./collections.js').CollectionTranslations
     collection_name: string
     publisher_name: string
     publisher_avatar: string

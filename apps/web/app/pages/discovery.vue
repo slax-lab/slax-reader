@@ -8,6 +8,7 @@
             <span class="dp-logo-text">{{ $t('common.app.name') }}</span>
           </NuxtLink>
           <ClientOnly><ThemeSwitcher /></ClientOnly>
+          <PublicLanguageSwitch />
         </div>
         <NuxtLink v-if="signedIn" class="dp-button" to="/bookmarks" data-discovery-element="discovery_inbox_button">{{ $t('page.discovery.library') }}</NuxtLink>
         <button v-else class="dp-button is-primary" type="button" data-discovery-element="discovery_sign_in_button" @click="signIn('discovery_sign_in_button')">
@@ -178,6 +179,7 @@ import DiscoveryCollectionChip from '@/components/Discovery/DiscoveryCollectionC
 import DiscoveryCover from '@/components/Discovery/DiscoveryCover.vue'
 import DiscoveryDrawer from '@/components/Discovery/DiscoveryDrawer.vue'
 import ThemeSwitcher from '~/components/global/ThemeSwitcher.vue'
+import PublicLanguageSwitch from '~/components/PublicLanguageSwitch.vue'
 
 import {
   discoveryArticleSource,
@@ -189,20 +191,37 @@ import {
 } from '~/utils/discovery'
 import type { DiscoveryArticlePlacement, DiscoveryCollectionPlacement } from '~/utils/discoveryAnalytics'
 import { eventEntryUrl } from '~/utils/eventAttribution'
+import { languageLinks } from '~/utils/publicLanguage'
 
-import type { CollectionDiscovery, DiscoveryArticle } from '@slax-reader/contracts/collections'
+import type { CollectionDiscovery, DiscoveryArticle, DiscoveryArticlePreview } from '@slax-reader/contracts/collections'
 import type { DiscoveryAuthAttribution } from '@slax-reader/contracts/events'
 import { ClientOnly } from '#components'
 import { showFeedbackModal, showLoginModal } from '~/components/Modal'
 import { useDiscoveryAnalytics } from '~/composables/useDiscoveryAnalytics'
 import { useUserStore } from '~/stores/user'
 
+definePageMeta({ path: '/:lang(en|zh)?/discovery', key: route => route.path })
 const { t, locale } = useI18n()
 
 const { data, error } = await useAsyncData('discovery', () => useRequestFetch()<CollectionDiscovery>('/api/discovery'))
 if (error.value || !data.value) throw createError({ statusCode: 502, statusMessage: 'discovery service unavailable', fatal: true })
 
-const discovery = computed(() => data.value!)
+const discovery = computed(() => {
+  const lang = locale.value
+  const localArticle = <T extends DiscoveryArticlePreview>(article: T) => ({
+    ...article, title: article.title_translations?.[lang] || article.title
+  })
+  return {
+    ...data.value!,
+    articles: data.value!.articles.map(localArticle),
+    collections: data.value!.collections.map(item => ({
+      ...item,
+      name: item.translations?.display_name?.[lang] || item.name,
+      description: item.translations?.description?.[lang] || item.description,
+      previews: item.previews.map(localArticle)
+    }))
+  }
+})
 const now = computed(() => Date.parse(discovery.value.generated_at) || Date.now())
 const signedIn = computed(() => discovery.value.signed_in)
 const personalized = computed(() => discovery.value.personalized)
@@ -223,8 +242,8 @@ const dateline = computed(() => new Intl.DateTimeFormat(locale.value === 'zh' ? 
 // Relative day labels use the reader's time zone, so they appear once the page runs in the browser
 const clientNow = ref(0)
 
-const query = ref('')
-const wall = computed(() => collections.value.filter(collection => matchesDiscoveryQuery(collection, query.value)))
+const query = useState('discovery-filter', () => '')
+const wall = computed(() => collections.value.filter((_, index) => matchesDiscoveryQuery(data.value!.collections[index]!, query.value)))
 
 const byCode = computed(() => new Map(collections.value.map(collection => [collection.code, collection])))
 const collectionOf = (article: DiscoveryArticle) => byCode.value.get(article.collection_code)
@@ -246,7 +265,7 @@ const onStripScroll = analytics.onStripScroll
 
 // The entry hint makes the article page report the visit as coming from Discover; the data attributes describe the click
 const articleLink = (article: DiscoveryArticle, placement: DiscoveryArticlePlacement, position: number) => ({
-  href: eventEntryUrl(`/b/${article.bookmark_uuid}`, 'discovery'),
+  href: eventEntryUrl(`/${locale.value}/b/${article.bookmark_uuid}`, 'discovery'),
   'data-discovery-article': article.bookmark_uuid,
   'data-collection-id': article.collection_code,
   'data-placement': placement,
@@ -287,15 +306,15 @@ const suggestTopic = () => {
 }
 
 const requestUrl = useRequestURL()
-const canonical = `${requestUrl.origin}/discovery`
+const canonical = `${requestUrl.origin}${requestUrl.pathname}`
 const title = `${t('page.discovery.seo_title')} - ${t('common.app.name')}`
 const description = t('page.discovery.seo_desc')
-useHead({ title, link: [{ rel: 'canonical', href: canonical }] })
+useHead({ title, link: [{ rel: 'canonical', href: canonical }, ...languageLinks(requestUrl.origin, '/discovery')] })
 useSeoMeta({ title, description, ogType: 'website', ogTitle: t('page.discovery.seo_title'), ogDescription: description, ogUrl: canonical, ogSiteName: t('common.app.name') })
 useSchemaOrg([
   defineWebPage({ '@type': 'CollectionPage', name: t('page.discovery.seo_title'), description }),
   defineItemList({
-    itemListElement: collections.value.map((collection, index) => ({ '@type': 'ListItem', position: index + 1, url: `${requestUrl.origin}/c/${collection.code}`, name: collection.name }))
+    itemListElement: collections.value.map((collection, index) => ({ '@type': 'ListItem', position: index + 1, url: `${requestUrl.origin}/${locale.value}/c/${collection.code}`, name: collection.name }))
   })
 ])
 

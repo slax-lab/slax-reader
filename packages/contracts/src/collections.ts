@@ -1,4 +1,14 @@
+export type PublicTranslations = Partial<Record<'zh' | 'en', string>>
+export type CollectionTranslations = { display_name?: PublicTranslations; description?: PublicTranslations }
+export interface PublisherCopyRequest {
+  field: 'title' | 'display_name' | 'description'
+  id: string
+  source?: string
+  values?: PublicTranslations
+}
+
 export interface ShareCollectionInfo {
+  translations?: CollectionTranslations
   collection_name: string
   publisher_name: string
   publisher_avatar: string
@@ -12,6 +22,7 @@ export interface ShareCollectionInfo {
 }
 
 export interface ShareCollectionItem {
+  title_translations?: PublicTranslations
   title: string
   alias_title: string
   target_url: string
@@ -28,6 +39,7 @@ export interface ShareCollectionItem {
 }
 
 export interface ShareCollectionSubscription {
+  translations?: CollectionTranslations
   type: string
   cancelled: boolean
   id: number
@@ -76,6 +88,7 @@ export interface SubscribeCollectionRequest extends CollectionCodeRequest {
 }
 
 export interface DiscoveryArticlePreview {
+  title_translations?: PublicTranslations
   bookmark_uuid: string
   title: string
   site_name: string
@@ -89,6 +102,7 @@ export interface DiscoveryArticlePreview {
 }
 
 export interface DiscoveryCollection {
+  translations?: CollectionTranslations
   code: string
   name: string
   description: string

@@ -17,11 +17,11 @@ beforeAll(async () => {
       site_name text DEFAULT '', content_icon text DEFAULT '', content_cover text DEFAULT '', content_word_count int DEFAULT 0, description text DEFAULT '',
       byline text DEFAULT '', status text DEFAULT 'success', moderation_result int DEFAULT 0, created_at timestamp DEFAULT now(), updated_at timestamp DEFAULT now(),
       published_at timestamp NOT NULL);
-    CREATE TABLE sr_user_bookmark (id int PRIMARY KEY, uuid text, user_id int, bookmark_id int, alias_title text DEFAULT '', is_starred boolean DEFAULT true,
+    CREATE TABLE sr_user_bookmark (id int PRIMARY KEY, uuid text, user_id int, bookmark_id int, title_translations jsonb, alias_title text DEFAULT '', is_starred boolean DEFAULT true,
       type int DEFAULT 0, deleted_at timestamp, created_at timestamp DEFAULT now(), starred_at timestamp);
     CREATE TABLE sr_user_bookmark_stats (bookmark_uuid text, comment_count int, first_comment jsonb);
     CREATE TABLE sr_bookmark_share (user_id int, bookmark_id int, is_enable boolean, show_line boolean, show_comment boolean, show_userinfo boolean);
-    CREATE TABLE sr_user_collection (id int PRIMARY KEY, owner_id int, collection_code text, display_name text DEFAULT 'C', description text DEFAULT '',
+    CREATE TABLE sr_user_collection (id int PRIMARY KEY, owner_id int, collection_code text, translations jsonb, display_name text DEFAULT 'C', description text DEFAULT '',
       status int DEFAULT 1, type int DEFAULT 1, updated_at timestamp DEFAULT now());
     CREATE TABLE sr_user_collection_subscriber (user_id int, collection_id int, is_deleted boolean DEFAULT false, is_cancelled boolean DEFAULT false,
       subscription_end_time timestamp DEFAULT now(), last_read_at timestamp, created_at timestamp, updated_at timestamp);

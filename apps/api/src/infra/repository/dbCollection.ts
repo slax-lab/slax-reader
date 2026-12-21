@@ -59,6 +59,7 @@ export interface subscribedCollectionItem {
   last_read_at: Date | null
   owner_id: number
   display_name: string
+  translations?: unknown
   description: string
   status: number
   updated_at: Date
@@ -87,9 +88,9 @@ export class CollectionRepo {
   }
 
   // join 一次取归属合集
-  public async getBookmarkCollectionByUuid(uuid: string): Promise<{ display_name: string | null; collection_code: string | null; status: number } | null> {
-    const rows = await this.prismaPg().$queryRaw<Array<{ display_name: string | null; collection_code: string | null; status: number }>>`
-      SELECT uc.display_name, uc.collection_code, uc.status
+  public async getBookmarkCollectionByUuid(uuid: string): Promise<{ display_name: string; translations?: unknown; collection_code: string | null; status: number } | null> {
+    const rows = await this.prismaPg().$queryRaw<Array<{ display_name: string; translations?: unknown; collection_code: string | null; status: number }>>`
+      SELECT uc.display_name, uc.translations, uc.collection_code, uc.status
       FROM sr_user_bookmark ub
       INNER JOIN sr_user_collection uc ON uc.owner_id = ub.user_id
       INNER JOIN sr_user owner ON owner.id = uc.owner_id AND owner.deleted_at IS NULL
@@ -197,6 +198,10 @@ export class CollectionRepo {
     return res && res.length > 0
   }
 
+  public async saveTranslations(id: number, translations: import('@prisma/hyperdrive-client').Prisma.InputJsonObject) {
+    await this.prismaPg().sr_user_collection.update({ where: { id }, data: { translations } })
+  }
+
   public async getUserShareCollectByCode(code: string) {
     return await this.prismaPg().sr_user_collection.findFirst({ where: { collection_code: code } })
   }
@@ -289,7 +294,7 @@ export class CollectionRepo {
   public async getUserCollectionSubscribeList(userId: number, page: number, pageSize: number): Promise<subscribedCollectionItem[]> {
     const offset = (page - 1) * pageSize
     // Newest original publication time among the collection's starred articles first; empty collections last.
-    const query = Prisma.sql`SELECT ucs.subscription_end_time, ucs.created_at AS subscribed_at, ucs.last_read_at, oc.type, oc.id, oc.owner_id, oc.display_name, oc.description, oc.status, oc.updated_at, oc.collection_code, ucs.is_cancelled
+    const query = Prisma.sql`SELECT ucs.subscription_end_time, ucs.created_at AS subscribed_at, ucs.last_read_at, oc.type, oc.id, oc.owner_id, oc.display_name, oc.description, oc.translations, oc.status, oc.updated_at, oc.collection_code, ucs.is_cancelled
 FROM sr_user_collection_subscriber ucs
 INNER JOIN sr_user_collection oc ON oc.id = ucs.collection_id
 LEFT JOIN LATERAL (

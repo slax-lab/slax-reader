@@ -1,6 +1,8 @@
-import { getCookie, getRequestHeader, getRequestHost, type H3Event } from 'h3'
+import { explicitLanguage, PUBLIC_LANGUAGE_COOKIE } from '../../app/utils/publicLanguage'
 
-export const DISCOVERY_PATH = /^\/discovery\/?$/
+import { getCookie, getRequestHeader, getRequestHost, getRequestURL, type H3Event } from 'h3'
+
+export const DISCOVERY_PATH = /^\/(?:(?:zh|en)\/)?discovery\/?$/
 /** The API copy is rebuilt about every 10 minutes; the HTML adds at most this much. */
 export const DISCOVERY_HTML_MAX_AGE = 60
 
@@ -24,6 +26,22 @@ export function discoveryLocale(cookie: string | undefined, acceptLanguage: stri
   return (ranked.find(entry => LOCALES.includes(entry.language as Locale))?.language as Locale | undefined) ?? 'en'
 }
 
+function defaultLanguage(event: H3Event) {
+  return discoveryLocale(getCookie(event, LOCALE_COOKIE), getRequestHeader(event, 'accept-language'))
+}
+
+export function publicResponseLanguage(event: H3Event) {
+  const chosen = getCookie(event, PUBLIC_LANGUAGE_COOKIE)
+  return explicitLanguage(getRequestURL(event).pathname) || (chosen === 'en' || chosen === 'zh' ? chosen : defaultLanguage(event))
+}
+
+// The hydration payload also contains the previous locale to restore on leaving a public page.
+export function publicLocaleKey(event: H3Event) {
+  const language = publicResponseLanguage(event)
+  const previous = defaultLanguage(event)
+  return language === previous ? language : language + '&previous=' + previous
+}
+
 type Theme = 'light' | 'dark' | 'eink' | 'system'
 const THEMES: readonly Theme[] = ['light', 'dark', 'eink', 'system']
 // `colorMode.storageKey` in nuxt.config.ts; the server copies its value into the page payload as the theme preference
@@ -39,8 +57,8 @@ export function discoveryTheme(cookie: string | undefined): Theme | undefined {
 export function discoveryCacheKey(event: H3Event): string | undefined {
   const theme = discoveryTheme(getCookie(event, THEME_COOKIE))
   if (!theme) return undefined
-  const locale = discoveryLocale(getCookie(event, LOCALE_COOKIE), getRequestHeader(event, 'accept-language'))
-  return `https://__dcache.slax__/discovery?host=${encodeURIComponent(getRequestHost(event))}&locale=${locale}&theme=${theme}`
+  const locale = publicLocaleKey(event)
+  return `https://__dcache.slax__/v2${getRequestURL(event).pathname}?host=${encodeURIComponent(getRequestHost(event))}&locale=${locale}&theme=${theme}`
 }
 
 /** The language of the rendered document, which must match the key before the HTML is shared. */

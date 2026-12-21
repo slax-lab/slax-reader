@@ -138,6 +138,7 @@ export const sr_user_collection_subscriber = new Table({
 export const sr_user_collection = new Table({
   owner_id: column.text,
   display_name: column.text,
+  translations: column.text,
   avatar: column.text,
   description: column.text,
   collection_code: column.text,
@@ -150,6 +151,7 @@ export const sr_user_collection = new Table({
 export const sr_collection_bookmark = new Table({
   owner_id: column.text,
   alias_title: column.text,
+  title_translations: column.text,
   metadata: column.text,
   starred_at: column.text,
   created_at: column.text,

@@ -86,13 +86,28 @@ describe('Discover page', () => {
     vi.restoreAllMocks()
   })
 
+  it('displays translated fields and searches the original and translated copy', async () => {
+    const page = fixture()
+    page.collections[0]!.translations = {display_name: { en: 'Field Notes', zh: '田野笔记' }}
+    page.articles[0]!.title_translations = {en:'Localized lead'}
+    data.value = page
+    const wrapper = await open()
+    expect(wrapper.get('.dp-lead-title a').text()).toBe('Localized lead')
+    for (const term of ['Name A','田野笔记','Field Notes']) {
+      await wrapper.get('input[type=search]').setValue(term)
+      expect(wrapper.text()).toContain('Field Notes')
+      expect(wrapper.text()).not.toContain('About B')
+    }
+    await wrapper.get('input[type=search]').setValue('')
+  })
+
   it('shows the front page, the article strip and every Collection cover for an anonymous visitor', async () => {
     const wrapper = await open()
     expect(wrapper.get('.dp-title').text()).toBe('Daily Reader')
     expect(wrapper.get('.dp-mast').text()).not.toContain('SLAX READER')
     expect(wrapper.get('.dp-dateline').text()).toContain('12 new articles this week')
     expect(wrapper.get('.dp-dateline').text()).not.toContain('collections')
-    expect(wrapper.get('.dp-lead-title a').attributes('href')).toBe('/b/lead?_slax_entry=discovery')
+    expect(wrapper.get('.dp-lead-title a').attributes('href')).toBe('/en/b/lead?_slax_entry=discovery')
     // Secondary stories need a cover and come from Collections other than the lead's
     expect(wrapper.findAll('.dp-secondary .dp-story-title').map(title => title.text())).toEqual(['Story b1', 'Story d1', 'Story e1'])
     expect(wrapper.findAll('.dp-strip-item h3').map(title => title.text())).toEqual(['Story a2', 'Story c1', 'Story f1'])
@@ -106,7 +121,7 @@ describe('Discover page', () => {
   it('gives the slot of a cover that fails to the next article with a cover, and sets the failed article as a title card', async () => {
     const wrapper = await open()
     await wrapper.get('.dp-lead-art img').trigger('error')
-    expect(wrapper.get('.dp-lead-title a').attributes('href')).toBe('/b/a2?_slax_entry=discovery')
+    expect(wrapper.get('.dp-lead-title a').attributes('href')).toBe('/en/b/a2?_slax_entry=discovery')
     expect(wrapper.findAll('.dp-secondary .dp-story-title').map(title => title.text())).toEqual(['Story b1', 'Story d1', 'Story e1'])
     expect(wrapper.findAll('.dp-strip-card').map(card => card.text())).toEqual(['Story lead', 'Story c1'])
     expect(wrapper.findAll('.dp-strip-title').map(title => title.text())).toEqual(['Story f1'])
@@ -117,7 +132,7 @@ describe('Discover page', () => {
     const wrapper = await open()
     expect(wrapper.get('.dp-lead').classes()).toContain('is-text')
     expect(wrapper.find('.dp-lead-art').exists()).toBe(false)
-    expect(wrapper.get('.dp-lead-title a').attributes('href')).toBe('/b/lead?_slax_entry=discovery')
+    expect(wrapper.get('.dp-lead-title a').attributes('href')).toBe('/en/b/lead?_slax_entry=discovery')
     expect(wrapper.find('.dp-secondary').exists()).toBe(false)
   })
 
@@ -144,9 +159,9 @@ describe('Discover page', () => {
     await flushPromises()
     expect(collectionPage).toHaveBeenCalledWith('/api/collection/B')
     expect(panel.findAll('.dd-item-title').map(title => title.text())).toEqual(['Panel B'])
-    expect(panel.get('.dd-item').attributes('href')).toBe('/b/pb?_slax_entry=discovery')
+    expect(panel.get('.dd-item').attributes('href')).toBe('/en/b/pb?_slax_entry=discovery')
     // The test stub for NuxtLink renders its target as an attribute
-    expect(panel.get('.dd-all').attributes('to')).toBe('/c/B?_slax_entry=discovery')
+    expect(panel.get('.dd-all').attributes('to')).toBe('/en/c/B?_slax_entry=discovery')
     // The publication date, as on the Collection page
     expect(panel.get('.dd-item-meta').text()).toBe('Source · 2026-11-20')
     expect(eventLog).toHaveBeenCalledWith({ event_name: 'element_clicked', properties: { screen_name: 'discovery', element_id: 'discovery_collection_open', collection_id: 'B', placement: 'wall' } })

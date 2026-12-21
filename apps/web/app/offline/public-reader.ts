@@ -1,7 +1,7 @@
 import type { ReaderTypography } from '../utils/readerTypography'
 
 export const publicReaderCache = 'slax-public-reader-v1'
-export const readerPath = /^\/(b|s)\/([a-zA-Z0-9_-]+)\/?$/
+export const readerPath = /^\/(?:(?:zh|en)\/(?=b\/))?(b|s)\/([a-zA-Z0-9_-]+)\/?$/
 export const denied = (status: number) => [401, 403, 404, 410].includes(status)
 
 export type OfflineArticle = {
@@ -29,7 +29,10 @@ export async function saveOfflineReaderTypography(typography: ReaderTypography) 
 export async function evictPublicReader(cache: Cache, path: string) {
   if (path.startsWith('/s/')) {
     const alias = await cache.match(path)
-    if (alias) await cache.delete(await alias.json())
+    await cache.delete(path)
+    if (!alias) return
+    path = await alias.json()
   }
-  await cache.delete(path)
+  const base = path.replace(/^\/(en|zh)\//, '/')
+  await Promise.all([base, '/zh' + base, '/en' + base].map(url => cache.delete(url)))
 }

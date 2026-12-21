@@ -31,25 +31,26 @@ export async function savePublicReader(path: string, appearance: ReaderAppearanc
     if (!target || typeof target !== 'object' || !('uuid' in target) || typeof target.uuid !== 'string') return
     id = target.uuid
   }
-  const canonical = '/b/' + encodeURIComponent(id)
+  const canonical = (path.match(/^\/(zh|en)(?=\/)/)?.[0] || '') + '/b/' + encodeURIComponent(id)
   const response = await fetch('/api/content/' + encodeURIComponent(id), anonymous)
   if (denied(response.status)) {
-    await cache.delete(canonical)
+    await evictPublicReader(cache, canonical)
     if (alias) await cache.delete(alias)
     return
   }
   if (!response.ok) return
-  const result = await response.json() as { metadata?: { role?: unknown; type?: unknown; pdf?: unknown; title?: unknown; alias_title?: unknown }; body?: unknown }
+  const result = await response.json() as { metadata?: { role?: unknown; type?: unknown; pdf?: unknown; title?: unknown; alias_title?: unknown; title_translations?: Partial<Record<'en' | 'zh', string>> }; body?: unknown }
   const { metadata, body } = result
   if (metadata?.role !== 'visitor' || metadata.type !== 'article' || metadata.pdf) {
-    await cache.delete(canonical)
+    await evictPublicReader(cache, canonical)
     if (alias) await cache.delete(alias)
     return
   }
   if (typeof body !== 'string') return
   const text = articleText(body)
   if (!text) return
-  const title = typeof metadata.alias_title === 'string' && metadata.alias_title.trim() ? metadata.alias_title : metadata.title
+  const original = typeof metadata.alias_title === 'string' && metadata.alias_title.trim() ? metadata.alias_title : metadata.title
+  const title = metadata.title_translations?.[appearance.locale] || original
   if (typeof title !== 'string') return
   await cache.put(canonical, Response.json({ title, text }))
   if (alias) await cache.put(alias, Response.json(canonical))

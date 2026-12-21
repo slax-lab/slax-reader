@@ -604,12 +604,12 @@ const feedClosedDesc = computed(() => (feedClosed.value ? t('page.bookmarks_inde
 // 当前页跳转；/c/[id] 是 SSR 页，external:true 强制整页跳转，避免 SPA 路由绕过其 SSR 逻辑
 const openCollectionHome = () => {
   const code = activeCollection.value?.code
-  if (code) navigateTo(eventEntryUrl(`/c/${code}`, 'inbox'), { external: true })
+  if (code) navigateTo(eventEntryUrl(`/${locale.value}/c/${code}`, 'inbox'), { external: true })
 }
 
 const collectionHomeUrl = computed(() => {
   const code = activeCollection.value?.code
-  return code ? eventEntryUrl(`/c/${code}`, 'inbox') : undefined
+  return code ? eventEntryUrl(`/${locale.value}/c/${code}`, 'inbox') : undefined
 })
 
 const collectionBookmarks = computed(() => bookmarks.value as unknown as CollectionBookmarkItem[])

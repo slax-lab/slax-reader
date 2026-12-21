@@ -6,7 +6,7 @@
           <NuxtLink
             :key="String(item.id)"
             class="cfeed-card"
-            :to="eventEntryUrl(`/b/${item.id}`, 'inbox_collection')"
+            :to="eventEntryUrl(`/${locale}/b/${item.id}`, 'inbox_collection')"
             data-analytics-element="bookmark_list_row"
             target="_blank"
             rel="noopener"
@@ -39,7 +39,7 @@
           v-for="(item, i) in feedItems.slice(0, 20)"
           :key="String(item.id)"
           class="cfeed-card"
-          :to="eventEntryUrl(`/b/${item.id}`, 'inbox_collection')"
+          :to="eventEntryUrl(`/${locale}/b/${item.id}`, 'inbox_collection')"
           data-analytics-element="bookmark_list_row"
           target="_blank"
           rel="noopener"
@@ -76,6 +76,7 @@ import { bookmarkDisplayTitle } from '~/utils/string'
 import type { CollectionBookmarkItem } from '@/composables/bookmark/useLocalCollections'
 import { WindowVirtualizer } from 'virtua/vue'
 
+const { locale } = useI18n()
 const props = defineProps<{ bookmarks: CollectionBookmarkItem[]; authorAvatar?: string; collectionCode?: string }>()
 
 const defaultAvatar = new URL('@images/user-default-avatar.png', import.meta.url).href

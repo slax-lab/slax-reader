@@ -157,11 +157,20 @@ it.each([
   expect(timing).not.toContain('core_access')
 })
 
-it('keeps the existing ten-minute format convergence without a new namespace', async () => {
+it('keeps ten-minute expiry and separates the HTML variants', async () => {
   const event = h3.createEvent({ headers: {}, url: '/b/source' } as never, { setHeader: vi.fn() } as never)
   event.context.__snapshotCacheMetadata = metadata
   await render({ statusCode: 200, body: 'projected page', headers: {} }, { event })
   const [key, stored] = cache.put.mock.calls[0]
-  expect(key.url).toBe('https://__bcache.slax__/b/source?t=visitor')
+  expect(key.url).toBe('https://__bcache.slax__/v2/b/source?t=visitor&host=localhost&locale=en&theme=light')
   expect(stored.headers.get('cache-control')).toBe('public, max-age=600')
+})
+
+it('keeps explicit article locales separate despite conflicting preference cookies', async () => {
+  for (const lang of ['en', 'zh']) {
+    const event = h3.createEvent({ headers: { cookie: 'i18n_redirected=en' }, url: '/' + lang + '/b/source' } as never, { setHeader: vi.fn() } as never)
+    event.context.__snapshotCacheMetadata = metadata
+    await render({ statusCode: 200, body: 'projected page', headers: {} }, { event })
+    expect(cache.put.mock.calls.at(-1)![0].url).toContain('/' + lang + '/b/source?t=visitor&host=localhost&locale=' + lang)
+  }
 })

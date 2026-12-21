@@ -65,7 +65,8 @@ const props = defineProps<{
   twitterText?: string
 }>()
 
-const { t } = useI18n()
+const { t, locale } = useI18n()
+const shareUrl = () => window.location.href.replace(/^(https?:\/\/[^/]+)\/b\//, `$1/${locale.value}/b/`)
 
 const { isOpen, toggle, close } = useExclusivePopover()
 const marksVisible = ref(true)
@@ -118,7 +119,7 @@ const toggleMarksVisible = async () => {
 
 const copyLink = async () => {
   try {
-    await navigator.clipboard.writeText(location.href)
+    await navigator.clipboard.writeText(shareUrl())
     Toast.showToast({ text: t('component.share_modal.copy_success'), type: ToastType.Success })
   } catch {
     Toast.showToast({ text: t('common.tips.operate_failed'), type: ToastType.Error })
@@ -127,7 +128,7 @@ const copyLink = async () => {
 }
 
 const shareTwitter = () => {
-  const params = new URLSearchParams({ url: location.href })
+  const params = new URLSearchParams({ url: shareUrl() })
   if (props.twitterText) params.set('text', props.twitterText)
   window.open(`https://x.com/intent/tweet?${params.toString()}`, '_blank', 'noopener,noreferrer')
   close()

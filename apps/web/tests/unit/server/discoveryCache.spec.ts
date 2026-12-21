@@ -67,7 +67,7 @@ describe('Discover HTML edge copy', () => {
   it('stores an anonymous render per host and language, and serves it to the next visitor', async () => {
     const first = await get('/discovery', { 'accept-language': 'zh-CN,zh;q=0.9' })
     expect(header(first, 'x-dcache')).toBe('store')
-    expect(keyOf(cache.put.mock.calls[0]!)).toBe('https://__dcache.slax__/discovery?host=r.slax.test&locale=zh&theme=light')
+    expect(keyOf(cache.put.mock.calls[0]!)).toBe('https://__dcache.slax__/v2/discovery?host=r.slax.test&locale=zh&theme=light')
     const stored = cache.put.mock.calls[0]![1] as unknown as Response
     expect(stored.headers.get('cache-control')).toBe('public, max-age=60')
 
@@ -75,10 +75,10 @@ describe('Discover HTML edge copy', () => {
     const second = await get('/discovery', { 'accept-language': 'zh-CN' })
     expect(second.body).toBe('<html lang="zh">cached</html>')
     expect(header(second, 'x-dcache')).toBe('hit')
-    expect(keyOf(cache.match.mock.calls.at(-1)!)).toBe('https://__dcache.slax__/discovery?host=r.slax.test&locale=zh&theme=light')
+    expect(keyOf(cache.match.mock.calls.at(-1)!)).toBe('https://__dcache.slax__/v2/discovery?host=r.slax.test&locale=zh&theme=light')
 
     await get('/discovery', { 'accept-language': 'en-US' })
-    expect(keyOf(cache.match.mock.calls.at(-1)!)).toBe('https://__dcache.slax__/discovery?host=r.slax.test&locale=en&theme=light')
+    expect(keyOf(cache.match.mock.calls.at(-1)!)).toBe('https://__dcache.slax__/v2/discovery?host=r.slax.test&locale=en&theme=light')
   })
 
   it('keeps a separate copy per theme preference', async () => {
@@ -86,8 +86,8 @@ describe('Discover HTML edge copy', () => {
     expect(discoveryTheme('eink')).toBe('eink')
     expect(discoveryTheme('sepia')).toBeUndefined()
     await get('/discovery', { 'accept-language': 'zh-CN', cookie: 'slax-color-mode=dark' })
-    expect(keyOf(cache.match.mock.calls.at(-1)!)).toBe('https://__dcache.slax__/discovery?host=r.slax.test&locale=zh&theme=dark')
-    expect(keyOf(cache.put.mock.calls.at(-1)!)).toBe('https://__dcache.slax__/discovery?host=r.slax.test&locale=zh&theme=dark')
+    expect(keyOf(cache.match.mock.calls.at(-1)!)).toBe('https://__dcache.slax__/v2/discovery?host=r.slax.test&locale=zh&theme=dark')
+    expect(keyOf(cache.put.mock.calls.at(-1)!)).toBe('https://__dcache.slax__/v2/discovery?host=r.slax.test&locale=zh&theme=dark')
   })
 
   it('neither reads nor stores the copy for an unrecognized theme cookie', async () => {
@@ -121,4 +121,19 @@ describe('Discover HTML edge copy', () => {
     expect(cache.match).not.toHaveBeenCalled()
     expect(cache.put).not.toHaveBeenCalled()
   })
+})
+
+it('uses the requested public language for both cache directions', async () => {
+  await get('/zh/discovery', { cookie: 'i18n_redirected=en; slax_public_language=en' })
+  expect(keyOf(cache.match.mock.calls[0]!)).toContain('/zh/discovery?host=r.slax.test&locale=zh')
+  expect(keyOf(cache.put.mock.calls[0]!)).toBe(keyOf(cache.match.mock.calls[0]!))
+  await get('/discovery?render=en', { cookie: 'i18n_redirected=zh; slax_public_language=en' })
+  expect(keyOf(cache.put.mock.calls.at(-1)!)).toContain('/v2/discovery?host=r.slax.test&locale=en')
+})
+
+it('isolates the default language to restore on exit from the same explicit page', async () => {
+  await get('/zh/discovery', { cookie: 'i18n_redirected=en' })
+  const first = keyOf(cache.match.mock.calls.at(-1)!)
+  await get('/zh/discovery', { cookie: 'i18n_redirected=zh' })
+  expect(keyOf(cache.match.mock.calls.at(-1)!)).not.toBe(first)
 })

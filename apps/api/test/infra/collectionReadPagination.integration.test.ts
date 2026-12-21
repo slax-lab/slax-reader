@@ -14,7 +14,7 @@ describeLocal('collection authorization before pagination (isolated PostgreSQL s
     const setup = `BEGIN; CREATE SCHEMA ${schema}; SET LOCAL search_path TO ${schema};
       CREATE TABLE sr_user (id int, deleted_at timestamp, snapshot_sharing boolean);
       CREATE TABLE sr_bookmark (id int, uuid text, title text, host_url text, target_url text, site_name text, content_icon text, content_cover text, content_word_count int, description text, byline text, status text, moderation_result int, created_at timestamp, updated_at timestamp, published_at timestamp);
-      CREATE TABLE sr_user_bookmark (id int, user_id int, bookmark_id int, uuid text, alias_title text, starred_at timestamp, type int, deleted_at timestamp, is_starred boolean);
+      CREATE TABLE sr_user_bookmark (id int, user_id int, bookmark_id int, uuid text, title_translations jsonb, alias_title text, starred_at timestamp, type int, deleted_at timestamp, is_starred boolean);
       CREATE TABLE sr_bookmark_share (bookmark_id int, user_id int, is_enable boolean, show_line boolean, show_comment boolean, show_userinfo boolean);
       CREATE TABLE sr_user_bookmark_stats (bookmark_uuid text, comment_count int, first_comment jsonb);
       INSERT INTO sr_user VALUES (42, NULL, false);
@@ -29,7 +29,7 @@ describeLocal('collection authorization before pagination (isolated PostgreSQL s
           if (typeof value !== 'number' || !Number.isFinite(value)) throw new Error('Unexpected fixture parameter')
           return String(value)
         })
-        const output = execFileSync('docker', ['exec', '-i', 'slax-payment-review', 'psql', '-U', 'postgres', '-d', 'postgres', '-Atq', '-v', 'ON_ERROR_STOP=1'], {
+        const output = execFileSync('docker', ['exec', '-i', process.env.COLLECTION_TEST_CONTAINER || 'slax-payment-review', 'psql', '-U', 'postgres', '-d', 'postgres', '-Atq', '-v', 'ON_ERROR_STOP=1'], {
           input: `${setup} SELECT COALESCE(json_agg(result), '[]'::json) FROM (${sql}) result; ROLLBACK;`, encoding: 'utf8'
         })
         return JSON.parse(output.trim())

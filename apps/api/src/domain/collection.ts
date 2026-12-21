@@ -1,3 +1,6 @@
+import type { PublisherCopyRequest } from '@slax-reader/contracts/collections'
+import { isPublisherUser } from '@/utils/publishedTime'
+import { collectionCopy, headlineCopy, mergeCopy, type StoredCollectionCopy } from '@/utils/publisherCopy'
 import type {
   ShareCollectionInfo as userShareCollectInfo,
   ShareCollectionItem as shareCollectionItem,
@@ -6,6 +9,8 @@ import type {
 } from '@slax-reader/contracts'
 import {
   BookmarkNotFoundError,
+  ErrorParam,
+  ShareCollectionNotAllowedError,
   ShareCollectionAlreadySubscribedError,
   ShareCollectionClosedError,
   ShareCollectionNotFoundError,
@@ -47,6 +52,29 @@ export class CollectionService {
     @inject(BookmarkRepo) private bookmarkRepo: BookmarkRepo
   ) {}
 
+  public async publisherCopy(ctx: ContextManager, request: PublisherCopyRequest) {
+    const owner = ctx.getUserId()
+    if (!owner || !isPublisherUser(ctx.env, owner)) throw ShareCollectionNotAllowedError()
+    const { id, field } = request
+    if (typeof id !== 'string' || !id) throw ErrorParam()
+    if (field === 'title') {
+      const item = await this.bookmarkRepo.getUserBookmarkByUId(id, owner)
+      if (!item || item.deleted_at || !item.bookmark || (item.bookmark.private_user && item.bookmark.private_user !== owner)) throw BookmarkNotFoundError()
+      // Compare the exact source in PowerSync and Reader. Only the translator receives decoded text.
+      const source = item.alias_title || item.bookmark.title
+      const result = mergeCopy(source, item.title_translations, request)
+      if (request.values) await this.bookmarkRepo.saveTitleTranslations(item.id, { source, values: result.values })
+      return result
+    }
+    if (field !== 'description' && field !== 'display_name') throw ErrorParam()
+    const collection = await this.collectionRepo.getUserShareCollectByCode(id)
+    if (!collection || collection.owner_id !== owner) throw ShareCollectionNotFoundError()
+    const stored = collection.translations as StoredCollectionCopy | null
+    const result = mergeCopy(collection[field], stored?.[field], request)
+    if (request.values) await this.collectionRepo.saveTranslations(collection.id, { ...stored, [field]: result })
+    return result
+  }
+
   private async listReadableBookmarks(viewerId: number, ownerId: number, offset: number, limit: number) {
     const owner = await this.userRepo.getInfoByUserId(ownerId)
     if (!owner || owner.deleted_at) throw ShareCollectionNotFoundError()
@@ -73,6 +101,7 @@ export class CollectionService {
     const viewerId = ctx.getUserId()
 
     const resp = {
+      ...collectionCopy(collection),
       collection_name: collection.display_name ?? '',
       publisher_name: sharer.name ?? '',
       publisher_avatar: sharer.picture ?? '',
@@ -99,6 +128,7 @@ export class CollectionService {
 
     const list: shareCollectionItem[] = bookmarkList.map(item => ({
       title: item.title ?? '',
+      ...headlineCopy(item),
       alias_title: item.alias_title ?? '',
       target_url: item.target_url ?? '',
       bookmark_uuid: item.bookmark_user_uuid,
@@ -187,6 +217,7 @@ export class CollectionService {
       subscription_end_time: item.subscription_end_time.toISOString(),
       subscribed_at: item.subscribed_at.toISOString(),
       last_read_at: item.last_read_at?.toISOString() || '',
+      ...collectionCopy(item),
       display_name: item.display_name,
       description: item.description,
       status: item.status,
@@ -243,11 +274,11 @@ export class CollectionService {
   }
 
   // 快照 footer：开启中合集才归属
-  public async getBookmarkCollectionRef(uuid: string): Promise<{ name: string; code: string } | null> {
+  public async getBookmarkCollectionRef(uuid: string) {
     if (!uuid) return null
     const c = await this.collectionRepo.getBookmarkCollectionByUuid(uuid)
     if (!c || c.status !== 1) return null
-    return { name: c.display_name ?? '', code: c.collection_code ?? '' }
+    return { name: c.display_name ?? '', code: c.collection_code ?? '', ...collectionCopy({ ...c, description: '' }) }
   }
 
   // 公开端点：合集主人名+头像

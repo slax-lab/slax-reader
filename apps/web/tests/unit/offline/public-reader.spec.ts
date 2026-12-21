@@ -26,6 +26,19 @@ beforeEach(() => {
 afterEach(() => vi.unstubAllGlobals())
 
 describe('offline public reader', () => {
+  it('reopens the correct language and evicts all variants on denial', async () => {
+    for (const locale of ['en', 'zh'] as const) {
+      network.mockResolvedValueOnce(payload('<p>Text</p>', { title_translations: { zh: '文章', en: 'Article' } }))
+      await savePublicReader('/' + locale + path, { ...appearance, locale })
+    }
+    expect(await (await openOffline('/zh' + path)).text()).toContain('文章')
+    expect(await (await openOffline('/en' + path)).text()).toContain('Article')
+    network.mockResolvedValueOnce(new Response('', { status: 403 }))
+    await openOffline(path)
+    expect((await openOffline('/zh' + path)).status).toBe(503)
+    expect((await openOffline('/en' + path)).status).toBe(503)
+  })
+
   it('keeps anonymous article text through the final paragraph under the canonical and share URLs', async () => {
     network.mockResolvedValueOnce(Response.json({ uuid: 'read' })).mockResolvedValueOnce(payload(
       '<p>First <em>paragraph</em></p><script>secret script</script><p>&lt;last paragraph&gt;</p>', { alias_title: '  ' }

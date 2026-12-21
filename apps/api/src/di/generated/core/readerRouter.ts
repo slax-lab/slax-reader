@@ -191,6 +191,10 @@ export function getRouter(container: Container) {
     const controller = container.resolve(CollectionController)
     return await controller.handleMyShareCollectRequest(ctx, req)
   })
+  router.post('/v1/collection/publisher_copy', async (req: Request, ctx: ContextManager) => {
+    const controller = container.resolve(CollectionController)
+    return await controller.publisherCopy(ctx, req)
+  })
   router.post('/v1/collection/setting', async (req: Request, ctx: ContextManager) => {
     const controller = container.resolve(CollectionController)
     return await controller.handleUserSettingShareCollectRequest(ctx, req)

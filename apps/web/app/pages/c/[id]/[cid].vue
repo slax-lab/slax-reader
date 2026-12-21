@@ -7,6 +7,7 @@ import type { CollectionBookmarkDetail } from '@commons/frontend-types/models'
 import { RESTMethodPath } from '@slax-reader/contracts/const'
 
 definePageMeta({
+  path: '/:lang(en|zh)?/c/:id/:cid',
   middleware: [
     async to => {
       const nuxtApp = useNuxtApp()
@@ -36,7 +37,8 @@ definePageMeta({
           }
         }
         const qs = search.toString()
-        const target = `/b/${detail.bookmark_uuid}${qs ? `?${qs}` : ''}`
+        const prefix = to.params.lang
+        const target = `${prefix ? '/' + prefix : ''}/b/${detail.bookmark_uuid}${qs ? `?${qs}` : ''}${to.hash}`
         return nuxtApp.runWithContext(() => (import.meta.server ? navigateTo(target, { redirectCode: 302, replace: true }) : navigateTo(target, { external: true, replace: true })))
       }
       return nuxtApp.runWithContext(() => navigateTo('/bookmarks', { replace: true }))
