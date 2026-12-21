@@ -491,6 +491,14 @@ export default defineNuxtConfig({
       '/c/:id': { ssr: true, prerender: false, streaming: false },
       '/c/:id/:cid': { ssr: true, prerender: false, streaming: false },
       // Public Discover page: data in the first render; a failed load becomes 502.
+      '/zh/discovery': { ssr: true, prerender: false, streaming: false },
+      '/zh/c/:id': { ssr: true, prerender: false, streaming: false },
+      '/zh/c/:id/:cid': { ssr: true, prerender: false, streaming: false },
+      '/zh/b/**': { ssr: true, prerender: false, streaming: false },
+      '/en/discovery': { ssr: true, prerender: false, streaming: false },
+      '/en/c/:id': { ssr: true, prerender: false, streaming: false },
+      '/en/c/:id/:cid': { ssr: true, prerender: false, streaming: false },
+      '/en/b/**': { ssr: true, prerender: false, streaming: false },
       '/discovery': { ssr: true, prerender: false, streaming: false }
     },
     cloudflare: {
@@ -508,6 +516,12 @@ export default defineNuxtConfig({
             '/s/*',
             '/b/*',
             '/c/*',
+            '/zh/discovery',
+            '/zh/c/*',
+            '/zh/b/*',
+            '/en/discovery',
+            '/en/c/*',
+            '/en/b/*',
             '/discovery',
             '/api/content/*',
             '/api/collection/*',
@@ -565,7 +579,7 @@ export default defineNuxtConfig({
     sitemaps: {
       home: {
         // 无可靠变更时间，不造 lastmod
-        urls: () => [{ loc: '/' }, { loc: '/discovery', changefreq: 'daily' as const, priority: 0.8 }]
+        urls: () => [{ loc: '/' }, ...['/discovery', '/zh/discovery', '/en/discovery'].map(loc => ({ loc, changefreq: 'daily' as const, priority: 0.8 }))]
       },
       collection: {
         sources: ['/api/__sitemap__/collections']

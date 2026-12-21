@@ -1,9 +1,9 @@
 import { getUserAgent, isBotUserAgent, resolveVisitorId } from '../utils/visitor'
 
-const SHARE_PATH = /^\/b\/([^/]+)\/?$/
+const SHARE_PATH = /^\/(?:(?:en|zh)\/)?b\/([^/]+)\/?$/
 // code 段限定 [a-zA-Z0-9]+，与 track 端点、后端 validator 同一口径
 // 照抄 /b 的 [^/]+ 会把 /c/%20 这类扫描请求也上报
-const COLLECTION_PATH = /^\/c\/([a-zA-Z0-9]+)\/?$/
+const COLLECTION_PATH = /^\/(?:(?:en|zh)\/)?c\/([a-zA-Z0-9]+)\/?$/
 const CLIENT_CLOSED = 499
 const CTX_START = '__visitStart'
 const CTX_VISITOR = '__visitorId'

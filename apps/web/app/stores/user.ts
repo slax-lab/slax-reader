@@ -60,7 +60,7 @@ export const useUserStore = defineStore<'user', UserState, UserGetters, UserActi
     return {
       user: null,
       confirmedAccountLocale: null,
-      locale: useNuxtApp().$i18n.locale.value,
+      locale: useState<string>('before-public-language').value || useNuxtApp().$i18n.locale.value,
       payTimeRecord: null,
       lastCloseInstallExtTipsDates: [],
       shareTipsClicked: false,
@@ -250,7 +250,11 @@ export const localeTasksForStore = (store: LocaleUserState) => {
     api: createAccountLocaleRequest(),
     getToken: () => (import.meta.server ? serverToken : readStringCookie(config.COOKIE_TOKEN_NAME, cookies)),
     setToken: persistSessionCookie,
-    apply: locale => app.runWithContext(() => app.$i18n.setLocale(locale)),
+    apply: locale => app.runWithContext(async () => {
+      const previous = useState<string>('before-public-language')
+      if (previous.value) previous.value = locale
+      else await app.$i18n.setLocale(locale)
+    }),
     notify: notifyExtensionAccountLocaleInvalidated,
     expire: () =>
       app.runWithContext(async () => {

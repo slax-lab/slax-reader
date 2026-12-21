@@ -1,4 +1,4 @@
-import { appearancePath, denied, evictPublicReader, publicReaderCache, type ReaderAppearance,readerPath } from './public-reader'
+import { appearancePath, denied, evictPublicReader, publicReaderCache, type ReaderAppearance, readerPath } from './public-reader'
 
 function articleText(html: string): string {
   // Template content stays inert. Only text crosses into persistent storage.
@@ -31,18 +31,18 @@ export async function savePublicReader(path: string, appearance: ReaderAppearanc
     if (!target || typeof target !== 'object' || !('uuid' in target) || typeof target.uuid !== 'string') return
     id = target.uuid
   }
-  const canonical = '/b/' + encodeURIComponent(id)
+  const canonical = (path.match(/^\/(zh|en)(?=\/)/)?.[0] || '') + '/b/' + encodeURIComponent(id)
   const response = await fetch('/api/content/' + encodeURIComponent(id), anonymous)
   if (denied(response.status)) {
-    await cache.delete(canonical)
+    await evictPublicReader(cache, canonical)
     if (alias) await cache.delete(alias)
     return
   }
   if (!response.ok) return
-  const result = await response.json() as { metadata?: { role?: unknown; type?: unknown; pdf?: unknown; title?: unknown; alias_title?: unknown }; body?: unknown }
+  const result = await response.json() as { metadata?: { role?: unknown; type?: unknown; pdf?: unknown; title?: unknown; alias_title?: unknown; title_translations?: import('@slax-reader/contracts/collections').PublicTranslations }; body?: unknown }
   const { metadata, body } = result
   if (metadata?.role !== 'visitor' || metadata.type !== 'article' || metadata.pdf) {
-    await cache.delete(canonical)
+    await evictPublicReader(cache, canonical)
     if (alias) await cache.delete(alias)
     return
   }
@@ -51,6 +51,6 @@ export async function savePublicReader(path: string, appearance: ReaderAppearanc
   if (!text) return
   const title = typeof metadata.alias_title === 'string' && metadata.alias_title.trim() ? metadata.alias_title : metadata.title
   if (typeof title !== 'string') return
-  await cache.put(canonical, Response.json({ title, text }))
+  await cache.put(canonical, Response.json({ title, title_translations: metadata.title_translations, text }))
   if (alias) await cache.put(alias, Response.json(canonical))
 }

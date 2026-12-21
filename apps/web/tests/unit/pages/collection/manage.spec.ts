@@ -97,7 +97,7 @@ describe('pages/collection/manage', () => {
     expect(wrapper.find('.cm-title').text()).toBe('Manage collection')
     expect((wrapper.find('#cm-name').element as HTMLInputElement).value).toBe('Alex Picks')
     expect((wrapper.find('#cm-desc').element as HTMLTextAreaElement).value).toBe('Great reads')
-    expect(wrapper.find('.cm-link-value-text').text()).toContain('/c/CODE123')
+    expect(wrapper.find('.cm-link-value-text').text()).toContain('/en/c/CODE123')
   })
 
   it('does not redirect when the response has no code; it still renders the management surface', async () => {
@@ -123,7 +123,7 @@ describe('pages/collection/manage', () => {
       url: '/v1/collection/setting',
       body: { name: 'New name', description: 'New description' }
     })
-    expect(wrapper.find('.cm-link-value-text').text()).toContain('/c/CODE123')
+    expect(wrapper.find('.cm-link-value-text').text()).toContain('/en/c/CODE123')
     expect(mocks.sharedInfo.value?.show_name).toBe('New name')
     expect(mocks.sharedInfo.value?.description).toBe('New description')
     expect(mocks.sharedLoaded.value).toBe(true)

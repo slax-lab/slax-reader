@@ -34,7 +34,7 @@ export default defineEventHandler(async event => {
 
   const backend = event.context.cloudflare?.env.BACKEND as unknown as Parameters<typeof matchesCurrentSnapshot>[1]
 
-  const visitorCached = await measureArticlePhase(timings, diagnostic, 'cache-match', () => cache.match(new Request(visitorKey(uuid))))
+  const visitorCached = await measureArticlePhase(timings, diagnostic, 'cache-match', () => cache.match(new Request(visitorKey(event))))
   if (!visitorCached) {
     if (diagnostic) diagnostic.cachePath = 'miss'
     setLookupTiming()

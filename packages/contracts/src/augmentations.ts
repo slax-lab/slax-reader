@@ -69,6 +69,7 @@ declare module '@slax-reader/contracts/interface' {
 
   // /b/[id] 快照页详情，无 bookmark_id，走只读分支
   export interface SnapshotBookmarkDetail extends BaseBookmarkDetail {
+    title_translations?: import('./collections.js').PublicTranslations
     uuid: string
     bookmark_uuid: string
     site_name: string
@@ -92,6 +93,7 @@ declare module '@slax-reader/contracts/interface' {
 
   // 快照页 footer 的合集归属引用
   export interface SnapshotCollectionRef {
+    translations?: import('./collections.js').CollectionTranslations
     name: string
     // collection_code，前端拼 /c/[code]
     code: string
@@ -234,6 +236,7 @@ declare module '@slax-reader/contracts/interface' {
 
   // 契约对齐后端 shareCollectionItem（domain/collection.ts）；后端可空字段回空串/0
   export interface UserShareCollectListItem {
+    title_translations?: import('./collections.js').PublicTranslations
     title: string
     // 标题规则同 /bookmarks inbox：truncateTitle(alias_title || title, 48) || target_url
     alias_title?: string
@@ -256,6 +259,7 @@ declare module '@slax-reader/contracts/interface' {
   }
 
   export interface UserShareCollectInfoResp {
+    translations?: import('./collections.js').CollectionTranslations
     collection_name: string
     publisher_name: string
     publisher_avatar: string

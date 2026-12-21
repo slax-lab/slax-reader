@@ -66,6 +66,22 @@ describe('SubscribeCollectionButton', () => {
     expect(wrapper.find('.collection-action-btn.is-visitor').exists()).toBe(false)
   })
 
+  it('reserves the revealed width with a hidden, non-interactive sizer so hover cannot reflow the page', async () => {
+    useUserStoreMock.mockReturnValue(makeStore())
+    const Btn = await importBtn()
+    const wrapper = mountWithApp(Btn, {
+      props: { collectionCode: 'test-code', subscribed: true, compact: true }
+    })
+    const slot = wrapper.get('.collection-action-slot')
+    expect(slot.findAll('button:not(.cab-sizer)')).toHaveLength(1)
+    const sizer = slot.get('.cab-sizer')
+    expect(sizer.attributes('aria-hidden')).toBe('true')
+    expect(sizer.attributes('tabindex')).toBe('-1')
+    expect(sizer.attributes()).toHaveProperty('disabled')
+    expect(sizer.classes()).toEqual(expect.arrayContaining(['is-subscriber', 'is-expanded', 'is-compact']))
+    expect(sizer.text()).toContain('Unsubscribe')
+  })
+
   it('subscribes via request().post when a logged-in user clicks', async () => {
     const postMock = vi.fn().mockResolvedValue({ subscribe: true })
     requestMock.mockReturnValue({ post: postMock })

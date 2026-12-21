@@ -61,7 +61,7 @@ const {
     mockNavigateTo: vi.fn(),
     mockRequest: vi.fn(() => ({ get: vi.fn(), post: mockPost })),
     mockPost,
-    mockUseI18n: vi.fn(() => ({ t: mockT, locale: { value: 'en' } })),
+    mockUseI18n: vi.fn(() => ({ t: mockT, locale: ref('en') })),
     mockT,
     mockUseArticleDetail: vi.fn(),
     mockArticleDetailReturn: articleDetailReturn,
@@ -174,8 +174,6 @@ vi.mock('~~/app/components/Article/processors', () => {
     ListProcessor: class {},
     PhotoSwipeProcessor: class {},
     PodcastProcessor: class {},
-    PRELINE_FLAG_CLASS: 'preline-flag',
-    PreLineProcessor: class {},
     SocialPostProcessor: class {},
     SpanProcessor: class {},
     SvgProcessor: class {},
@@ -273,7 +271,7 @@ describe('Article/BookmarkArticle', () => {
       })
       const provenance = wrapper.get('.article-provenance.is-forked')
       expect(provenance.get('a.article-source').attributes('href')).toBe('https://example.com/article')
-      expect(provenance.get('a.fork-attribution').attributes('to')).toBe('/b/source-1')
+      expect(provenance.get('a.fork-attribution').attributes('to')).toBe('/en/b/source-1')
     })
 
     it('mount → 渲染 .bookmark-article + title + source', () => {
@@ -378,11 +376,11 @@ describe('Article/BookmarkArticle', () => {
   })
 
   describe('handleHTML + handleDrawMark 流程', () => {
-    it('registers 19 processors and runs the DOM pipeline once after mounting', async () => {
+    it('registers 18 processors and runs the DOM pipeline once after mounting', async () => {
       mountWithApp(BookmarkArticle, { props: { detail: buildDetail() }, global: { stubs } })
       await flushPromises()
       await flushPromises()
-      expect(pipelineRegistered.length).toBe(19)
+      expect(pipelineRegistered.length).toBe(18)
       expect(pipelineRunCalls.length).toBe(1)
     })
 

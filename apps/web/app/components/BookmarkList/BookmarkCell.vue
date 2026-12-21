@@ -7,7 +7,7 @@
       :href="articleHref"
       target="_blank"
       rel="noopener noreferrer"
-      :aria-label="bookmarkDisplayTitle(bookmark)"
+      :aria-label="displayTitle"
       @click.stop.prevent="clickCard"
     ></a>
     <!-- 序号 -->
@@ -26,7 +26,7 @@
           rel="noopener noreferrer"
           @click.stop.prevent="clickTitle"
         >
-          {{ truncateTitle(bookmarkDisplayTitle(bookmark), 48) || bookmark.target_url }}
+          {{ truncateTitle(displayTitle, 48) || bookmark.target_url }}
         </a>
         <input
           ref="input"
@@ -141,6 +141,7 @@ import { getBookmarkSourceDomain, httpOriginalUrl, isNewsletterBookmarkTarget } 
 import { bookmarkDisplayTitle, truncateTitle } from '~/utils/string'
 
 import type { BookmarkItem, BookmarkTag } from '@commons/frontend-types/models'
+import type { PublicTranslations } from '@slax-reader/contracts/collections'
 import { RESTMethodPath } from '@slax-reader/contracts/const'
 import { BookmarkParseStatus, type EmptyBookmarkResp } from '@slax-reader/contracts/interface'
 import { vOnClickOutside, vOnKeyStroke } from '@vueuse/components'
@@ -149,7 +150,7 @@ import { useBookmarkCellNavigation } from '~/composables/bookmark/useBookmarkCel
 import { LocalFirstAdapterKey } from '~/composables/local-first/injection'
 import { isLocallyFirstStar, useFirstStarCollectionCue } from '~/composables/useFirstStarCollectionDiscovery'
 
-const { t } = useI18n()
+const { t, locale } = useI18n()
 const showFirstStarCue = useFirstStarCollectionCue()
 const props = defineProps({
   index: {
@@ -157,7 +158,7 @@ const props = defineProps({
     required: false
   },
   bookmark: {
-    type: Object as PropType<BookmarkItem>,
+    type: Object as PropType<BookmarkItem & { title_translations?: PublicTranslations }>,
     required: true
   },
   isSubscribe: {
@@ -220,6 +221,8 @@ const deleteButton = ref<HTMLButtonElement>()
 const isDeleteHovered = useElementHover(deleteButton)
 const revertButton = ref<HTMLButtonElement>()
 const isRevertHovered = useElementHover(revertButton)
+
+const displayTitle = computed(() => (props.isSubscribe && bookmark.value.title_translations?.[locale.value]) || bookmarkDisplayTitle(bookmark.value))
 
 const isTrashed = computed(() => {
   return !!props.bookmark.trashed_at

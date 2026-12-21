@@ -45,7 +45,7 @@ export const readerStartupScript = String.raw`(() => {
       interacted: initial && scrollY > 0,
       stop: () => {}
     };
-    if (!/^\/b\/[^/]+\/?$/.test(path)) return;
+    if (!/^\/(?:(?:en|zh)\/)?b\/[^/]+\/?$/.test(path)) return;
     const panelClick = event => {
       const button = event.target.closest?.('button[data-snapshot-panel]');
       const panel = button?.dataset.snapshotPanel;
@@ -94,7 +94,7 @@ export const readerStartupScript = String.raw`(() => {
 type ScrollRoute = { path: string; hash: string }
 
 export function shouldScrollReaderToTop(to: ScrollRoute, from: { matched: readonly unknown[] }) {
-  if (from.matched.length || to.hash || !/^\/b\/[^/]+\/?$/.test(to.path)) return true
+  if (from.matched.length || to.hash || !/^\/(?:(?:en|zh)\/)?b\/[^/]+\/?$/.test(to.path)) return true
   return typeof document !== 'undefined' && !!document.querySelector('.bookmark-detail.is-pdf')
 }
 

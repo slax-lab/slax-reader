@@ -10,7 +10,7 @@
         {{ ' ' }}
         <span class="article-footer-from-full">{{ $t('page.bookmarks_detail.from_collection') }}</span
         ><span class="article-footer-from-short">{{ $t('page.bookmarks_detail.from_collection_short') }}</span>
-        <NuxtLink class="article-footer-link article-footer-link--collection" :to="`/c/${collection.code}`">{{ collection.name }} →</NuxtLink>
+        <NuxtLink class="article-footer-link article-footer-link--collection" :to="`/${locale}/c/${collection.code}`">{{ collection.translations?.display_name?.[locale] || collection.name }} →</NuxtLink>
       </template>
       <!-- 无归属→署名 + Try free -->
       <template v-else>
@@ -51,12 +51,13 @@ withDefaults(
     // 左侧「Shared via …」署名段是否展示；owner 看自己的快照时不需要，传 false 隐藏
     showVia?: boolean
     // 所属开启中合集
-    collection?: { name: string; code: string } | null
+    collection?: import('@slax-reader/contracts/interface').SnapshotCollectionRef | null
   }>(),
   { showVia: true }
 )
 
-const { t } = useI18n()
+const { t, locale } = useI18n()
+const shareUrl = () => window.location.href.replace(/^(https?:\/\/[^/]+)\/b\//, `$1/${locale.value}/b/`)
 
 // 成功就近气泡(1.5s)，失败走 Toast
 const copied = ref(false)
@@ -64,7 +65,7 @@ let copiedTimer: ReturnType<typeof setTimeout> | null = null
 
 const copyLink = async () => {
   try {
-    await navigator.clipboard.writeText(window.location.href)
+    await navigator.clipboard.writeText(shareUrl())
     copied.value = true
     if (copiedTimer) clearTimeout(copiedTimer)
     copiedTimer = setTimeout(() => {
@@ -76,7 +77,7 @@ const copyLink = async () => {
 }
 
 const shareToTwitter = () => {
-  const url = `https://x.com/intent/tweet?url=${encodeURIComponent(window.location.href)}`
+  const url = `https://x.com/intent/tweet?url=${encodeURIComponent(shareUrl())}`
   window.open(url, '_blank', 'noopener,noreferrer')
 }
 </script>

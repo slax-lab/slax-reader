@@ -31,7 +31,7 @@ export default defineNitroPlugin(nitroApp => {
     headers.set('cache-control', `public, max-age=${BCACHE_MAX_AGE}`)
     headers.set('x-bcache-type', bcacheType)
     headers.set(SNAPSHOT_REVISION_HEADER, await snapshotMetadataRevision(event.context.__snapshotCacheMetadata))
-    const p = cache.put(new Request(visitorKey(uuid)), new Response(r.body, { status: 200, headers }))
+    const p = cache.put(new Request(visitorKey(event)), new Response(r.body, { status: 200, headers }))
     const cfCtx = event.context.cloudflare?.context
     if (cfCtx?.waitUntil) cfCtx.waitUntil(p)
     else void p.catch(() => {})

@@ -9,7 +9,13 @@ describe('Reader snapshot URL classification', () => {
     expect(readerBookmarkUuid(`https://reader.example.com/b/${source}${suffix}`, origins)).toBe(source)
   })
 
+  it.each(['zh', 'en'])('recognizes only trusted %s snapshot links', language => {
+    expect(readerBookmarkUuid(`https://reader.example.com/${language}/b/${source}?from=share#mark`, origins)).toBe(source)
+    expect(readerBookmarkUuid(`https://other.example.com/${language}/b/${source}`, origins)).toBeNull()
+  })
+
   it.each([
+    `https://reader.example.com/fr/b/${source}`,
     `https://reader.example.com.attacker.test/b/${source}`,
     `https://attacker.test/b/${source}?next=https://reader.example.com`,
     `https://user@reader.example.com/b/${source}`,

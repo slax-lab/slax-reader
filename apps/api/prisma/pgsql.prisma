@@ -88,6 +88,7 @@ model sr_user_bookmark {
     updated_at DateTime
 
     alias_title String @default("")
+    title_translations Json?
     // 0- 文章 1- URL快捷方式
     type        Int    @default(0)
 
@@ -511,6 +512,7 @@ model sr_user_collection {
 
     owner_id     Int    @default(0)
     display_name String @default("")
+    translations Json?
     avatar       String @default("")
     description  String @default("")
     amount       Int    @default(0)

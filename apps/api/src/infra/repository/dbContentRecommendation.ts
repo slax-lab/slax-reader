@@ -24,6 +24,8 @@ export interface CollectionRecommendationRow {
 
 /** One of a publisher Collection's newest readable members, carrying its Collection's statistics as stored. */
 export interface DiscoveryRow extends ArticleRecommendationRow {
+  translations?: unknown
+  title_translations?: unknown
   owner_id: number
   collection_code: string
   display_name: string
@@ -134,15 +136,15 @@ export class ContentRecommendationRepo {
   async getDiscovery(ownerIds: number[], scan: number): Promise<DiscoveryRow[]> {
     if (!ownerIds.length) return []
     return this.prismaPg().$queryRaw<DiscoveryRow[]>(Prisma.sql`
-      SELECT c.id AS collection_id, c.owner_id, c.collection_code, c.display_name, c.description, owner.picture AS avatar,
+      SELECT c.id AS collection_id, c.owner_id, c.collection_code, c.display_name, c.description, c.translations, owner.picture AS avatar,
         stats.starred_count AS member_count, stats.subscriber_count, stats.last_weekly_count, stats.last_weekly_at,
-        b.id, ub.user_id, ub.uuid, ub.alias_title, b.title, b.target_url, b.site_name, b.description AS excerpt,
+        b.id, ub.user_id, ub.uuid, ub.alias_title, ub.title_translations, b.title, b.target_url, b.site_name, b.description AS excerpt,
         b.content_cover AS cover, b.published_at, ub.created_at, ub.starred_at
       FROM sr_user_collection c
       JOIN sr_user owner ON owner.id = c.owner_id
       LEFT JOIN sr_user_collection_stats stats ON stats.collection_id = c.id
       JOIN LATERAL (
-        SELECT bookmark_id, uuid, alias_title, type, user_id, deleted_at, is_starred, created_at, starred_at FROM sr_user_bookmark
+        SELECT bookmark_id, uuid, alias_title, title_translations, type, user_id, deleted_at, is_starred, created_at, starred_at FROM sr_user_bookmark
         WHERE user_id = c.owner_id AND deleted_at IS NULL AND is_starred = true
         ORDER BY created_at DESC
         LIMIT ${scan}

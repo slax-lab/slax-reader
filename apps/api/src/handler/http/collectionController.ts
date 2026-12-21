@@ -1,3 +1,4 @@
+import type { PublisherCopyRequest } from '@slax-reader/contracts/collections'
 import type { UpdateShareCollectionRequest, SubscribeCollectionRequest, CollectionCodeRequest } from '@slax-reader/contracts'
 import { inject } from '../../decorators/di'
 import { ErrorParam, ShareCollectionNotFoundError } from '../../const/err'
@@ -52,6 +53,13 @@ export class CollectionController {
   public async handleMyShareCollectRequest(ctx: ContextManager, _request: Request) {
     const info = await this.collectionService.getMyShareCollectInfo(ctx)
     return Successed(info)
+  }
+
+  @Post('/publisher_copy')
+  public async publisherCopy(ctx: ContextManager, request: Request) {
+    const params = await RequestUtils.json<PublisherCopyRequest>(request)
+    if (!params) return Failed(ErrorParam())
+    return Successed(await this.collectionService.publisherCopy(ctx, params))
   }
 
   /**

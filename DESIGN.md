@@ -168,7 +168,7 @@ Playfair Display is self-hosted for supported Latin ranges. Inter is currently t
 
 Use the existing semantic Web type scale: display, h2, brand, card, body, meta, auxiliary, and tag. A component may use another size only when its renderer or compact profile requires it and the reason is local and clear.
 
-The Web and Mobile HTML readers offer a local text-size scale for article prose. Standard uses the existing renderer defaults. Mobile applies the same scale to the overview preview above the article. Preserve each renderer’s original typeface and keep the size controls within the reader.
+The Web and Mobile HTML readers offer a local text-size scale for article prose. Standard uses the existing renderer defaults. Mobile applies the same scale to the overview preview above the article. Web applies it to chat message text in the snapshot chat panel, scaling the existing type-scale sizes; chat code blocks, tables, and chat chrome keep fixed sizes. Preserve each renderer’s original typeface and keep the size controls within the reader.
 
 ### 5.4 Shape, elevation, and motion
 

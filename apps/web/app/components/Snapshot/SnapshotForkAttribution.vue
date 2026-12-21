@@ -1,5 +1,5 @@
 <template>
-  <NuxtLink v-if="hasFork && attribution?.status === 'available'" class="fork-attribution fork-link" :to="`/b/${attribution.source_bookmark_uid}`">
+  <NuxtLink v-if="hasFork && attribution?.status === 'available'" class="fork-attribution fork-link" :to="`/${locale}/b/${attribution.source_bookmark_uid}`">
     <span class="fork-icon i-solar:git-fork-linear" aria-hidden="true" />
     <I18nT class="fork-label" keypath="bookmark_fork.saved_from" tag="span" scope="global">
       <template #name>
@@ -22,7 +22,7 @@ const props = defineProps<{
   attribution?: BookmarkForkAttribution | null
 }>()
 
-const { t } = useI18n()
+const { t, locale } = useI18n()
 const sourceName = computed(() => (props.attribution?.status === 'available' && props.attribution.display_name) || t('bookmark_fork.generic_source'))
 </script>
 

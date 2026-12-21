@@ -3,7 +3,7 @@
   <NuxtLink class="collection-article-row" :to="target" target="_blank" rel="noopener noreferrer">
     <div class="article-content">
       <!-- 标题规则同 inbox 单元格 -->
-      <h3 class="article-title">{{ truncateTitle(bookmarkDisplayTitle(bookmark), 48) || bookmark.target_url }}</h3>
+      <h3 class="article-title">{{ truncateTitle(bookmark.title_translations?.[locale] || bookmarkDisplayTitle(bookmark), 48) || bookmark.target_url }}</h3>
       <!-- 策展 snippet：头像+文本（对齐原型，无类型徽标） -->
       <blockquote v-if="snippet" class="article-owner-note" :class="`is-${snippet.type}`">
         <img v-if="ownerAvatar" class="article-owner-avatar" :src="ownerAvatar" alt="" loading="lazy" />
@@ -39,9 +39,10 @@ const props = defineProps({
   }
 })
 
+const { locale } = useI18n()
 const sourceName = computed(() => props.bookmark.site_name?.trim() || props.bookmark.host_url?.trim())
 
-const target = computed(() => (props.bookmark.bookmark_uuid ? `/b/${props.bookmark.bookmark_uuid}` : '#'))
+const target = computed(() => (props.bookmark.bookmark_uuid ? `/${locale.value}/b/${props.bookmark.bookmark_uuid}` : '#'))
 
 // 首条 mark：笔记优先，其次划线原文
 const snippet = computed(() => {

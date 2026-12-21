@@ -10,12 +10,12 @@ export default defineSitemapEventHandler(async event => {
     const { collections } = (await res.json()) as { collections: Array<{ code: string; lastmod?: string }> }
 
     // 后端无 last_modified_at 时不造 lastmod
-    return collections.map(c => ({
-      loc: `/c/${c.code}`,
+    return collections.flatMap(c => ['', '/en', '/zh'].map(prefix => ({
+      loc: `${prefix}/c/${c.code}`,
       ...(c.lastmod ? { lastmod: c.lastmod } : {}),
       changefreq: 'daily' as const,
       priority: 0.7
-    }))
+    })))
   } catch (error) {
     console.error('[sitemap] collections source failed:', error)
     return []

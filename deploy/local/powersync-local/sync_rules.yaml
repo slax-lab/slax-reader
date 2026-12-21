@@ -83,7 +83,7 @@ streams:
       - |
         SELECT CAST(id AS TEXT) AS id,
           CAST(owner_id AS TEXT) AS owner_id,
-          display_name, avatar, description, collection_code,
+          display_name, avatar, description, translations, collection_code,
           type, status, updated_at
         FROM sr_user_collection
         WHERE id IN subscribed_collection_ids
@@ -114,6 +114,7 @@ streams:
         SELECT sr_collection_bookmark.uuid AS id,
           CAST(sr_collection_bookmark.user_id AS TEXT) AS owner_id,
           sr_collection_bookmark.alias_title,
+          sr_collection_bookmark.title_translations,
           sr_collection_bookmark.metadata,
           sr_collection_bookmark.starred_at,
           sr_collection_bookmark.created_at,

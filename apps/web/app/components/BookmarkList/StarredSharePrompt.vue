@@ -29,9 +29,9 @@
           <path d="M8.59 13.51l6.83 3.98M15.41 6.51l-6.82 3.98" />
         </svg>
       </button>
-      <button class="starred-share-outline-btn" type="button" @click="viewCollection">
+      <a class="starred-share-outline-btn" :href="collectionUrl" target="_blank" rel="noopener" @click="keepInstalledPwaInPlace($event, collectionUrl)">
         {{ $t('page.bookmarks_index.starred_share.view_collection') }}
-      </button>
+      </a>
     </div>
   </section>
 
@@ -57,7 +57,7 @@ import Toast, { ToastType } from '~/components/Toast'
 import { useShareCollectInfo } from '~/composables/useShareCollectInfo'
 import { useUserStore } from '~/stores/user'
 
-const { t } = useI18n()
+const { t, locale } = useI18n()
 const $config = useNuxtApp().$config.public
 
 const { info, loaded, ensure, refresh } = useShareCollectInfo()
@@ -76,7 +76,7 @@ const displayName = computed(
   () => info.value?.show_name?.trim() || t('page.collection_manage.default_name', { name: userStore.userInfo?.name ?? '' })
 )
 const openDescription = computed(() => info.value?.description?.trim() || t('page.bookmarks_index.starred_share.default_desc'))
-const collectionUrl = computed(() => `${$config.SHARE_BASE_URL || ''}/c/${info.value?.collection_code ?? ''}`)
+const collectionUrl = computed(() => `${$config.SHARE_BASE_URL || ''}/${locale.value}/c/${info.value?.collection_code ?? ''}`)
 
 const shareCollection = async () => {
   if (!info.value?.collection_code) {
@@ -96,11 +96,6 @@ const shareCollection = async () => {
   } catch {
     Toast.showToast({ text: t('common.tips.operate_failed'), type: ToastType.Error })
   }
-}
-
-// external:true 强制整页跳转，避免 SPA 路由绕过 /c/[id] 的 SSR 逻辑
-const viewCollection = () => {
-  if (info.value?.collection_code) navigateTo(collectionUrl.value, { external: true })
 }
 
 const reopenCollection = async () => {
