@@ -56,8 +56,8 @@
 import DotsMenu from '~/components/DotsMenu.vue'
 
 import CollectionModal from '@/components/Collection/CollectionModal/index'
-import type { UserSubscribeCollectionItem } from '@slax-reader/contracts/interface'
 import { RESTMethodPath } from '@slax-reader/contracts/const'
+import type { UserSubscribeCollectionItem } from '@slax-reader/contracts/interface'
 import Toast, { ToastType } from '~/components/Toast'
 
 const { t, locale } = useI18n()
@@ -80,8 +80,14 @@ const $config = useNuxtApp().$config.public
 const isCollectLoading = ref(false)
 const page = ref(1)
 const pageSize = 20
-const collects = ref<UserSubscribeCollectionItem[]>([])
-const filterCollectName = ref(props.selectCollectName || '')
+const rawCollects = ref<UserSubscribeCollectionItem[]>([])
+const collects = computed(() => rawCollects.value.map(item => ({
+  ...item,
+  display_name: item.translations?.display_name?.[locale.value] || item.display_name
+})))
+const filterCollectName = computed(() =>
+  collects.value.find(item => item.id === props.selectCollectId)?.display_name || props.selectCollectName || ''
+)
 
 watch(
   () => props.selectCollectId,
@@ -112,7 +118,7 @@ const loadUserCollects = async () => {
       type: ToastType.Error
     })
   } else {
-    collects.value = res.map(item => ({ ...item, display_name: item.translations?.display_name?.[locale.value] || item.display_name }))
+    rawCollects.value = res
 
     if (props.selectCollectId) {
       updateSelectCollect(props.selectCollectId)
@@ -156,10 +162,7 @@ const menuClick = (action: { id: string; name: string }, collect: UserSubscribeC
 const updateSelectCollect = (id: number) => {
   if (id) {
     const collect = collects.value.find(collect => collect.id === id)
-    filterCollectName.value = collect?.display_name || ''
     emits('code-update', collect?.code)
-  } else {
-    filterCollectName.value = ''
   }
 }
 

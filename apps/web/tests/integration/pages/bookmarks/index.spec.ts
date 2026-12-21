@@ -562,6 +562,8 @@ describe('components/BookmarkList/BookmarksPage.vue', () => {
 
   it.each([true, false])('consumes an Inbox subscription link after the list loads when the target exists: %s', async hasTarget => {
     mockHaveRequestToken.mockReturnValue(true)
+    const locale = ref('en')
+    mockUseI18n.mockReturnValueOnce({ ...mockUseI18n(), locale })
     const route = reactive({ ...mockUseRoute(), query: { ...mockUseRoute().query, sub_code: 'target' }, hash: '#list' })
     mockUseRoute.mockReturnValue(route)
     let resolveCollections!: (rows: Array<{ id: number; code: string; display_name: string; translations?: { display_name: { en: string } }; status: number }>) => void
@@ -580,6 +582,10 @@ describe('components/BookmarkList/BookmarksPage.vue', () => {
       expect(wrapper.get('.feed-featured-name').text()).toBe('Design notes')
       const viewCollection = wrapper.get('a.feed-home-btn')
       expect(viewCollection.attributes()).toMatchObject({ href: '/en/c/target?_slax_entry=inbox', target: '_blank', rel: 'noopener' })
+      locale.value = 'zh'
+      await nextTick()
+      expect(wrapper.get('.feed-featured-name').text()).toBe('设计笔记')
+      expect(viewCollection.attributes('href')).toBe('/zh/c/target?_slax_entry=inbox')
     } else expect(wrapper.find('.feed-featured-name').exists()).toBe(false)
   })
 

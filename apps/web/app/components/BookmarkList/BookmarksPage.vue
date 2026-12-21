@@ -402,7 +402,8 @@ const {
 const canCollections = import.meta.client && haveRequestToken()
 const { $powersync } = useNuxtApp()
 const localCollections = canCollections && isLocalFirstEnabled() && $powersync ? useLocalCollections() : null
-const restSubscribedCollections = ref<LocalCollectionItem[]>([])
+type RestCollection = LocalCollectionItem & { translations?: import('@slax-reader/contracts/collections').CollectionTranslations }
+const restSubscribedCollections = ref<RestCollection[]>([])
 // REST 路径加载态
 const restCollectionsLoading = ref(canCollections && !localCollections)
 const restCollectionsReady = ref(false)
@@ -410,7 +411,13 @@ let collectionGeneration = 0
 const collectionSession = ref<string>()
 // 取 isLoading 定动画基线
 const subQuery = localCollections ? localCollections.watchSubscribedCollections() : null
-const subscribedCollections = subQuery ? subQuery.items : restSubscribedCollections
+const subscribedCollections = subQuery ? subQuery.items : computed(() =>
+  restSubscribedCollections.value.map(item => ({
+    ...item,
+    name: item.translations?.display_name?.[locale.value] || item.name,
+    description: item.translations?.description?.[locale.value] || item.description
+  }))
+)
 const showFeedSwitcher = computed(() => canCollections && filterStatus.value === 'inbox' && !searchText.value && subscribedCollections.value.length > 0)
 const showContinueReading = computed(
   () => import.meta.client && continueReadingVisible.value && isLocalFirstEnabled() && !!$powersync && !rssActive.value && filterStatus.value === 'inbox' && !searchText.value && !sourceFilter.value
@@ -438,7 +445,7 @@ const loadRestCollections = async () => {
         subscription_end_time: string
         subscribed_at: string
         last_read_at: string
-        translations?: import('@slax-reader/contracts/collections').CollectionTranslations
+        translations?: RestCollection['translations']
         display_name: string
         description: string
         status: number
@@ -452,9 +459,10 @@ const loadRestCollections = async () => {
     restSubscribedCollections.value = rows.map(item => ({
       id: String(item.id),
       code: item.code,
-      name: item.translations?.display_name?.[locale.value] || item.display_name,
+      translations: item.translations,
+      name: item.display_name,
       avatar: item.avatar,
-      description: item.translations?.description?.[locale.value] || item.description,
+      description: item.description,
       owner_id: '',
       type: Number(item.type),
       status: Number(item.status),

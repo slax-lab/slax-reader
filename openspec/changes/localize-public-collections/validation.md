@@ -146,3 +146,17 @@ where the template expects a Vue ref. Updated the test double and expected
 English link. All 21 tests in the article and attribution pair passed. This
 follow-up changes tests and evidence only. The displayed implementation is
 unchanged.
+
+## Review of the follow-up
+
+Commit 36be006b addressed the Important CI evidence finding from the second
+review. The complete local Web rerun passed 3,763 tests with three skipped,
+and all six GitHub application gates passed on that revision. Addressed the
+remaining two review notes by keeping original REST data reactive to locale
+changes and carrying the locale through owner sharing in Collection management
+and the starred prompt. Rechecked the cached Inbox from English to Chinese,
+including its target URL, and both owner share actions in the component
+harness. All 95 affected tests, the Web type check and a further full local
+Web run (3,763 passed, three skipped) passed. No real owner account or
+production publishing session was used. Local review of the follow-up found
+no change to authorization, subscription eligibility or source copy.

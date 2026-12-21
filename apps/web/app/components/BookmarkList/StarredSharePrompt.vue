@@ -57,7 +57,7 @@ import Toast, { ToastType } from '~/components/Toast'
 import { useShareCollectInfo } from '~/composables/useShareCollectInfo'
 import { useUserStore } from '~/stores/user'
 
-const { t } = useI18n()
+const { t, locale } = useI18n()
 const $config = useNuxtApp().$config.public
 
 const { info, loaded, ensure, refresh } = useShareCollectInfo()
@@ -76,7 +76,7 @@ const displayName = computed(
   () => info.value?.show_name?.trim() || t('page.collection_manage.default_name', { name: userStore.userInfo?.name ?? '' })
 )
 const openDescription = computed(() => info.value?.description?.trim() || t('page.bookmarks_index.starred_share.default_desc'))
-const collectionUrl = computed(() => `${$config.SHARE_BASE_URL || ''}/c/${info.value?.collection_code ?? ''}`)
+const collectionUrl = computed(() => `${$config.SHARE_BASE_URL || ''}/${locale.value}/c/${info.value?.collection_code ?? ''}`)
 
 const shareCollection = async () => {
   if (!info.value?.collection_code) {

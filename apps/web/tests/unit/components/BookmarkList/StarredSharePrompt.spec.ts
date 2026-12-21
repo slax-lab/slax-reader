@@ -145,8 +145,8 @@ describe('components/BookmarkList/StarredSharePrompt', () => {
     await flushPromises()
 
     expect(mocks.copyText).toHaveBeenCalledTimes(2)
-    expect(mocks.copyText).toHaveBeenNthCalledWith(1, expect.stringContaining('/c/CODE123'))
-    expect(mocks.copyText).toHaveBeenNthCalledWith(2, expect.stringContaining('/c/CODE123'))
+    expect(mocks.copyText).toHaveBeenNthCalledWith(1, expect.stringContaining('/en/c/CODE123'))
+    expect(mocks.copyText).toHaveBeenNthCalledWith(2, expect.stringContaining('/en/c/CODE123'))
     expect(mocks.cursorShow).toHaveBeenCalledWith(
       expect.objectContaining({
         text: 'Link copied',
