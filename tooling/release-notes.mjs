@@ -8,7 +8,7 @@ import { fileURLToPath } from 'node:url'
 import {
   APP_LINES, LOCALES, STORE_LIMITS, appItemIds, appText, applyWording, compareVersions, flatten, itemIds,
   markdownSection, mobileFileCounts, overLimit, parseEntry, prNumberFromSubject, productsOf, publishedBaselines, siteFiles,
-  ascLocale, mergeEntry, uiLabels, validateSelection, validateTranslation, withAppleReleaseNotes, worthPublishing,
+  appStoreTextErrors, ascLocale, mergeEntry, uiLabels, validateSelection, validateTranslation, withAppleReleaseNotes, worthPublishing,
 } from './release-notes/lib.mjs'
 import { appStoreConnectToken, selectBuild } from './release-notes/app-store-connect.mjs'
 import { googleAccessToken, preparePlayDraft } from './release-notes/google-play.mjs'
@@ -302,6 +302,8 @@ async function generate(input) {
       // Shortened en and zh-Hans text must still satisfy every wording rule, not only the length limit.
       errors = [...validateSelection(edited, input), ...validateTranslation(translation, wordingItems())]
     }
+    const rejected = appStoreTextErrors(edited, translation)
+    if (rejected.length) throw new Error(rejected.join('\n'))
     const iosOver = overLimit(edited, translation, 'iOS')
     if (iosOver.length) throw new Error(`App Store text is over ${STORE_LIMITS.iOS} characters in ${iosOver.join(', ')}`)
   }
@@ -431,7 +433,6 @@ function appRelease(before, head, force) {
 // Use the store credentials EAS already keeps for submissions, read the way eas-cli reads them,
 // so no second App Store Connect key or Google Play service account has to live in GitHub.
 async function easContext() {
-  if (!process.env.EXPO_TOKEN) throw new Error('EXPO_TOKEN is not set')
   const config = readFileSync(join(root, 'apps/mobile/app.config.ts'), 'utf8')
   const projectId = config.match(/easProjectId = '([0-9a-f-]{36})'/)?.[1]
   const bundleIdentifier = config.match(/bundleIdentifier: uiFixture \? fixtureIosId : '([\w.]+)'/)?.[1]
@@ -446,7 +447,12 @@ async function easContext() {
   const eas = createRequire(join(dir, 'package.json'))
   const { createGraphqlClient } = eas('./build/commandUtils/context/contextUtils/createGraphqlClient')
   const { getOwnerAccountForProjectIdAsync } = eas('./build/project/projectUtils')
-  const graphqlClient = createGraphqlClient({ accessToken: process.env.EXPO_TOKEN, sessionSecret: null })
+  // CI authenticates with EXPO_TOKEN; locally eas-cli supplies the session of `eas login`, as for its own commands.
+  const { default: SessionManager } = eas('./build/user/SessionManager')
+  const session = new SessionManager()
+  const auth = { accessToken: session.getAccessToken(), sessionSecret: session.getSessionSecret() }
+  if (!auth.accessToken && !auth.sessionSecret) throw new Error('set EXPO_TOKEN or run eas login')
+  const graphqlClient = createGraphqlClient(auth)
   const account = await getOwnerAccountForProjectIdAsync(graphqlClient, projectId)
   return { eas, graphqlClient, account, projectName, bundleIdentifier, packageName }
 }

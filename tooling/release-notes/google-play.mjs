@@ -35,7 +35,10 @@ export async function preparePlayDraft({ packageName, versionCode, releaseName, 
     // Live and staged releases stay as they are; an earlier draft is replaced by this one.
     const kept = (production.releases ?? []).filter((r) => r.status !== 'draft')
     await call(`${base}/tracks/production`, { method: 'PUT', body: JSON.stringify({ track: 'production', releases: [...kept, { name: releaseName, versionCodes: [String(versionCode)], status: 'draft', releaseNotes }] }) })
-    await call(`${base}:commit`, { method: 'POST' })
+    await call(`${base}:commit`, { method: 'POST' }).catch((error) => {
+      if (/ 403:/.test(error.message)) throw new Error(`Google Play refused to commit a production draft (403). Grant the EAS submission service account permission to release to production in Play Console > Users and permissions. ${error.message}`)
+      throw error
+    })
     return { languages: releaseNotes.map((n) => n.language), skipped: languages.filter((l) => !playLocale(l)) }
   } catch (error) {
     await call(base, { method: 'DELETE' }).catch(() => {})

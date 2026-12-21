@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { generateKeyPairSync, verify } from 'node:crypto'
 import test from 'node:test'
 import {
-  LOCALES, appText, applyWording, mergeEntry, mobileFileCounts, productsOf, overLimit, parseEntry, prNumberFromSubject, publishedBaselines,
+  LOCALES, appStoreTextErrors, appText, applyWording, mergeEntry, mobileFileCounts, productsOf, overLimit, parseEntry, prNumberFromSubject, publishedBaselines,
   siteFiles, uiLabels, validateSelection, validateTranslation, withAppleReleaseNotes,
 } from './release-notes/lib.mjs'
 import { appStoreConnectToken, selectBuild } from './release-notes/app-store-connect.mjs'
@@ -220,7 +220,9 @@ test('web borrows the extension version when there is no App section', () => {
 test('app texts are separate per platform with fixed opener and closers', () => {
   const selection = { app: { items: [item('新增夜间模式。', { platforms: ['iOS', 'Android'] }), item('新增分享暂存功能。', { platforms: ['iOS'] }), { ...item('修复了图片无法显示的问题。', { platforms: ['Android'] }), type: 'fix' }] } }
   const t = translationFor(selection)
-  assert.equal(appText(selection, t, 'zh-Hans', 'iOS'), 'Ciallo～(∠・ω< )⌒☆\n\n- 新增夜间模式。\n- 新增分享暂存功能。\n- 吃了碗南宁老友粉')
+  assert.equal(appText(selection, t, 'zh-Hans', 'iOS'), 'Ciallo～(∠・ω＜ )⌒\n\n- 新增夜间模式。\n- 新增分享暂存功能。\n- 吃了碗南宁老友粉')
+  assert.deepEqual(appStoreTextErrors(selection, t), [])
+  assert.match(appStoreTextErrors({ app: { items: [item('新增☆收藏。', { platforms: ['iOS'] })] } }, translationFor({ app: { items: [item('新增☆收藏。', { platforms: ['iOS'] })] } })).join('\n'), /zh-Hans .*☆/)
   assert.equal(appText(selection, t, 'zh-Hans', 'Android'), 'Ciallo～(∠・ω< )⌒☆\n\n- 新增夜间模式。\n- 修复了图片无法显示的问题。\n- 吃了碗柳州螺蛳粉')
   assert.match(appText(selection, t, 'ja', 'Android'), /柳州の螺螄粉/)
   assert.deepEqual(overLimit(selection, t, 'Android'), [])
@@ -229,7 +231,7 @@ test('app texts are separate per platform with fixed opener and closers', () => 
 })
 
 test('apple release notes replace only the version and release notes', () => {
-  const config = { configVersion: 0, apple: { version: '1.0.38', info: { 'en-US': { title: 'T', description: 'D', releaseNotes: 'old' }, 'zh-Hans': { title: '标题', releaseNotes: '旧' } }, review: { notes: 'n' } } }
+  const config = { configVersion: 0, apple: { version: '1.0.38', info: { 'en-US': { title: 'T', description: 'D', releaseNotes: 'old', screenshots: { APP_IPHONE_65: ['a.png'] } }, 'zh-Hans': { title: '标题', releaseNotes: '旧' } }, review: { notes: 'n' } } }
   const next = withAppleReleaseNotes(config, '1.0.39', (l) => `notes ${l}`)
   assert.deepEqual(next, { configVersion: 0, apple: { version: '1.0.39', info: { 'en-US': { title: 'T', description: 'D', releaseNotes: 'notes en' }, 'zh-Hans': { title: '标题', releaseNotes: 'notes zh-Hans' } }, review: { notes: 'n' } } })
   assert.equal(config.apple.version, '1.0.38')

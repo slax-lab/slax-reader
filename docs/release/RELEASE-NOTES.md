@@ -36,7 +36,7 @@ Selection, copy editing, and translation are validated by `tooling/release-notes
 - Features are named, not narrated: they start with 新增 or 支持. Polish merges into one experience item and fixes into one generic fix item per list (per platform for the App).
 - Terms: Slax Reader, Inbox, AI Chat, App, Passkey, 合集 / Collection, 收藏 / save, and the slax.com names for the browser extension (浏览器扩展, 瀏覽器擴充功能, ブラウザ拡張, 브라우저 확장 프로그램, Browser-Erweiterung, extension navigateur, extensión de navegador, extensão de navegador, ekstensi browser, tiện ích trình duyệt). Never call a location "Reader" or "阅读器".
 - Site entries are formal and name no platform inside an item; the section heading does.
-- App texts open with `Ciallo～(∠・ω< )⌒☆` and end with the fixed line in `tooling/release-notes/app-lines.json` (iOS 吃了碗南宁老友粉, Android 吃了碗柳州螺蛳粉).
+- Google Play texts open with `Ciallo～(∠・ω< )⌒☆`; App Store and TestFlight texts open with `Ciallo～(∠・ω＜ )⌒`, because App Store Connect rejects `☆`, `★`, `✧` ("can't contain the following character(s)") and treats `<` as markup. Both end with the fixed line in `tooling/release-notes/app-lines.json` (iOS 吃了碗南宁老友粉, Android 吃了碗柳州螺蛳粉).
 
 ## Configuration
 
@@ -58,6 +58,8 @@ GITHUB_TOKEN=$(gh auth token) RELEASE_NOTES_LLM_COMMAND="kimi -m slax/deepseek-f
 `RELEASE_NOTES_LLM_CWD` chooses the directory the command runs in; a local agent CLI records a session there for each call.
 
 ## Manual steps that remain
+
+- Once: in Play Console > Users and permissions, give the EAS submission service account (`slax-reader-play-uploader@slaxreader-435402.iam.gserviceaccount.com`) permission to release to production. Without it Google Play refuses to commit the production draft (403) and the summary says so.
 
 - Review and merge the slax-home pull request; edits on its branch are kept, and later runs add new files to it.
 - Paste the Google Play text from the `notes` job summary when promoting the internal release.

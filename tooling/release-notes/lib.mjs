@@ -225,9 +225,20 @@ export function appItemIds(selection, platform) {
   return (selection.app?.items ?? []).map((it, i) => [it, `app.${i}`]).filter(([it]) => it.platforms?.includes(platform)).map(([, id]) => id)
 }
 
+// App Store Connect rejects symbols such as ☆ and ★ and treats < as markup, so iOS text uses a store-safe opener.
+export const APP_STORE_REJECTED = /[<>\u2600-\u27BF\u{1F000}-\u{1FAFF}]/u
+
 export function appText(selection, translation, locale, platform) {
   const lines = appItemIds(selection, platform).map((id) => `- ${textFor(selection, translation, id, locale)}`)
-  return [APP_LINES.opener, '', ...lines, `- ${APP_LINES.closers[platform][locale]}`].join('\n')
+  const opener = platform === 'iOS' ? APP_LINES.appStoreOpener : APP_LINES.opener
+  return [opener, '', ...lines, `- ${APP_LINES.closers[platform][locale]}`].join('\n')
+}
+
+export function appStoreTextErrors(selection, translation) {
+  return LOCALES.flatMap((l) => {
+    const bad = appText(selection, translation, l, 'iOS').match(new RegExp(APP_STORE_REJECTED.source, 'gu'))
+    return bad ? [`App Store text in ${l} contains characters App Store Connect rejects: ${[...new Set(bad)].join(' ')}`] : []
+  })
 }
 
 export function overLimit(selection, translation, platform) {
@@ -287,6 +298,11 @@ export function withAppleReleaseNotes(config, version, notesFor) {
   if (!config?.apple?.info) throw new Error('store config has no apple.info')
   const next = structuredClone(config)
   next.apple.version = version
-  for (const [code, info] of Object.entries(next.apple.info)) if (ascLocale(code)) info.releaseNotes = notesFor(ascLocale(code))
+  for (const [code, info] of Object.entries(next.apple.info)) {
+    if (ascLocale(code)) info.releaseNotes = notesFor(ascLocale(code))
+    // Without these keys eas metadata:push leaves the media alone instead of deleting and re-uploading every file.
+    delete info.screenshots
+    delete info.previews
+  }
   return next
 }

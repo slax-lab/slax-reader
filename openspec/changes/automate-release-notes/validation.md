@@ -26,6 +26,15 @@ The model calls ran through `RELEASE_NOTES_LLM_COMMAND="kimi -m slax/deepseek-fl
 - **Live App Store state:** `eas submit:status --platform ios --json --non-interactive` reported live 1.0.38 (813) and TestFlight 1.0.39 (814), using "App Store Connect API Key from EAS credentials service".
 - Kimi Code sessions created by these runs were deleted.
 
+## Live store run (2026-12-21, local `eas login` session)
+
+At the change requester's request, the App Store and Google Play steps ran against the real stores from this machine for 1.0.39 (814), using eas-cli 24.13.0 with the local EAS session (the script reads it through eas-cli's own session manager when `EXPO_TOKEN` is absent):
+
+- `app --build 814 --live-build 813` generated the notes.
+- `eas metadata:pull` showed the live 1.0.38 and no editable version. The first `eas metadata:push` created App Store version 1.0.39 but App Store Connect rejected the release notes: "can't contain the following character(s): ☆" and "must not contain markup language" (the `<` in the opener). It also deleted and re-uploaded every screenshot because the pulled config listed them; the screenshots were unchanged afterwards (6 zh-Hans, 9 en-US). Trials showed `★` and `✧` are rejected too and `Ciallo～(∠・ω＜ )⌒` is accepted. The code now uses that opener for App Store and TestFlight text, fails on characters App Store Connect rejects, and removes `screenshots`/`previews` before pushing.
+- With the fixed code, notes were regenerated, `apple-metadata` produced a config without media keys, and `eas metadata:push` updated the version, both localizations, and review details with no screenshot changes. `select-build` attached build 814. A fresh `eas metadata:pull` shows 1.0.39 with the generated zh-Hans and en-US release notes and the original screenshots. Nothing was submitted for review.
+- `play-draft` read the EAS-stored service account and passed the internal-track, listing, and production-track reads and the draft update, but Google Play refused the commit with 403 "The caller does not have permission"; the edit was deleted, so Play is unchanged. The service account needs production release permission in Play Console. The command now explains this.
+
 ## Earlier tuning runs (2026-12-18)
 
 Five site runs and three App runs on earlier code found and led to fixes for: documentation files placing a pull request on a platform, wording checks during selection exhausting attempts (selection is now structure-only), missing citation coverage, fix-only sections being published, and copy editing dropping a key fact.
@@ -34,7 +43,7 @@ Five site runs and three App runs on earlier code found and led to fixes for: do
 
 - DeepSeek HTTP calls from GitHub Actions (`DEEPSEEK_API_KEY`, `deepseek-flash`, JSON mode): first exercised by the first workflow run.
 - `open-site-pr` against slax-home: opening a slax-home pull request is an external action; the first `main` run with `SLAX_HOME_TOKEN` exercises it.
-- `eas metadata:push` and `select-build` against App Store Connect: they write the production listing, and no `EXPO_TOKEN` is available locally to read the EAS-stored key. The eas-cli 24.13.0 modules used for the key load and export the expected functions, and `eas submit:status` used the same lookup successfully. The first `app-store` run on `main` must be checked in App Store Connect.
-- `play-draft` against Google Play: it writes a production draft, so it was not run; the eas-cli 24.13.0 modules it uses to read the EAS-stored service account (`getAndroidAppCredentialsWithCommonFieldsAsync`, `GoogleServiceAccountKeyQuery`) load, and the Android Publisher flow is covered by the mocked test. The first `app-store` run on `main` must be checked in Play Console.
+- The `app-store` job with `EXPO_TOKEN` in GitHub Actions: the same App Store commands ran locally with the `eas login` session (see the live run).
+- A committed Google Play draft: blocked by the service account's missing production permission (see the live run); after the permission is granted, a rerun must be checked in Play Console.
 - `eas build --what-to-test` in the trigger: exercised by the next Mobile build-number bump.
 - Translation quality in locales other than zh-Hans, zh-Hant, en, and ja was not reviewed by native speakers.
