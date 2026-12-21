@@ -52,6 +52,7 @@ test('a compliant item passes and rule violations are reported', () => {
   ]
   for (const [zh, pattern] of cases) assert.match(errorsFor(item(zh)).join('\n'), pattern, zh)
   assert.match(errorsFor(item('新增夜间模式。', { sources: [9] })).join('\n'), /source #9/)
+  assert.match(errorsFor(item('新增夜间模式。', { en: 'Added night mode on Web.' })).join('\n'), /must not name a platform/)
 })
 
 test('selection is checked for structure only, wording after copy editing', () => {
@@ -103,6 +104,11 @@ test('platform claims follow native files and summaries', () => {
   assert.match(app(item('新增字号调整。', { platforms: ['Android'] }), [shared]), /only shared code/)
   assert.match(app(item('新增分享暂存功能。', { sources: [2], platforms: ['iOS', 'Android'] }), [iosOnly]), /for iOS only/)
   assert.equal(app(item('新增分享暂存功能。', { sources: [2], platforms: ['iOS'] }), [iosOnly]), '')
+  const statedShared = pr(3, { summary: 'Adds an iOS-only share extension option.', mobileFiles: { ios: 0, android: 0, shared: 4 } })
+  assert.equal(app(item('新增分享选项。', { sources: [3], platforms: ['iOS'] }), [statedShared]), '')
+  assert.match(app(item('新增分享选项。', { sources: [3], platforms: ['iOS', 'Android'] }), [statedShared]), /exists on iOS only/)
+  const detail = pr(4, { summary: 'Text size for all readers; keeps the position through the changing Android header height.', mobileFiles: { ios: 0, android: 0, shared: 4 } })
+  assert.equal(app(item('新增字号调整。', { sources: [4], platforms: ['iOS', 'Android'] }), [detail]), '')
 })
 
 test('copy edits change wording only', () => {
@@ -120,6 +126,11 @@ test('translations must cover every locale and keep fixed names', () => {
   assert.match(validateTranslation({ 'site.Web.0': { ...full, ja: 'パスキー' } }, items).join('\n'), /ja: lost Passkey/)
   assert.match(validateTranslation({ 'site.Web.0': { ...full, de: undefined } }, items).join('\n'), /missing de/)
   assert.match(validateTranslation({ 'site.Web.0': { ...full, fr: 'Passkey !' } }, items).join('\n'), /fr: exclamation/)
+  assert.match(validateTranslation({ 'site.Web.0': { ...full, ja: 'Passkey iOS' } }, items).join('\n'), /ja: a site item must not name a platform/)
+  const ext = { 'site.Extensions.0': { 'zh-Hans': '新增浏览器扩展快捷键。', en: 'Added a Browser Extension shortcut.' } }
+  const extFull = Object.fromEntries(LOCALES.slice(2).map((l) => [l, `${{ 'zh-Hant': '瀏覽器擴充功能', ja: 'ブラウザ拡張', ko: '브라우저 확장 프로그램', de: 'Browser-Erweiterung', fr: 'extension navigateur', es: 'extensión de navegador', 'pt-BR': 'extensão de navegador', id: 'ekstensi browser', vi: 'tiện ích trình duyệt' }[l]} ...`]))
+  assert.deepEqual(validateTranslation({ 'site.Extensions.0': extFull }, ext), [])
+  assert.match(validateTranslation({ 'site.Extensions.0': { ...extFull, de: 'Erweiterung ...' } }, ext).join('\n'), /de: use "Browser-Erweiterung"/)
 })
 
 const translationFor = (selection) => {
@@ -149,6 +160,12 @@ test('a site section with only a fix item is not published', () => {
   const selection = { site: { sections: { App: [{ ...item('修复了一些已知问题。', { platforms: ['iOS'] }), type: 'fix' }], Web: [item('新增「发现」页面。')] } } }
   const files = siteFiles(selection, translationFor(selection), { date: '2026-12-17', appVersion: '1.0.38', extensionVersion: '1.17.9' })
   assert.ok(files.every((f) => f.path.endsWith('2026-12-17-v1.17.9-web.md')))
+})
+
+test('an App platform file with only a fix item is not published', () => {
+  const selection = { site: { sections: { App: [item('新增分享暂存功能。', { platforms: ['iOS'] }), { ...item('修复了一些已知问题。', { platforms: ['Android'] }), type: 'fix' }] } } }
+  const files = siteFiles(selection, translationFor(selection), { date: '2026-12-17', appVersion: '1.0.39', extensionVersion: '1.17.9' })
+  assert.deepEqual([...new Set(files.map((f) => f.path.split('/').pop()))], ['2026-12-17-app-v1.0.39-ios.md'])
 })
 
 test('web borrows the extension version when there is no App section', () => {

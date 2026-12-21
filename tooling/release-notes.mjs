@@ -209,7 +209,7 @@ async function generate(input) {
 
   const warnings = []
   const prs = new Map([...Object.values(input.site?.sections ?? {}).flatMap((s) => s.prs), ...(input.app?.prs ?? [])].map((p) => [p.pr, p]))
-  const copyInput = Object.fromEntries(Object.entries(itemIds(selection)).map(([id, it]) => [id, { type: it.type, 'zh-Hans': it['zh-Hans'], en: it.en, from: (it.sources ?? []).map((n) => prs.get(n)?.summary?.slice(0, 400)) }]))
+  const copyInput = Object.fromEntries(Object.entries(itemIds(selection)).map(([id, it]) => [id, { list: id.split('.').slice(0, id.startsWith('site.') ? 2 : 1).join('.'), type: it.type, 'zh-Hans': it['zh-Hans'], en: it.en, from: (it.sources ?? []).map((n) => prs.get(n)?.summary?.slice(0, 400)) }]))
   let edited = selection
   if (Object.keys(copyInput).length) {
     const copyedit = `${prompt('copyedit')}\n${JSON.stringify(copyInput, null, 1)}`

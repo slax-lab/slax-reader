@@ -16,6 +16,8 @@ const BANNED = [
 ]
 const PLATFORM_WORD = /(^|[^A-Za-z])(App|Web|iOS|Android|浏览器扩展|Browser Extension|网页端|移动端)([^A-Za-z]|$)/
 const has = (text, key) => new RegExp(`\\b(${key})\\b`).test(text)
+// Explicit statements that a capability exists on one platform, as opposed to a platform detail inside a shared change.
+const onePlatformPhrase = (p) => new RegExp(`\\b${p}[- ]only\\b|\\bonly (on|for|in) ${p}\\b|\\b${p} share extension\\b`, 'i')
 
 export function prNumberFromSubject(subject) {
   if (/from slax-lab\/(dev|beta|main)$/.test(subject)) return null
@@ -110,7 +112,7 @@ function checkList(errors, where, items, prs, { site, mobile, wording }, exclude
       if (it.type === 'feature' && !/^(新增|支持)/.test(zh)) errors.push(`${where}: a feature item must lead with 新增 or 支持 and name the feature instead of narrating a flow: ${zh}`)
       for (const [re, msg] of BANNED) for (const t of [zh, en]) if (re.test(t)) errors.push(`${where}: ${msg}: ${t}`)
     }
-    if (wording && site && PLATFORM_WORD.test(zh.replace(/AI Chat/g, ''))) errors.push(`${where}: a site item must not name a platform: ${zh}`)
+    if (wording && site && [zh, en].some((t) => PLATFORM_WORD.test(t.replace(/AI Chat/g, '')))) errors.push(`${where}: a site item must not name a platform: ${zh} / ${en}`)
     for (const k of KEYS) if (has(zh, k) && !has(sourceText, k)) errors.push(`${where}: key ${k} does not appear in the cited pull requests: ${zh}`)
     if (hasKey) {
       const spec = cited.map((p) => (p.openspec?.requirements ?? []).join(' ')).join(' ')
@@ -123,12 +125,18 @@ function checkList(errors, where, items, prs, { site, mobile, wording }, exclude
     if (mobile) {
       if (!platforms.length || platforms.some((p) => p !== 'iOS' && p !== 'Android')) errors.push(`${where}: platforms must be iOS and/or Android: ${zh}`)
       if (it.type === 'feature') {
-        const text = cited.map((p) => `${p.title} ${p.summary}`).join(' ')
-        for (const [p, other] of [['iOS', 'Android'], ['Android', 'iOS']]) {
-          const nativeOnlyOther = cited.length && cited.every((c) => c.mobileFiles && c.mobileFiles[p.toLowerCase()] === 0 && c.mobileFiles[other.toLowerCase()] > 0)
-          if (platforms.includes(p) && has(text, other) && !has(text, p) && nativeOnlyOther) errors.push(`${where}: cited pull requests describe this for ${other} only, but the item claims ${p}: ${zh}`)
+        const text = cited.map((p) => `${p.title} ${p.summary} ${(p.openspec?.requirements ?? []).join(' ')}`).join(' ')
+        const stated = ['iOS', 'Android'].filter((p) => onePlatformPhrase(p).test(text))
+        if (stated.length === 1) {
+          if (platforms.length !== 1 || platforms[0] !== stated[0]) errors.push(`${where}: the cited pull requests state this exists on ${stated[0]} only; use ["${stated[0]}"]: ${zh}`)
+        } else if (cited.length && cited.every((c) => c.mobileFiles && c.mobileFiles.ios === 0 && c.mobileFiles.android === 0)) {
+          if (platforms.length === 1) errors.push(`${where}: the cited pull requests change only shared code that runs on both platforms and do not say the capability is limited to one; use ["iOS", "Android"]: ${zh}`)
+        } else {
+          for (const [p, other] of [['iOS', 'Android'], ['Android', 'iOS']]) {
+            const nativeOnlyOther = cited.length && cited.every((c) => c.mobileFiles && c.mobileFiles[p.toLowerCase()] === 0 && c.mobileFiles[other.toLowerCase()] > 0)
+            if (platforms.includes(p) && has(text, other) && !has(text, p) && nativeOnlyOther) errors.push(`${where}: cited pull requests describe this for ${other} only, but the item claims ${p}: ${zh}`)
+          }
         }
-        if (platforms.length === 1 && cited.length && cited.every((c) => c.mobileFiles && c.mobileFiles.ios === 0 && c.mobileFiles.android === 0)) errors.push(`${where}: the cited pull requests change only shared code that runs on both platforms; use ["iOS", "Android"] unless the summary says the capability itself exists on one platform only: ${zh}`)
       }
     }
     for (const p of platforms) {
@@ -178,9 +186,11 @@ export function applyWording(selection, edits) {
   return draft
 }
 
+const EXTENSION_NAMES = { 'zh-Hant': '瀏覽器擴充功能', ja: 'ブラウザ拡張', ko: '브라우저 확장 프로그램', de: 'Browser-Erweiterung', fr: 'extension navigateur', es: 'extensión de navegador', 'pt-BR': 'extensão de navegador', id: 'ekstensi browser', vi: 'tiện ích trình duyệt' }
+
 export function validateTranslation(translation, items) {
   const errors = []
-  const keep = ['Inbox', 'AI Chat', 'PDF', 'Android', 'iOS', 'Passkey', ...KEYS]
+  const keep = ['Slax Reader', 'Inbox', 'AI Chat', 'App', 'Web', 'PDF', 'Android', 'iOS', 'Passkey', ...KEYS]
   for (const [id, s] of Object.entries(items)) {
     if (!translation[id]) { errors.push(`missing item ${id}`); continue }
     for (const l of TRANSLATED_LOCALES) {
@@ -190,6 +200,8 @@ export function validateTranslation(translation, items) {
       if (/[!！?？;；]/.test(v)) errors.push(`${id}.${l}: exclamation, question mark or semicolon: ${v}`)
       if (/reader|阅读器|閱讀器|リーダー|리더/i.test(v.replace(/Slax Reader/g, ''))) errors.push(`${id}.${l}: uses reader for a place: ${v}`)
       for (const k of keep) if (has(s.en, k) && !v.includes(k)) errors.push(`${id}.${l}: lost ${k}: ${v}`)
+      if (/browser extension/i.test(s.en) && !v.toLowerCase().includes(EXTENSION_NAMES[l].toLowerCase())) errors.push(`${id}.${l}: use "${EXTENSION_NAMES[l]}" for the browser extension: ${v}`)
+      if (id.startsWith('site.') && /\b(iOS|Android)\b/.test(v) && !/\b(iOS|Android)\b/.test(s.en)) errors.push(`${id}.${l}: a site item must not name a platform: ${v}`)
     }
   }
   return errors
@@ -230,7 +242,7 @@ export function siteFiles(selection, translation, { date, appVersion, extensionV
   const same = (it, ps) => [...(it.platforms ?? [])].sort().join() === [...ps].sort().join()
   for (const [suffix, ps] of [['', ['iOS', 'Android']], ['-ios', ['iOS']], ['-android', ['Android']]]) {
     const picked = ids('App', (it) => same(it, ps))
-    if (picked.length) add(`${date}-app-v${appVersion}${suffix}.md`, appVersion, ps, picked)
+    if (picked.length && worthPublishing(picked.map((id) => itemIds(selection)[id]))) add(`${date}-app-v${appVersion}${suffix}.md`, appVersion, ps, picked)
   }
   if (ids('Web').length) add(`${date}-v${webVersion}-web.md`, webVersion, ['Web'], ids('Web'))
   if (ids('Extensions').length) add(`${date}-v${extensionVersion}.md`, extensionVersion, ['Extensions'], ids('Extensions'))
