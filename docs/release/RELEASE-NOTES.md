@@ -17,7 +17,7 @@
 
 Ranges are computed by `tooling/release-notes.mjs`, not by the model:
 
-- Site sections start from the newest slax-home entry of each group on `main` and on the open bot branch. Extensions maps to the `ext-v<version>` tag, App to the commit that set that version in `apps/mobile/package.json`, and Web to whichever of the two matches its version label. Set `RELEASE_NOTES_WEB_BASE` to a commit when a Web label matches neither.
+- Site sections start from the newest slax-home entry of each group on `main` and on the open bot branch. Extensions maps to the `ext-v<version>` tag, App to the commit that set that version in `apps/mobile/package.json`, and Web to whichever of the two matches its version label. Set the repository variable `RELEASE_NOTES_WEB_BASE` to a commit when a Web label matches neither, then rerun the workflow.
 - App texts start from the build that is live on the App Store (`eas submit:status`), mapped to the commit that set that `buildNumber`. On `main` they end at the `dev` commit that set the new build's `buildNumber`, so later unbuilt changes are not announced. Google Play uses the same baseline because both stores are released together.
 - A pull request is placed on a platform by the files it changes; promotion and sync-back merges and documentation files are ignored.
 
@@ -29,7 +29,7 @@ Ranges are computed by `tooling/release-notes.mjs`, not by the model:
 4. **Translate** (`prompts/translate.md`) into zh-Hant, ja, ko, de, fr, es, pt-BR, id, and vi.
 5. **Shorten** (`prompts/shorten.md`) any Google Play locale over 500 characters.
 
-Selection, copy editing, and translation are validated by `tooling/release-notes/lib.mjs`; a failure is returned to the model with the errors, at most four attempts, and the run fails without publishing when errors remain. Shortening has two attempts and its result must pass the translation checks and the length limit. Review replies are advisory: unclear items go back to copy editing. Prompts contain only general rules and fictional examples; never add a real item or an expected answer to a prompt.
+Selection, copy editing, and translation are validated by `tooling/release-notes/lib.mjs`; a failure is returned to the model with the errors, at most four attempts, and the run fails without publishing when errors remain. Shortening has three attempts; after each one the en and zh-Hans text must pass every wording check, the translations the translation checks, and the Google Play text the length limit. Review replies are advisory: unclear items go back to copy editing. Prompts contain only general rules and fictional examples; never add a real item or an expected answer to a prompt.
 
 ## Wording rules
 
@@ -45,6 +45,7 @@ Selection, copy editing, and translation are validated by `tooling/release-notes
 | `DEEPSEEK_API_KEY` | secret | `deepseek-flash` calls (shared with PR review) |
 | `EXPO_TOKEN` | secret | `eas submit:status`, the build trigger, EAS Metadata, and build selection; all of them use the App Store Connect key stored in EAS |
 | `SLAX_HOME_TOKEN` | secret | fine-grained token with Contents and Pull requests write on `slax-lab/slax-home`; without it the site run only uploads the artifact |
+| `RELEASE_NOTES_WEB_BASE` | optional variable | Web baseline commit, only when the newest Web entry's version label maps to no commit |
 | `SLAX_HOME_REVIEWERS` | optional variable | overrides the default reviewer, the `reader-core` team, with GitHub users or `team:<slug>` entries |
 
 Run locally with a substitute model command, for example:

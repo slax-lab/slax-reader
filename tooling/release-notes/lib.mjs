@@ -273,13 +273,13 @@ export function mergeEntry(existing, generated) {
 }
 
 const ASC_LOCALES = { 'en-US': 'en', 'en-GB': 'en', 'en-AU': 'en', 'en-CA': 'en', 'zh-Hans': 'zh-Hans', 'zh-Hant': 'zh-Hant', ja: 'ja', ko: 'ko', 'de-DE': 'de', 'fr-FR': 'fr', 'fr-CA': 'fr', 'es-ES': 'es', 'es-MX': 'es', 'pt-BR': 'pt-BR', id: 'id', vi: 'vi' }
-export const ascLocale = (code) => ASC_LOCALES[code] ?? 'en'
+export const ascLocale = (code) => ASC_LOCALES[code] ?? null
 
-// Replace only the version and each existing localization's release notes in a pulled EAS store config.
+// Replace only the version and the release notes of each localization with generated text; unknown localizations stay untouched.
 export function withAppleReleaseNotes(config, version, notesFor) {
   if (!config?.apple?.info) throw new Error('store config has no apple.info')
   const next = structuredClone(config)
   next.apple.version = version
-  for (const [code, info] of Object.entries(next.apple.info)) info.releaseNotes = notesFor(ascLocale(code))
+  for (const [code, info] of Object.entries(next.apple.info)) if (ascLocale(code)) info.releaseNotes = notesFor(ascLocale(code))
   return next
 }

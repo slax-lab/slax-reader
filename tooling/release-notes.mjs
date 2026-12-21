@@ -133,8 +133,12 @@ async function slaxHomeEntries() {
     for (const file of listing.filter((f) => f.name.endsWith('.md')).sort((a, b) => b.name.localeCompare(a.name))) {
       if (found.size === 3 && entries.size >= 12) break
       if (!entries.has(file.name)) {
-        const entry = parseEntry(file.name, await (await fetch(file.download_url)).text())
-        if (entry) entries.set(file.name, entry)
+        // A failed read would move a baseline back and republish old items, so it fails the run.
+        const response = await fetch(file.download_url)
+        if (!response.ok) throw new Error(`reading slax-home ${ref}:${file.name} returned ${response.status}`)
+        const entry = parseEntry(file.name, await response.text())
+        if (!entry) throw new Error(`slax-home ${ref}:${file.name} has no readable frontmatter`)
+        entries.set(file.name, entry)
       }
       const entry = entries.get(file.name)
       for (const group of Object.keys(publishedBaselines(entry ? [entry] : []))) found.add(group)

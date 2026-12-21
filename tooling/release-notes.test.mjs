@@ -216,6 +216,7 @@ test('apple release notes replace only the version and release notes', () => {
   assert.deepEqual(next, { configVersion: 0, apple: { version: '1.0.39', info: { 'en-US': { title: 'T', description: 'D', releaseNotes: 'notes en' }, 'zh-Hans': { title: '标题', releaseNotes: 'notes zh-Hans' } }, review: { notes: 'n' } } })
   assert.equal(config.apple.version, '1.0.38')
   assert.throws(() => withAppleReleaseNotes({}, '1', () => ''), /apple.info/)
+  assert.equal(withAppleReleaseNotes({ apple: { info: { 'ar-SA': { releaseNotes: 'kept' } } } }, '1', () => 'x').apple.info['ar-SA'].releaseNotes, 'kept')
 })
 
 test('ui labels only include multi-word labels or named pages found in the inputs', () => {
