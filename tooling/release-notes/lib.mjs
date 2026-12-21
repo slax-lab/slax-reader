@@ -251,6 +251,20 @@ export function siteFiles(selection, translation, { date, appVersion, extensionV
   return files
 }
 
+// Add new bullet lines to an entry that already exists at the same path, keeping its frontmatter and every existing line.
+export function mergeEntry(existing, generated) {
+  const bullets = (text) => text.split('\n').filter((line) => line.startsWith('- '))
+  const known = new Set(bullets(existing))
+  const added = bullets(generated).filter((line) => !known.has(line))
+  if (!added.length) return existing
+  const lines = existing.replace(/\s*$/, '').split('\n')
+  // Keep a shared closing line, such as the generic fix line, at the end.
+  const last = lines.at(-1)
+  const at = last.startsWith('- ') && bullets(generated).includes(last) ? lines.length - 1 : lines.length
+  lines.splice(at, 0, ...added)
+  return `${lines.join('\n')}\n`
+}
+
 const ASC_LOCALES = { 'en-US': 'en', 'en-GB': 'en', 'en-AU': 'en', 'en-CA': 'en', 'zh-Hans': 'zh-Hans', 'zh-Hant': 'zh-Hant', ja: 'ja', ko: 'ko', 'de-DE': 'de', 'fr-FR': 'fr', 'fr-CA': 'fr', 'es-ES': 'es', 'es-MX': 'es', 'pt-BR': 'pt-BR', id: 'id', vi: 'vi' }
 export const ascLocale = (code) => ASC_LOCALES[code] ?? 'en'
 

@@ -8,7 +8,7 @@ import { fileURLToPath } from 'node:url'
 import {
   APP_LINES, LOCALES, STORE_LIMITS, appItemIds, appText, applyWording, compareVersions, flatten, itemIds,
   markdownSection, mobileFileCounts, overLimit, parseEntry, prNumberFromSubject, productsOf, publishedBaselines, siteFiles,
-  uiLabels, validateSelection, validateTranslation, withAppleReleaseNotes, worthPublishing,
+  mergeEntry, uiLabels, validateSelection, validateTranslation, withAppleReleaseNotes, worthPublishing,
 } from './release-notes/lib.mjs'
 import { appStoreConnectToken, selectBuild } from './release-notes/app-store-connect.mjs'
 
@@ -244,20 +244,24 @@ async function generate(input) {
   for (const [id, v] of Object.entries(items)) translation[id] = { ...translation[id], ...v }
 
   if (input.app) {
+    const wordingItems = () => Object.fromEntries(Object.entries(itemIds(edited)).map(([id, it]) => [id, { 'zh-Hans': it['zh-Hans'], en: it.en }]))
+    let errors = []
     for (let attempt = 1; ; attempt++) {
       const over = overLimit(edited, translation, 'Android')
-      if (!over.length) break
-      if (attempt > 2) throw new Error(`Google Play text is over ${STORE_LIMITS.Android} characters in ${over.join(', ')}`)
-      const limits = Object.fromEntries(over.map((l) => [l, STORE_LIMITS.Android - [...APP_LINES.opener].length - [...APP_LINES.closers.Android[l]].length - 20]))
-      const current = Object.fromEntries(appItemIds(edited, 'Android').map((id) => [id, Object.fromEntries(['en', ...over].map((l) => [l, translation[id][l]]))]))
-      const r = await callModel(`shorten#${attempt}`, `${prompt('shorten')}\n${JSON.stringify({ limits, items: current }, null, 1)}`)
-      for (const [id, v] of Object.entries(r.json ?? {})) for (const [l, t] of Object.entries(v ?? {})) if (over.includes(l) && translation[id] && typeof t === 'string') {
+      if (!over.length && !errors.length) break
+      if (attempt > 3) throw new Error(`shortening still fails after 3 attempts:\n${[...errors, ...over.map((l) => `${l}: Google Play text over ${STORE_LIMITS.Android} characters`)].join('\n')}`)
+      const targets = over.length ? over : ['en', 'zh-Hans']
+      const limits = Object.fromEntries(targets.map((l) => [l, STORE_LIMITS.Android - [...APP_LINES.opener].length - [...APP_LINES.closers.Android[l]].length - 20]))
+      const current = Object.fromEntries(appItemIds(edited, 'Android').map((id) => [id, Object.fromEntries([...new Set(['en', ...targets])].map((l) => [l, translation[id][l]]))]))
+      const retry = errors.length ? `\n\nThe previous shortening failed these checks; fix them as well:\n${errors.join('\n')}` : ''
+      const r = await callModel(`shorten#${attempt}`, `${prompt('shorten')}\n${JSON.stringify({ limits, items: current }, null, 1)}${retry}`)
+      for (const [id, v] of Object.entries(r.json ?? {})) for (const [l, t] of Object.entries(v ?? {})) if (targets.includes(l) && translation[id] && typeof t === 'string') {
         translation[id][l] = t.replace(/^\s*[-•]\s+/, '')
         if (l === 'en' || l === 'zh-Hans') itemIds(edited)[id][l] = translation[id][l]
       }
+      // Shortened en and zh-Hans text must still satisfy every wording rule, not only the length limit.
+      errors = [...validateSelection(edited, input), ...validateTranslation(translation, wordingItems())]
     }
-    const shortened = validateTranslation(translation, Object.fromEntries(Object.entries(itemIds(edited)).map(([id, it]) => [id, { 'zh-Hans': it['zh-Hans'], en: it.en }])))
-    if (shortened.length) throw new Error(`shortened text fails validation:\n${shortened.join('\n')}`)
     if (overLimit(edited, translation, 'iOS').length) throw new Error(`App Store text is over ${STORE_LIMITS.iOS} characters`)
   }
   return { selection: edited, translation, warnings }
@@ -329,8 +333,11 @@ async function openSitePr(dir) {
   const append = Boolean(open && g('ls-remote', '--heads', 'origin', SITE_BRANCH))
   g('checkout', '--quiet', '-B', SITE_BRANCH, append ? `origin/${SITE_BRANCH}` : 'origin/main')
   for (const path of result.files) {
-    mkdirSync(dirname(join(work, path)), { recursive: true })
-    writeFileSync(join(work, path), readFileSync(join(dir, 'slax-home', path)))
+    const target = join(work, path)
+    const generated = readFileSync(join(dir, 'slax-home', path), 'utf8')
+    mkdirSync(dirname(target), { recursive: true })
+    // A same-day entry with the same version label may already exist on the branch or on main; extend it instead of replacing it.
+    writeFileSync(target, existsSync(target) ? mergeEntry(readFileSync(target, 'utf8'), generated) : generated)
   }
   g('add', '--', ...result.files)
   if (g('status', '--porcelain')) {

@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { generateKeyPairSync, verify } from 'node:crypto'
 import test from 'node:test'
 import {
-  LOCALES, appText, applyWording, mobileFileCounts, overLimit, parseEntry, prNumberFromSubject, publishedBaselines,
+  LOCALES, appText, applyWording, mergeEntry, mobileFileCounts, overLimit, parseEntry, prNumberFromSubject, publishedBaselines,
   siteFiles, uiLabels, validateSelection, validateTranslation, withAppleReleaseNotes,
 } from './release-notes/lib.mjs'
 import { appStoreConnectToken, selectBuild } from './release-notes/app-store-connect.mjs'
@@ -173,6 +173,14 @@ test('an App platform file with only a fix item is not published', () => {
 test('a section with a named fix is published', () => {
   const selection = { site: { sections: { Web: [{ ...item('修复了部分文章无法打开的问题。'), type: 'fix' }] } } }
   assert.equal(siteFiles(selection, translationFor(selection), { date: '2026-12-17', appVersion: '1.0.39', extensionVersion: '1.17.9' }).length, LOCALES.length)
+})
+
+test('a same-day entry is extended instead of replaced', () => {
+  const existing = '---\nversion: "1.17.9"\ndate: 2026-12-17\nplatforms: ["Web"]\n---\n\n- 新增「发现」页面，人工改过。\n- 修复了一些已知问题。\n'
+  const generated = '---\nversion: "1.17.9"\ndate: 2026-12-17\nplatforms: ["Web"]\n---\n\n- 新增「阅读日历」。\n- 修复了一些已知问题。\n'
+  assert.equal(mergeEntry(existing, generated), existing.replace('- 修复了一些已知问题。', '- 新增「阅读日历」。\n- 修复了一些已知问题。'))
+  assert.equal(mergeEntry('---\n---\n\n- A\n', '---\n---\n\n- B\n'), '---\n---\n\n- A\n- B\n')
+  assert.equal(mergeEntry(existing, existing), existing)
 })
 
 test('web borrows the extension version when there is no App section', () => {
