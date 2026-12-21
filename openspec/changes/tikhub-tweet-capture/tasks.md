@@ -17,4 +17,4 @@
 - [x] 3.3 Run `pnpm api -- typecheck`, `pnpm api -- lint`, `pnpm api -- test`, `pnpm api -- test test/script/layerArchitecture.test.ts` and `openspec validate --all --strict`.
 - [ ] 3.4 Confirm that the production `TIKHUB_TOKEN` includes the Twitter Web API scope (operator).
 - [ ] 3.5 After the dev deployment, save an ordinary tweet, a multi-photo or video tweet and an X Article status on dev and confirm the reader content; record it in `validation.md`.
-- [ ] 3.6 Run the `REVIEW.md` local pre-push review, resolve Important findings, open the PR to `dev`, and close the review loop.
+- [x] 3.6 Run the `REVIEW.md` local pre-push review, resolve Important findings, open the PR to `dev`, and close the review loop.
