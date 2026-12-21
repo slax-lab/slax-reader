@@ -441,6 +441,12 @@
     "snapshot_article_source": {
       "label": "来源："
     },
+    "snapshot_article_info": {
+      "button": "文章信息与目录",
+      "current": "当前：{section}",
+      "progress": "已读 {percent}%",
+      "contents": "目录"
+    },
     "chat_tips_message": {
       "generate_question_title": "读者最关心："
     },
@@ -716,7 +722,15 @@
       "copied": "已复制",
       "empty_desc": "或选中文字，针对特定内容提问",
       "empty_title": "问 AI 关于这篇文章的任何问题，",
+      "expand_block": "展开",
+      "expand_code": "展开代码块",
+      "expand_table": "展开表格",
       "scroll_to_bottom": "回到最新"
+    },
+    "chat_block_overlay": {
+      "close": "关闭",
+      "code": "代码",
+      "table": "表格"
     },
     "snapshot_comment": {
       "empty_desc": "还没有评论。\n选中这篇文章里的文字，即可留下一条评论。"
@@ -1041,9 +1055,7 @@
       "continue_reading": {
         "title": "继续阅读",
         "untitled": "无标题",
-        "progress": "读到 {percent}% · {time}",
-        "today": "今天 {time}",
-        "yesterday": "昨天 {time}",
+        "progress": "读到 {percent}%",
         "more_actions": "更多操作",
         "remove": "从继续阅读中移出",
         "archive": "归档",

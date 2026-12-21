@@ -63,7 +63,7 @@ describe('InAppBrowserTip', () => {
     expect(wrapper.text()).toBe('')
   })
 
-  it.each(['/privacy', '/terms', '/how-do-i-delete-my-account', '/delete-account-notice', '/privacy/', '/TERMS', '/auth', '/auth/', '/auth/callback', '/x/ext-bridge', '/x/ext-bridge/callback', '/rss', '/rss/redirect', '/bookmarks/123', '/c/collection/123', '/alice-reader'])('excludes document and technical routes: %s', async path => {
+  it.each(['/privacy', '/terms', '/how-do-i-delete-my-account', '/delete-account-notice', '/privacy/', '/TERMS', '/auth', '/auth/', '/auth/callback', '/x/ext-bridge', '/x/ext-bridge/callback', '/rss', '/rss/redirect', '/bookmarks/123', '/c/collection/123', '/zh/c/collection/123', '/en/c/collection/123', '/alice-reader'])('excludes document and technical routes: %s', async path => {
     context.route.path = path
     expect((await mountTip()).find('button').exists()).toBe(false)
   })

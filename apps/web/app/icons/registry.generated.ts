@@ -610,6 +610,20 @@ export const GENERATED_ICON_REGISTRY = {
       "sourceCommit": "954ea26fc7e2d64dd0b01381459b04d691657df6"
     }
   },
+  "snapshot.article-info": {
+    "kind": "inline",
+    "source": "snapshot-article-info.svg",
+    "viewBox": "0 0 24 24",
+    "defaultSize": 17,
+    "paint": "currentColor",
+    "accessibility": "decorative",
+    "geometry": "<g fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.5\" stroke-linecap=\"round\"><path d=\"M4 6h16\" xmlns=\"http://www.w3.org/2000/svg\"/><path d=\"M8 12h12\" xmlns=\"http://www.w3.org/2000/svg\"/><path d=\"M8 18h9\" xmlns=\"http://www.w3.org/2000/svg\"/><path d=\"M4 12h.01\" xmlns=\"http://www.w3.org/2000/svg\"/><path d=\"M4 18h.01\" xmlns=\"http://www.w3.org/2000/svg\"/></g>",
+    "sourceHash": "b56a3b885103b6e416bc16e294935365fd150a3bf44de6cf9c2f401222d90749",
+    "provenance": {
+      "sourcePath": "apps/web/app/components/Snapshot/SnapshotArticleInfo.vue#trigger",
+      "sourceCommit": "954ea26fc7e2d64dd0b01381459b04d691657df6"
+    }
+  },
   "snapshot.more": {
     "kind": "inline",
     "source": "snapshot-more.svg",

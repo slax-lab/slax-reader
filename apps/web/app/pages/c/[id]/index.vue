@@ -9,6 +9,7 @@
             <span class="cp-logo-text">{{ $t('common.app.name') }}</span>
           </button>
           <ClientOnly><ThemeSwitcher /></ClientOnly>
+          <PublicLanguageSwitch />
         </div>
       </div>
     </header>
@@ -174,8 +175,10 @@ import BookmarkCell from '@/components/Collection/BookmarkCell.vue'
 import CollectionPager from '@/components/Collection/CollectionPager.vue'
 import SubscribeCollectionButton from '@/components/Collection/SubscribeCollectionButton.vue'
 import ThemeSwitcher from '~/components/global/ThemeSwitcher.vue'
+import PublicLanguageSwitch from '~/components/PublicLanguageSwitch.vue'
 
 import { eventLog } from '@/utils/analytics'
+import { languageLinks, localizedPath } from '~/utils/publicLanguage'
 
 import { copyText } from '@commons/frontend-utils/string'
 import { RESTMethodPath } from '@slax-reader/contracts/const'
@@ -185,6 +188,7 @@ import { ClientOnly } from '#components'
 import Toast, { ToastType } from '~/components/Toast'
 import { useUserStore } from '~/stores/user'
 
+definePageMeta({ path: '/:lang(en|zh)?/c/:id', key: route => route.path })
 const { t, locale } = useI18n()
 const route = useRoute()
 const collectionCode = String(route.params.id)
@@ -202,7 +206,7 @@ const page = computed(() => {
 
 // SSR 首屏取数（内部 content 通道）
 const {
-  data: info,
+  data: rawInfo,
   pending,
   error
 } = await useAsyncData(
@@ -224,6 +228,15 @@ watch(error, e => {
   if (e) showError(createError({ statusCode: 502, statusMessage: 'collection service unavailable' }))
 })
 
+const info = computed(() => {
+  const item = rawInfo.value
+  if (!item) return item
+  return {
+    ...item,
+    collection_name: item.translations?.display_name?.[locale.value] || item.collection_name,
+    description: item.translations?.description?.[locale.value] || item.description
+  }
+})
 const bookmarks = computed<UserShareCollectListItem[]>(() => info.value?.list ?? [])
 // page>1 却空列表→404（按真实列表长度，防 stats 多计出空尾页）
 const isPagedOutEmpty = computed(() => !!info.value && info.value.status !== 0 && page.value > 1 && bookmarks.value.length === 0)
@@ -365,7 +378,7 @@ const trackCollection = (event: 'collection_share' | 'collection_visit', extra?:
 
 const copyShareLink = async () => {
   try {
-    await copyText(window.location.href)
+    await copyText(window.location.origin + localizedPath(route.fullPath, locale.value))
     Toast.showToast({ text: t('page.c_index.toast_copied') })
     // 只埋复制链接，不埋 shareToTwitter
     trackCollection('collection_share')
@@ -376,7 +389,7 @@ const copyShareLink = async () => {
 }
 
 const shareToTwitter = () => {
-  window.open(`https://x.com/intent/tweet?url=${encodeURIComponent(window.location.href)}`, '_blank', 'noopener,noreferrer')
+  window.open(`https://x.com/intent/tweet?url=${encodeURIComponent(window.location.origin + localizedPath(route.fullPath, locale.value))}`, '_blank', 'noopener,noreferrer')
   shareOpen.value = false
 }
 
@@ -445,11 +458,12 @@ const defineSeo = () => {
   // getter 随 page 响应式更新
   useHead(() => {
     // prev/next 顺链可爬
+    const path = pageUrl(page.value).slice(requestUrl.origin.length)
     type NavLink = { rel: 'canonical'; href: string } | { rel: 'prev'; href: string } | { rel: 'next'; href: string }
     const links: NavLink[] = [{ rel: 'canonical', href: pageUrl(page.value) }]
     if (page.value > 1) links.push({ rel: 'prev', href: pageUrl(page.value - 1) })
     if (page.value < totalPages.value) links.push({ rel: 'next', href: pageUrl(page.value + 1) })
-    return { title, link: links }
+    return { title, link: [...links, ...languageLinks(requestUrl.origin, path)] }
   })
   useSeoMeta({
     title,
@@ -463,9 +477,9 @@ const defineSeo = () => {
   // ItemList：让搜索引擎识别为条目集合
   const itemListElement = bookmarks.value
     .map((bm, i) => {
-      const url = bm.bookmark_uuid ? `${requestUrl.origin}/b/${bm.bookmark_uuid}` : ''
+      const url = bm.bookmark_uuid ? `${requestUrl.origin}/${locale.value}/b/${bm.bookmark_uuid}` : ''
       if (!url) return null
-      return { '@type': 'ListItem', position: (page.value - 1) * PAGE_SIZE + i + 1, url, name: bm.title || bm.alias_title || url }
+      return { '@type': 'ListItem', position: (page.value - 1) * PAGE_SIZE + i + 1, url, name: bm.title_translations?.[locale.value] || bm.alias_title || bm.title || url }
     })
     .filter((x): x is NonNullable<typeof x> => x !== null)
   useSchemaOrg([

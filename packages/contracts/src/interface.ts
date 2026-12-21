@@ -338,6 +338,7 @@ export enum UserSubscribeCollectionType {
 }
 
 export interface UserSubscribeCollectionItem {
+  translations?: import('./collections.js').CollectionTranslations
   id: number
   type: UserSubscribeCollectionType
   code: string

@@ -1,7 +1,7 @@
-import { DISCOVERY_HTML_MAX_AGE, DISCOVERY_PATH, discoveryCacheKey, discoveryLocale, renderedLocale } from '../utils/discoveryCache'
+import { DISCOVERY_HTML_MAX_AGE, DISCOVERY_PATH, discoveryCacheKey, publicResponseLanguage, renderedLocale } from '../utils/discoveryCache'
 import { getEdgeCache, hasSnapshotCredentials } from '../utils/shareCache'
 
-import { getCookie, getRequestHeader, type H3Event } from 'h3'
+import type { H3Event } from 'h3'
 
 type RenderResponse = { statusCode?: number; body?: unknown; headers?: Record<string, string> }
 
@@ -16,7 +16,7 @@ export default defineNitroPlugin(nitroApp => {
     }
     if (rendered.statusCode !== 200 || typeof rendered.body !== 'string') return
     // A language detection that differs from the i18n module's only skips the copy, never serves the wrong language
-    if (renderedLocale(rendered.body) !== discoveryLocale(getCookie(event, 'i18n_redirected'), getRequestHeader(event, 'accept-language'))) return
+    if (renderedLocale(rendered.body) !== publicResponseLanguage(event)) return
     const key = discoveryCacheKey(event)
     const cache = getEdgeCache()
     if (!key || !cache) return

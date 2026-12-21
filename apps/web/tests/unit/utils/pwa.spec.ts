@@ -14,7 +14,7 @@ const { mockNavigateTo } = vi.hoisted(() => ({
 
 mockNuxtImport('navigateTo', () => mockNavigateTo)
 
-import { pwaOpen, pwaRuntime } from '~~/app/utils/pwa'
+import { keepInstalledPwaInPlace, pwaOpen, pwaRuntime } from '~~/app/utils/pwa'
 
 describe('pwa.ts', () => {
   let openSpy: ReturnType<typeof vi.spyOn>
@@ -53,6 +53,41 @@ describe('pwa.ts', () => {
       vi.spyOn(pwaRuntime, 'getInstalled').mockReturnValue(false)
       pwaOpen({ url: 'https://example.com/article' })
       expect(openSpy).toHaveBeenCalledWith('https://example.com/article', '_blank')
+    })
+  })
+
+  describe('keepInstalledPwaInPlace', () => {
+    const click = (init: MouseEventInit = {}) => new MouseEvent('click', { button: 0, cancelable: true, ...init })
+
+    it('keeps a plain click in the installed PWA window', () => {
+      vi.spyOn(pwaRuntime, 'getInstalled').mockReturnValue(true)
+      const event = click()
+      keepInstalledPwaInPlace(event, '/c/CODE')
+      expect(event.defaultPrevented).toBe(true)
+      expect(mockNavigateTo).toHaveBeenCalledWith('/c/CODE', { external: true })
+    })
+
+    it('leaves a plain click to the native new-tab link outside the PWA', () => {
+      vi.spyOn(pwaRuntime, 'getInstalled').mockReturnValue(false)
+      const event = click()
+      keepInstalledPwaInPlace(event, '/c/CODE')
+      expect(event.defaultPrevented).toBe(false)
+      expect(mockNavigateTo).not.toHaveBeenCalled()
+    })
+
+    it.each([{ metaKey: true }, { ctrlKey: true }, { shiftKey: true }, { altKey: true }, { button: 1 }, { button: 2 }])('keeps native link behavior for %o in the PWA', init => {
+      vi.spyOn(pwaRuntime, 'getInstalled').mockReturnValue(true)
+      const event = click(init)
+      keepInstalledPwaInPlace(event, '/c/CODE')
+      expect(event.defaultPrevented).toBe(false)
+      expect(mockNavigateTo).not.toHaveBeenCalled()
+    })
+
+    it('does nothing without a URL', () => {
+      vi.spyOn(pwaRuntime, 'getInstalled').mockReturnValue(true)
+      const event = click()
+      keepInstalledPwaInPlace(event, undefined)
+      expect(event.defaultPrevented).toBe(false)
     })
   })
 

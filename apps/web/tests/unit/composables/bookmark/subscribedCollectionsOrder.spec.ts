@@ -8,11 +8,11 @@ test('orders subscribed collections by their newest article publication time, em
   const sqlite = new DatabaseSync(':memory:')
   try {
     sqlite.exec(`
-      CREATE TABLE sr_user_collection (id TEXT, collection_code TEXT, display_name TEXT, avatar TEXT, description TEXT, owner_id TEXT, type INTEGER, status INTEGER, updated_at TEXT);
+      CREATE TABLE sr_user_collection (id TEXT, collection_code TEXT, display_name TEXT, avatar TEXT, description TEXT, owner_id TEXT, type INTEGER, status INTEGER, updated_at TEXT, translations TEXT);
       CREATE TABLE sr_user_collection_subscriber (collection_id TEXT, subscription_end_time TEXT, created_at TEXT, is_cancelled INTEGER, last_read_at TEXT, updated_at TEXT);
       CREATE TABLE sr_collection_bookmark (owner_id TEXT, starred_at TEXT, metadata TEXT);
     `)
-    const addCollection = sqlite.prepare('INSERT INTO sr_user_collection VALUES (?, ?, ?, NULL, NULL, ?, 1, 1, NULL)')
+    const addCollection = sqlite.prepare('INSERT INTO sr_user_collection VALUES (?, ?, ?, NULL, NULL, ?, 1, 1, NULL, NULL)')
     const subscribe = sqlite.prepare('INSERT INTO sr_user_collection_subscriber VALUES (?, NULL, ?, 0, NULL, ?)')
     const addArticle = sqlite.prepare('INSERT INTO sr_collection_bookmark VALUES (?, ?, ?)')
     const published = (at: string) => JSON.stringify({ bookmark: { published_at: at } })

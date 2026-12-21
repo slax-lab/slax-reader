@@ -1,15 +1,17 @@
 import { ARTICLE_RAY_ID_HEADER } from './articleRequestTiming'
-import { getCookie, getHeader, type H3Event } from 'h3'
+import { discoveryTheme, publicLocaleKey } from './discoveryCache'
+import { getCookie, getHeader, getRequestHost, getRequestURL, type H3Event } from 'h3'
 
-export const SHARE_PATH = /^\/b\/([^/]+)\/?$/
+export const SHARE_PATH = /^\/(?:(?:en|zh)\/)?b\/([^/]+)\/?$/
 export const BCACHE_MAX_AGE = 600 // 10 分钟
 /** Presence matters even when a credential is invalid; JWT decoding is not authorization. */
 export function hasSnapshotCredentials(event: H3Event, cookieName: string): boolean {
   return getCookie(event, cookieName) !== undefined || getHeader(event, 'authorization') !== undefined
 }
 
-export function visitorKey(uuid: string): string {
-  return `https://__bcache.slax__/b/${uuid}?t=visitor`
+export function visitorKey(event: H3Event): string {
+  const theme = discoveryTheme(getCookie(event, 'slax-color-mode'))
+  return `https://__bcache.slax__/v2${getRequestURL(event).pathname}?t=visitor&host=${encodeURIComponent(getRequestHost(event))}&locale=${publicLocaleKey(event)}&theme=${theme}`
 }
 
 export function getEdgeCache(): Cache | null {

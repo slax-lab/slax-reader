@@ -49,8 +49,8 @@ beforeAll(async () => {
   await pg.exec(`
     CREATE TABLE sr_user (id int PRIMARY KEY, deleted_at timestamptz, snapshot_sharing boolean DEFAULT true, picture text DEFAULT '');
     CREATE TABLE sr_bookmark (id int PRIMARY KEY, title text DEFAULT 'Article', target_url text, site_name text DEFAULT '', description text DEFAULT '', content_cover text DEFAULT '', private_user int DEFAULT 0, status text DEFAULT 'success', moderation_result int DEFAULT 0, published_at timestamptz DEFAULT now());
-    CREATE TABLE sr_user_bookmark (id int PRIMARY KEY, uuid text, user_id int, bookmark_id int, alias_title text DEFAULT '', is_starred boolean DEFAULT true, type int DEFAULT 0, deleted_at timestamptz, created_at timestamptz DEFAULT now(), starred_at timestamptz, UNIQUE(user_id, bookmark_id));
-    CREATE TABLE sr_user_collection (id int PRIMARY KEY, owner_id int UNIQUE, collection_code text, display_name text DEFAULT 'Collection', description text DEFAULT '', status int DEFAULT 1);
+    CREATE TABLE sr_user_bookmark (id int PRIMARY KEY, uuid text, user_id int, bookmark_id int, title_translations jsonb, alias_title text DEFAULT '', is_starred boolean DEFAULT true, type int DEFAULT 0, deleted_at timestamptz, created_at timestamptz DEFAULT now(), starred_at timestamptz, UNIQUE(user_id, bookmark_id));
+    CREATE TABLE sr_user_collection (id int PRIMARY KEY, owner_id int UNIQUE, collection_code text, translations jsonb, display_name text DEFAULT 'Collection', description text DEFAULT '', status int DEFAULT 1);
     CREATE TABLE sr_user_collection_stats (collection_id int UNIQUE, starred_count int DEFAULT 0, subscriber_count int DEFAULT 0, last_weekly_count int DEFAULT 0, last_weekly_at timestamptz);
     CREATE TABLE sr_bookmark_share (user_id int, bookmark_id int, is_enable boolean, UNIQUE(user_id, bookmark_id));
     CREATE TABLE sr_user_collection_subscriber (user_id int, collection_id int, is_deleted boolean DEFAULT false, is_active boolean DEFAULT true, is_cancelled boolean DEFAULT false, subscription_end_time timestamptz DEFAULT now() + interval '1 day');

@@ -30,7 +30,7 @@
             <li v-for="(article, position) in articles" :key="article.bookmark_uuid">
               <a
                 class="dd-item"
-                :href="eventEntryUrl(`/b/${article.bookmark_uuid}`, 'discovery')"
+                :href="eventEntryUrl(`/${locale}/b/${article.bookmark_uuid}`, 'discovery')"
                 target="_blank"
                 rel="noopener noreferrer"
                 :data-discovery-article="article.bookmark_uuid"
@@ -39,12 +39,12 @@
                 :data-position="position"
                 data-match="false"
               >
-                <span class="dd-item-title">{{ article.alias_title || article.title || article.target_url }}</span>
+                <span class="dd-item-title">{{ article.title_translations?.[locale] || article.alias_title || article.title || article.target_url }}</span>
                 <span class="dd-item-meta">{{ [article.site_name || article.host_url, formatDay(article.published_at || article.starred_at || article.created_at)].filter(Boolean).join(' · ') }}</span>
               </a>
             </li>
           </ol>
-          <NuxtLink class="dd-all" :to="eventEntryUrl(`/c/${collection.code}`, 'discovery')" data-discovery-element="discovery_collection_page_open" :data-collection-id="collection.code">{{ $t('page.discovery.drawer_all', { count: collection.article_count }) }} →</NuxtLink>
+          <NuxtLink class="dd-all" :to="eventEntryUrl(`/${locale}/c/${collection.code}`, 'discovery')" data-discovery-element="discovery_collection_page_open" :data-collection-id="collection.code">{{ $t('page.discovery.drawer_all', { count: collection.article_count }) }} →</NuxtLink>
         </aside>
       </div>
     </Transition>
@@ -70,7 +70,7 @@ const props = defineProps<{
 
 const emit = defineEmits<{ close: []; update: [subscribed: boolean] }>()
 
-const { t } = useI18n()
+const { t, locale } = useI18n()
 const titleId = useId()
 const closeButton = ref<HTMLButtonElement>()
 const updatedLabel = computed(() => (props.collection ? discoveryUpdatedLabel(t, props.collection.previews[0]?.added_at, props.now) : ''))

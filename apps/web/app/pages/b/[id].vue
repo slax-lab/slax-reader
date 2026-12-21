@@ -22,7 +22,21 @@
           <template #theme-switcher>
             <ClientOnly><ThemeSwitcher /></ClientOnly>
           </template>
+          <template #center>
+            <!-- Plain text on purpose: clicking or selecting it must never move the reading position. -->
+            <span class="topbar-article-title" :class="{ shown: articleContext.titlePast.value }" :aria-hidden="!articleContext.titlePast.value">{{ articleContext.title.value }}</span>
+          </template>
           <template #right>
+            <ClientOnly>
+              <SnapshotArticleInfo
+                :source="articleSource"
+                :title="articleContext.title.value"
+                :headings="articleContext.headings.value"
+                :current-index="articleContext.currentIndex.value"
+                :fraction="articleContext.fraction.value"
+                @jump="articleContext.jumpTo"
+              />
+            </ClientOnly>
             <ClientOnly>
               <SnapshotForkButton
                 v-if="!isOwner && bookmarkUid"
@@ -172,7 +186,8 @@
             <NuxtErrorBoundary v-if="isOwner && !isSubscriptionExpired && (!detail.pdf || detail.pdf.text_status === 'ready')" :key="accountGeneration">
               <KeepAlive>
                 <SnapshotChatPanel v-if="activePanel === 'chat'" ref="chatbot" :bookmark-uid="bookmarkUid"
-                  :is-appeared="activePanel === 'chat'" @dismiss="activePanel = null" @find-quote="findQuote" />
+                  :is-appeared="activePanel === 'chat'" :text-size="appearanceAvailable ? appearance.size : 'standard'"
+                  @dismiss="activePanel = null" @find-quote="findQuote" />
               </KeepAlive>
               <template #error>
                 <div class="panel-load-error">
@@ -240,6 +255,7 @@ import SnapshotDetailLayout from '~/components/Layouts/SnapshotDetailLayout.vue'
 import SnapshotSidePanel from '~/components/Layouts/SnapshotSidePanel.vue'
 import PodcastBar from '~/components/Snapshot/PodcastBar.vue'
 import PodcastTranslation from '~/components/Snapshot/PodcastTranslation.vue'
+import SnapshotArticleInfo from '~/components/Snapshot/SnapshotArticleInfo.vue'
 import SnapshotBottomToolbar, { type BottomToolbarAction } from '~/components/Snapshot/SnapshotBottomToolbar.vue'
 import SnapshotCommentComposer from '~/components/Snapshot/SnapshotCommentComposer.vue'
 import SnapshotCommentList from '~/components/Snapshot/SnapshotCommentList.vue'
@@ -264,6 +280,7 @@ import { httpOriginalUrl } from '~/utils/bookmarkSource'
 import { pickInitialPanel } from '~/utils/initialPanel'
 import type { PdfTitlePreview } from '~/utils/pdfPreview'
 import { pdfTitlePreview } from '~/utils/pdfPreview'
+import { explicitLanguage, languageLinks } from '~/utils/publicLanguage'
 import { cancelReaderRestore, shouldScrollReaderToTop } from '~/utils/readerStartup'
 import { getTokenUserId } from '~/utils/sessionOwner'
 
@@ -285,6 +302,7 @@ import { showLoginModal } from '~/components/Modal'
 import type { SnapshotPanelId } from '~/components/Snapshot/panels'
 import Toast, { ToastType } from '~/components/Toast'
 import { useBookmark } from '~/composables/bookmark/useBookmark'
+import { useArticleContext } from '~/composables/useArticleContext'
 import { useCommentPanel } from '~/composables/useCommentPanel'
 import { isLocallyFirstStar, useFirstStarCollectionCue } from '~/composables/useFirstStarCollectionDiscovery'
 import { articleHasKatex, loadKatexStyles } from '~/composables/useKatexStyles'
@@ -313,7 +331,7 @@ const SnapshotAIPanel = defineAsyncComponent({ loader: () => loadPanelCode('ai',
 const SnapshotChatPanel = defineAsyncComponent({ loader: () => loadPanelCode('chat', () => import('~/components/Snapshot/SnapshotChatPanel.vue')), loadingComponent: SnapshotPanelLoading, timeout: PANEL_CODE_TIMEOUT, suspensible: false })
 
 const { t, locale } = useI18n()
-definePageMeta({ key: route => String(route.params.id), scrollToTop: shouldScrollReaderToTop })
+definePageMeta({ path: '/:lang(en|zh)?/b/:id', key: route => route.path, scrollToTop: shouldScrollReaderToTop })
 const account = useAccountContext()
 // Page data belongs to the signed-in account: a token rotation or identity re-check for the same account
 // must not discard the article being read.
@@ -375,7 +393,7 @@ const {
 
   if (import.meta.server) {
     if (contentRequestEvent) contentRequestEvent.context.__snapshotCacheMetadata = res.metadata
-    const title = pdfTitlePreview(res.metadata)
+    const title = pdfTitlePreview(res.metadata, locale.value)
     if (title) {
       const event = contentRequestEvent
       if (event) {
@@ -405,7 +423,7 @@ if (import.meta.server && recoveringSession.value) {
 const clientReady = import.meta.client ? new Promise<void>(resolve => onNuxtReady(resolve)) : undefined
 const pdfPlaceholder = ref<PdfTitlePreview>()
 watch(() => pageData.value?.metadata, metadata => {
-  pdfPlaceholder.value = metadata ? pdfTitlePreview(metadata) : undefined
+  pdfPlaceholder.value = metadata ? pdfTitlePreview(metadata, locale.value) : undefined
 }, { immediate: true })
 
 let pdfTextPoll: ReturnType<typeof setTimeout> | undefined
@@ -561,6 +579,8 @@ const detail = computed<SnapshotBookmarkDetail | null>(() => {
     content: pageData.value?.body ?? '',
     marks: marks.value
   } as SnapshotBookmarkDetail
+  const translated = meta.title_translations?.[locale.value]
+  if (translated && meta.role === 'visitor') return { ...base, title: translated, alias_title: translated }
   if (localHasRow.value) {
     return {
       ...base,
@@ -952,14 +972,11 @@ const toggleSidePanel = () => {
   onUserPanelChange(restore ?? null)
 }
 onKeyStroke(['z', 'Z'], e => {
-  const ctrlFire = (e.ctrlKey && !isMac) || ((e.ctrlKey || e.metaKey) && isMac)
-  if (!ctrlFire || !e.shiftKey) return
-  // 输入框放行原生 redo
-  const el = e.target as HTMLElement | null
-  if (el && (el.isContentEditable || el.tagName === 'INPUT' || el.tagName === 'TEXTAREA')) return
-  if (!sidePanels.value.length) return
+  if (!isSidePanelShortcut(e, isMac) || !sidePanels.value.length) return
   e.preventDefault()
+  const closing = activePanel.value !== null
   toggleSidePanel()
+  if (closing) releaseSidePanelFocus()
 })
 
 // 小屏点击面板：切换 activePanel
@@ -1318,6 +1335,18 @@ const bottomToolbarAction = (action: BottomToolbarAction, event: MouseEvent) => 
   else if (action.id === 'star') starBookmark(trackDom)
 }
 
+const articleContext = useArticleContext()
+const articleSource = computed(() => {
+  const name = detail.value?.site_name?.trim()
+  if (name) return name
+  const host = detail.value?.host_url?.trim() || ''
+  try {
+    return host ? new URL(/^[a-z][a-z\d+.-]*:\/\//i.test(host) ? host : `https://${host}`).hostname.replace(/^www\./i, '') : ''
+  } catch {
+    return host
+  }
+})
+
 const twitterShareText = computed(() => {
   const m = detail.value
   if (!m) return ''
@@ -1345,7 +1374,7 @@ const defineSeo = () => {
 
   useHead({
     titleTemplate: title,
-    link: [{ rel: 'canonical', href: m.pdf?.source === 'upload' ? selfUrl : m.target_url }]
+    link: [{ rel: 'canonical', href: explicitLanguage(route.path) || m.pdf?.source === 'upload' ? selfUrl : m.target_url }, ...languageLinks(requestUrl.origin, route.path)]
   })
 
   useSeoMeta({
@@ -1474,6 +1503,37 @@ renderServerData()
 
   // 勿设 flex，会挤偏正文
   --style: w-full relative;
+
+  .topbar-article-title {
+    max-width: 520px;
+    font-family: var(--slax-font-serif);
+    font-size: 15px;
+    font-weight: 500;
+    color: var(--slax-text);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    cursor: text;
+    user-select: text;
+    opacity: 0;
+    visibility: hidden;
+    transition:
+      opacity var(--slax-dur-normal),
+      visibility var(--slax-dur-normal);
+
+    &.shown {
+      opacity: 1;
+      visibility: visible;
+    }
+
+    @media (max-width: 768px) {
+      display: none;
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      transition: none;
+    }
+  }
 
   .app-name {
     --style: 'flex items-center gap-10px text-brand font-serif font-500 line-height-28px cursor-pointer transition-opacity duration-fast hover:opacity-80';

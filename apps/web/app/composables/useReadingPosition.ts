@@ -1,6 +1,7 @@
 import { onBeforeUnmount, onMounted } from 'vue'
 
 import type { ReaderNavigation } from '~/utils/readerStartup'
+import { currentPageReadFraction, getReaderHeaderOffset } from '~/utils/readingProgress'
 
 import { useEventListener, useThrottleFn } from '@vueuse/core'
 
@@ -23,12 +24,7 @@ interface ReadingPositionOptions {
   clear: () => Promise<unknown> | void
 }
 
-export function getHeaderOffset(): number {
-  const root = getComputedStyle(document.documentElement)
-  const varName = window.innerWidth <= 768 ? '--slax-header-h-mobile' : '--slax-header-h-snapshot'
-  const px = parseFloat(root.getPropertyValue(varName))
-  return Number.isFinite(px) ? px : 56
-}
+export const getHeaderOffset = getReaderHeaderOffset
 
 function getMaxScroll(): number {
   return Math.max(0, document.documentElement.scrollHeight - window.innerHeight)
@@ -50,7 +46,7 @@ export function useReadingPosition(uuid: string, options: ReadingPositionOptions
   const capture = () => {
     if (disposed || restoring || !enabled() || options.ready?.() === false) return
     const container = document.querySelector<HTMLElement>(HTML_TEXT_SELECTOR)
-    const headerOffset = getHeaderOffset()
+    const headerOffset = getReaderHeaderOffset()
     const scrollY = window.scrollY
 
     if (scrollY <= TOP_DEAD_ZONE) {
@@ -72,13 +68,12 @@ export function useReadingPosition(uuid: string, options: ReadingPositionOptions
       }
     }
 
-    const max = getMaxScroll()
-    void options.save({ index, ratio, percent: max > 0 ? scrollY / max : 0 })
+    void options.save({ index, ratio, percent: currentPageReadFraction() })
   }
   const throttledCapture = useThrottleFn(capture, 400, true)
 
   const computeTarget = (saved: ReadingAnchor): number => {
-    const headerOffset = getHeaderOffset()
+    const headerOffset = getReaderHeaderOffset()
     const container = document.querySelector<HTMLElement>(HTML_TEXT_SELECTOR)
     const el = saved.index >= 0 ? (container?.children[saved.index] as HTMLElement | undefined) : undefined
     if (el) {

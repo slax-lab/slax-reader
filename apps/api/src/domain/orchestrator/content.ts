@@ -1,3 +1,4 @@
+import { headlineCopy } from '@/utils/publisherCopy'
 import { bookmarkContentType } from '@slax-reader/contracts/pdf'
 import { inject, injectable } from '@/decorators/di'
 import { BookmarkService } from '@/domain/bookmark'
@@ -62,6 +63,7 @@ export class ContentOrchestrator {
       content_key,
       type: bookmarkContentType(ub.type),
       pdf,
+      ...headlineCopy({ ...ub, title: ub.bookmark.title }),
       alias_title: ub.alias_title,
       role: isOwner ? 'owner' : 'visitor'
     }

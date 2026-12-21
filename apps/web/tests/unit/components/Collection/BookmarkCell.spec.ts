@@ -137,7 +137,7 @@ describe('Collection/BookmarkCell', () => {
       const wrapper = mountWithApp(BookmarkCell, {
         props: { bookmark: makeBookmark({ bookmark_uuid: 'abc' }) }
       })
-      expect(wrapper.find('.collection-article-row').attributes('to')).toBe('/b/abc')
+      expect(wrapper.find('.collection-article-row').attributes('to')).toBe('/en/b/abc')
     })
 
     it('falls back to # when bookmark_uuid is absent', async () => {

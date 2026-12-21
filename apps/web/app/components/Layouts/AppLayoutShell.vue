@@ -15,9 +15,10 @@ const recoveringSnapshotSession = useSnapshotSessionRecoveryPending()
 const { locale } = useI18n()
 const preferredLang = getPreferredLanguage()
 
-if (isSlaxReaderApp() && preferredLang && ['zh', 'en'].includes(preferredLang)) {
+const publicOverride = useState<string>('before-public-language')
+if (!publicOverride.value && isSlaxReaderApp() && preferredLang && ['zh', 'en'].includes(preferredLang)) {
   void userStore.changeLocalLocale(preferredLang, true).catch(error => console.warn('[locale] native display failed', error))
-} else if (userStore.currentLocale !== locale.value) {
+} else if (!publicOverride.value && userStore.currentLocale !== locale.value) {
   void userStore.changeLocalLocale(userStore.currentLocale).catch(error => console.warn('[locale] display initialization failed', error))
 }
 

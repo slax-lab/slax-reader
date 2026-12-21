@@ -70,7 +70,7 @@ const isExcludedRoute = (path: string): boolean => {
   if (PROTOCOL_ROUTES.has(normalizedPath) || localizedAgreementPath.test(normalizedPath)) return true
   if (/^\/(?:auth|x\/ext-bridge|rss)(?:\/|$)/.test(normalizedPath)) return true
   if (/^\/bookmarks\/[^/]+(?:\/|$)/.test(normalizedPath)) return true
-  if (/^\/c\/[^/]+\/[^/]+(?:\/|$)/.test(normalizedPath)) return true
+  if (/^\/(?:(?:en|zh)\/)?c\/[^/]+\/[^/]+(?:\/|$)/.test(normalizedPath)) return true
   if (/^\/[^/]+-reader(?:\/|$)/.test(normalizedPath)) return true
   return false
 }
