@@ -103,11 +103,8 @@ watch([body, () => props.html], ([root, html]) => {
   }
   const occurrences = new Map<string, number>()
   const nodes = snapshotTranslationTargets<Element>(prose)
-  for (const block of prose.querySelectorAll('pre')) sourceText.set(block, block.textContent ?? '')
-  const extracted = nodes.map(node => {
-    sourceText.set(node, node.textContent ?? '')
-    return snapshotTranslationSource(node)
-  })
+  for (const block of translationAnnotationBlocks(prose)) sourceText.set(block, block.textContent ?? '')
+  const extracted = nodes.map(snapshotTranslationSource)
   new BlankMarkProcessor().process({ container })
   for (const [index, node] of nodes.entries()) {
     const source = extracted[index]

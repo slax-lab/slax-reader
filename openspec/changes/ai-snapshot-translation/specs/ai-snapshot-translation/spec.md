@@ -77,6 +77,12 @@ The browser SHALL keep source annotations independent of translated display node
 - **WHEN** the reader selects text in an original paragraph that remains untranslated in bilingual mode
 - **THEN** safely mapped source text SHALL keep the original highlight and comment actions
 
+#### Scenario: Read and annotate a source table in bilingual mode
+
+- **WHEN** the reader displays a source table in bilingual mode
+- **THEN** the table SHALL stay in the original language and retain its highlights and comment links
+- **AND** selecting safely mapped text within an individual cell SHALL offer the original highlight and comment actions
+
 #### Scenario: Save reading position around media
 
 - **WHEN** a top-level image or code block is visible above a source paragraph in bilingual mode
@@ -170,9 +176,9 @@ The browser SHALL detect confident same-language matches before sending a paragr
 - **WHEN** the visible source paragraphs or chosen language change
 - **THEN** the same-language message SHALL appear only when the current window contains eligible source paragraphs and every one of them is a confident match for that language
 
-#### Scenario: A foreign phrase occurs inside an English sentence
+#### Scenario: A foreign phrase occurs in an English sentence
 
-- **WHEN** the target is English and an otherwise English sentence contains an unmarked foreign phrase that the detector identifies with high confidence
+- **WHEN** the target is English and the detector finds strong evidence of an unmarked foreign phrase at the start, middle, or end of a sentence
 - **THEN** the paragraph SHALL remain eligible for translation
 
 

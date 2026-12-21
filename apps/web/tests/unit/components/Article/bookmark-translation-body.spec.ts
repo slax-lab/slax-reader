@@ -104,6 +104,43 @@ it('maps and reveals annotations spanning lines inside preformatted source code'
   }
 })
 
+it('maps and reveals table cell annotations without sending table text for translation', async () => {
+  const text = 'Same table text.'
+  const html = `<table><thead><tr><th>Column heading</th></tr></thead><tbody><tr><td><p>${text}</p></td><td><pre>${text}</pre></td></tr></tbody></table>`
+  const originalProse = document.createElement('div')
+  originalProse.innerHTML = html
+    .replace(`<p>${text}</p>`, `<p><slax-mark data-uuid="cell-stroke">${text}</slax-mark></p>`)
+    .replace(`<pre>${text}</pre>`, `<pre><slax-mark data-uuid="cell-note" class="slax-mk-comment">${text}</slax-mark></pre>`)
+  const article = mount(BookmarkTranslationBody, {
+    props: {
+      html, originalProse, highlightLabel: 'Open highlight discussion',
+      visible: true, targetUrl: 'https://example.test/article', language: 'en', units: new Map()
+    }
+  })
+  try {
+    await nextTick()
+    expect(article.emitted('visibleTargets')).toEqual([[[], false]])
+    expect(article.get('td:first-child [data-translation-mark="cell-stroke"]').classes()).toContain('slax-mk-stroke')
+    expect(article.findAll('[data-translation-mark="cell-note"]')).toHaveLength(1)
+    const mark = article.get('td:nth-child(2) pre [data-translation-mark="cell-note"]')
+    expect(mark.classes()).toContain('slax-mk-comment')
+    const range = document.createRange()
+    range.selectNodeContents(article.get('td:first-child p').element)
+    const mapped = article.vm.resolveSourceRange(range)
+    expect(mapped?.toString()).toBe(text)
+    expect(mapped?.startContainer).toBe(originalProse.querySelector('[data-uuid="cell-stroke"]')!.firstChild)
+    range.selectNodeContents(article.get('th').element)
+    expect(article.vm.resolveSourceRange(range)?.toString()).toBe('Column heading')
+    await mark.trigger('click')
+    expect(article.emitted('openMark')).toEqual([['cell-note']])
+    const scroll = vi.spyOn(mark.element, 'scrollIntoView')
+    expect(article.vm.revealMark('cell-note')).toBe(true)
+    expect(scroll).toHaveBeenCalled()
+  } finally {
+    article.unmount()
+  }
+})
+
 it('uses reader sizing for small images when displaying and reopening the bilingual body', async () => {
   const article = mount(BookmarkTranslationBody, {
     props: {

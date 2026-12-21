@@ -27,31 +27,34 @@ function isUncertainEnglish(fragment: string) {
   return count >= 2 && count <= 18 && (text.match(letters)?.length ?? 0) >= 4 && !isReliableLanguage(text, 'en')
 }
 
+function isForeignEnglishFragment(fragment: string[], atEdge: boolean) {
+  const phrase = fragment.join(' ')
+  // A short or fully capitalized name is weak language evidence.
+  const canUseScores = phrase.length >= 9 && !fragment.every(word => /^\p{Lu}/u.test(word))
+  if (!atEdge && !canUseScores) return false
+  const result = eld.detect(phrase)
+  if (result.language !== 'es' && result.language !== 'fr') return false
+  const reliable = result.isReliable()
+  if (atEdge && reliable) return true
+  if (!canUseScores) return false
+  const count = fragment.length
+  const scores = result.getScores()
+  if (!reliable && (count !== 2 || result.language !== 'es' || scores.en === undefined)) return false
+  // Phrases shared by Spanish and Portuguese can still both score well above English.
+  const score = reliable ? scores[result.language] ?? 0 : Math.min(scores.es ?? 0, scores.pt ?? 0)
+  const minimum = !reliable || (count === 2 && scores.en === undefined) ? 0.8 : 0.77
+  return score >= minimum && score - (scores.en ?? 0) >= 0.2
+}
+
 function englishSentenceHasForeignPhrase(sentence: string) {
   const words = sentence.match(wordPattern) ?? []
   if (words.length < 5) return false
   for (const count of [2, 3, 4]) {
-    for (const edge of [words.slice(0, count), words.slice(-count)]) {
-      const result = eld.detect(edge.join(' '))
-      if ((result.language === 'es' || result.language === 'fr') && result.isReliable()) return true
-    }
+    if (isForeignEnglishFragment(words.slice(0, count), true) || isForeignEnglishFragment(words.slice(-count), true)) return true
   }
   for (const count of [3, 4, 2]) {
     for (let start = 1; start + count < words.length; start++) {
-      const fragment = words.slice(start, start + count)
-      // A capitalized name inside a sentence is weak language evidence.
-      if (fragment.every(word => /^\p{Lu}/u.test(word))) continue
-      const phrase = fragment.join(' ')
-      if (phrase.length < 9) continue
-      const result = eld.detect(phrase)
-      if (result.language !== 'es' && result.language !== 'fr') continue
-      const reliable = result.isReliable()
-      const scores = result.getScores()
-      if (!reliable && (count !== 2 || result.language !== 'es' || scores.en === undefined)) continue
-      // Phrases shared by Spanish and Portuguese can still both score well above English.
-      const score = reliable ? scores[result.language] ?? 0 : Math.min(scores.es ?? 0, scores.pt ?? 0)
-      const minimum = !reliable || (count === 2 && scores.en === undefined) ? 0.8 : 0.77
-      if (score >= minimum && score - (scores.en ?? 0) >= 0.2) return true
+      if (isForeignEnglishFragment(words.slice(start, start + count), false)) return true
     }
   }
   return false

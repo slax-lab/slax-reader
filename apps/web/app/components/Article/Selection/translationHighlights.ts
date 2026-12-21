@@ -1,6 +1,7 @@
 import { snapshotTranslationTargets } from '@slax-reader/contracts/bookmark-translation'
 
 const highlightSelector = '[data-translation-mark]'
+const tableAnnotationBlock = 'td,th,caption'
 
 interface Highlight {
   id: string
@@ -15,7 +16,10 @@ interface HighlightProjection {
 }
 
 export function translationAnnotationBlocks(root: HTMLElement): Element[] {
-  return [...snapshotTranslationTargets(root), ...root.querySelectorAll('pre')]
+  // A cell also covers its nested blocks, so each mark is projected once.
+  const originalOnly = [...root.querySelectorAll(`pre,${tableAnnotationBlock}`)]
+    .filter(block => !block.parentElement?.closest(tableAnnotationBlock))
+  return [...snapshotTranslationTargets(root), ...originalOnly]
 }
 
 function groupBlocks(root: HTMLElement, textOf: (block: Element) => string | null | undefined) {
