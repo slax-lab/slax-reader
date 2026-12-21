@@ -124,7 +124,8 @@ function labelsFor(prs) {
 async function slaxHomeEntries() {
   const token = process.env.SLAX_HOME_TOKEN || process.env.GITHUB_TOKEN
   const open = (await github(`repos/${SLAX_HOME}/pulls?state=open&head=${SLAX_HOME.split('/')[0]}:${SITE_BRANCH}`, { token })) ?? []
-  const refs = ['main', ...(open.length ? [SITE_BRANCH] : [])]
+  // The open branch goes first so its extended entries, with their newer source commits, win over main's copies.
+  const refs = [...(open.length ? [SITE_BRANCH] : []), 'main']
   const entries = new Map()
   for (const ref of refs) {
     const listing = (await github(`repos/${SLAX_HOME}/contents/src/content/reader-changelog/en?ref=${encodeURIComponent(ref)}`, { token })) ?? []
@@ -279,7 +280,7 @@ async function generate(input) {
       const current = Object.fromEntries(appItemIds(edited, 'Android').map((id) => [id, Object.fromEntries([...new Set(['en', ...targets])].map((l) => [l, translation[id][l]]))]))
       const retry = errors.length ? `\n\nThe previous shortening failed these checks; fix them as well:\n${errors.join('\n')}` : ''
       const r = await callModel(`shorten#${attempt}`, `${prompt('shorten')}\n${JSON.stringify({ limits, items: current }, null, 1)}${retry}`)
-      for (const [id, v] of Object.entries(r.json ?? {})) for (const [l, t] of Object.entries(v ?? {})) if (targets.includes(l) && translation[id] && typeof t === 'string') {
+      for (const [id, v] of Object.entries(r.json ?? {})) for (const [l, t] of Object.entries(v ?? {})) if (id in current && targets.includes(l) && typeof t === 'string') {
         translation[id][l] = t.replace(/^\s*[-•]\s+/, '')
         if (l === 'en' || l === 'zh-Hans') itemIds(edited)[id][l] = translation[id][l]
       }
@@ -361,7 +362,9 @@ async function openSitePr(dir) {
     const generated = readFileSync(join(dir, 'slax-home', path), 'utf8')
     mkdirSync(dirname(target), { recursive: true })
     // A same-day entry with the same version label may already exist on the branch or on main; extend it instead of replacing it.
-    writeFileSync(target, existsSync(target) ? mergeEntry(readFileSync(target, 'utf8'), generated) : generated)
+    const onMain = append && !existsSync(target) ? (() => { try { return g('show', `origin/main:${path}`) + '\n' } catch { return null } })() : null
+    const existing = existsSync(target) ? readFileSync(target, 'utf8') : onMain
+    writeFileSync(target, existing ? mergeEntry(existing, generated) : generated)
   }
   g('add', '--', ...result.files)
   if (g('status', '--porcelain')) {
