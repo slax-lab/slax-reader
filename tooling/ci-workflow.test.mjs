@@ -321,6 +321,7 @@ test('main prepares the App Store version without submitting it for review', () 
   const job = workflow('release-notes').jobs['app-store']
   assert.doesNotMatch(job.if, /vars\./)
   assert.match(job.if, /github\.event_name == 'push' \|\| inputs\.app_store/)
+  assert.match(job.if, /github\.ref == 'refs\/heads\/main'/)
   assert.equal(workflow('release-notes').on.workflow_dispatch.inputs.app_store.default, false)
   const run = job.steps.map(step => step.run ?? '').join('\n')
   assert.match(run, /release-notes\.mjs app-release --before/)

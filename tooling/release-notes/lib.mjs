@@ -14,7 +14,7 @@ const BANNED = [
   [/；|;/, 'semicolon joins two sentences'],
   [/收件箱|插件|安卓|IOS|收藏夹|通行证|通行密钥|passkey/, 'non-canonical term'],
 ]
-const PLATFORM_WORD = /(^|[^A-Za-z])(App|Web|iOS|Android|浏览器扩展|Browser Extension|网页端|移动端)([^A-Za-z]|$)/
+const PLATFORM_WORD = /(^|[^A-Za-z])(App|Web|iOS|Android|浏览器扩展|[Bb]rowser [Ee]xtension|网页端|移动端)([^A-Za-z]|$)/
 const has = (text, key) => new RegExp(`\\b(${key})\\b`).test(text)
 // Explicit statements that a capability exists on one platform, as opposed to a platform detail inside a shared change.
 const onePlatformPhrase = (p) => new RegExp(`\\b${p}[- ]only\\b|\\bonly (on|for|in) ${p}\\b|\\b${p} share extension\\b`, 'i')
@@ -234,8 +234,8 @@ export function overLimit(selection, translation, platform) {
 }
 
 // A site section with nothing but the generic fix line is not worth a changelog entry; a named fix is.
-export const GENERIC_FIX = '修复了一些已知问题。'
-export const worthPublishing = (list) => (list ?? []).some((it) => it.type !== 'fix' || it['zh-Hans'] !== GENERIC_FIX)
+// Wording of the generic line varies (修复了一些 / 修复若干 已知问题), so it is recognized by its subject.
+export const worthPublishing = (list) => (list ?? []).some((it) => it.type !== 'fix' || !/已知问题/.test(it['zh-Hans'] ?? ''))
 
 export function siteFiles(selection, translation, { date, appVersion, extensionVersion, head }) {
   const sections = Object.fromEntries(Object.entries(selection.site?.sections ?? {}).filter(([, list]) => worthPublishing(list)))

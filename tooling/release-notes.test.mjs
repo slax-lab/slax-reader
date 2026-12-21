@@ -58,6 +58,7 @@ test('a compliant item passes and rule violations are reported', () => {
   for (const [zh, pattern] of cases) assert.match(errorsFor(item(zh)).join('\n'), pattern, zh)
   assert.match(errorsFor(item('新增夜间模式。', { sources: [9] })).join('\n'), /source #9/)
   assert.match(errorsFor(item('新增夜间模式。', { en: 'Added night mode on Web.' })).join('\n'), /must not name a platform/)
+  assert.match(errorsFor(item('新增夜间模式。', { en: 'Added night mode to the browser extension.' })).join('\n'), /must not name a platform/)
   assert.match(errorsFor(item('新增夜间模式。', { en: ' ' })).join('\n'), /needs both zh-Hans and en/)
 })
 
@@ -185,6 +186,11 @@ test('an App platform file with only a fix item is not published', () => {
   const selection = { site: { sections: { App: [item('新增分享暂存功能。', { platforms: ['iOS'] }), { ...item('修复了一些已知问题。', { platforms: ['Android'] }), type: 'fix' }] } } }
   const files = siteFiles(selection, translationFor(selection), { date: '2026-12-17', appVersion: '1.0.39', extensionVersion: '1.17.9' })
   assert.deepEqual([...new Set(files.map((f) => f.path.split('/').pop()))], ['2026-12-17-app-v1.0.39-ios.md'])
+})
+
+test('a generic fix line is recognized in other wordings', () => {
+  const selection = { site: { sections: { Web: [{ ...item('修复若干已知问题。'), type: 'fix' }] } } }
+  assert.deepEqual(siteFiles(selection, translationFor(selection), { date: '2026-12-17', appVersion: '1.0.39', extensionVersion: '1.17.9' }), [])
 })
 
 test('a section with a named fix is published', () => {

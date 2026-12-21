@@ -55,14 +55,14 @@ jobs:
           if-no-files-found: error
           retention-days: 30
       - name: Open or update the slax-home pull request
-        if: env.HAS_SLAX_HOME_TOKEN == 'true' && (github.event_name == 'push' || inputs.publish)
+        if: env.HAS_SLAX_HOME_TOKEN == 'true' && github.ref == 'refs/heads/main' && (github.event_name == 'push' || inputs.publish)
         run: node tooling/release-notes.mjs open-site-pr --dir "$RUNNER_TEMP/release-notes"
         env:
           SLAX_HOME_TOKEN: ${{ secrets.SLAX_HOME_TOKEN }}
           SLAX_HOME_REVIEWERS: ${{ vars.SLAX_HOME_REVIEWERS }}
 
   app-store:
-    if: github.repository == 'slax-lab/slax-reader' && (github.event_name == 'push' || inputs.app_store)
+    if: github.repository == 'slax-lab/slax-reader' && github.ref == 'refs/heads/main' && (github.event_name == 'push' || inputs.app_store)
     runs-on: ubuntu-latest
     timeout-minutes: 30
     permissions:

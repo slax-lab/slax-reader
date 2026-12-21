@@ -29,7 +29,7 @@ Ranges are computed by `tooling/release-notes.mjs`, not by the model:
 4. **Translate** (`prompts/translate.md`) into zh-Hant, ja, ko, de, fr, es, pt-BR, id, and vi.
 5. **Shorten** (`prompts/shorten.md`) any Google Play locale over 500 characters.
 
-Selection, copy editing, and translation are validated by `tooling/release-notes/lib.mjs`; a failure is returned to the model with the errors, at most four attempts, and the run fails without publishing when errors remain. Shortening has three attempts; after each one the en and zh-Hans text must pass every wording check, the translations the translation checks, and the Google Play text the length limit. Review replies are advisory: unclear items go back to copy editing. Prompts contain only general rules and fictional examples; never add a real item or an expected answer to a prompt.
+Selection, copy editing, and translation are validated by `tooling/release-notes/lib.mjs`; a failure is returned to the model with the errors, at most four failed attempts per stage, and the run fails without publishing when errors remain. Clarity review rounds are counted separately from these failures. Shortening has three attempts; after each one the en and zh-Hans text must pass every wording check, the translations the translation checks, and the Google Play text the length limit. Review replies are advisory: unclear items go back to copy editing. Prompts contain only general rules and fictional examples; never add a real item or an expected answer to a prompt.
 
 ## Wording rules
 
