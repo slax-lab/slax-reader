@@ -102,3 +102,27 @@ Apply the nullable migration, deploy Reader and its sync projection first,
 then deploy the collector. Preview reviewed Collection copy and historical
 titles separately before authorizing writes. Stop collector attempts first
 for rollback and retain the original fields and public URLs.
+
+## Follow-up checks on the subscription fallback
+
+The initial full Web run found a stale Inbox link expectation. Tracing this
+route also revealed that the REST fallback dropped Collection copy and
+returned the storage form of headline translations. Corrected both mappings
+and the public article URL. Preserved the original list ID, membership
+checks and entry attribution. Rechecked bugs, authorization and compliance
+before pushing. This implements the same accepted behavior with local
+synchronization disabled.
+
+- Web `pnpm test` passed 3,763 tests with three skipped after the correction.
+  The Inbox integration case now checks an English name from a Chinese source
+  and the English Collection link. Web type checking passed again.
+- In a rolled-back local PostgreSQL transaction an active subscriber received
+  the Chinese Collection name and description and 14 articles with effective
+  headline values. Deactivating the subscription returned no articles.
+- API type checking and the 11 targeted suites including Collection policy
+  passed 171 tests. The broader local run passed 4,793 tests, skipped 174
+  and failed 90 across seven setup, tool environment and command suites.
+  Filesystem permission errors affected temporary fixtures and the local
+  configuration differed from CI. The initial GitHub API job passed its full
+  generation, lint, type check and test steps. Check the current PR head
+  separately for the final CI result.

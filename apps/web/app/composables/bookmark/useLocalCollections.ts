@@ -30,6 +30,8 @@ export interface LocalCollectionItem {
 // - first_mark（= first_comment）：仅作者的首条评论(type 2/5)，可能为空（例如只有划线没评论）
 // 故 UI 需分别判空，不能用 count > 0 推断 first_mark 存在，反之亦然。
 export interface CollectionBookmarkItem extends BookmarkItem {
+  bookmark_user_uuid?: string
+  title_translations?: import('@slax-reader/contracts/collections').PublicTranslations
   mark_count: number
   first_mark: { content: string; comment: string; source: string } | null
   // 入栏时间：用 starred_at

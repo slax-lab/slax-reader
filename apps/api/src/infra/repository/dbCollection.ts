@@ -311,6 +311,7 @@ LIMIT ${pageSize} OFFSET ${offset}`
       type: item.type,
       owner_id: item.owner_id,
       display_name: item.display_name,
+      translations: item.translations,
       description: item.description,
       status: item.status,
       updated_at: item.updated_at,

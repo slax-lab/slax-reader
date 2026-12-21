@@ -33,6 +33,7 @@ beforeAll(async () => {
     INSERT INTO sr_user_bookmark(id, uuid, user_id, bookmark_id, starred_at) VALUES
       (111,'u11',10,11,'2026-12-08'),(112,'u12',10,12,'2026-11-02'),(121,'u21',20,21,'2026-12-01'),(131,'u31',30,31,'2026-11-16');
     -- The reader opened collection 3 most recently, so its subscription row is the newest updated.
+    UPDATE sr_user_collection SET translations = '{"display_name":{"source":"Notes","values":{"zh":"笔记"}}}' WHERE collection_code = 'b';
     INSERT INTO sr_user_collection_subscriber(user_id, collection_id, created_at, updated_at) VALUES
       (99,1,'2026-10-01','2026-10-01'),(99,2,'2026-10-02','2026-10-02'),(99,3,'2026-10-03','2026-12-08'),(99,4,'2026-10-04','2026-10-04');
   `)
@@ -48,6 +49,7 @@ afterAll(async () => {
 describe('collection order by original publication time', () => {
   test('subscribed collections follow their newest article publication time, empty ones last', async () => {
     const list = await collections.getUserCollectionSubscribeList(99, 1, 10)
+    expect(list[0]?.translations).toEqual({ display_name: { source: 'Notes', values: { zh: '笔记' } } })
     expect(list.map(item => item.collection_code)).toEqual(['b', 'c', 'a', 'empty'])
   })
 

@@ -60,7 +60,7 @@ import type { UserSubscribeCollectionItem } from '@slax-reader/contracts/interfa
 import { RESTMethodPath } from '@slax-reader/contracts/const'
 import Toast, { ToastType } from '~/components/Toast'
 
-const { t } = useI18n()
+const { t, locale } = useI18n()
 
 const props = defineProps({
   selectCollectId: {
@@ -112,7 +112,7 @@ const loadUserCollects = async () => {
       type: ToastType.Error
     })
   } else {
-    collects.value = res
+    collects.value = res.map(item => ({ ...item, display_name: item.translations?.display_name?.[locale.value] || item.display_name }))
 
     if (props.selectCollectId) {
       updateSelectCollect(props.selectCollectId)
@@ -173,7 +173,7 @@ const selectCollect = (collect: UserSubscribeCollectionItem) => {
 
 const getSubscribeUrl = (collect: UserSubscribeCollectionItem) => {
   const baseUrl = $config.SHARE_BASE_URL
-  return `${baseUrl}/c/${collect.code}`
+  return `${baseUrl}/${locale.value}/c/${collect.code}`
 }
 
 const unselectCollect = () => {

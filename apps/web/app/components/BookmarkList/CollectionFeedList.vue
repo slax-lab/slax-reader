@@ -6,7 +6,7 @@
           <NuxtLink
             :key="String(item.id)"
             class="cfeed-card"
-            :to="eventEntryUrl(`/${locale}/b/${item.id}`, 'inbox_collection')"
+            :to="eventEntryUrl(`/${locale}/b/${item.bookmark_user_uuid || item.id}`, 'inbox_collection')"
             data-analytics-element="bookmark_list_row"
             target="_blank"
             rel="noopener"
@@ -39,7 +39,7 @@
           v-for="(item, i) in feedItems.slice(0, 20)"
           :key="String(item.id)"
           class="cfeed-card"
-          :to="eventEntryUrl(`/${locale}/b/${item.id}`, 'inbox_collection')"
+          :to="eventEntryUrl(`/${locale}/b/${item.bookmark_user_uuid || item.id}`, 'inbox_collection')"
           data-analytics-element="bookmark_list_row"
           target="_blank"
           rel="noopener"
@@ -84,7 +84,7 @@ const defaultAvatar = new URL('@images/user-default-avatar.png', import.meta.url
 const feedItems = computed(() => {
   return props.bookmarks.map(bookmark => ({
     ...bookmark,
-    displayTitle: truncateTitle(bookmarkDisplayTitle(bookmark), 48) || bookmark.target_url,
+    displayTitle: truncateTitle(bookmark.title_translations?.[locale.value] || bookmarkDisplayTitle(bookmark), 48) || bookmark.target_url,
     // 所划线引用的内容
     previewText: markText(bookmark.first_mark?.content),
     // 展示时间用原文发布时间，缺失时退回入栏时间

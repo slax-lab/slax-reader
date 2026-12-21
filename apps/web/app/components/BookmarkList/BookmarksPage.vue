@@ -438,6 +438,7 @@ const loadRestCollections = async () => {
         subscription_end_time: string
         subscribed_at: string
         last_read_at: string
+        translations?: import('@slax-reader/contracts/collections').CollectionTranslations
         display_name: string
         description: string
         status: number
@@ -451,9 +452,9 @@ const loadRestCollections = async () => {
     restSubscribedCollections.value = rows.map(item => ({
       id: String(item.id),
       code: item.code,
-      name: item.display_name,
+      name: item.translations?.display_name?.[locale.value] || item.display_name,
       avatar: item.avatar,
-      description: item.description,
+      description: item.translations?.description?.[locale.value] || item.description,
       owner_id: '',
       type: Number(item.type),
       status: Number(item.status),

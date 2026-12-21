@@ -256,7 +256,11 @@ export class CollectionService {
     if (!hasActiveCollectionSubscription(subscribedUser, collection) || collection?.owner_id !== subscribedUser.owner_id) return []
     const offset = (page - 1) * pageSize
     const bookmarks = await this.listReadableBookmarks(ctx.getUserId(), subscribedUser.owner_id, offset, pageSize)
-    return bookmarks.map(({ id, ...bookmark }) => ({ ...bookmark, id: ctx.hashIds.encodeId(id) }))
+    return bookmarks.map(({ id, title_translations, ...bookmark }) => ({
+      ...bookmark,
+      ...headlineCopy({ ...bookmark, title_translations }),
+      id: ctx.hashIds.encodeId(id)
+    }))
   }
 
   public async userHasCollection(ctx: ContextManager) {
