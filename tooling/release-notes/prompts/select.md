@@ -73,7 +73,7 @@ Write only the outputs whose input exists.
 
 {
   "site": {
-    "sections": { "<platform key>": [ { "type": "feature|experience|fix", "zh-Hans": "...", "en": "...", "sources": [<PR numbers>] } ] },
+    "sections": { "<platform key>": [ { "type": "feature|experience|fix", "platforms": ["iOS", "Android"] (App section only), "zh-Hans": "...", "en": "...", "sources": [<PR numbers>] } ] },
     "excluded": [ { "pr": <number>, "reason": "<short English reason>" } ]
   },
   "app": {

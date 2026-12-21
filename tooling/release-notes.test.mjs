@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { generateKeyPairSync, verify } from 'node:crypto'
 import test from 'node:test'
 import {
-  LOCALES, appText, applyWording, mergeEntry, mobileFileCounts, overLimit, parseEntry, prNumberFromSubject, publishedBaselines,
+  LOCALES, appText, applyWording, mergeEntry, mobileFileCounts, productsOf, overLimit, parseEntry, prNumberFromSubject, publishedBaselines,
   siteFiles, uiLabels, validateSelection, validateTranslation, withAppleReleaseNotes,
 } from './release-notes/lib.mjs'
 import { appStoreConnectToken, selectBuild } from './release-notes/app-store-connect.mjs'
@@ -17,6 +17,11 @@ test('pull request numbers come from task merges only', () => {
   assert.equal(prNumberFromSubject('fix(web): keep titles visible (#827)'), 827)
   assert.equal(prNumberFromSubject('Merge pull request #866 from slax-lab/beta'), null)
   assert.equal(prNumberFromSubject('Merge pull request #865 from slax-lab/dev'), null)
+})
+
+test('pull requests are placed on products by their files', () => {
+  assert.deepEqual(productsOf(['apps/web/a.vue', 'apps/api/b.ts', 'apps/web/c.vue', 'packages/x.ts']), ['Web', 'API'])
+  assert.deepEqual(productsOf(['apps/mobile/a.ts', 'apps/extension/b.ts', 'apps/cli/c.ts']), ['App', 'Extensions', 'CLI'])
 })
 
 test('mobile file counts separate native and shared code', () => {

@@ -3,9 +3,9 @@
 ## 1. Generator
 
 - [x] 1.1 Add `tooling/release-notes/` prompts and fixed App lines, and `tooling/release-notes.mjs` with `site`, `app`, `open-site-pr`, and `apple-metadata` commands; verify with `node tooling/release-notes.mjs --help`.
-- [x] 1.2 Implement range collection from slax-home entries, tags, Mobile version commits, and the live App Store build; verify with unit tests for baseline mapping and pull request assignment.
+- [x] 1.2 Implement range collection from slax-home entries, tags, Mobile version commits, and the live App Store build; verify with unit tests for baselines, pull-request detection, product and Mobile file classification, and with local runs on real history.
 - [x] 1.3 Implement staged generation with validators and bounded retries; verify with unit tests that each rule rejects a violating item and accepts a compliant one.
-- [x] 1.4 Implement rendering of slax-home files, iOS and Android texts, the run summary, and App Store config updates; verify with unit tests for file names, frontmatter, closers, and the 500-character limit.
+- [x] 1.4 Implement rendering of slax-home files, iOS and Android texts, the run summary, and App Store config updates; verify with unit tests for file names, frontmatter, closers, the 500-character limit, and App Store config updates, and the run summary with local runs.
 - [x] 1.5 Add the tests to `pnpm test:ci` and run it.
 
 ## 2. Workflows

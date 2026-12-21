@@ -128,7 +128,8 @@ async function slaxHomeEntries() {
   const refs = [...(open.length ? [SITE_BRANCH] : []), 'main']
   const entries = new Map()
   for (const ref of refs) {
-    const listing = (await github(`repos/${SLAX_HOME}/contents/src/content/reader-changelog/en?ref=${encodeURIComponent(ref)}`, { token })) ?? []
+    const listing = await github(`repos/${SLAX_HOME}/contents/src/content/reader-changelog/en?ref=${encodeURIComponent(ref)}`, { token })
+    if (!Array.isArray(listing) || !listing.length) throw new Error(`slax-home ${ref} has no readable reader-changelog/en listing`)
     // Read newest first until every platform group has its latest entry, however old it is.
     const found = new Set()
     for (const file of listing.filter((f) => f.name.endsWith('.md')).sort((a, b) => b.name.localeCompare(a.name))) {
@@ -159,11 +160,13 @@ async function siteInput(head, date) {
   // Generated entries record the commit they cover; older hand-written entries are mapped through their version label.
   const sourceOf = (entry) => (entry?.source && /^[0-9a-f]{40}$/.test(entry.source) && isAncestor(entry.source, head) ? entry.source : null)
   const extBase = published.Extensions && (sourceOf(published.Extensions) || extensionCommit(head, published.Extensions.version))
+  if (published.Extensions && !extBase) throw new Error(`cannot map the Extensions entry ${published.Extensions.name} to a commit; add an ext-v${published.Extensions.version} tag or a source field`)
   if (extBase && compareVersions(extensionVersion, published.Extensions.version) > 0) {
     ranges.Extensions = { from: extBase, label: `Browser Extension ${published.Extensions.version} to ${extensionVersion}` }
     sections.Extensions = prCommits(`${extBase}..${head}`).filter((c) => touches(c, 'apps/extension/'))
   }
   const appBase = published.App && (sourceOf(published.App) || appVersionCommit(head, published.App.version))
+  if (published.App && !appBase) throw new Error(`cannot map the App entry ${published.App.name} to a commit; add a source field to it`)
   if (appBase && compareVersions(appVersion, published.App.version) > 0) {
     ranges.App = { from: appBase, label: `App ${published.App.version} to ${appVersion}` }
     sections.App = prCommits(`${appBase}..${head}`).filter((c) => touches(c, 'apps/mobile/'))
@@ -219,13 +222,13 @@ async function callModel(step, text) {
   return entry
 }
 
-async function withRetries(step, first, validate, retry) {
+async function withRetries(step, first, validate, retry, max = MAX_ATTEMPTS) {
   let entry = await callModel(`${step}#1`, first)
   for (let attempt = 2; ; attempt++) {
     const errors = entry.json ? await validate(entry.json) : [`reply is not valid JSON: ${entry.parseError}`]
     entry.errors = errors
     if (!errors.length) return entry.json
-    if (attempt > MAX_ATTEMPTS) throw new Error(`${step} still fails after ${MAX_ATTEMPTS} attempts:\n${errors.join('\n')}`)
+    if (attempt > max) throw new Error(`${step} still fails after ${max} attempts:\n${errors.join('\n')}`)
     entry = await callModel(`${step}#${attempt}`, retry(entry, errors))
   }
 }
@@ -255,7 +258,8 @@ async function generate(input) {
       review.errors = problems
       if (problems.length && ++reviewRounds > 2) { warnings.push(...problems); return [] }
       return problems
-    }, (prev, errors) => `${copyedit}\n\nYour previous reply failed these checks; return the complete corrected JSON:\n${errors.join('\n')}\n\nPrevious reply:\n${jsonOf(prev)}`)
+    // The two advisory review rounds get their own attempts, so they never use up the budget for rule violations.
+    }, (prev, errors) => `${copyedit}\n\nYour previous reply failed these checks; return the complete corrected JSON:\n${errors.join('\n')}\n\nPrevious reply:\n${jsonOf(prev)}`, MAX_ATTEMPTS + 2)
     edited = applyWording(selection, edits)
   }
 
