@@ -1,8 +1,10 @@
 import { snapshotTranslationTargets } from '@slax-reader/contracts/bookmark-translation'
 
 const proseContainer = 'article,aside,blockquote,dd,div,dt,figcaption,li,main,section'
-const blockBoundary = `${proseContainer},h1,h2,h3,h4,h5,h6,details,dl,figure,footer,form,header,hr,nav,ol,p,pre,summary,table,ul`
-const nonProse = 'pre,table,svg,math,script,noscript,style,template,form,iframe,audio,video,[hidden],[aria-hidden="true"]'
+// The original reader may replace a video with an unsupported-video element.
+const videoBoundary = 'video,unsupported-video'
+const blockBoundary = `${proseContainer},h1,h2,h3,h4,h5,h6,details,dl,figure,footer,form,header,hr,nav,ol,p,pre,summary,table,ul,${videoBoundary}`
+const nonProse = `pre,table,svg,math,script,noscript,style,template,form,iframe,audio,${videoBoundary},[hidden],[aria-hidden="true"]`
 const runBoundary = `${blockBoundary},${nonProse}`
 
 export function snapshotTranslationLeafBlocks(root: HTMLElement) {

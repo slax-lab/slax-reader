@@ -183,6 +183,38 @@ it.each([
   }
 })
 
+it.each([
+  ['div', '<div id="first">Before video content<video></video> ends here.<p>First child.</p></div><div id="second">Before video content ends here.<video></video>More here.<p>Second child.</p></div>'],
+  ['li', '<ul><li id="first">Before video content<video></video> ends here.</li><li id="second">Before video content ends here.<video></video>More here.</li></ul>']
+])('uses matching video boundaries to keep annotations on the right %s', async (_, html) => {
+  const originalProse = document.createElement('div')
+  originalProse.innerHTML = html.replaceAll('<video></video>', '<unsupported-video></unsupported-video>')
+    .replace('Before video content', '<slax-mark data-uuid="video-note" class="slax-mk-comment">Before video content</slax-mark>')
+  const article = mount(BookmarkTranslationBody, {
+    props: { html, originalProse, highlightLabel: 'Open highlight discussion', visible: true, targetUrl: 'https://example.test/article', language: 'zh-Hans', units: new Map() }
+  })
+  try {
+    await nextTick()
+    const first = article.get('[id$="-first"]')
+    const second = article.get('[id$="-second"]')
+    const mark = first.get('[data-translation-mark="video-note"]')
+    expect(mark.text()).toBe('Before video content')
+    expect(second.find('[data-translation-mark]').exists()).toBe(false)
+    await mark.trigger('click')
+    expect(article.emitted('openMark')).toEqual([['video-note']])
+    const scroll = vi.spyOn(mark.element, 'scrollIntoView')
+    expect(article.vm.revealMark('video-note')).toBe(true)
+    expect(scroll).toHaveBeenCalledOnce()
+    const range = document.createRange()
+    range.selectNodeContents(second.get('.translation-source').element)
+    const mapped = article.vm.resolveSourceRange(range)
+    expect(mapped?.startContainer).toBe(originalProse.querySelector('#second')!.firstChild)
+    expect(mapped?.toString()).toBe('Before video content ends here.')
+  } finally {
+    article.unmount()
+  }
+})
+
 it('uses reader sizing for small images when displaying and reopening the bilingual body', async () => {
   const article = mount(BookmarkTranslationBody, {
     props: {

@@ -139,10 +139,18 @@ export class BookmarkTranslationOrchestrator {
     try {
       await sendCached()
       if (!missing.length) return { status: 'complete' }
-      generation = await this.generate(missing, language, owner.runId, signal)
-      const generated = generation.results
-      const failed_ids = missing.filter(unit => !generated.has(unit.id)).map(unit => unit.id)
-      if (!generated.size) {
+      const representatives = new Map<string, Unit>()
+      for (const unit of missing) {
+        if (!representatives.has(unit.fingerprint)) representatives.set(unit.fingerprint, unit)
+      }
+      generation = await this.generate([...representatives.values()], language, owner.runId, signal)
+      const writes = new Map<string, string>()
+      for (const [fingerprint, { id }] of representatives) {
+        const text = generation.results.get(id)
+        if (text) writes.set(fingerprint, text)
+      }
+      const failed_ids = missing.filter(unit => !writes.has(unit.fingerprint)).map(unit => unit.id)
+      if (!writes.size) {
         outcome = failed_ids.length < request.units.length ? 'partial' : 'failed'
         return { status: outcome, failed_ids }
       }
@@ -159,12 +167,6 @@ export class BookmarkTranslationOrchestrator {
         return { status: outcome }
       }
 
-      const writes = new Map(
-        missing.flatMap(unit => {
-          const text = generated.get(unit.id)
-          return text ? [[unit.fingerprint, text] as const] : []
-        })
-      )
       let canonical = writes
       try {
         const saved = await this.translations.mergeParagraphs(key, DEEPSEEK_ARTICLE_MODEL, writes)
@@ -194,7 +196,7 @@ export class BookmarkTranslationOrchestrator {
         )
       }
       const units: BookmarkTranslationUnit[] = missing.flatMap(({ id, source, occurrence, fingerprint }) => {
-        const text = generated.has(id) ? canonical.get(fingerprint) : undefined
+        const text = writes.has(fingerprint) ? canonical.get(fingerprint) : undefined
         return text ? [{ id, source, occurrence, text, origin: 'generated' }] : []
       })
       await publish({ type: 'batch', units, language })

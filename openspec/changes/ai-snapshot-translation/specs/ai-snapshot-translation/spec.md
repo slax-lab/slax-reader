@@ -59,6 +59,12 @@ The browser SHALL keep source annotations independent of translated display node
 - **THEN** each eligible direct text run SHALL be translated independently of its nested blocks
 - **AND** safely mapped source text SHALL retain its existing highlights, comment jumps, and annotation actions in bilingual mode
 
+#### Scenario: A video separates source text
+
+- **WHEN** the original reader replaces a video with a placeholder
+- **THEN** the original and bilingual readers SHALL split the surrounding text at the same video boundary
+- **AND** highlights and comment jumps SHALL stay on their source text
+
 #### Scenario: An inline code annotation is present when a translation arrives
 
 - **WHEN** a source annotation covers inline code preserved by the translation
@@ -135,6 +141,13 @@ The service SHALL persist validated results by owned bookmark, version, language
 - **WHEN** the reader revisits paragraphs in the same snapshot and selected language
 - **THEN** the reader SHALL reuse in-page translations or request cached results for the visible units
 - **AND** only missing eligible units SHALL require generation
+
+#### Scenario: A visible batch repeats a missing paragraph fingerprint
+
+- **WHEN** multiple requested units share a fingerprint and have no cached result
+- **THEN** the service SHALL send one representative per fingerprint to the model in each attempt
+- **AND** it SHALL return the validated result under every matching unit ID and occurrence
+- **AND** if generation fails for that fingerprint, every matching unit SHALL retain the existing retry behavior
 
 #### Scenario: Two devices translate the same snapshot concurrently
 

@@ -74,6 +74,49 @@ describe('viewport bookmark translation', () => {
     expect(f.model.chat).toHaveBeenCalledTimes(1)
   })
 
+  it('generates each missing fingerprint once and returns the result for every source occurrence', async () => {
+    const f = fixture()
+    const duplicate = { ...plain, id: 'p3', occurrence: 1 }
+    const withContext = { ...plain, id: 'p4', occurrence: 2, before: 'Different context.' }
+    const request = { ...input, units: [plain, duplicate, withContext] }
+    f.model.chat.mockResolvedValueOnce({
+      finishReason: 'STOP',
+      text: JSON.stringify({ units: [{ id: 'p2', text: '相同的译文。' }, { id: 'p4', text: '不同上下文的译文。' }] })
+    })
+    const events = await f.run(request)
+    expect(f.model.chat).toHaveBeenCalledOnce()
+    const prompt = JSON.parse(f.model.chat.mock.calls[0]![0][0]!.parts[0]!.text)
+    expect(prompt.units.map((unit: { id: string }) => unit.id)).toEqual(['p2', 'p4'])
+    expect(events[1]).toEqual({
+      type: 'batch', language: 'zh-Hans', units: [
+        { id: 'p2', source: plain.source, occurrence: 0, text: '相同的译文。', origin: 'generated' },
+        { id: 'p3', source: plain.source, occurrence: 1, text: '相同的译文。', origin: 'generated' },
+        { id: 'p4', source: plain.source, occurrence: 2, text: '不同上下文的译文。', origin: 'generated' }
+      ]
+    })
+    expect(events.at(-1)).toEqual({ type: 'done', status: 'complete' })
+    expect(f.repo.mergeParagraphs.mock.calls[0]![2].size).toBe(2)
+    expect((await f.run(request))[1]).toMatchObject({ type: 'batch', units: [
+      { id: 'p2', origin: 'cache' }, { id: 'p3', origin: 'cache' }, { id: 'p4', origin: 'cache' }
+    ] })
+    expect(f.model.chat).toHaveBeenCalledOnce()
+  })
+
+  it('retries a failed fingerprint once per attempt and reports every affected ID', async () => {
+    const f = fixture()
+    const duplicate = { ...plain, id: 'p3', occurrence: 1 }
+    f.model.chat.mockResolvedValueOnce({ finishReason: 'STOP', text: JSON.stringify({ units: [{ id: 'p1', text: richText }] }) })
+      .mockResolvedValue({ finishReason: 'STOP', text: '{"units":[]}' })
+
+    expect((await f.run({ ...input, units: [rich, plain, duplicate] })).at(-1)).toEqual({
+      type: 'done', status: 'partial', failed_ids: ['p2', 'p3']
+    })
+    expect(f.model.chat.mock.calls.map(([parts]) => JSON.parse(parts[0]!.parts[0]!.text).units.map((unit: { id: string }) => unit.id))).toEqual([
+      ['p1', 'p2'], ['p2'], ['p2']
+    ])
+    expect([...f.repo.mergeParagraphs.mock.calls[0]![2].values()]).toEqual([richText])
+  })
+
   it('retries only the invalid paragraph and checkpoints successful units', async () => {
     const f = fixture()
     const invalid = { finishReason: 'STOP', text: JSON.stringify({ units: [{ id: 'p1', text: richText }] }) } as const
