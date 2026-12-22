@@ -77,3 +77,5 @@ The requester approved aligning with the latest Web reader changes and fixing th
 The requester approved treating structured video fallback as outside the surrounding prose and retaining a split inline wrapper's anchor at its first fragment. They requested regression coverage for comments and same-page links, a Web regression run, and a narrow and desktop acceptance preview before updating PR #838.
 
 The requester approved excluding video fallback from code, table and image annotation matching. They requested three regression cases, narrow and desktop verification of comment visibility and jumps in bilingual mode, and a follow-up review.
+
+The requester delegated the decision to address the follow-up review findings. This revision covers encoded same-page fragments and safely mapping text selected across a video inside one code block or table cell. The requester also asked for independent GPT-6.3 Astra and Claude Opus 5.5 reviews, with confirmed issues repaired. Those reviews covered additional anchor forms, native fallback images during annotation creation, linked media with visible nested content, and headings in the article outline.

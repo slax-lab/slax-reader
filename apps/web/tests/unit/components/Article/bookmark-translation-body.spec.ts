@@ -345,25 +345,101 @@ it.each([['div', 'a href="/media"'], ['li', 'span']])('ignores structured video 
   }
 })
 
-it('keeps same-page link targets on the first opening fragment of a split inline element', async () => {
-  const html = '<p><a href="#chapter">Jump to the section</a></p><div>Read <span id="chapter"><em id="intro">First line</em><video></video>Last line</span> here.</div>'
+it.each([
+  ['#chapter', 'chapter'],
+  ['#章节', '章节'],
+  ['#%E7%AB%A0%E8%8A%82', '章节'],
+  ['#100%%E8%A6%86%E7%9B%96', '100%覆盖', true],
+  ['#chapter%3A1', 'chapter:1', true]
+])('keeps the same-page link %s on the first opening fragment of a split inline element', async (href, id, needsSafeId = false) => {
+  const html = `<p><a href="${href}" target="_blank">Jump to the section</a> <a href="#%ZZ">Unresolved link</a></p><div>Read <span id="${id}"><em id="intro">First line</em><video></video>Last line</span> here.</div>`
   const article = mount(BookmarkTranslationBody, {
     attachTo: document.body,
     props: { html, visible: true, targetUrl: 'https://example.test/article', language: 'zh-Hans', units: new Map() }
   })
   try {
     await nextTick()
-    const link = article.get<HTMLAnchorElement>('a')
+    const [link, unresolved] = article.findAll<HTMLAnchorElement>('a')
+    expect(unresolved?.attributes('href')).toBe('#%ZZ')
+    const first = article.get('.translation-source span.translation-fragment-anchor')
+    const fragment = first.attributes('id')!
+    expect(CSS.escape(fragment)).toBe(fragment)
+    if (!needsSafeId) expect(fragment.endsWith(`-${id}`)).toBe(true)
+    expect(link!.attributes('href')).toBe(`#${needsSafeId ? fragment : fragment.slice(0, -id.length) + href.slice(1)}`)
+    expect(link!.element.target).toBe('')
     const click = new MouseEvent('click', { bubbles: true, cancelable: true })
-    expect(link.element.dispatchEvent(click)).toBe(true)
-    const fragment = link.element.hash.slice(1)
+    expect(link!.element.dispatchEvent(click)).toBe(true)
     const target = document.getElementById(fragment)
     expect(article.findAll(`[id="${fragment}"]`)).toHaveLength(1)
-    expect(target).toBe(article.get('.translation-source [id$="-chapter"]').element)
+    expect(target).toBe(first.element)
     expect(target?.textContent).toBe('First line')
     expect(target?.querySelector('[id$="-intro"]')?.textContent).toBe('First line')
   } finally {
     article.unmount()
+  }
+})
+
+it.each([false, true])('keeps a legacy named anchor on the first split fragment, with ID alias: %s', async withId => {
+  const html = `<p><a href="#legacy">Legacy link</a>${withId ? ' <a href="#chapter">ID link</a>' : ''}</p><div>Read <a name="legacy"${withId ? ' id="chapter"' : ''}><em>First line</em><video></video>Last line</a> here.</div>`
+  const article = mount(BookmarkTranslationBody, {
+    props: { html, visible: true, targetUrl: 'https://example.test/article', language: 'zh-Hans', units: new Map() }
+  })
+  try {
+    await nextTick()
+    const [legacy, modern] = article.findAll<HTMLAnchorElement>('a[href]')
+    const target = article.get(`.translation-source a[id$="-${withId ? 'chapter' : 'legacy'}"]`)
+    expect(target.text()).toBe('First line')
+    expect(article.find('a[name]').exists()).toBe(false)
+    expect(legacy!.attributes('href')).toBe(`#${target.attributes('id')}`)
+    if (withId) expect(modern!.attributes('href')).toBe(legacy!.attributes('href'))
+  } finally {
+    article.unmount()
+  }
+})
+
+it('retains the only fragment target in the source when protected code is copied into the translation', async () => {
+  const html = '<p><a href="#api-ref">Jump to API</a></p><p>Use <code><a name="api-ref">API</a></code> now.</p>'
+  const unit = { id: 'p2', source: 'Use ⟦C1⟧ now.', occurrence: 0, text: '使用 ⟦C1⟧。' }
+  const article = mount(BookmarkTranslationBody, {
+    props: { html, visible: true, targetUrl: 'https://example.test/article', language: 'zh-Hans', units: new Map([[unit.id, unit]]) }
+  })
+  try {
+    await nextTick()
+    const sourceAnchor = article.get('.translation-source code a[id$="-api-ref"]')
+    expect(article.get('a[href]').attributes('href')).toBe(`#${sourceAnchor.attributes('id')}`)
+    expect(article.findAll('[id$="-api-ref"]')).toHaveLength(1)
+    expect(article.get('[data-translation-text] code').text()).toBe('API')
+  } finally {
+    article.unmount()
+  }
+})
+
+it('keeps direct prose beside both a video and a visible nested paragraph within a link', async () => {
+  vi.stubGlobal('IntersectionObserver', class { observe() {} disconnect() {} })
+  const bounds = vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue({ top: 30, bottom: 60, height: 30, width: 280 } as DOMRect)
+  const html = '<div><a href="/article">Opening text <video>Hidden fallback.</video> Wrap-up text.<p>Linked detail.</p></a></div>'
+  const originalProse = document.createElement('div')
+  originalProse.innerHTML = html
+    .replace('<video>Hidden fallback.</video>', '<unsupported-video></unsupported-video>')
+    .replace('Opening text', '<slax-mark data-uuid="linked-note" class="slax-mk-comment">Opening text</slax-mark>')
+  const article = mount(BookmarkTranslationBody, {
+    attachTo: document.body,
+    props: { html, originalProse, highlightLabel: 'Open highlight discussion', visible: true, targetUrl: 'https://example.test/article', language: 'zh-Hans', units: new Map() }
+  })
+  try {
+    await nextTick()
+    const targets = article.emitted('visibleTargets')?.at(-1)?.[0] as { unit: BookmarkTranslationSourceUnit }[]
+    expect(targets.map(({ unit }) => unit.source)).toEqual(['Opening text', 'Wrap-up text.', 'Linked detail.'])
+    expect(article.get('a [data-translation-mark="linked-note"]').text()).toBe('Opening text')
+    expect(article.vm.revealMark('linked-note')).toBe(true)
+    const wrapUp = article.findAll('.translation-source').find(node => node.text() === 'Wrap-up text.')!
+    const range = document.createRange()
+    range.selectNodeContents(wrapUp.element)
+    expect(article.vm.resolveSourceRange(range)?.toString().trim()).toBe('Wrap-up text.')
+  } finally {
+    article.unmount()
+    bounds.mockRestore()
+    vi.unstubAllGlobals()
   }
 })
 
@@ -498,7 +574,7 @@ it.each([
 it.each([
   ['code block', '<pre><code>', '</code></pre>'],
   ['table cell', '<table><tr><td>', '</td></tr></table>']
-])('maps an annotation after video fallback inside a visible %s', async (_, start, end) => {
+])('maps annotations after and across a video inside a visible %s', async (_, start, end) => {
   const originalProse = document.createElement('div')
   originalProse.innerHTML = `${start}Before <unsupported-video></unsupported-video> <slax-mark data-uuid="after-video" class="slax-mk-comment">after</slax-mark>${end}`
   const html = `${start}Before <video>Playback unavailable.</video> after${end}`
@@ -513,8 +589,22 @@ it.each([
     expect(article.find('video [data-translation-mark]').exists()).toBe(false)
     const range = document.createRange()
     range.selectNodeContents(mark.element)
-    expect(article.vm.resolveSourceRange(range)?.startContainer).toBe(originalProse.querySelector('slax-mark')!.firstChild)
+    const originalMark = originalProse.querySelector('slax-mark')!
+    expect(article.vm.resolveSourceRange(range)?.startContainer).toBe(originalMark.firstChild)
     expect(article.vm.revealMark('after-video')).toBe(true)
+
+    range.setStart(mark.element.parentElement!.firstChild!, 2)
+    range.setEnd(mark.element.firstChild!, 2)
+    expect(range.toString()).toBe('fore Playback unavailable. af')
+    const mapped = article.vm.resolveSourceRange(range)
+    expect(mapped?.toString()).toBe('fore  af')
+    expect(mapped?.startContainer).toBe(originalMark.parentElement!.firstChild)
+    expect(mapped?.endContainer).toBe(originalMark.firstChild)
+
+    const nativeOriginal = document.createElement('div')
+    nativeOriginal.innerHTML = originalProse.innerHTML.replace('<unsupported-video></unsupported-video>', '<video>Playback unavailable.</video>')
+    await article.setProps({ originalProse: nativeOriginal })
+    expect(article.vm.resolveSourceRange(range)).toBeUndefined()
   } finally {
     article.unmount()
   }

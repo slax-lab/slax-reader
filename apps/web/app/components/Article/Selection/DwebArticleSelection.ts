@@ -1,5 +1,6 @@
 import { listenStartOf, seekTo } from '~/utils/podcastMedia'
 
+import { isSnapshotVideoFallback } from '../snapshotTranslationBlocks'
 import type { MarkModal } from './modal'
 import { caretPointAt, hasMultipleWords, isMacPlatform, sentenceContextOf, sentenceRangeAt, unionRange } from './sentence'
 import { retireSentenceHint, takeSentenceHint } from './sentenceHint'
@@ -565,8 +566,9 @@ export class DwebArticleSelection extends BaseArticleSelection {
 
   describeTranslationSelection(range: Range) {
     const { list, approx } = this.manager.getElementInfo(range)
-    if (!list?.length || !approx) return
-    const source = this.getMarkPathItems(list)
+    const visible = list.filter(item => item.type !== 'image' || !isSnapshotVideoFallback(item.ele))
+    if (!visible.length || !approx) return
+    const source = this.getMarkPathItems(visible)
     if (!source) return
     const existing = this.markItemInfos.value.find(info => this.manager.checkMarkSourceIsSame(info.source, source))
     return {
@@ -574,7 +576,7 @@ export class DwebArticleSelection extends BaseArticleSelection {
       hideComment: existing ? this.hasOwnComment(existing) : false,
       run: (type: 'stroke' | 'stroke_delete' | 'comment') => {
         const info = existing ?? { id: getUUID(), source, approx, comments: [], stroke: [] }
-        this.setSelectedContent(list)
+        this.setSelectedContent(visible)
         if (type === 'stroke') void this.manager.strokeSelection({ info })
         else if (type === 'stroke_delete' && existing) void this.manager.deleteStroke(existing)
         else if (type === 'comment') {

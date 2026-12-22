@@ -52,6 +52,26 @@ describe('article context', () => {
     }
   })
 
+  it('uses the source label for a heading split at a video and excludes its fallback headings', async () => {
+    const root = layout([])
+    const host = document.createElement('div')
+    document.body.append(host, root)
+    const bilingual = root.querySelector('.html-text')!
+    bilingual.classList.add('bookmark-translation-body')
+    bilingual.innerHTML = '<h2><span><span class="translation-source">Before the video </span><span class="translation-output">译文</span></span><video>Hidden fallback</video><span><span class="translation-source">after the video</span><span class="translation-output">译文</span></span></h2><video><h3>Hidden chapter</h3></video><h3>Next chapter</h3>'
+    let context!: ReturnType<typeof useArticleContext>
+    const wrapper = mount(defineComponent({ setup() { context = useArticleContext(); return () => h('div') } }), { attachTo: host })
+    try {
+      await frames()
+      expect(context.headings.value).toEqual([
+        { text: 'Before the video after the video', level: 2 },
+        { text: 'Next chapter', level: 3 }
+      ])
+    } finally {
+      wrapper.unmount()
+    }
+  })
+
   it('re-collects headings when the reader layout is recreated', async () => {
     const host = document.createElement('div')
     document.body.append(host, layout(['Old one', 'Old two']))

@@ -65,6 +65,7 @@ The browser SHALL keep source annotations independent of translated display node
 - **THEN** the original and bilingual readers SHALL split the surrounding text at the same video boundary
 - **AND** if inline formatting wraps the video, text on either side SHALL retain its applicable formatting and remain eligible for translation
 - **AND** block elements inside the video's fallback content SHALL have no effect on the surrounding source text boundaries
+- **AND** a linked video and a visible nested block in the same link SHALL leave the surrounding direct text eligible for translation and source annotations
 - **AND** highlights and comment jumps SHALL stay on their source text
 
 #### Scenario: Video fallback repeats annotated content
@@ -77,6 +78,15 @@ The browser SHALL keep source annotations independent of translated display node
 
 - **WHEN** a reader follows a same-page link to an inline element split by the bilingual reader
 - **THEN** the link SHALL scroll to the first fragment below the reader toolbar, and that fragment SHALL retain the element's sole anchor in the bilingual article
+- **AND** percent-encoded links to that element SHALL resolve to the same fragment
+- **AND** legacy named anchors SHALL resolve on the bilingual surface without opening a new tab
+
+#### Scenario: A source selection crosses an inline video within one annotation block
+
+- **WHEN** a bilingual selection spans visible text on both sides of a video within one code block or table cell
+- **THEN** the reader SHALL use the visible text, excluding video fallback, to map the selection
+- **AND** it SHALL allow annotation when the corresponding original range exactly matches that text
+- **AND** a saved bilingual annotation SHALL exclude any images that are part of native video fallback
 
 #### Scenario: An inline code annotation is present when a translation arrives
 

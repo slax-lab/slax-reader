@@ -77,17 +77,47 @@ watch([body, () => props.html], ([root, html]) => {
   new ClassIsolationProcessor().process({ container })
   new IFrameProcessor().process({ container: prose })
   new DetailsProcessor().process({ container: prose })
-  const ids = new Set<string>()
+  const fragmentIds = new Map<string, string>()
   const idOwners = new WeakSet<Element>()
+  const registerFragment = (value: string) => {
+    const existing = fragmentIds.get(value)
+    if (existing) return existing
+    const prefixed = idPrefix + value
+    // Nuxt uses the decoded hash as a selector when reading the target's scroll margin.
+    const id = CSS.escape(prefixed) === prefixed ? prefixed : `fragment-${idPrefix}${fragmentIds.size}`
+    fragmentIds.set(value, id)
+    return id
+  }
   for (const node of prose.querySelectorAll('[id]')) {
-    ids.add(node.id)
     idOwners.add(node)
-    node.id = idPrefix + node.id
+    node.id = registerFragment(node.id)
+  }
+  for (const anchor of prose.querySelectorAll<HTMLAnchorElement>('a[name]')) {
+    const name = anchor.getAttribute('name')!
+    if (name && !fragmentIds.has(name)) {
+      if (anchor.id) fragmentIds.set(name, anchor.id)
+      else {
+        anchor.id = registerFragment(name)
+        idOwners.add(anchor)
+      }
+    }
+    anchor.removeAttribute('name')
   }
   for (const anchor of prose.querySelectorAll<HTMLAnchorElement>('a[href]')) {
     const href = anchor.getAttribute('href')!
     if (href.startsWith('#')) {
-      if (ids.has(href.slice(1))) anchor.setAttribute('href', `#${idPrefix}${href.slice(1)}`)
+      anchor.target = ''
+      const fragment = href.slice(1)
+      let key = fragment
+      if (!fragmentIds.has(key)) {
+        try {
+          key = decodeURIComponent(fragment.replace(/%(?![\da-f]{2})/gi, '%25'))
+        } catch {
+          continue
+        }
+      }
+      const target = fragmentIds.get(key)
+      if (target) anchor.setAttribute('href', `#${target === idPrefix + key ? idPrefix + fragment : target}`)
       continue
     }
     let url: URL
@@ -119,17 +149,15 @@ watch([body, () => props.html], ([root, html]) => {
     inlineBlocks.push(block)
   }
   inlineBlocks.reverse()
-  // Keep fragment links at the start of a split wrapper, in document order.
-  if (splitIds.size) {
-    const firstIds = new Set<string>()
-    for (const node of prose.querySelectorAll('[id]')) {
-      if (!splitIds.has(node.id)) continue
-      if (firstIds.has(node.id)) node.removeAttribute('id')
-      else {
-        firstIds.add(node.id)
-        node.classList.add('translation-fragment-anchor')
-      }
+  // Keep the first fragment of a split wrapper and place all destinations below the reader toolbar.
+  const firstIds = new Set<string>()
+  for (const node of prose.querySelectorAll('[id]')) {
+    if (splitIds.has(node.id) && firstIds.has(node.id)) {
+      node.removeAttribute('id')
+      continue
     }
+    if (splitIds.has(node.id)) firstIds.add(node.id)
+    node.classList.add('translation-fragment-anchor')
   }
   const nodes = [...leafBlocks, ...inlineBlocks]
   for (const block of translationAnnotationBlocks(prose, inlineBlocks)) sourceText.set(block, snapshotTranslationSourceText(block))
@@ -274,8 +302,10 @@ function resolveSourceRange(range: Range) {
   const prefix = document.createRange()
   prefix.selectNodeContents(row)
   prefix.setEnd(range.startContainer, range.startOffset)
+  const selectedText = snapshotTranslationSourceText(range)
+  if (!selectedText) return
   const start = snapshotTranslationSourceText(prefix).length
-  const end = start + range.toString().length
+  const end = start + selectedText.length
   const walker = snapshotTranslationTextWalker(source.range.commonAncestorContainer)
   const mapped = document.createRange()
   let consumed = 0
@@ -289,7 +319,7 @@ function resolveSourceRange(range: Range) {
     }
     if (began && end <= next) {
       mapped.setEnd(node, end - consumed)
-      return mapped.toString() === range.toString() ? mapped : undefined
+      return mapped.toString() === selectedText ? mapped : undefined
     }
     consumed = next
   }
@@ -354,6 +384,7 @@ function apply() {
         } else {
           const node = token.node.cloneNode(token.kind === 'keep') as Element
           node.removeAttribute('id')
+          if (token.kind === 'keep') node.querySelectorAll('[id]').forEach(child => child.removeAttribute('id'))
           parent.appendChild(node)
           if (token.kind === 'open') parents.push(node)
         }

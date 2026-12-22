@@ -105,3 +105,5 @@
 - [x] Preserve translation and comment mapping around structured video fallback and keep a split inline wrapper's anchor at its first fragment.
 - [x] Run the Web regressions and record comment jumps and same-page links in the local acceptance preview at narrow and desktop widths.
 - [x] Exclude video fallback from code, table and image annotation matching. Run the three regressions and check comment visibility and jumps in bilingual mode at narrow and desktop widths.
+- [x] Verify encoded same-page links and map a selection across a video within one code block or table cell when the original text matches exactly.
+- [x] Repair confirmed findings from both independent reviews, including legacy and selector-sensitive fragments, native fallback images, linked nested content, and outline headings around video.

@@ -145,6 +145,34 @@ afterEach(() => {
 })
 
 describe('DwebArticleSelection', () => {
+  it('excludes native video fallback images from a bilingual annotation and keeps visible images', () => {
+    const config = buildConfig()
+    config.containerDom!.innerHTML = '<div class="html-text"><p>Visible prose</p><img src="/photo.png"><video><img src="/fallback.png"></video></div>'
+    const prose = config.containerDom!.querySelector('.html-text')!
+    const text = prose.querySelector('p')!.firstChild!
+    const [visible, fallback] = prose.querySelectorAll('img')
+    const range = document.createRange()
+    range.selectNodeContents(prose)
+    mockRenderer.getAllTextNodes.mockReturnValue([text])
+    mockManager.getElementInfo.mockReturnValue({
+      list: [
+        { type: 'text', node: text, startOffset: 0, endOffset: 13, text: 'Visible prose' },
+        { type: 'image', src: visible!.src, ele: visible },
+        { type: 'image', src: fallback!.src, ele: fallback }
+      ],
+      approx: { exact: 'Visible prose', prefix: '', suffix: '', position_start: 0, position_end: 13 }
+    })
+    const selection = new DwebArticleSelection(config, buildDeps(), buildModal())
+    const description = selection.describeTranslationSelection(range)
+    expect(description).toBeDefined()
+    description!.run('stroke')
+    expect(mockManager.pushSelectContent.mock.calls.map(([item]) => item.src)).toEqual(['', visible!.src])
+    expect(mockManager.strokeSelection.mock.calls[0]![0].info.source).toEqual([
+      { type: 'text', path: 'p', start: 0, end: 13 },
+      { type: 'image', path: 'img' }
+    ])
+  })
+
   it('writes the comment excerpt from its target even after another source was selected', async () => {
     const post = vi.fn()
     const dependencies = { ...(buildDeps() as SelectionDependencies), httpClient: { get: vi.fn(), put: vi.fn(), delete: vi.fn(), post } }

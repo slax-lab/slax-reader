@@ -2,6 +2,8 @@ import { onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
 
 import { currentHeadingIndex, currentPageReadFraction, getReaderHeaderOffset } from '~/utils/readingProgress'
 
+import { isSnapshotVideoFallback, snapshotTranslationTextWalker } from '~/components/Article/snapshotTranslationBlocks'
+
 const TITLE_SELECTOR = '.bookmark-detail .article-title'
 const BODY_SELECTOR = '.bookmark-detail .html-text'
 const HEADING_SELECTOR = 'h2, h3'
@@ -11,6 +13,15 @@ const READING_LINE_GAP = 24
 const JUMP_GAP = 12
 
 const normalize = (text: string | null | undefined) => (text ?? '').replace(/\s+/g, ' ').trim()
+
+function sourceHeadingText(heading: HTMLElement) {
+  const walker = snapshotTranslationTextWalker(heading)
+  let text = ''
+  for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+    if (!node.parentElement?.closest('.translation-output')) text += (node as Text).data
+  }
+  return normalize(text)
+}
 
 export interface ArticleHeading {
   text: string
@@ -54,7 +65,8 @@ export function useArticleContext(getBody = () => document.querySelector<HTMLEle
   const collect = () => {
     collectFrame = 0
     const next = Array.from(getBody()?.querySelectorAll<HTMLElement>(HEADING_SELECTOR) ?? []).flatMap(element => {
-      const text = normalize((element.querySelector(':scope > .translation-source') ?? element).textContent)
+      if (isSnapshotVideoFallback(element) || element.closest('.translation-output')) return []
+      const text = sourceHeadingText(element)
       return text ? [{ element, text, level: element.tagName === 'H2' ? (2 as const) : (3 as const) }] : []
     })
     const changed = next.length !== elements.length || next.some(({ element, text }, i) => element !== elements[i] || text !== headings.value[i]?.text)

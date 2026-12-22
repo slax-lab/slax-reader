@@ -66,6 +66,10 @@ Treat the video itself as the boundary on both surfaces. Ignore structural desce
 
 Apply the same video boundary to source-only annotation blocks and image matching. Fallback nodes do not count as occurrences of visible code, table content or images. If an annotated block contains a video, use the same visible text for the match and its offsets on both surfaces.
 
+Match same-page anchors by their literal or decoded fragment, including legacy anchor names. Use a selector-safe bilingual ID for destinations whose authored IDs need CSS escaping, and keep the scroll offset for all fragment destinations. For an annotation selection spanning a video within one source block, compare the visible selection against the exact text of the mapped original range before enabling annotation. Exclude native fallback images from newly written bilingual annotations.
+
+Split direct text at a video and at visible nested blocks when they share a link. Derive heading labels from source text only and exclude headings and text in video fallback.
+
 When saving bilingual reading position, find the first visible source paragraph that maps back to Original across the visible area. If no paragraph maps, save the visible top-level block and its relative offset when the two layouts have matching top-level structure. Keep the existing scroll completion calculation.
 
 The article info card follows the visible reading surface and displays its original heading labels. Jump directly to a bilingual heading so translation during a smooth scroll cannot shift the destination. Include preformatted source blocks in the same annotation mapping used for prose, without adding them to translation extraction. Reuse the matching top-level block fallback for language and mode switches when no source paragraph is visible. Use the existing shared page progress calculation for the info card and saved position.

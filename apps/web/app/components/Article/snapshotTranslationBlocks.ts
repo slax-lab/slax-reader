@@ -67,15 +67,18 @@ export function snapshotTranslationInlineRanges(root: HTMLElement, leafBlocks: r
     }
     const visit = (child: Node) => {
       if (child instanceof Element) {
-        // The original reader's placeholder has no video fallback subtree.
-        if (child.matches(runBoundary) || Array.from(child.querySelectorAll(structuralBoundary)).some(block => !isSnapshotVideoFallback(block))) {
+        if (child.matches(runBoundary)) {
           flush()
           return
         }
         if (child.querySelector(videoBoundary)) {
-          // Only descend into inline formatting. Nested prose has its own container.
+          // A link can wrap both a video and its own prose blocks. Stop at each actual boundary.
           if (child.matches(inlineVideoContainer)) child.childNodes.forEach(visit)
           else flush()
+          return
+        }
+        if (child.querySelector(structuralBoundary)) {
+          flush()
           return
         }
       }
