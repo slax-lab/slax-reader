@@ -12,7 +12,8 @@ import { IFrameProcessor } from './processors/iframe.processor'
 import { ImageProcessor } from './processors/image.processor'
 import { observeTableLayout } from './processors/table-layout.processor'
 import { ArticleStyle } from './processors/types'
-import { projectTranslationHighlights, translationAnnotationBlocks, translationHighlightNodes } from './Selection/translationHighlights'
+import { projectTranslationHighlights, sourceAnnotationBlocks, translationAnnotationBlocks, translationHighlightNodes } from './Selection/translationHighlights'
+import { snapshotTranslationInlineRuns, snapshotTranslationLeafBlocks } from './snapshotTranslationBlocks'
 import {
   type BookmarkTranslationUnit,
   parseSnapshotTranslation,
@@ -21,8 +22,7 @@ import {
   SNAPSHOT_TRANSLATION_MAX_MARKERS,
   snapshotTranslationMarkers,
   type SnapshotTranslationSource,
-  snapshotTranslationSource,
-  snapshotTranslationTargets} from '@slax-reader/contracts/bookmark-translation'
+  snapshotTranslationSource} from '@slax-reader/contracts/bookmark-translation'
 import Preview from '~/components/ImagePreview'
 import { type BookmarkTranslationParagraphStatus, type BookmarkTranslationTarget,isVisibleTranslationTarget } from '~/composables/bookmark/useBookmarkTranslation'
 
@@ -50,6 +50,7 @@ const idPrefix = `translation-${useId()}-`
 const blankFlag = `template.${BLANK_FLAG_CLASS}`
 type Target = BookmarkTranslationTarget & { source: SnapshotTranslationSource<Element>; sourceCopy: HTMLElement; output: HTMLElement; applied?: string }
 const targets: Target[] = []
+const inlineBlocks: HTMLElement[] = []
 const sourceText = new WeakMap<Element, string>()
 const highlightProjection = { rows: new WeakMap<Element, string>(), marks: new WeakMap<Element, string>() }
 let held: DocumentFragment | undefined
@@ -71,6 +72,7 @@ watch([body, () => props.html], ([root, html]) => {
   prose.appendChild(held)
   root.replaceChildren()
   targets.length = 0
+  inlineBlocks.length = 0
   prose.querySelectorAll(`script, ${blankFlag}`).forEach(node => node.remove())
   new ClassIsolationProcessor().process({ container })
   new IFrameProcessor().process({ container: prose })
@@ -102,8 +104,16 @@ watch([body, () => props.html], ([root, html]) => {
     anchor.rel = 'noopener noreferrer'
   }
   const occurrences = new Map<string, number>()
-  const nodes = snapshotTranslationTargets<Element>(prose)
-  for (const block of translationAnnotationBlocks(prose)) sourceText.set(block, block.textContent ?? '')
+  const leafBlocks = snapshotTranslationLeafBlocks(prose)
+  for (const run of snapshotTranslationInlineRuns(prose, leafBlocks)) {
+    const block = inertDocument.createElement('span')
+    const first = run[0]!
+    first.parentNode!.insertBefore(block, first)
+    for (const child of run) block.appendChild(child)
+    inlineBlocks.push(block)
+  }
+  const nodes = [...leafBlocks, ...inlineBlocks]
+  for (const block of translationAnnotationBlocks(prose, inlineBlocks)) sourceText.set(block, block.textContent ?? '')
   const extracted = nodes.map(snapshotTranslationSource)
   new BlankMarkProcessor().process({ container })
   for (const [index, node] of nodes.entries()) {
@@ -130,9 +140,17 @@ watch([body, () => props.html], ([root, html]) => {
       node, source, sourceCopy, output, hints,
       unit: {
         id: `p${index + 1}`, source: source.source, occurrence, markers: snapshotTranslationMarkers(source),
-        before: extracted[index - 1]?.source.slice(-SNAPSHOT_TRANSLATION_MAX_CONTEXT),
-        after: extracted[index + 1]?.source.slice(0, SNAPSHOT_TRANSLATION_MAX_CONTEXT)
+        // Keep the cache context of existing leaf paragraphs when adding source runs.
+        before: index < leafBlocks.length ? extracted[index - 1]?.source.slice(-SNAPSHOT_TRANSLATION_MAX_CONTEXT) : undefined,
+        after: index + 1 < leafBlocks.length ? extracted[index + 1]?.source.slice(0, SNAPSHOT_TRANSLATION_MAX_CONTEXT) : undefined
       }
+    })
+  }
+  if (inlineBlocks.length) {
+    targets.sort((first, second) => {
+      const position = first.node.compareDocumentPosition(second.node)
+      if (!position) return 0
+      return position & Node.DOCUMENT_POSITION_FOLLOWING ? -1 : 1
     })
   }
   for (const child of Array.from(prose.childNodes)) held.appendChild(child)
@@ -175,7 +193,7 @@ onScopeDispose(() => viewportObserver?.disconnect())
 
 function refreshHighlights() {
   if (!body.value || !props.originalProse || !props.visible || !props.highlightLabel) return
-  projectTranslationHighlights(props.originalProse, body.value, sourceText, highlightProjection, props.highlightLabel)
+  projectTranslationHighlights(props.originalProse, body.value, inlineBlocks, sourceText, highlightProjection, props.highlightLabel)
 }
 
 function clickedMarkId(event: Event) {
@@ -221,7 +239,7 @@ function revealMark(id: string) {
 function resolveSourceRange(range: Range) {
   const original = props.originalProse
   if (!original || !body.value) return
-  const blocks = translationAnnotationBlocks(body.value)
+  const blocks = translationAnnotationBlocks(body.value, inlineBlocks)
   const block = blocks.find(node => node.contains(range.commonAncestorContainer))
   if (!block) return
   const row = block.querySelector(':scope > .translation-source') ?? block
@@ -229,7 +247,7 @@ function resolveSourceRange(range: Range) {
   const text = sourceText.get(block)
   if (row.textContent !== text) return
   const sameText = (node: Element, value: string | null | undefined) => node.localName === block.localName && value === text
-  const sourceMatches = translationAnnotationBlocks(original).filter(node => sameText(node, node.textContent))
+  const sourceMatches = sourceAnnotationBlocks(original).filter(({ tag, range }) => tag === block.localName && range.toString() === text)
   const targetMatches = blocks.filter(node => sameText(node, sourceText.get(node)))
   const source = sourceMatches[targetMatches.indexOf(block)]
   if (!source || sourceMatches.length !== targetMatches.length) return
@@ -239,11 +257,12 @@ function resolveSourceRange(range: Range) {
   prefix.setEnd(range.startContainer, range.startOffset)
   const start = prefix.toString().length
   const end = start + range.toString().length
-  const walker = document.createTreeWalker(source, NodeFilter.SHOW_TEXT)
+  const walker = document.createTreeWalker(source.range.commonAncestorContainer, NodeFilter.SHOW_TEXT)
   const mapped = document.createRange()
   let consumed = 0
   let began = false
   for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+    if (!source.range.intersectsNode(node)) continue
     const next = consumed + (node as Text).length
     if (!began && start < next) {
       mapped.setStart(node, start - consumed)

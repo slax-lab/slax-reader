@@ -24,13 +24,13 @@
 ## 4. Second review follow-up
 
 - [x] 4.1 Remove the fresh-run allowance and keep overlap protection and bounded retries.
-- [x] 4.2 Classify untranslated prose on a nested parent as incomplete before cache persistence.
+- 4.2 Superseded by viewport translation. Extract a nested parent's eligible direct text as separate browser units and persist only validated results for those units.
 - [x] 4.3 Save the exact original paragraph before teardown and restore it after reopening.
 - [x] 4.4 Exercise single permanent deletion during a translation write and prepare the running acceptance preview.
 
 ## 5. Third review follow-up
 
-- [x] 5.1 Check the snapshot for uncovered prose and verify partial results stay outside the complete cache.
+- 5.1 Superseded by viewport translation. Cache each validated unit by its fingerprint. Unseen, skipped, unsupported, and failed units have no result entry.
 - [x] 5.2 Share scroll completion across modes and cancel pending reader restoration on mode switches.
 - [x] 5.3 Provide the existing Workerd test container with a translation orchestrator stub.
 - [x] 5.4 Run the regressions and prepare the local acceptance preview.

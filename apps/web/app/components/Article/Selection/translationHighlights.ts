@@ -1,4 +1,4 @@
-import { snapshotTranslationTargets } from '@slax-reader/contracts/bookmark-translation'
+import { snapshotTranslationInlineRuns, snapshotTranslationLeafBlocks } from '../snapshotTranslationBlocks'
 
 const highlightSelector = '[data-translation-mark]'
 const tableAnnotationBlock = 'td,th,caption'
@@ -15,19 +15,34 @@ interface HighlightProjection {
   marks: WeakMap<Element, string>
 }
 
-export function translationAnnotationBlocks(root: HTMLElement): Element[] {
+export function translationAnnotationBlocks(root: HTMLElement, inlineBlocks: readonly Element[] = []): Element[] {
   // A cell also covers its nested blocks, so each mark is projected once.
   const originalOnly = [...root.querySelectorAll(`pre,${tableAnnotationBlock}`)]
     .filter(block => !block.parentElement?.closest(tableAnnotationBlock))
-  return [...snapshotTranslationTargets(root), ...originalOnly]
+  return [...snapshotTranslationLeafBlocks(root), ...originalOnly, ...inlineBlocks]
 }
 
-function groupBlocks(root: HTMLElement, textOf: (block: Element) => string | null | undefined) {
-  const groups = new Map<string, Element[]>()
-  for (const block of translationAnnotationBlocks(root)) {
-    const text = textOf(block)
-    if (!text) continue
-    const key = `${block.localName}:${text}`
+export function sourceAnnotationBlocks(root: HTMLElement) {
+  const elements = translationAnnotationBlocks(root)
+  const blocks = elements.map(block => {
+    const range = root.ownerDocument.createRange()
+    range.selectNodeContents(block)
+    return { tag: block.localName, range }
+  })
+  for (const run of snapshotTranslationInlineRuns(root, elements)) {
+    const range = root.ownerDocument.createRange()
+    range.setStartBefore(run[0]!)
+    range.setEndAfter(run[run.length - 1]!)
+    blocks.push({ tag: 'span', range })
+  }
+  return blocks
+}
+
+function groupBlocks<T>(blocks: T[], keyOf: (block: T) => string | undefined) {
+  const groups = new Map<string, T[]>()
+  for (const block of blocks) {
+    const key = keyOf(block)
+    if (!key) continue
     const group = groups.get(key)
     if (group) group.push(block)
     else groups.set(key, [block])
@@ -35,13 +50,13 @@ function groupBlocks(root: HTMLElement, textOf: (block: Element) => string | nul
   return groups
 }
 
-function highlightsIn(block: Element): Highlight[] {
-  const prefix = block.ownerDocument.createRange()
-  prefix.selectNodeContents(block)
+function highlightsIn(range: Range): Highlight[] {
+  const block = range.commonAncestorContainer as Element
+  const prefix = range.cloneRange()
   return Array.from(block.querySelectorAll<HTMLElement>('slax-mark[data-uuid]')).flatMap(mark => {
     const id = mark.dataset.uuid
     const text = mark.textContent
-    if (!id || id === '0' || !text) return []
+    if (!id || id === '0' || !text || !range.intersectsNode(mark)) return []
     prefix.setEndBefore(mark)
     const start = prefix.toString().length
     return [{ id, start, end: start + text.length, comment: mark.classList.contains('slax-mk-comment') }]
@@ -130,12 +145,19 @@ export function clearTranslationHighlights(root: Pick<ParentNode, 'querySelector
 export function projectTranslationHighlights(
   original: HTMLElement,
   translated: HTMLElement,
+  inlineBlocks: readonly Element[],
   sourceText: WeakMap<Element, string>,
   projection: HighlightProjection,
   label: string
 ) {
-  const originals = groupBlocks(original, block => block.textContent)
-  const translations = groupBlocks(translated, block => sourceText.get(block))
+  const originals = groupBlocks(sourceAnnotationBlocks(original), ({ tag, range }) => {
+    const text = range.toString()
+    return text ? `${tag}:${text}` : undefined
+  })
+  const translations = groupBlocks(translationAnnotationBlocks(translated, inlineBlocks), block => {
+    const text = sourceText.get(block)
+    return text ? `${block.localName}:${text}` : undefined
+  })
   for (const [key, blocks] of translations) {
     const source = originals.get(key)
     for (const [index, block] of blocks.entries()) {
@@ -143,7 +165,7 @@ export function projectTranslationHighlights(
       const row = sourceCopy ?? (block.querySelector(':scope > [data-translation-text]') ? undefined : block)
       if (!row) continue
       // Equal text and occurrence counts keep repeated paragraphs from borrowing another mark.
-      const matches = source?.length === blocks.length ? highlightsIn(source[index]!) : []
+      const matches = source?.length === blocks.length ? highlightsIn(source[index]!.range) : []
       const signature = JSON.stringify(matches)
       if (projection.rows.get(row) === signature) continue
       projection.rows.set(row, signature)

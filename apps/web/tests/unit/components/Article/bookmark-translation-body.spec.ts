@@ -2,7 +2,7 @@ import { nextTick } from 'vue'
 
 import BookmarkTranslationBody from '~/components/Article/BookmarkTranslationBody.vue'
 
-import { type BookmarkTranslationUnit, SNAPSHOT_TRANSLATION_MAX_MARKERS } from '@slax-reader/contracts/bookmark-translation'
+import { type BookmarkTranslationSourceUnit, type BookmarkTranslationUnit, SNAPSHOT_TRANSLATION_MAX_MARKERS } from '@slax-reader/contracts/bookmark-translation'
 import { mount } from '@vue/test-utils'
 import { expect, it, vi } from 'vitest'
 
@@ -141,6 +141,48 @@ it('maps and reveals table cell annotations without sending table text for trans
   }
 })
 
+it.each([
+  ['li', '<ul><li id="parent">Outer intro text here<ul><li>Inner item text here</li></ul>Outer intro text here</li></ul>'],
+  ['blockquote', '<blockquote id="parent">Outer intro text here<p>Inner item text here</p>Outer intro text here</blockquote>'],
+  ['div', '<div id="parent">Outer intro text here<p>Inner item text here</p>Outer intro text here</div>']
+])('translates and maps direct prose on both sides of a nested block in %s', async (tag, html) => {
+  vi.stubGlobal('IntersectionObserver', class { observe() {} disconnect() {} })
+  const bounds = vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue({ top: 30, bottom: 60, height: 30, width: 280 } as DOMRect)
+  const originalProse = document.createElement('div')
+  originalProse.innerHTML = html.replace(`Outer intro text here</${tag}>`, `<slax-mark data-uuid="outer-note" class="slax-mk-comment">Outer intro text here</slax-mark></${tag}>`)
+  const article = mount(BookmarkTranslationBody, {
+    attachTo: document.body,
+    props: { html, originalProse, highlightLabel: 'Open highlight discussion', visible: true, targetUrl: 'https://example.test/article', language: 'zh-Hans', units: new Map() }
+  })
+  try {
+    await nextTick()
+    const targets = article.emitted('visibleTargets')?.at(-1)?.[0] as { unit: BookmarkTranslationSourceUnit }[]
+    expect(targets.map(({ unit }) => [unit.source, unit.occurrence])).toEqual([
+      ['Outer intro text here', 0], ['Inner item text here', 0], ['Outer intro text here', 1]
+    ])
+    expect(targets[1]!.unit).toMatchObject({ id: 'p1', before: undefined, after: undefined })
+    const units = new Map(targets.map(({ unit }, index) => [unit.id, { ...unit, text: `译文 ${index}` }]))
+    await article.setProps({ units })
+    const parent = article.get('[id$="-parent"]')
+    expect(parent.findAll('[data-translation-text]').map(node => node.text())).toEqual(['译文 0', '译文 1', '译文 2'])
+    const mark = parent.get('[data-translation-mark="outer-note"]')
+    const range = document.createRange()
+    range.selectNodeContents(mark.element)
+    const mapped = article.vm.resolveSourceRange(range)
+    expect(mapped?.startContainer).toBe(originalProse.querySelector('slax-mark')!.firstChild)
+    expect(mapped?.toString()).toBe('Outer intro text here')
+    await mark.trigger('click')
+    expect(article.emitted('openMark')).toEqual([['outer-note']])
+    expect(article.vm.revealMark('outer-note')).toBe(true)
+    range.selectNodeContents(parent.get('[data-translation-text]').element)
+    expect(article.vm.resolveSourceRange(range)).toBeUndefined()
+  } finally {
+    article.unmount()
+    bounds.mockRestore()
+    vi.unstubAllGlobals()
+  }
+})
+
 it('uses reader sizing for small images when displaying and reopening the bilingual body', async () => {
   const article = mount(BookmarkTranslationBody, {
     props: {
@@ -240,7 +282,7 @@ it('renders clean protected code when a translation arrives after the source ann
   }
 })
 
-it.each(['<div>Text<br>on two lines</div>', '<p>' + 'x'.repeat(2401) + '</p>'])('reports when the entire snapshot has no eligible units', async html => {
+it.each(['<div>Press <kbd>Enter</kbd> to continue</div>', '<p>' + 'x'.repeat(2401) + '</p>'])('reports when the entire snapshot has no eligible units', async html => {
   const article = mount(BookmarkTranslationBody, {
     props: { html, visible: true, targetUrl: 'https://example.test/article', language: 'en', units: new Map() }
   })

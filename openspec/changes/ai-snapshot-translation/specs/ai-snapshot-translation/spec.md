@@ -53,6 +53,12 @@ The browser SHALL keep source annotations independent of translated display node
 - **THEN** the browser SHALL extract the clean snapshot paragraph independently of annotation wrappers
 - **AND** translated markup SHALL be reconstructed from validated rich-text markers and local nodes
 
+#### Scenario: A source container includes its own prose and nested blocks
+
+- **WHEN** a source container has direct text or inline markup beside nested blocks
+- **THEN** each eligible direct text run SHALL be translated independently of its nested blocks
+- **AND** safely mapped source text SHALL retain its existing highlights, comment jumps, and annotation actions in bilingual mode
+
 #### Scenario: An inline code annotation is present when a translation arrives
 
 - **WHEN** a source annotation covers inline code preserved by the translation

@@ -131,18 +131,6 @@ export function snapshotTranslationTargets<T extends TranslationElement>(root: {
   return Array.from(root.querySelectorAll(prose)).filter(node => !node.closest(excluded) && !node.querySelector(prose))
 }
 
-export function hasUncoveredSnapshotProse(root: TranslationNode, covered: ReadonlySet<TranslationNode>): boolean {
-  const excludedFromCoverage = `${excluded},head,title`
-  const pending = Array.from(root.childNodes)
-  while (pending.length) {
-    const node = pending.pop()!
-    if (node.nodeType === 3 && /\p{L}/u.test((node.nodeValue ?? '').replace(/⟦[^⟧]*⟧/gu, ''))) return true
-    if (node.nodeType !== 1 || covered.has(node) || (node as TranslationElement).matches(excludedFromCoverage)) continue
-    for (const child of Array.from(node.childNodes)) pending.push(child)
-  }
-  return false
-}
-
 export function snapshotTranslationSource<T extends TranslationElement>(element: T): SnapshotTranslationSource<T> | null {
   const markers = new Map<string, Marker<T>>()
   const parts: string[] = []
