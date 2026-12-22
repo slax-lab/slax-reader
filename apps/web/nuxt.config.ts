@@ -547,10 +547,8 @@ export default defineNuxtConfig({
   experimental: {
     sharedPrerenderData: false,
     ssrStreaming: true,
-    // An open page learns of a new build within 5 minutes and shows the update notice.
-    checkOutdatedBuildInterval: 5 * 60_000,
-    // Keeps chunk-error events but drops Nuxt's silent reload on the next navigation after a new
-    // build; `update-notice.client.ts` keeps the reload for a navigation whose chunk failed.
+    checkOutdatedBuildInterval: false,
+    // Keep chunk events for failed-route recovery without reloading on navigation after a deployment.
     emitRouteChunkError: 'manual'
   },
   robots: {
@@ -637,8 +635,7 @@ export default defineNuxtConfig({
     filename: profile.swFilename,
     strategies: 'injectManifest',
     registerType: 'autoUpdate',
-    // `pwa-register.client.ts` is the only registration, so a new worker shows the update notice
-    // instead of reloading the page; no generated register script or @vite-pwa/nuxt client plugin.
+    // Only pwa-register.client.ts registers the worker so activation cannot force a reload.
     injectRegister: false,
     client: { registerPlugin: false },
     includeManifestIcons: false,
