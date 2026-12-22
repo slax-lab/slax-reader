@@ -458,6 +458,68 @@ it('projects the annotated occurrence of a repeated image and removes its mark w
   }
 })
 
+it.each([
+  { kind: 'code block', start: '<pre><code>', end: '</code></pre>', content: 'Same code.' },
+  { kind: 'table cell', start: '<table><tr><td>', end: '</td></tr></table>', content: 'Same table text.' },
+  { kind: 'image', start: '<figure>', end: '</figure>', content: '<img src="/photo.png" alt="Same image">' }
+])('preserves the right $kind comment when video fallback repeats it', async ({ kind, start, end, content }) => {
+  const block = start + content + end
+  const html = `<div><span>Before the video.<video>${block}</video>After the video.</span></div><section id="first">${block}</section><section id="second">${block}</section>`
+  const originalProse = document.createElement('div')
+  originalProse.innerHTML = `<div><span>Before the video.<unsupported-video></unsupported-video>After the video.</span></div><section id="first">${block}</section><section id="second">${start}<slax-mark data-uuid="visible-note" class="slax-mk-comment">${content}</slax-mark>${end}</section>`
+  const article = mount(BookmarkTranslationBody, {
+    props: { html, originalProse, highlightLabel: 'Open highlight discussion', visible: true, targetUrl: 'https://example.test/article', language: 'zh-Hans', units: new Map() }
+  })
+  try {
+    await nextTick()
+    expect(article.findAll('[data-translation-mark]')).toHaveLength(1)
+    expect(article.find('video [data-translation-mark]').exists()).toBe(false)
+    expect(article.find('[id$="-first"] [data-translation-mark]').exists()).toBe(false)
+    const mark = article.get('[id$="-second"] [data-translation-mark="visible-note"]')
+    expect(mark.classes()).toContain('slax-mk-comment')
+    if (kind === 'image') {
+      await mark.get('img').trigger('click')
+    } else {
+      const range = document.createRange()
+      range.selectNodeContents(mark.element)
+      expect(article.vm.resolveSourceRange(range)?.startContainer).toBe(originalProse.querySelector('slax-mark')!.firstChild)
+      await mark.trigger('click')
+    }
+    expect(article.emitted('openMark')).toEqual([['visible-note']])
+    const scroll = vi.spyOn(mark.element, 'scrollIntoView')
+    expect(article.vm.revealMark('visible-note')).toBe(true)
+    expect(scroll).toHaveBeenCalledOnce()
+    expect(article.isVisible()).toBe(true)
+  } finally {
+    article.unmount()
+  }
+})
+
+it.each([
+  ['code block', '<pre><code>', '</code></pre>'],
+  ['table cell', '<table><tr><td>', '</td></tr></table>']
+])('maps an annotation after video fallback inside a visible %s', async (_, start, end) => {
+  const originalProse = document.createElement('div')
+  originalProse.innerHTML = `${start}Before <unsupported-video></unsupported-video> <slax-mark data-uuid="after-video" class="slax-mk-comment">after</slax-mark>${end}`
+  const html = `${start}Before <video>Playback unavailable.</video> after${end}`
+  const article = mount(BookmarkTranslationBody, {
+    props: { html, originalProse, highlightLabel: 'Open highlight discussion', visible: true, targetUrl: 'https://example.test/article', language: 'zh-Hans', units: new Map() }
+  })
+  try {
+    await nextTick()
+    expect(article.get('video').text()).toBe('Playback unavailable.')
+    const mark = article.get('[data-translation-mark="after-video"]')
+    expect(mark.text()).toBe('after')
+    expect(article.find('video [data-translation-mark]').exists()).toBe(false)
+    const range = document.createRange()
+    range.selectNodeContents(mark.element)
+    expect(article.vm.resolveSourceRange(range)?.startContainer).toBe(originalProse.querySelector('slax-mark')!.firstChild)
+    expect(article.vm.revealMark('after-video')).toBe(true)
+  } finally {
+    article.unmount()
+  }
+})
+
 it('renders clean protected code when a translation arrives after the source annotation', async () => {
   const originalProse = document.createElement('div')
   originalProse.innerHTML = '<p>Learn <code><slax-mark data-uuid="code-note" class="slax-mk-comment">Promise</slax-mark></code> today.</p>'

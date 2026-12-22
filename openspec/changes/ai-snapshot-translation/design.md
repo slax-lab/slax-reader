@@ -64,6 +64,8 @@ Use the Web reader's current whitespace rules on both surfaces. Reuse the reader
 
 Treat the video itself as the boundary on both surfaces. Ignore structural descendants inside its fallback content. When extracting a range splits an inline wrapper, retain the rewritten anchor ID on its first fragment in document order. Use the existing snapshot header height tokens as the fragment's scroll margin.
 
+Apply the same video boundary to source-only annotation blocks and image matching. Fallback nodes do not count as occurrences of visible code, table content or images. If an annotated block contains a video, use the same visible text for the match and its offsets on both surfaces.
+
 When saving bilingual reading position, find the first visible source paragraph that maps back to Original across the visible area. If no paragraph maps, save the visible top-level block and its relative offset when the two layouts have matching top-level structure. Keep the existing scroll completion calculation.
 
 The article info card follows the visible reading surface and displays its original heading labels. Jump directly to a bilingual heading so translation during a smooth scroll cannot shift the destination. Include preformatted source blocks in the same annotation mapping used for prose, without adding them to translation extraction. Reuse the matching top-level block fallback for language and mode switches when no source paragraph is visible. Use the existing shared page progress calculation for the info card and saved position.

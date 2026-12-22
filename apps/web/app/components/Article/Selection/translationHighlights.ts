@@ -1,4 +1,4 @@
-import { snapshotTranslationInlineRanges, snapshotTranslationLeafBlocks } from '../snapshotTranslationBlocks'
+import { isSnapshotVideoFallback, snapshotTranslationInlineRanges, snapshotTranslationLeafBlocks, snapshotTranslationSourceText, snapshotTranslationTextWalker } from '../snapshotTranslationBlocks'
 
 const highlightSelector = '[data-translation-mark]'
 const tableAnnotationBlock = 'td,th,caption'
@@ -18,7 +18,7 @@ interface HighlightProjection {
 export function translationAnnotationBlocks(root: HTMLElement, inlineBlocks: readonly Element[] = []): Element[] {
   // A cell also covers its nested blocks, so each mark is projected once.
   const originalOnly = [...root.querySelectorAll(`pre,${tableAnnotationBlock}`)]
-    .filter(block => !block.parentElement?.closest(tableAnnotationBlock))
+    .filter(block => !isSnapshotVideoFallback(block) && !block.parentElement?.closest(tableAnnotationBlock))
   return [...snapshotTranslationLeafBlocks(root), ...originalOnly, ...inlineBlocks]
 }
 
@@ -53,9 +53,9 @@ function highlightsIn(range: Range): Highlight[] {
   return Array.from(block.querySelectorAll<HTMLElement>('slax-mark[data-uuid]')).flatMap(mark => {
     const id = mark.dataset.uuid
     const text = mark.textContent
-    if (!id || id === '0' || !text || !range.intersectsNode(mark)) return []
+    if (!id || id === '0' || !text || !range.intersectsNode(mark) || isSnapshotVideoFallback(mark)) return []
     prefix.setEndBefore(mark)
-    const start = prefix.toString().length
+    const start = snapshotTranslationSourceText(prefix).length
     return [{ id, start, end: start + text.length, comment: mark.classList.contains('slax-mk-comment') }]
   })
 }
@@ -73,7 +73,7 @@ function createMark(document: Document, tag: 'span' | 'slax-mark', id: string, l
 function groupImages(root: HTMLElement) {
   const groups = new Map<string, HTMLImageElement[]>()
   for (const image of root.querySelectorAll<HTMLImageElement>('img[src]')) {
-    if (image.closest('[data-translation-text]')) continue
+    if (image.closest('[data-translation-text]') || isSnapshotVideoFallback(image)) continue
     const key = image.getAttribute('src')!
     const group = groups.get(key)
     if (group) group.push(image)
@@ -113,7 +113,7 @@ function projectImageMarks(original: HTMLElement, translated: HTMLElement, label
 
 function drawHighlight(row: Element, { id, start, end, comment }: Highlight, label: string, projectedMarks: HighlightProjection['marks']) {
   const doc = row.ownerDocument
-  const walker = doc.createTreeWalker(row, NodeFilter.SHOW_TEXT)
+  const walker = snapshotTranslationTextWalker(row)
   const slices: { node: Text; from: number; to: number }[] = []
   let offset = 0
   for (let child = walker.nextNode(); child; child = walker.nextNode()) {
@@ -148,7 +148,7 @@ export function projectTranslationHighlights(
   label: string
 ) {
   const originals = groupBlocks(sourceAnnotationBlocks(original), ({ tag, range }) => {
-    const text = range.toString()
+    const text = snapshotTranslationSourceText(range)
     return text ? `${tag}:${text}` : undefined
   })
   const translations = groupBlocks(translationAnnotationBlocks(translated, inlineBlocks), block => {

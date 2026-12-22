@@ -67,6 +67,12 @@ The browser SHALL keep source annotations independent of translated display node
 - **AND** block elements inside the video's fallback content SHALL have no effect on the surrounding source text boundaries
 - **AND** highlights and comment jumps SHALL stay on their source text
 
+#### Scenario: Video fallback repeats annotated content
+
+- **WHEN** hidden video fallback contains the same code, table content or image as an annotated source block
+- **THEN** the reader SHALL exclude fallback nodes from annotation matching
+- **AND** the existing comment SHALL appear on its visible source and jump there without leaving bilingual mode
+
 #### Scenario: An article link targets an inline element split around a video
 
 - **WHEN** a reader follows a same-page link to an inline element split by the bilingual reader

@@ -10,6 +10,38 @@ const blockBoundary = `${structuralBoundary},${videoBoundary}`
 const nonProse = `pre,table,svg,math,script,noscript,style,template,form,iframe,audio,${videoBoundary},[hidden],[aria-hidden="true"]`
 const runBoundary = `${blockBoundary},${nonProse}`
 
+export function isSnapshotVideoFallback(element: Element) {
+  return Boolean(element.closest(videoBoundary))
+}
+
+export function snapshotTranslationTextWalker(root: Node) {
+  return root.ownerDocument!.createTreeWalker(root, NodeFilter.SHOW_ELEMENT | NodeFilter.SHOW_TEXT, {
+    acceptNode(node) {
+      if (node instanceof Element) return node.matches(videoBoundary) ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_SKIP
+      return NodeFilter.FILTER_ACCEPT
+    }
+  })
+}
+
+export function snapshotTranslationSourceText(source: Element | Range) {
+  const range = source instanceof Element ? undefined : source
+  const root = source instanceof Element ? source : source.commonAncestorContainer
+  if (!(root instanceof Element) || !root.querySelector(videoBoundary)) {
+    return source instanceof Element ? source.textContent ?? '' : source.toString()
+  }
+  // A code block or table cell can contain both a video and annotated text.
+  const walker = snapshotTranslationTextWalker(root)
+  let text = ''
+  for (let child = walker.nextNode(); child; child = walker.nextNode()) {
+    const node = child as Text
+    if (range && !range.intersectsNode(node)) continue
+    const start = range?.startContainer === node ? range.startOffset : 0
+    const end = range?.endContainer === node ? range.endOffset : node.length
+    text += node.data.slice(start, end)
+  }
+  return text
+}
+
 export function snapshotTranslationLeafBlocks(root: HTMLElement) {
   return snapshotTranslationTargets(root).filter(block =>
     !block.querySelector(block.matches(proseContainer) ? blockBoundary : videoBoundary)
@@ -36,7 +68,7 @@ export function snapshotTranslationInlineRanges(root: HTMLElement, leafBlocks: r
     const visit = (child: Node) => {
       if (child instanceof Element) {
         // The original reader's placeholder has no video fallback subtree.
-        if (child.matches(runBoundary) || Array.from(child.querySelectorAll(structuralBoundary)).some(block => !block.closest(videoBoundary))) {
+        if (child.matches(runBoundary) || Array.from(child.querySelectorAll(structuralBoundary)).some(block => !isSnapshotVideoFallback(block))) {
           flush()
           return
         }

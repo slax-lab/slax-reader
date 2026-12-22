@@ -13,7 +13,7 @@ import { ImageProcessor } from './processors/image.processor'
 import { observeTableLayout } from './processors/table-layout.processor'
 import { ArticleStyle } from './processors/types'
 import { projectTranslationHighlights, sourceAnnotationBlocks, translationAnnotationBlocks, translationHighlightNodes } from './Selection/translationHighlights'
-import { snapshotTranslationInlineRanges, snapshotTranslationLeafBlocks } from './snapshotTranslationBlocks'
+import { snapshotTranslationInlineRanges, snapshotTranslationLeafBlocks, snapshotTranslationSourceText, snapshotTranslationTextWalker } from './snapshotTranslationBlocks'
 import {
   type BookmarkTranslationUnit,
   parseSnapshotTranslation,
@@ -132,7 +132,7 @@ watch([body, () => props.html], ([root, html]) => {
     }
   }
   const nodes = [...leafBlocks, ...inlineBlocks]
-  for (const block of translationAnnotationBlocks(prose, inlineBlocks)) sourceText.set(block, block.textContent ?? '')
+  for (const block of translationAnnotationBlocks(prose, inlineBlocks)) sourceText.set(block, snapshotTranslationSourceText(block))
   const extracted = nodes.map(snapshotTranslationSource)
   new BlankMarkProcessor().process({ container })
   for (const [index, node] of nodes.entries()) {
@@ -264,9 +264,9 @@ function resolveSourceRange(range: Range) {
   const row = block.querySelector(':scope > .translation-source') ?? block
   if (!row.contains(range.commonAncestorContainer)) return
   const text = sourceText.get(block)
-  if (row.textContent !== text) return
+  if (snapshotTranslationSourceText(row) !== text) return
   const sameText = (node: Element, value: string | null | undefined) => node.localName === block.localName && value === text
-  const sourceMatches = sourceAnnotationBlocks(original).filter(({ tag, range }) => tag === block.localName && range.toString() === text)
+  const sourceMatches = sourceAnnotationBlocks(original).filter(({ tag, range }) => tag === block.localName && snapshotTranslationSourceText(range) === text)
   const targetMatches = blocks.filter(node => sameText(node, sourceText.get(node)))
   const source = sourceMatches[targetMatches.indexOf(block)]
   if (!source || sourceMatches.length !== targetMatches.length) return
@@ -274,9 +274,9 @@ function resolveSourceRange(range: Range) {
   const prefix = document.createRange()
   prefix.selectNodeContents(row)
   prefix.setEnd(range.startContainer, range.startOffset)
-  const start = prefix.toString().length
+  const start = snapshotTranslationSourceText(prefix).length
   const end = start + range.toString().length
-  const walker = document.createTreeWalker(source.range.commonAncestorContainer, NodeFilter.SHOW_TEXT)
+  const walker = snapshotTranslationTextWalker(source.range.commonAncestorContainer)
   const mapped = document.createRange()
   let consumed = 0
   let began = false

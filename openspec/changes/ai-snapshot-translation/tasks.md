@@ -104,3 +104,4 @@
 
 - [x] Preserve translation and comment mapping around structured video fallback and keep a split inline wrapper's anchor at its first fragment.
 - [x] Run the Web regressions and record comment jumps and same-page links in the local acceptance preview at narrow and desktop widths.
+- [x] Exclude video fallback from code, table and image annotation matching. Run the three regressions and check comment visibility and jumps in bilingual mode at narrow and desktop widths.

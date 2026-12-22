@@ -75,3 +75,5 @@ The requester approved the follow-up to align with the current Web reader line-b
 The requester approved aligning with the latest Web reader changes and fixing the bilingual table of contents, source code-block annotations, and viewport position when switching translation around tall images. Translation cache behavior stays outside this follow-up. The requester asked for API and Web regression runs and a local acceptance preview before updating PR #838.
 
 The requester approved treating structured video fallback as outside the surrounding prose and retaining a split inline wrapper's anchor at its first fragment. They requested regression coverage for comments and same-page links, a Web regression run, and a narrow and desktop acceptance preview before updating PR #838.
+
+The requester approved excluding video fallback from code, table and image annotation matching. They requested three regression cases, narrow and desktop verification of comment visibility and jumps in bilingual mode, and a follow-up review.
