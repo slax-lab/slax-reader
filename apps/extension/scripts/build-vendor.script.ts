@@ -12,12 +12,12 @@ const outfile = path.join(outDir, 'vendor.js')
 
 // katex 随插件一并打包
 const entry = `
-import * as markmapCommon from 'markmap-common'
-import * as markmapLib from 'markmap-lib'
-import * as markmapView from 'markmap-view'
+import { walkTree, wrapFunction } from 'markmap-common'
+import { Transformer } from 'markmap-lib/no-plugins'
+import { Markmap } from 'markmap-view'
 import hljs from 'highlight.js'
 import MdKatex from '@vscode/markdown-it-katex'
-;(globalThis).__SLAX_VENDOR__ = { markmapCommon, markmapLib, markmapView, hljs, mdKatex: MdKatex }
+;(globalThis).__SLAX_VENDOR__ = { markmapCommon: { walkTree, wrapFunction }, markmapLib: { Transformer }, markmapView: { Markmap }, hljs, mdKatex: MdKatex }
 `
 
 async function main() {
