@@ -298,9 +298,15 @@ importers:
       highlight.js:
         specifier: ^11.12.0
         version: 11.12.0
+      katex:
+        specifier: ^0.16.47
+        version: 0.16.47
       markmap-common:
         specifier: ^0.18.9
         version: 0.18.9
+      markmap-html-parser:
+        specifier: ^0.18.11
+        version: 0.18.11(markmap-common@0.18.9)
       markmap-lib:
         specifier: ^0.18.12
         version: 0.18.12(markmap-common@0.18.9)
