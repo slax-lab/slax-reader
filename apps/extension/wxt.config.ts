@@ -1,10 +1,13 @@
+import { getEnv, getExtensionsConfig } from './config/env'
+
 import autoMigrateIcons from './plugins/auto-migrate-icons.plugin'
+import localPdfWorker from './plugins/local-pdf-worker.plugin'
 import toUtf8 from './plugins/vite-plugin-to-utf8'
 
-import { getEnv, getExtensionsConfig } from './config/env'
 import pkg from './package.json'
 import { vendorExternalize } from './vendor.config'
 import path from 'path'
+import type { Plugin } from 'vite'
 import { defineConfig } from 'wxt'
 
 const forkRequestPath = path.resolve(__dirname, 'src/bridge/request.ts')
@@ -55,6 +58,20 @@ const convertToProcessEnv = (envConfig: Record<string, unknown>) => {
   result['process.env.VERSION'] = JSON.stringify(Version)
 
   return result
+}
+
+const localMindMapAssets: Plugin = {
+  name: 'slax-local-mind-map-assets',
+  enforce: 'pre',
+  transform(code, id) {
+    if (id.endsWith('/markmap-common/dist/index.mjs')) {
+      // memoize only creates a closure. Let the bundler drop the unused script preloader.
+      return code.replace('const memoizedPreloadJS = memoize(', 'const memoizedPreloadJS = /* @__PURE__ */ memoize(')
+    }
+    if (!id.endsWith('/katex/dist/katex.css')) return
+    // WXT moves font faces into the page, where relative URLs would resolve against the site.
+    return code.replace(/url\((fonts\/KaTeX_[\w-]+\.woff2)\)[^;]+;/g, 'url($1?inline) format("woff2");')
+  }
 }
 
 // See https://wxt.dev/api/config.html
@@ -118,7 +135,7 @@ export default defineConfig({
   },
 
   vite: () => ({
-    plugins: [toUtf8()],
+    plugins: [localPdfWorker(), localMindMapAssets, toUtf8()],
     define: {
       ...convertToProcessEnv(normalizedEnvConfig)
     },

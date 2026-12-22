@@ -13,11 +13,11 @@
 <script setup lang="ts">
 import { nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 
+import 'katex/dist/katex.css'
+import { renderMindMap } from './mindMapMarkdown'
 import { base64toBlob } from '@commons/frontend-utils/data'
-
 import dom2Img, { AutoFitByRatio } from 'easy-dom2img'
 import { type INode } from 'markmap-common'
-import { builtInPlugins, Transformer } from 'markmap-lib'
 import { type IMarkmapOptions, Markmap } from 'markmap-view'
 
 const props = defineProps({
@@ -34,23 +34,6 @@ interface ToolbarIcon {
   svg: string
 }
 
-const transformer = new Transformer([
-  ...builtInPlugins,
-  {
-    name: 'target-blank',
-    transform(transformHooks) {
-      transformHooks.parser.tap(md => {
-        md.renderer.rules.link_open = (tokens: Array<{ attrGet: (name: string) => string | null }>, idx: number) => {
-          const href = md.utils.escapeHtml(tokens[idx]?.attrGet('href') ?? '')
-          return `<a data-link="${href}" class="slax_link">`
-        }
-        md.renderer.rules.link_close = () => '</a>'
-      })
-
-      return {}
-    }
-  }
-])
 const svg = ref<SVGSVGElement>()
 const markmind = ref<Markmap | null>()
 const container = ref<HTMLDivElement>()
@@ -227,7 +210,7 @@ const update = async () => {
     return
   }
 
-  const { root } = transformer.transform(props.data)
+  const root = renderMindMap(props.data)
   markmind.value.setData(root, {
     style: () => `
       .mark-mind-map .slax_link {
