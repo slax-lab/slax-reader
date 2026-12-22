@@ -61,7 +61,7 @@ The browser SHALL keep source annotations independent of translated display node
 
 #### Scenario: A video separates source text
 
-- **WHEN** the original reader replaces a video with a placeholder
+- **WHEN** the original reader replaces a video with a placeholder, including a video embedded in a paragraph or heading
 - **THEN** the original and bilingual readers SHALL split the surrounding text at the same video boundary
 - **AND** highlights and comment jumps SHALL stay on their source text
 

@@ -215,6 +215,45 @@ it.each([
   }
 })
 
+it.each(['p', 'h2'])('keeps comments on the right %s when a video has fallback text', async tag => {
+  vi.stubGlobal('IntersectionObserver', class { observe() {} disconnect() {} })
+  const bounds = vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue({ top: 30, bottom: 60, height: 30, width: 280 } as DOMRect)
+  const lead = 'Before video content'
+  const html = `<${tag} id="first">${lead}<video>Playback unavailable.</video> ends here.</${tag}><${tag} id="second">${lead}<video> ends here.</video></${tag}>`
+  const originalProse = document.createElement('div')
+  originalProse.innerHTML = html.replaceAll(/<video>.*?<\/video>/g, '<unsupported-video></unsupported-video>')
+    .replace(lead, `<slax-mark data-uuid="first-video-note" class="slax-mk-comment">${lead}</slax-mark>`)
+  const article = mount(BookmarkTranslationBody, {
+    attachTo: document.body,
+    props: { html, originalProse, highlightLabel: 'Open highlight discussion', visible: true, targetUrl: 'https://example.test/article', language: 'zh-Hans', units: new Map() }
+  })
+  try {
+    await nextTick()
+    const first = article.get(`${tag}[id$="-first"]`)
+    const second = article.get(`${tag}[id$="-second"]`)
+    const mark = first.get('[data-translation-mark="first-video-note"]')
+    expect(mark.text()).toBe(lead)
+    expect(second.find('[data-translation-mark]').exists()).toBe(false)
+    expect(first.get('video').text()).toBe('Playback unavailable.')
+    const targets = article.emitted('visibleTargets')?.at(-1)?.[0] as { unit: BookmarkTranslationSourceUnit }[]
+    expect(targets.map(({ unit }) => [unit.source, unit.occurrence])).toEqual([[lead, 0], ['ends here.', 0], [lead, 1]])
+    await mark.trigger('click')
+    expect(article.emitted('openMark')).toEqual([['first-video-note']])
+    const scroll = vi.spyOn(mark.element, 'scrollIntoView')
+    expect(article.vm.revealMark('first-video-note')).toBe(true)
+    expect(scroll).toHaveBeenCalledOnce()
+    const range = document.createRange()
+    range.selectNodeContents(second.get('.translation-source').element)
+    const mapped = article.vm.resolveSourceRange(range)
+    expect(mapped?.startContainer).toBe(originalProse.querySelector('#second')!.firstChild)
+    expect(mapped?.toString()).toBe(lead)
+  } finally {
+    article.unmount()
+    bounds.mockRestore()
+    vi.unstubAllGlobals()
+  }
+})
+
 it('uses reader sizing for small images when displaying and reopening the bilingual body', async () => {
   const article = mount(BookmarkTranslationBody, {
     props: {
