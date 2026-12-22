@@ -1,4 +1,4 @@
-import { snapshotTranslationInlineRuns, snapshotTranslationLeafBlocks } from '../snapshotTranslationBlocks'
+import { snapshotTranslationInlineRanges, snapshotTranslationLeafBlocks } from '../snapshotTranslationBlocks'
 
 const highlightSelector = '[data-translation-mark]'
 const tableAnnotationBlock = 'td,th,caption'
@@ -29,10 +29,7 @@ export function sourceAnnotationBlocks(root: HTMLElement) {
     range.selectNodeContents(block)
     return { tag: block.localName, range }
   })
-  for (const run of snapshotTranslationInlineRuns(root, elements)) {
-    const range = root.ownerDocument.createRange()
-    range.setStartBefore(run[0]!)
-    range.setEndAfter(run[run.length - 1]!)
+  for (const range of snapshotTranslationInlineRanges(root, elements)) {
     blocks.push({ tag: 'span', range })
   }
   return blocks

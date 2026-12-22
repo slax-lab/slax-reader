@@ -62,6 +62,8 @@ Preserve the validated translation response when caching reaches capacity or a w
 
 Use the Web reader's current whitespace rules on both surfaces. Reuse the reader's disclosure and iframe processors for the bilingual source DOM. Markable source text and translatable prose have separate eligibility. Map text selections within a source block by exact text and occurrence, whether or not that block can be sent for translation.
 
+Treat the video itself as the boundary on both surfaces. Ignore structural descendants inside its fallback content. When extracting a range splits an inline wrapper, retain the rewritten anchor ID on its first fragment in document order. Use the existing snapshot header height tokens as the fragment's scroll margin.
+
 When saving bilingual reading position, find the first visible source paragraph that maps back to Original across the visible area. If no paragraph maps, save the visible top-level block and its relative offset when the two layouts have matching top-level structure. Keep the existing scroll completion calculation.
 
 The article info card follows the visible reading surface and displays its original heading labels. Jump directly to a bilingual heading so translation during a smooth scroll cannot shift the destination. Include preformatted source blocks in the same annotation mapping used for prose, without adding them to translation extraction. Reuse the matching top-level block fallback for language and mode switches when no source paragraph is visible. Use the existing shared page progress calculation for the info card and saved position.

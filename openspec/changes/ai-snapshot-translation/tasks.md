@@ -99,3 +99,8 @@
 - [x] Check for unmarked foreign phrases inside English sentences and verify that ordinary English still skips translation.
 - [x] Remove the unpublished cache methods while retaining the viewport cache format and stored rows.
 - [x] Review the diff, run API and Web regressions, record the results, and prepare the running acceptance preview.
+
+## 16. Inline video fallback and fragment anchors
+
+- [x] Preserve translation and comment mapping around structured video fallback and keep a split inline wrapper's anchor at its first fragment.
+- [x] Run the Web regressions and record comment jumps and same-page links in the local acceptance preview at narrow and desktop widths.

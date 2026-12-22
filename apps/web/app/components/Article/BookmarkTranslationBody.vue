@@ -13,7 +13,7 @@ import { ImageProcessor } from './processors/image.processor'
 import { observeTableLayout } from './processors/table-layout.processor'
 import { ArticleStyle } from './processors/types'
 import { projectTranslationHighlights, sourceAnnotationBlocks, translationAnnotationBlocks, translationHighlightNodes } from './Selection/translationHighlights'
-import { snapshotTranslationInlineRuns, snapshotTranslationLeafBlocks } from './snapshotTranslationBlocks'
+import { snapshotTranslationInlineRanges, snapshotTranslationLeafBlocks } from './snapshotTranslationBlocks'
 import {
   type BookmarkTranslationUnit,
   parseSnapshotTranslation,
@@ -78,8 +78,10 @@ watch([body, () => props.html], ([root, html]) => {
   new IFrameProcessor().process({ container: prose })
   new DetailsProcessor().process({ container: prose })
   const ids = new Set<string>()
+  const idOwners = new WeakSet<Element>()
   for (const node of prose.querySelectorAll('[id]')) {
     ids.add(node.id)
+    idOwners.add(node)
     node.id = idPrefix + node.id
   }
   for (const anchor of prose.querySelectorAll<HTMLAnchorElement>('a[href]')) {
@@ -105,12 +107,29 @@ watch([body, () => props.html], ([root, html]) => {
   }
   const occurrences = new Map<string, number>()
   const leafBlocks = snapshotTranslationLeafBlocks(prose)
-  for (const run of snapshotTranslationInlineRuns(prose, leafBlocks)) {
+  const splitIds = new Set<string>()
+  // A range can cross formatting ancestors. Wrap the later ranges first.
+  for (const range of snapshotTranslationInlineRanges(prose, leafBlocks).reverse()) {
     const block = inertDocument.createElement('span')
-    const first = run[0]!
-    first.parentNode!.insertBefore(block, first)
-    for (const child of run) block.appendChild(child)
+    block.appendChild(range.extractContents())
+    for (const node of block.querySelectorAll('[id]')) {
+      if (!idOwners.has(node)) splitIds.add(node.id)
+    }
+    range.insertNode(block)
     inlineBlocks.push(block)
+  }
+  inlineBlocks.reverse()
+  // Keep fragment links at the start of a split wrapper, in document order.
+  if (splitIds.size) {
+    const firstIds = new Set<string>()
+    for (const node of prose.querySelectorAll('[id]')) {
+      if (!splitIds.has(node.id)) continue
+      if (firstIds.has(node.id)) node.removeAttribute('id')
+      else {
+        firstIds.add(node.id)
+        node.classList.add('translation-fragment-anchor')
+      }
+    }
   }
   const nodes = [...leafBlocks, ...inlineBlocks]
   for (const block of translationAnnotationBlocks(prose, inlineBlocks)) sourceText.set(block, block.textContent ?? '')
@@ -373,6 +392,14 @@ function apply() {
   display: block;
   line-height: inherit;
   overflow-wrap: anywhere;
+}
+.html-text :deep(.translation-fragment-anchor) {
+  scroll-margin-block-start: var(--slax-header-h-snapshot);
+}
+@media (max-width: 768px) {
+  .html-text :deep(.translation-fragment-anchor) {
+    scroll-margin-block-start: var(--slax-header-h-mobile);
+  }
 }
 @media (prefers-reduced-motion: reduce) {
   .html-text :deep(.translation-pending > span) { animation: none; }

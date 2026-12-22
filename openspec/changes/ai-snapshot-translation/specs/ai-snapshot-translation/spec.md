@@ -63,7 +63,14 @@ The browser SHALL keep source annotations independent of translated display node
 
 - **WHEN** the original reader replaces a video with a placeholder, including a video embedded in a paragraph or heading
 - **THEN** the original and bilingual readers SHALL split the surrounding text at the same video boundary
+- **AND** if inline formatting wraps the video, text on either side SHALL retain its applicable formatting and remain eligible for translation
+- **AND** block elements inside the video's fallback content SHALL have no effect on the surrounding source text boundaries
 - **AND** highlights and comment jumps SHALL stay on their source text
+
+#### Scenario: An article link targets an inline element split around a video
+
+- **WHEN** a reader follows a same-page link to an inline element split by the bilingual reader
+- **THEN** the link SHALL scroll to the first fragment below the reader toolbar, and that fragment SHALL retain the element's sole anchor in the bilingual article
 
 #### Scenario: An inline code annotation is present when a translation arrives
 

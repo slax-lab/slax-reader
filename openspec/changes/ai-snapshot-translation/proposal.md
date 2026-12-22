@@ -73,3 +73,5 @@ The requester approved fixing residual inline-code comment marks, explaining whe
 The requester approved the follow-up to align with the current Web reader line-break rules, restore source annotations on mixed text and image paragraphs, preserve reading position around media, and match the original treatment of disclosure blocks and embedded frames. They requested API and Web regression runs, updated evidence, and a local acceptance preview before updating PR #838.
 
 The requester approved aligning with the latest Web reader changes and fixing the bilingual table of contents, source code-block annotations, and viewport position when switching translation around tall images. Translation cache behavior stays outside this follow-up. The requester asked for API and Web regression runs and a local acceptance preview before updating PR #838.
+
+The requester approved treating structured video fallback as outside the surrounding prose and retaining a split inline wrapper's anchor at its first fragment. They requested regression coverage for comments and same-page links, a Web regression run, and a narrow and desktop acceptance preview before updating PR #838.

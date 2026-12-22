@@ -254,6 +254,142 @@ it.each(['p', 'h2'])('keeps comments on the right %s when a video has fallback t
   }
 })
 
+it.each(['p', 'h2', 'div', 'li'])('keeps text, formatting and comments on either side of a video inside a %s span', async tag => {
+  vi.stubGlobal('IntersectionObserver', class { observe() {} disconnect() {} })
+  const bounds = vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue({ top: 30, bottom: 60, height: 30, width: 280 } as DOMRect)
+  const span = (id: string) => `<span id="${id}" class="media-lede"><strong>shared phrase</strong><video>Playback unavailable.</video><em>ending</em></span>`
+  const blocks = `<${tag} id="first">The ${span('first-style')} continues.</${tag}><${tag} id="second">The ${span('second-style')} continues.</${tag}>`
+  const html = tag === 'li' ? `<ul>${blocks}</ul>` : blocks
+  const originalProse = document.createElement('div')
+  originalProse.innerHTML = html.replaceAll('<video>Playback unavailable.</video>', '<unsupported-video></unsupported-video>')
+  originalProse.querySelector('#first strong')!.innerHTML = '<slax-mark data-uuid="before-video" class="slax-mk-comment">shared phrase</slax-mark>'
+  originalProse.querySelector('#second em')!.innerHTML = '<slax-mark data-uuid="after-video" class="slax-mk-comment">ending</slax-mark>'
+  const article = mount(BookmarkTranslationBody, {
+    attachTo: document.body,
+    props: { html, originalProse, highlightLabel: 'Open highlight discussion', visible: true, targetUrl: 'https://example.test/article', language: 'zh-Hans', units: new Map() }
+  })
+  try {
+    await nextTick()
+    const targets = article.emitted('visibleTargets')?.at(-1)?.[0] as { unit: BookmarkTranslationSourceUnit }[]
+    expect(targets.map(({ unit }) => [unit.source.replace(/⟦[^⟧]+⟧/g, ''), unit.occurrence])).toEqual([
+      ['The shared phrase', 0], ['ending continues.', 0], ['The shared phrase', 1], ['ending continues.', 1]
+    ])
+    const units = new Map(targets.map(({ unit }) => [unit.id, {
+      ...unit, text: unit.source.replace('The ', '').replace('shared phrase', '相同的短语').replace('ending', '结尾').replace(' continues.', '继续。')
+    }]))
+    await article.setProps({ units })
+    const first = article.get(`${tag}[id$="-first"]`)
+    const second = article.get(`${tag}[id$="-second"]`)
+    expect(first.get('[data-translation-text] .oc-media-lede strong').text()).toBe('相同的短语')
+    expect(second.get('[data-translation-text] .oc-media-lede em').text()).toBe('结尾')
+    expect(first.findAll('[id$="-first-style"]')).toHaveLength(1)
+    expect(first.get('.translation-source [id$="-first-style"]').text()).toBe('shared phrase')
+    expect(first.get('video').text()).toBe('Playback unavailable.')
+    const firstMark = first.get('[data-translation-mark="before-video"]')
+    const secondMark = second.get('[data-translation-mark="after-video"]')
+    expect(first.findAll('[data-translation-mark]')).toHaveLength(1)
+    expect(second.findAll('[data-translation-mark]')).toHaveLength(1)
+    await firstMark.trigger('click')
+    await secondMark.trigger('click')
+    expect(article.emitted('openMark')).toEqual([['before-video'], ['after-video']])
+    const scroll = vi.spyOn(secondMark.element, 'scrollIntoView')
+    expect(article.vm.revealMark('after-video')).toBe(true)
+    expect(scroll).toHaveBeenCalledOnce()
+    const range = document.createRange()
+    range.selectNodeContents(second.get('.translation-source strong').element)
+    expect(article.vm.resolveSourceRange(range)?.startContainer).toBe(originalProse.querySelector('#second strong')!.firstChild)
+  } finally {
+    article.unmount()
+    bounds.mockRestore()
+    vi.unstubAllGlobals()
+  }
+})
+
+it.each([['div', 'a href="/media"'], ['li', 'span']])('ignores structured video fallback in a %s when matching repeated prose and comments', async (tag, inline) => {
+  vi.stubGlobal('IntersectionObserver', class { observe() {} disconnect() {} })
+  const bounds = vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue({ top: 30, bottom: 60, height: 30, width: 280 } as DOMRect)
+  const inlineTag = inline.split(' ')[0]
+  const block = (id: string, fallback: string) => `<${tag} id="${id}">Read <${inline}><strong>shared intro</strong><video>${fallback}</video><em>shared ending</em></${inlineTag}> here.</${tag}>`
+  const blocks = block('first', '<p>Structured fallback.</p>') + block('second', 'Plain fallback.')
+  const html = tag === 'li' ? `<ul>${blocks}</ul>` : blocks
+  const originalProse = document.createElement('div')
+  originalProse.innerHTML = html.replace(/<video>.*?<\/video>/g, '<unsupported-video></unsupported-video>')
+  originalProse.querySelector('#first strong')!.innerHTML = '<slax-mark data-uuid="first-note" class="slax-mk-comment">shared intro</slax-mark>'
+  originalProse.querySelector('#second em')!.innerHTML = '<slax-mark data-uuid="second-note" class="slax-mk-comment">shared ending</slax-mark>'
+  const article = mount(BookmarkTranslationBody, {
+    attachTo: document.body,
+    props: { html, originalProse, highlightLabel: 'Open highlight discussion', visible: true, targetUrl: 'https://example.test/article', language: 'zh-Hans', units: new Map() }
+  })
+  try {
+    await nextTick()
+    const targets = article.emitted('visibleTargets')?.at(-1)?.[0] as { unit: BookmarkTranslationSourceUnit }[]
+    expect(targets.map(({ unit }) => [unit.source.replace(/⟦[^⟧]+⟧/g, ''), unit.occurrence])).toEqual([
+      ['Read shared intro', 0], ['shared ending here.', 0], ['Read shared intro', 1], ['shared ending here.', 1]
+    ])
+    const firstMark = article.get('[id$="-first"] [data-translation-mark="first-note"]')
+    const secondMark = article.get('[id$="-second"] [data-translation-mark="second-note"]')
+    expect(article.findAll('[data-translation-mark]')).toHaveLength(2)
+    await firstMark.trigger('click')
+    await secondMark.trigger('click')
+    expect(article.emitted('openMark')).toEqual([['first-note'], ['second-note']])
+    const firstScroll = vi.spyOn(firstMark.element, 'scrollIntoView')
+    const secondScroll = vi.spyOn(secondMark.element, 'scrollIntoView')
+    expect(article.vm.revealMark('first-note')).toBe(true)
+    expect(article.vm.revealMark('second-note')).toBe(true)
+    expect(firstScroll).toHaveBeenCalledOnce()
+    expect(secondScroll).toHaveBeenCalledOnce()
+  } finally {
+    article.unmount()
+    bounds.mockRestore()
+    vi.unstubAllGlobals()
+  }
+})
+
+it('keeps same-page link targets on the first opening fragment of a split inline element', async () => {
+  const html = '<p><a href="#chapter">Jump to the section</a></p><div>Read <span id="chapter"><em id="intro">First line</em><video></video>Last line</span> here.</div>'
+  const article = mount(BookmarkTranslationBody, {
+    attachTo: document.body,
+    props: { html, visible: true, targetUrl: 'https://example.test/article', language: 'zh-Hans', units: new Map() }
+  })
+  try {
+    await nextTick()
+    const link = article.get<HTMLAnchorElement>('a')
+    const click = new MouseEvent('click', { bubbles: true, cancelable: true })
+    expect(link.element.dispatchEvent(click)).toBe(true)
+    const fragment = link.element.hash.slice(1)
+    const target = document.getElementById(fragment)
+    expect(article.findAll(`[id="${fragment}"]`)).toHaveLength(1)
+    expect(target).toBe(article.get('.translation-source [id$="-chapter"]').element)
+    expect(target?.textContent).toBe('First line')
+    expect(target?.querySelector('[id$="-intro"]')?.textContent).toBe('First line')
+  } finally {
+    article.unmount()
+  }
+})
+
+it('keeps each text run once when nested formatting wraps two videos', async () => {
+  const html = '<p><span class="media-lede"><em>Leading text.<video>Fallback text.</video>Middle text.<video></video>Trailing text.</em></span></p>'
+  const article = mount(BookmarkTranslationBody, {
+    props: {
+      html, visible: true, targetUrl: 'https://example.test/article', language: 'zh-Hans',
+      units: new Map([
+        ['p1', { id: 'p1', source: 'Leading text.', occurrence: 0, text: '开头。' }],
+        ['p2', { id: 'p2', source: 'Middle text.', occurrence: 0, text: '中间。' }],
+        ['p3', { id: 'p3', source: 'Trailing text.', occurrence: 0, text: '结尾。' }]
+      ])
+    }
+  })
+  try {
+    await nextTick()
+    const emphasis = article.get('p .oc-media-lede em')
+    expect(emphasis.findAll('.translation-source').map(node => node.text())).toEqual(['Leading text.', 'Middle text.', 'Trailing text.'])
+    expect(emphasis.findAll('[data-translation-text]').map(node => node.text())).toEqual(['开头。', '中间。', '结尾。'])
+    expect(emphasis.findAll('video')).toHaveLength(2)
+  } finally {
+    article.unmount()
+  }
+})
+
 it('uses reader sizing for small images when displaying and reopening the bilingual body', async () => {
   const article = mount(BookmarkTranslationBody, {
     props: {
