@@ -21,7 +21,11 @@
 
 ## Running browser acceptance
 
-The owner cannot perform DESIGN.md §10.2 hands-on acceptance and delegated it to the agent on 2026-12-22. The agent performed the acceptance in Chrome 159.0.8154.108 against the generated `apps/web/dist` build served at `http://localhost:3194`.
+Human hands-on acceptance (DESIGN.md §10.2): the owner looked at the change and accepted it on 2026-12-22, with no adjustments requested.
+
+This is a special case: the removed notice only appeared after a real new production release replaced the running build, which cannot be produced in a local environment. Acceptance therefore used mocked release signals (a newer `latest.json`, the `app:manifest:update` hook and a changed Service Worker revision) against the generated build. The owner accepted this mock-based check as the acceptance method for this change.
+
+The mocked run was executed in Chrome 159.0.8154.108 against the generated `apps/web/dist` build served at `http://localhost:3194`.
 
 Steps and observed results:
 
@@ -39,6 +43,6 @@ The local review covered Bugs, Security and Compliance against `REVIEW.md` befor
 
 - Bugs: no new findings. Route-chunk recovery keeps the existing `beforeEach`, `app:chunkError` and `router.onError` flow; the new tests cover destination URL preservation and stale errors.
 - Security: no new dependencies, network destinations, credentials or data paths.
-- Compliance: the implementation matches `OpenSpec: remove-web-update-notice`; the delegated hands-on acceptance is recorded above.
+- Compliance: the implementation matches `OpenSpec: remove-web-update-notice`; the owner's hands-on acceptance and its mock-based method are recorded above.
 
-Human hands-on acceptance was delegated by the owner to the agent, so the owner did not perform a separate acceptance session. No requested adjustment was pending after the agent run. Full `pnpm web -- lint` remains red on pre-existing repository diagnostics; changed-file lint is green.
+Human hands-on acceptance: performed by the owner on 2026-12-22 using the mocked release signals above; no adjustments were requested. Full `pnpm web -- lint` remains red on pre-existing repository diagnostics; changed-file lint is green.

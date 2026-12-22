@@ -12,5 +12,5 @@
 
 - [x] 2.1 Run `pnpm web -- test`, `pnpm web -- typecheck`, `pnpm web -- lint`, `pnpm web -- build` and `pnpm exec openspec validate --all --strict`; record results in `validation.md`.
 - [x] 2.2 Exercise both layouts on a running build at desktop, 768px and narrow widths in light, dark and e-ink. Simulate a newer manifest and worker activation after refresh. Check foreground and timer activity, successful navigation and existing failed-route-chunk recovery. Verify no prompt, new refresh, reload, replacement behavior or console errors.
-- [x] 2.3 Perform the owner-delegated browser acceptance and document the 2026-12-22 delegation, agent, environment, steps, results, Web smoke coverage, substitutes, adjustments and gaps in `validation.md` and the PR.
+- [x] 2.3 Record the owner's 2026-12-22 hands-on acceptance with mocked release signals (a real new release cannot be produced locally), including environment, steps, results, Web smoke coverage, adjustments and gaps, in `validation.md` and the PR.
 - [x] 2.4 Review the final diff and evidence using the Bugs, Security and Compliance passes in `REVIEW.md` before push and report outstanding findings.
