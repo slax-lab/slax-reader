@@ -42,6 +42,10 @@ describe.runIf(!!url)('Import failure deletion against PostgreSQL', () => {
   const list = async (userId: number, importId: number, page = 1, limit = 20) =>
     (await repo.getImportFailedBookmarks(userId, importId, page, limit)).map(row => row.id)
 
+  it('treats an empty cleanup batch as a no-op', async () => {
+    expect(await repo.deleteFailedImportBookmarks(await user(), 1, [])).toEqual([])
+  })
+
   it('stops listing a recovered save without removing it from the library or search', async () => {
     const owner = await user()
     const bookmark = await item(owner, 1, 2, 'failed')

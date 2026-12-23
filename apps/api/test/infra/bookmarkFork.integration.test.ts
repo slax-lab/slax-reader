@@ -56,6 +56,7 @@ describe.runIf(!!url)('Fork publication against PostgreSQL', () => {
     source = await repo.source(users[1], relation.uuid)
   })
   afterAll(async () => {
+    await client.sr_bookmark_import_relation.deleteMany({ where: { user_id: { in: users } } })
     await client.sr_user_bookmark_tag.deleteMany({ where: { user_id: { in: users } } })
     await client.sr_user_tag.deleteMany({ where: { user_id: { in: users } } })
     await client.sr_bookmark_comment.deleteMany({ where: { user_id: { in: users } } })
@@ -1096,14 +1097,18 @@ describe.runIf(!!url)('Fork publication against PostgreSQL', () => {
     expect(await rows(unrelated.id)).toBe(2)
   })
 
+  const failedImport = (userId: number, bookmarkId: number) =>
+    client.sr_bookmark_import_relation.create({ data: { user_id: userId, bookmark_id: bookmarkId, import_id: 1, status: 2 } })
+
   it.each(['bulk', 'single'] as const)('removes a translation that commits while permanent %s deletion waits for the bookmark', async mode => {
     const now = new Date()
     const raw = await client.sr_bookmark.create({
-      data: { target_url: `https://deleting.test/${crypto.randomUUID()}`, created_at: now, updated_at: now, published_at: now }
+      data: { target_url: `https://deleting.test/${crypto.randomUUID()}`, status: mode === 'bulk' ? 'failed' : undefined, created_at: now, updated_at: now, published_at: now }
     })
     raws.push(raw.id)
     const relation = await client.sr_user_bookmark.create({ data: { user_id: users[1], bookmark_id: raw.id, updated_at: now } })
     await client.sr_user_delete_bookmark.create({ data: { user_id: relation.user_id, bookmark_id: raw.id, deleted_at: now } })
+    if (mode === 'bulk') await failedImport(relation.user_id, raw.id)
     const reachedWrite = Promise.withResolvers<void>()
     const releaseWrite = Promise.withResolvers<void>()
     const paused = client.$extends({
@@ -1126,14 +1131,15 @@ describe.runIf(!!url)('Fork publication against PostgreSQL', () => {
     const deletionClient = new PrismaClient({ adapter: new PrismaPg({ connectionString: url, application_name: connectionName }) })
     const bookmarks = new BookmarkRepo(() => ({}) as never, () => deletionClient)
     const deleting = mode === 'single' ? bookmarks.deleteUserBookmark(relation.bookmark_id, relation.user_id)
-      : bookmarks.batchDeleteBookmarksByIds(relation.user_id, [relation.bookmark_id])
+      : bookmarks.deleteFailedImportBookmarks(relation.user_id, 1, [relation.bookmark_id])
+    const waitingQuery = mode === 'single' ? 'DELETE FROM %."sr_user_bookmark" WHERE%' : '%FOR UPDATE OF saved, item%'
     try {
       await vi.waitFor(async () => {
         const [row] = await client.$queryRaw<{ count: number }[]>`
           SELECT count(*)::int AS count
           FROM pg_stat_activity
           WHERE application_name = ${connectionName} AND wait_event_type = 'Lock'
-            AND query LIKE 'DELETE FROM %."sr_user_bookmark" WHERE%'
+            AND query LIKE ${waitingQuery}
         `
         expect(row?.count).toBeGreaterThan(0)
       }, { timeout: 3000 })
@@ -1143,6 +1149,7 @@ describe.runIf(!!url)('Fork publication against PostgreSQL', () => {
     }
     expect(await saving).toEqual({ canonical: paragraphs, written: 1, skippedAtLimit: 0 })
     if (mode === 'single') expect(await deleting).toBeNull()
+    else expect(await deleting).toEqual([raw.id])
     expect(await client.sr_user_bookmark.findUnique({ where: { id: relation.id } })).toBeNull()
     expect(await client.sr_user_bookmark_translation.count({ where: { user_bookmark_id: relation.id } })).toBe(0)
   })
@@ -1150,10 +1157,11 @@ describe.runIf(!!url)('Fork publication against PostgreSQL', () => {
   it('preserves an existing relation rebound by a concurrent re-save', async () => {
     const now = new Date()
     const original = await client.sr_bookmark.create({
-      data: { target_url: `https://rebind-delete.test/${crypto.randomUUID()}`, created_at: now, updated_at: now, published_at: now }
+      data: { target_url: `https://rebind-delete.test/${crypto.randomUUID()}`, status: 'failed', created_at: now, updated_at: now, published_at: now }
     })
     raws.push(original.id)
     const relation = await client.sr_user_bookmark.create({ data: { user_id: users[1], bookmark_id: original.id, updated_at: now } })
+    await failedImport(relation.user_id, original.id)
     const connectionName = `rebind_delete_${relation.id}`
     const deletionClient = new PrismaClient({ adapter: new PrismaPg({ connectionString: url, application_name: connectionName }) })
     const reachedRebind = Promise.withResolvers<number>()
@@ -1169,13 +1177,13 @@ describe.runIf(!!url)('Fork publication against PostgreSQL', () => {
     })
     const newBookmarkId = await reachedRebind.promise
     const bookmarks = new BookmarkRepo(() => ({}) as never, () => deletionClient)
-    const deleting = bookmarks.batchDeleteBookmarksByIds(relation.user_id, [original.id])
+    const deleting = bookmarks.deleteFailedImportBookmarks(relation.user_id, 1, [original.id])
     try {
       await vi.waitFor(async () => {
         const [row] = await client.$queryRaw<{ count: number }[]>`
           SELECT count(*)::int AS count FROM pg_stat_activity
           WHERE application_name = ${connectionName} AND wait_event_type = 'Lock'
-            AND query LIKE 'DELETE FROM %."sr_user_bookmark" WHERE%'
+            AND query LIKE '%FOR UPDATE OF saved, item%'
         `
         expect(row?.count).toBe(1)
       }, { timeout: 3000 })
@@ -1183,6 +1191,7 @@ describe.runIf(!!url)('Fork publication against PostgreSQL', () => {
       releaseRebind.resolve()
       await Promise.all([saving, deleting]).finally(() => deletionClient.$disconnect())
     }
+    expect(await deleting).toEqual([])
     expect(await client.sr_user_bookmark.findUnique({ where: { id: relation.id } })).toMatchObject({
       bookmark_id: newBookmarkId, user_id: relation.user_id
     })

@@ -1,5 +1,9 @@
 # Validation
 
+## Concurrency review follow-up (2026-12-23)
+
+Ran both PostgreSQL suites against a fresh migrated PostgreSQL 17 instance with `FORK_TEST_DATABASE_URL` set. All 55 fork tests and 10 import cleanup tests passed, including the empty batch case. Both updated races observed the cleanup query waiting for a lock: a concurrently committed translation was removed with its save, while a re-bound save survived and cleanup returned no deleted IDs. Together with the mirror, import metadata and architecture suites, 115 tests passed with none skipped. API type checking passed and regeneration left no tracked changes.
+
 ## Failure list review follow-up (2026-12-23)
 
 Applied all 64 migrations to disposable PostgreSQL 17.6. All five new regression tests failed against the list query at `674d26e2` while all four original deletion tests passed. After the change, all 59 tests across the four focused suites passed, including nine PostgreSQL cases.

@@ -1464,6 +1464,7 @@ export class BookmarkRepo {
   }
 
   public async deleteFailedImportBookmarks(userId: number, importId: number, bookmarkIds: number[]): Promise<number[]> {
+    if (!bookmarkIds.length) return []
     return this.clientPg().$transaction(async tx => {
       // Bookmark status updates lock the raw row before synchronizing user bookmarks.
       // Check and lock failed raw rows first so cleanup waits for any publishing retry.
