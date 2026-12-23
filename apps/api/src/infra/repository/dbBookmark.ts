@@ -5,7 +5,7 @@ import { PRISIMA_CLIENT, PRISIMA_HYPERDRIVE_CLIENT } from '@/const/symbol'
 import type { LazyInstance } from '@/decorators/lazy'
 import { MultiLangError } from '@/utils/multiLangError'
 import { DeleteImportFailedBookmarkFailError, BookmarkNotFoundError, CreateBookmarkShareUniqueFail, DeleteBookmarkFailError } from '@/const/err'
-import { PrismaClient as HyperdrivePrismaClient } from '@prisma/hyperdrive-client'
+import { PrismaClient as HyperdrivePrismaClient, type sr_bookmark } from '@prisma/hyperdrive-client'
 
 export enum queueStatus {
   PENDING = 'pending',
@@ -1437,24 +1437,19 @@ export class BookmarkRepo {
 
   public async getImportFailedBookmarks(userId: number, importId: number, page: number = 1, limit: number = 20) {
     const offset = (page - 1) * limit
-    const ids = await this.clientPg().sr_bookmark_import_relation.findMany({
-      where: {
-        user_id: userId,
-        import_id: importId,
-        status: 2
-      },
-      orderBy: {
-        bookmark_id: 'asc'
-      },
-      skip: offset,
-      take: limit
-    })
-
-    return await this.clientPg().sr_bookmark.findMany({
-      where: {
-        id: { in: ids.map(item => item.bookmark_id) }
-      }
-    })
+    return this.clientPg().$queryRaw<Pick<sr_bookmark, 'id' | 'site_name' | 'title' | 'target_url'>[]>`
+      SELECT b.id, b.site_name, b.title, b.target_url
+      FROM sr_bookmark b
+      JOIN sr_user_bookmark saved ON saved.bookmark_id = b.id
+      WHERE saved.user_id = ${userId} AND b.status = ${queueStatus.FAILED}
+        AND EXISTS (
+          SELECT 1 FROM sr_bookmark_import_relation item
+          WHERE item.user_id = saved.user_id AND item.import_id = ${importId}
+            AND item.bookmark_id = b.id AND item.status = 2
+        )
+      ORDER BY b.id
+      LIMIT ${limit} OFFSET ${offset}
+    `
   }
 
   public async getFailedImportBookmarkIds(userId: number, importId: number, bookmarkIds?: number[]): Promise<number[]> {

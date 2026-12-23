@@ -39,6 +39,70 @@ describe.runIf(!!url)('Import failure deletion against PostgreSQL', () => {
     await client.$disconnect()
   })
 
+  const list = async (userId: number, importId: number, page = 1, limit = 20) =>
+    (await repo.getImportFailedBookmarks(userId, importId, page, limit)).map(row => row.id)
+
+  it('stops listing a recovered save without removing it from the library or search', async () => {
+    const owner = await user()
+    const bookmark = await item(owner, 1, 2, 'failed')
+    expect(await list(owner, 1)).toEqual([bookmark])
+    await client.sr_bookmark.update({ where: { id: bookmark }, data: { status: 'success' } })
+    expect.soft(await list(owner, 1)).toEqual([])
+    await service.batchDeleteFailedImportBookmarkRelations(owner, 1, [], true)
+    expect(await list(owner, 1)).toEqual([])
+    expect(await client.sr_user_bookmark.count({ where: { user_id: owner, bookmark_id: bookmark } })).toBe(1)
+    expect(search.deleteUserBookmarks).not.toHaveBeenCalledWith(owner, expect.anything())
+  })
+
+  it('stops listing a shared save in both tasks after clearing just one task', async () => {
+    const owner = await user()
+    const bookmark = await item(owner, 1, 2, 'failed')
+    const second = { user_id: owner, bookmark_id: bookmark, import_id: 2, status: 2 }
+    await client.sr_bookmark_import_relation.create({ data: second })
+    expect(await list(owner, 2)).toEqual([bookmark])
+    const calls = search.deleteUserBookmarks.mock.calls.length
+    await service.batchDeleteFailedImportBookmarkRelations(owner, 1, [], true)
+    expect(await list(owner, 1)).toEqual([])
+    expect.soft(await list(owner, 2)).toEqual([])
+    await service.batchDeleteFailedImportBookmarkRelations(owner, 2, [], true)
+    expect(await list(owner, 2)).toEqual([])
+    expect(await client.sr_bookmark_import_relation.count({ where: second })).toBe(1)
+    expect(search.deleteUserBookmarks.mock.calls.slice(calls)).toEqual([[owner, [bookmark]]])
+  })
+
+  it('requires a save by the same account even for a shared bookmark ID', async () => {
+    const owner = await user()
+    const other = await user()
+    const bookmark = await item(owner, 1, 2, 'failed')
+    await client.sr_bookmark_import_relation.create({ data: { user_id: other, bookmark_id: bookmark, import_id: 1, status: 2 } })
+    expect(await list(other, 1)).toEqual([])
+    expect(await list(owner, 1)).toEqual([bookmark])
+    expect(await list(owner, 2)).toEqual([])
+  })
+
+  it('skips a full page of historical failures before applying the limit', async () => {
+    const owner = await user()
+    for (let i = 0; i < 20; i++) await item(owner, 1, 2, 'success')
+    const failed = await item(owner, 1, 2, 'failed')
+    expect(await list(owner, 1)).toEqual([failed])
+    expect(await list(owner, 1, 2)).toEqual([])
+  })
+
+  it('paginates distinct saves in ID order despite interleaved stale and duplicate rows', async () => {
+    const owner = await user()
+    const first = await item(owner, 1, 2, 'failed')
+    await client.sr_bookmark_import_relation.create({ data: { user_id: owner, bookmark_id: first, import_id: 1, status: 2 } })
+    await item(owner, 1, 2, 'success')
+    const second = await item(owner, 1, 2, 'failed')
+    const removed = await item(owner, 1, 2, 'failed')
+    await client.sr_user_bookmark.deleteMany({ where: { user_id: owner, bookmark_id: removed } })
+    await item(owner, 1, 0, 'failed')
+    const third = await item(owner, 1, 2, 'failed')
+    expect(await list(owner, 1, 1, 2)).toEqual([first, second])
+    expect(await list(owner, 1, 2, 2)).toEqual([third])
+    expect(await list(owner, 1, 3, 2)).toEqual([])
+  })
+
   it('deletes only still-failed saves for the current import through the delete-all endpoint', async () => {
     const owner = await user()
     const other = await user()
@@ -50,6 +114,14 @@ describe.runIf(!!url)('Import failure deletion against PostgreSQL', () => {
     const otherTask = await item(owner, 2, 2, 'failed')
     const otherAccount = await item(other, 1, 2, 'failed')
     const controller = Object.assign(Object.create(BookmarkController.prototype), { bookmarkService: service }) as BookmarkController
+    const getFailures = async () => {
+      const response = await controller.handleUserImportFailedBookmarksRequest(
+        createMockCtx({ userId: owner }),
+        new Request('https://import.test/v1/bookmark/import_failed?import_id=1&page=1&limit=20')
+      )
+      return response.json()
+    }
+    expect(await getFailures()).toMatchObject({ code: 200, data: [{ id: `enc_${failed}` }] })
     const response = await controller.handleUserBatchDeleteFailedBookmarksRequest(
       createMockCtx({ userId: owner }),
       new Request('https://import.test/v1/bookmark/import/batch_delete', {
@@ -59,6 +131,7 @@ describe.runIf(!!url)('Import failure deletion against PostgreSQL', () => {
       })
     )
     expect(await response.json()).toMatchObject({ code: 200 })
+    expect(await getFailures()).toMatchObject({ code: 200, data: [] })
 
     const remaining = await client.sr_user_bookmark.findMany({ where: { user_id: { in: [owner, other] } }, orderBy: { bookmark_id: 'asc' } })
     expect(remaining.map(row => row.bookmark_id)).toEqual([first, second, recovered, pending, otherTask, otherAccount])

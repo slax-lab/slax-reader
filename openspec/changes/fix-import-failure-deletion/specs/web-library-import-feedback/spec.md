@@ -18,3 +18,23 @@ Clearing entries from the import-failure list SHALL remove only bookmarks that s
 
 - **WHEN** a selected deletion includes a bookmark outside the current account and task's failed rows
 - **THEN** the selection is rejected
+
+### Requirement: List only actionable import failures
+
+The import-failure list SHALL return only distinct bookmarks with a failed import row for the signed-in account and requested task, a failed fetch status and a saved relation for that account. Filtering and deduplication SHALL precede pagination in ascending bookmark ID order.
+
+#### Scenario: A retry succeeds
+
+- **WHEN** a bookmark recovers while its import result still says failed
+- **THEN** it is absent from subsequent lists both before and after cleanup
+
+#### Scenario: Multiple tasks share a save
+
+- **WHEN** clearing one task removes a save shared with another failed import
+- **THEN** neither task lists it, even if another account still has a save
+- **AND** the other task's historical import row is preserved
+
+#### Scenario: Stale and duplicate rows precede eligible saves
+
+- **WHEN** historical failures or repeated rows would otherwise fill a page
+- **THEN** only distinct eligible saves consume page slots and later failures remain reachable
