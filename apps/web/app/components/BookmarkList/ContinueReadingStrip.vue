@@ -4,7 +4,7 @@
       <h2 class="cr-heading">{{ $t('page.bookmarks_index.continue_reading.title') }}</h2>
       <button type="button" class="cr-close" @click="hide">{{ $t('page.bookmarks_index.continue_reading.close') }}</button>
     </div>
-    <ul class="cr-list">
+    <ul class="cr-list" :class="{ 'cr-list-two-columns': items.length < 3 }">
       <li v-for="item in items" :key="item.id" class="cr-card" :class="{ 'menu-open': openId === item.id }">
         <NuxtLink
           class="cr-link"
@@ -218,7 +218,7 @@ const progressOf = (item: ContinueReadingItem) => t('page.bookmarks_index.contin
   }
 }
 
-// Two lines with fixed height so bars align; room for the More control is always reserved so lines never rewrap on hover.
+// Reserve two lines by default and keep room for More so hovering never rewraps the title.
 .cr-title {
   display: -webkit-box;
   min-height: 2.8em;
@@ -257,7 +257,7 @@ const progressOf = (item: ContinueReadingItem) => t('page.bookmarks_index.contin
   flex: none;
   font-size: var(--slax-fs-tag);
   font-variant-numeric: tabular-nums;
-  color: var(--slax-text-muted);
+  color: var(--slax-text-light);
   white-space: nowrap;
 }
 
@@ -341,6 +341,19 @@ const progressOf = (item: ContinueReadingItem) => t('page.bookmarks_index.contin
 
   &.danger {
     color: var(--slax-danger);
+  }
+}
+
+@media (min-width: 768px) {
+  .cr-list-two-columns {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+
+    .cr-title {
+      display: block;
+      min-height: 0;
+      white-space: nowrap;
+      text-overflow: ellipsis;
+    }
   }
 }
 

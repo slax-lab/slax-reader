@@ -92,7 +92,7 @@ const selectDay = (day: number) => {
   padding-inline: 6px;
   overflow: hidden;
   color: var(--slax-text-muted);
-  font-size: var(--slax-fs-aux);
+  font-size: calc(var(--slax-fs-tag) * 0.9);
   line-height: 1.35;
   font-variant-numeric: tabular-nums;
   text-overflow: ellipsis;
@@ -117,6 +117,23 @@ const selectDay = (day: number) => {
   min-height: 24px;
   padding: 0;
   line-height: 1;
+}
+
+.heatmap-days .heatmap-cell[aria-current='date'] {
+  position: relative;
+}
+
+.heatmap-days .heatmap-cell[aria-current='date']::after {
+  content: '';
+  position: absolute;
+  bottom: 1px;
+  inset-inline: 0;
+  margin-inline: auto;
+  width: 16px;
+  height: 2px;
+  border-radius: 2px;
+  background: currentColor;
+  opacity: 0.5;
 }
 
 .heatmap-days[aria-busy='true'] .heatmap-cell {
