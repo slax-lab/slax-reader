@@ -153,6 +153,150 @@ const mediaContext = () => {
   return { ctx, get, put, match, cachePut, waitUntil }
 }
 
+describe('slow image timing', () => {
+  const ray = 'abcdef1234567890-HKG'
+  const requestHeaders = { 'CF-Ray': ray, 'x-slax-ray-id': 'deadbeef-TYO', Cookie: 'private', Authorization: 'Bearer private' }
+  const png = { 'Content-Type': 'image/png' }
+  let now = 0
+
+  beforeEach(() => {
+    now = 0
+    vi.spyOn(performance, 'now').mockImplementation(() => now)
+    vi.spyOn(console, 'info').mockImplementation(() => {})
+  })
+
+  test.each([499.9, 500])('compares unrounded duration at %s ms and preserves the nested cache key', async elapsed => {
+    const { ctx, match, get, cachePut } = mediaContext()
+    const prefix = 'https://api.example/static/image'
+    ctx.env.PROXY_IMAGE_PREFIX = prefix
+    const inner = mediaRequest().url
+    const query = new URLSearchParams({ u: encodeURIComponent(inner), r: 'https://example.org/private', d: 'valid-digest' })
+    const request = new Request(prefix + '?' + query, { headers: requestHeaders })
+    match.mockImplementation(async () => {
+      now += elapsed
+      return new Response('cached', { headers: png })
+    })
+
+    const response = await handleImageProxy(ctx, request)
+    expect(response.status).toBe(200)
+    expect(response.headers.has('Server-Timing')).toBe(false)
+    expect(response.bodyUsed).toBe(false)
+    expect(await response.text()).toBe('cached')
+    expect(match).toHaveBeenCalledOnce()
+    expect(match.mock.calls[0][0].url).toBe(inner)
+    expect(get).not.toHaveBeenCalled()
+    expect(cachePut).not.toHaveBeenCalled()
+    const events = elapsed < 500 ? [] : [['image.timing', { ray_id: ray, source: 'cache', total_ms: 500, cache_match_ms: 500 }]]
+    expect(vi.mocked(console.info).mock.calls).toStrictEqual(events)
+  })
+
+  test.each([true, false])('times only reached lookups when R2 supplies the image (cache available: %s)', async hasCache => {
+    const { ctx, match, get, put, cachePut } = mediaContext()
+    if (!hasCache) vi.stubGlobal('caches', undefined)
+    match.mockImplementation(async () => {
+      now += 25
+    })
+    get.mockImplementation(async () => {
+      now += 550
+      return { body: new Response('stored').body, httpMetadata: { contentType: 'image/png' } }
+    })
+    const request = mediaRequest(requestHeaders)
+    const response = await handleImageProxy(ctx, request)
+    expect(response.bodyUsed).toBe(false)
+    expect(await response.text()).toBe('stored')
+    expect(get).toHaveBeenCalledOnce()
+    expect(put).not.toHaveBeenCalled()
+    expect(cachePut).toHaveBeenCalledTimes(hasCache ? 1 : 0)
+    if (hasCache) expect(cachePut.mock.calls[0][0].url).toBe(request.url)
+    expect(vi.mocked(console.info).mock.calls).toStrictEqual([
+      ['image.timing', { ray_id: ray, source: 'r2', total_ms: hasCache ? 575 : 550, ...(hasCache ? { cache_match_ms: 25 } : {}), r2_get_ms: 550 }]
+    ])
+  })
+
+  test('separates upstream headers and bounded body read after both misses', async () => {
+    const { ctx, match, get, put, cachePut } = mediaContext()
+    match.mockImplementation(async () => {
+      now += 11
+    })
+    get.mockImplementation(async () => {
+      now += 22
+      return null
+    })
+    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation(async () => {
+      now += 133
+      const body = new ReadableStream(
+        {
+          pull(controller) {
+            now += 444
+            controller.enqueue(new TextEncoder().encode('secret image'))
+            controller.close()
+          }
+        },
+        { highWaterMark: 0 }
+      )
+      return new Response(body, { headers: png })
+    })
+    const response = await handleImageProxy(ctx, mediaRequest(requestHeaders))
+    expect(response.status).toBe(200)
+    expect(await response.text()).toBe('secret image')
+    for (const operation of [match, get, fetchSpy, put, cachePut]) expect(operation).toHaveBeenCalledOnce()
+    expect(vi.mocked(console.info).mock.calls).toStrictEqual([
+      ['image.timing', { ray_id: ray, source: 'upstream', total_ms: 610, cache_match_ms: 11, r2_get_ms: 22, upstream_response_ms: 133, upstream_body_ms: 444 }]
+    ])
+  })
+
+  test.each(['cache', 'r2'])('ignores slow videos served by %s', async source => {
+    const { ctx, get, match } = mediaContext()
+    match.mockImplementation(async () => {
+      now += 501
+      if (source === 'cache') return new Response('video', { headers: { 'Content-Type': 'video/mp4' } })
+    })
+    get.mockResolvedValue({ body: new Response('video').body, httpMetadata: { contentType: 'video/mp4' } })
+    const response = await handleImageProxy(ctx, mediaRequest(requestHeaders))
+    expect(response.status).toBe(200)
+    expect(await response.text()).toBe('video')
+    expect(console.info).not.toHaveBeenCalled()
+  })
+
+  test.each([
+    ['missing Ray', 200],
+    ['invalid Ray', 200],
+    ['RSS', 200],
+    ['HEAD', 200],
+    ['Range', 200],
+    ['video', 200],
+    ['invalid signature', 403],
+    ['unsupported MIME', 415],
+    ['fetch failure', 502],
+    ['redirect', 302],
+    ['partial image', 206]
+  ] as const)('does not record %s', async (scenario, status) => {
+    const { ctx } = mediaContext()
+    const url = new URL(mediaRequest().url)
+    if (scenario === 'RSS') url.searchParams.set('m', 'rss')
+    if (scenario === 'invalid signature') url.searchParams.set('d', 'invalid')
+    const headers = new Headers(requestHeaders)
+    if (scenario === 'missing Ray') headers.delete('CF-Ray')
+    if (scenario === 'invalid Ray') headers.set('CF-Ray', 'abcdef1234567890-HKG/private')
+    if (scenario === 'Range') headers.set('Range', 'bytes=0-4')
+    const request = new Request(url, { headers, method: scenario === 'HEAD' ? 'HEAD' : 'GET' })
+    vi.mocked(hashMD5).mockImplementation(async () => {
+      now += 600
+      return 'valid-digest'
+    })
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async () => {
+      if (scenario === 'fetch failure') throw new Error('unavailable')
+      if (scenario === 'redirect') return new Response(null, { status: 404 })
+      const mime = scenario === 'video' ? 'video/mp4' : scenario === 'unsupported MIME' ? 'text/html' : 'image/png'
+      return new Response('data', { headers: { 'Content-Type': mime }, status: scenario === 'partial image' ? 206 : 200 })
+    })
+    const response = await handleImageProxy(ctx, request)
+    expect(response.status).toBe(status)
+    await response.text()
+    expect(console.info).not.toHaveBeenCalled()
+  })
+})
+
 describe('historical nested image proxy', () => {
   const prefix = 'https://api.example/static/image'
   const original = 'https://images.example/photo.jpg?name=a%2Fb'
