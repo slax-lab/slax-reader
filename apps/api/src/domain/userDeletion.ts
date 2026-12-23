@@ -186,9 +186,7 @@ export class UserDeletionService {
     })
 
     // 再删除用户书签
-    const result = await this.prismaPg().sr_user_bookmark.deleteMany({
-      where: { user_id: userId }
-    })
+    const result = await this.userRepo.deleteBookmarkRelations(userId)
     console.log(`Deleted ${result.count} user bookmarks`)
     // The fulltext relation mirror is not cascaded from PostgreSQL; remove it with the relations it mirrors.
     await this.searchRepo.deleteAllUserBookmarks(userId)

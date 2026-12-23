@@ -3,13 +3,14 @@ import { PasskeyRepo } from '@/infra/repository/dbPasskey'
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import { PrismaPg } from '@prisma/adapter-pg'
 import { PrismaClient } from '@prisma/hyperdrive-client'
-import { BookmarkForkRepo } from '@/infra/repository/dbBookmarkFork'
+import { BookmarkForkRepo, privatizeLegacyBookmark } from '@/infra/repository/dbBookmarkFork'
 import { BookmarkForkService } from '@/domain/bookmarkFork'
 import { LabService } from '@/domain/lab'
 import { LabRepo } from '@/infra/repository/dbLab'
 import { podcastInputFingerprint } from '@/utils/mediaSnapshot'
 import { DBSyncBatchOperation } from '@/infra/repository/dbSyncBatch'
 import { BookmarkRepo, queueStatus } from '@/infra/repository/dbBookmark'
+import { BookmarkTranslationRepo } from '@/infra/repository/dbBookmarkTranslation'
 import { CrawlService } from '@/domain/crawl'
 import { PodcastService } from '@/domain/podcast'
 import { BookmarkService } from '@/domain/bookmark'
@@ -1019,4 +1020,214 @@ describe.runIf(!!url)('Fork publication against PostgreSQL', () => {
     expect(await repo.publishRevision(original!.id, original!.content_key, input().content, { expectedUpdatedAt: original!.updated_at, fields: { status: 'success' } })).toBe(false)
     expect((await repo.snapshot(original!.id))?.status).toBe('pending')
   })
+
+  it('merges two viewport writes without replacing an existing paragraph', async () => {
+    const now = new Date()
+    const raw = await client.sr_bookmark.create({
+      data: { target_url: `https://viewport-merge.test/${crypto.randomUUID()}`, created_at: now, updated_at: now, published_at: now }
+    })
+    raws.push(raw.id)
+    const relation = await client.sr_user_bookmark.create({ data: { user_id: users[1], bookmark_id: raw.id, updated_at: now } })
+    const translations = new BookmarkTranslationRepo(() => client)
+    const key = { user_bookmark_id: relation.id, body_version: 'v1', target_language: 'en', format_version: 3 }
+    await translations.mergeParagraphs(key, 'deepseek-flash', new Map([['existing', 'Original cached value']]))
+    const [left, right] = await Promise.all([
+      translations.mergeParagraphs(key, 'deepseek-flash', new Map([['first', 'First paragraph'], ['existing', 'Replacement A']])),
+      translations.mergeParagraphs(key, 'deepseek-flash', new Map([['second', 'Second paragraph'], ['existing', 'Replacement B']]))
+    ])
+    expect(left?.canonical.get('existing')).toBe('Original cached value')
+    expect(right?.canonical.get('existing')).toBe('Original cached value')
+    expect(await translations.findParagraphs(key, ['first', 'second', 'existing'])).toEqual(new Map([
+      ['first', 'First paragraph'], ['second', 'Second paragraph'], ['existing', 'Original cached value']
+    ]))
+  })
+
+  it('reports units that do not fit without overwriting the cache or discarding their generated text', async () => {
+    const now = new Date()
+    const raw = await client.sr_bookmark.create({
+      data: { target_url: `https://viewport-limit.test/${crypto.randomUUID()}`, created_at: now, updated_at: now, published_at: now }
+    })
+    raws.push(raw.id)
+    const relation = await client.sr_user_bookmark.create({ data: { user_id: users[1], bookmark_id: raw.id, updated_at: now } })
+    const translations = new BookmarkTranslationRepo(() => client)
+    const key = { user_bookmark_id: relation.id, body_version: 'v1', target_language: 'en', format_version: 3 }
+    const previous = 'x'.repeat(999_900)
+    await translations.mergeParagraphs(key, 'deepseek-flash', new Map([['previous', previous]]))
+
+    const generated = new Map([['large', 'A'.repeat(110)], ['small', 'A short translation.']])
+    expect(await translations.mergeParagraphs(key, 'deepseek-flash', generated)).toEqual({ canonical: generated, written: 1, skippedAtLimit: 1 })
+    expect(await translations.findParagraphs(key, ['previous', 'large', 'small'])).toEqual(new Map([['previous', previous], ['small', 'A short translation.']]))
+  })
+
+  it.each(['single', 'bulk', 'account'] as const)('cleans newer translation rows from a legacy %s delete', async mode => {
+    const now = new Date()
+    const createRelation = async (userId: number) => {
+      const bookmark = await client.sr_bookmark.create({
+        data: { target_url: `https://legacy-delete.test/${crypto.randomUUID()}`, created_at: now, updated_at: now, published_at: now }
+      })
+      raws.push(bookmark.id)
+      return client.sr_user_bookmark.create({ data: { user_id: userId, bookmark_id: bookmark.id, updated_at: now } })
+    }
+    const owner = await client.sr_user.create({ data: { email: `${crypto.randomUUID()}@legacy-delete.test`, created_at: now, last_login_at: now } })
+    users.push(owner.id)
+    const first = await createRelation(owner.id)
+    const second = await createRelation(owner.id)
+    const unrelated = await createRelation(users[1]!)
+    const translations = new BookmarkTranslationRepo(() => client)
+    const rows = (userBookmarkId: number) => client.sr_user_bookmark_translation.count({ where: { user_bookmark_id: userBookmarkId } })
+    for (const relation of [first, second, unrelated]) {
+      for (const [version, language] of [['v1', 'en'], ['v2', 'zh-Hans']]) {
+        await translations.mergeParagraphs({ user_bookmark_id: relation.id, body_version: version!, target_language: language!, format_version: 3 },
+          'deepseek-flash', new Map([['p1', 'Saved article']]))
+      }
+      expect(await rows(relation.id)).toBe(2)
+    }
+
+    // Match the old parent deletes without involving the new Prisma translation relation or repository cleanup.
+    if (mode === 'single') {
+      await client.$executeRaw`DELETE FROM sr_user_bookmark WHERE user_id = ${owner.id} AND bookmark_id = ${first.bookmark_id}`
+    } else if (mode === 'bulk') {
+      await client.$executeRaw`DELETE FROM sr_user_bookmark WHERE user_id = ${owner.id} AND bookmark_id IN (${first.bookmark_id}, ${second.bookmark_id})`
+    } else {
+      await client.$executeRaw`DELETE FROM sr_user_bookmark WHERE user_id = ${owner.id}`
+    }
+    expect(await rows(first.id)).toBe(0)
+    expect(await rows(second.id)).toBe(mode === 'single' ? 2 : 0)
+    expect(await rows(unrelated.id)).toBe(2)
+  })
+
+  it.each(['bulk', 'single'] as const)('removes a translation that commits while permanent %s deletion waits for the bookmark', async mode => {
+    const now = new Date()
+    const raw = await client.sr_bookmark.create({
+      data: { target_url: `https://deleting.test/${crypto.randomUUID()}`, created_at: now, updated_at: now, published_at: now }
+    })
+    raws.push(raw.id)
+    const relation = await client.sr_user_bookmark.create({ data: { user_id: users[1], bookmark_id: raw.id, updated_at: now } })
+    await client.sr_user_delete_bookmark.create({ data: { user_id: relation.user_id, bookmark_id: raw.id, deleted_at: now } })
+    const reachedWrite = Promise.withResolvers<void>()
+    const releaseWrite = Promise.withResolvers<void>()
+    const paused = client.$extends({
+      query: {
+        sr_user_bookmark_translation: {
+          async upsert({ args, query }) {
+            reachedWrite.resolve()
+            await releaseWrite.promise
+            return query(args)
+          }
+        }
+      }
+    })
+    const key = { user_bookmark_id: relation.id, body_version: 'v1', target_language: 'en', format_version: 3 }
+    await new BookmarkTranslationRepo(() => client).mergeParagraphs(key, 'deepseek-flash', new Map([['p0', 'Previously cached']]))
+    const paragraphs = new Map([['p1', 'Saved article']])
+    const saving = new BookmarkTranslationRepo(() => paused as unknown as PrismaClient).mergeParagraphs(key, 'deepseek-flash', paragraphs)
+    await reachedWrite.promise
+    const connectionName = `translation_delete_${relation.id}`
+    const deletionClient = new PrismaClient({ adapter: new PrismaPg({ connectionString: url, application_name: connectionName }) })
+    const bookmarks = new BookmarkRepo(() => ({}) as never, () => deletionClient)
+    const deleting = mode === 'single' ? bookmarks.deleteUserBookmark(relation.bookmark_id, relation.user_id)
+      : bookmarks.batchDeleteBookmarksByIds(relation.user_id, [relation.bookmark_id])
+    try {
+      await vi.waitFor(async () => {
+        const [row] = await client.$queryRaw<{ count: number }[]>`
+          SELECT count(*)::int AS count
+          FROM pg_stat_activity
+          WHERE application_name = ${connectionName} AND wait_event_type = 'Lock'
+            AND query LIKE 'DELETE FROM %."sr_user_bookmark" WHERE%'
+        `
+        expect(row?.count).toBeGreaterThan(0)
+      }, { timeout: 3000 })
+    } finally {
+      releaseWrite.resolve()
+      await Promise.all([saving, deleting]).finally(() => deletionClient.$disconnect())
+    }
+    expect(await saving).toEqual({ canonical: paragraphs, written: 1, skippedAtLimit: 0 })
+    if (mode === 'single') expect(await deleting).toBeNull()
+    expect(await client.sr_user_bookmark.findUnique({ where: { id: relation.id } })).toBeNull()
+    expect(await client.sr_user_bookmark_translation.count({ where: { user_bookmark_id: relation.id } })).toBe(0)
+  })
+
+  it('preserves an existing relation rebound by a concurrent re-save', async () => {
+    const now = new Date()
+    const original = await client.sr_bookmark.create({
+      data: { target_url: `https://rebind-delete.test/${crypto.randomUUID()}`, created_at: now, updated_at: now, published_at: now }
+    })
+    raws.push(original.id)
+    const relation = await client.sr_user_bookmark.create({ data: { user_id: users[1], bookmark_id: original.id, updated_at: now } })
+    const connectionName = `rebind_delete_${relation.id}`
+    const deletionClient = new PrismaClient({ adapter: new PrismaPg({ connectionString: url, application_name: connectionName }) })
+    const reachedRebind = Promise.withResolvers<number>()
+    const releaseRebind = Promise.withResolvers<void>()
+    const saving = client.$transaction(async tx => {
+      const rebound = await privatizeLegacyBookmark(tx, relation.user_id, original.target_url)
+      if (!rebound) throw new Error('Fixture re-save failed')
+      reachedRebind.resolve(rebound.bookmark_id)
+      await releaseRebind.promise
+    }).catch(error => {
+      reachedRebind.reject(error)
+      throw error
+    })
+    const newBookmarkId = await reachedRebind.promise
+    const bookmarks = new BookmarkRepo(() => ({}) as never, () => deletionClient)
+    const deleting = bookmarks.batchDeleteBookmarksByIds(relation.user_id, [original.id])
+    try {
+      await vi.waitFor(async () => {
+        const [row] = await client.$queryRaw<{ count: number }[]>`
+          SELECT count(*)::int AS count FROM pg_stat_activity
+          WHERE application_name = ${connectionName} AND wait_event_type = 'Lock'
+            AND query LIKE 'DELETE FROM %."sr_user_bookmark" WHERE%'
+        `
+        expect(row?.count).toBe(1)
+      }, { timeout: 3000 })
+    } finally {
+      releaseRebind.resolve()
+      await Promise.all([saving, deleting]).finally(() => deletionClient.$disconnect())
+    }
+    expect(await client.sr_user_bookmark.findUnique({ where: { id: relation.id } })).toMatchObject({
+      bookmark_id: newBookmarkId, user_id: relation.user_id
+    })
+  })
+
+  it('clears 8192 bookmarks and two cached translations each during account cleanup', async () => {
+    const now = new Date()
+    const user = await client.sr_user.create({ data: { email: `${crypto.randomUUID()}@large-delete.test`, created_at: now, last_login_at: now } })
+    users.push(user.id)
+    const count = await client.$executeRaw`
+      WITH bookmarks AS (
+        INSERT INTO sr_bookmark (target_url, private_user, created_at, updated_at, published_at)
+        SELECT 'https://large-delete.test/' || gen_random_uuid(), ${user.id}, ${now}, ${now}, ${now}
+        FROM generate_series(1, 8192)
+        RETURNING id
+      ), relations AS (
+        INSERT INTO sr_user_bookmark (user_id, bookmark_id, updated_at)
+        SELECT ${user.id}, id, ${now} FROM bookmarks
+        RETURNING id
+      )
+      INSERT INTO sr_user_bookmark_translation (user_bookmark_id, body_version, target_language, format_version, model, payload)
+      SELECT id, 'v1', language, 3, 'deepseek-flash', '{"units":{"p1":"Cached"}}'::jsonb
+      FROM relations CROSS JOIN (VALUES ('en'), ('zh-Hans')) AS languages(language)
+    `
+    expect(count).toBe(16384)
+    const unrelated = await client.sr_user_bookmark.findFirstOrThrow({ where: { user_id: users[0] } })
+    const { VectorMaintenanceRepo } = await import('@/infra/repository/dbVectorMaintenance')
+    const deletion = new UserDeletionService(
+      () => client,
+      new UserRepo(() => ({}) as never, () => client),
+      () => ({ R2Bucket: memoryBucket().bucket }) as never,
+      new VectorMaintenanceRepo(() => client),
+      new PasskeyRepo(() => client),
+      { deleteAllUserBookmarks: async () => 0 } as never
+    )
+    const env = { VECTOR_V5_MAINTENANCE_WORKFLOW: { createBatch: async () => [] } as unknown as Env['VECTOR_V5_MAINTENANCE_WORKFLOW'] }
+    await deletion.cleanupUserData(user.id, env)
+    expect(await client.sr_user_bookmark.count({ where: { user_id: user.id } })).toBe(0)
+    expect(await client.sr_bookmark.count({ where: { private_user: user.id } })).toBe(0)
+    const [orphans] = await client.$queryRaw<{ count: number }[]>`
+      SELECT count(*)::int AS count FROM sr_user_bookmark_translation t
+      WHERE NOT EXISTS (SELECT 1 FROM sr_user_bookmark b WHERE b.id = t.user_bookmark_id)
+    `
+    expect(orphans?.count).toBe(0)
+    expect(await client.sr_user_bookmark.findUnique({ where: { id: unrelated.id } })).not.toBeNull()
+  }, 30000)
+
 })

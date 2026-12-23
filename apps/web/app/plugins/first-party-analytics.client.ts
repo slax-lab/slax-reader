@@ -13,7 +13,7 @@ const screenPropertiesForRoute = (path: string, query: Record<string, unknown>):
     const listMode: ListMode = filter === 'starred' || filter === 'archive' ? filter : 'inbox'
     return { screen_name: 'bookmarks', list_mode: listMode }
   }
-  if (/^\/b\/[^/]+\/?$/.test(path) || /^\/bookmarks\/[^/]+\/?$/.test(path)) return { screen_name: 'detail' }
+  if (/^\/(?:(?:en|zh)\/)?b\/[^/]+\/?$/.test(path) || /^\/bookmarks\/[^/]+\/?$/.test(path)) return { screen_name: 'detail' }
   if (path === '/onboarding' || (path === '/guide' && query.from === 'extension')) return { screen_name: 'welcome' }
   return undefined
 }

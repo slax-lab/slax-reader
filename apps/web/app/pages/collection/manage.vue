@@ -174,7 +174,7 @@ import Toast, { ToastType } from '~/components/Toast'
 import { useShareCollectInfo } from '~/composables/useShareCollectInfo'
 import { useUserStore } from '~/stores/user'
 
-const { t } = useI18n()
+const { t, locale } = useI18n()
 const route = useRoute()
 const sharedCollection = useShareCollectInfo()
 
@@ -198,7 +198,7 @@ const hasCollectionCode = computed(() => !!collectInfo.value?.collection_code)
 
 const collectionUrl = computed(() => {
   const base = $config.SHARE_BASE_URL || ''
-  return `${base}/c/${collectInfo.value?.collection_code ?? ''}`
+  return `${base}/${locale.value}/c/${collectInfo.value?.collection_code ?? ''}`
 })
 
 const articleCount = computed(() => collectInfo.value?.starred_count ?? 0)
@@ -209,7 +209,7 @@ const backLink = computed(() => {
   if (route.query.from === 'starred' || !collectInfo.value?.collection_code) {
     return { label: t('page.collection_manage.back_to_starred'), to: '/bookmarks?filter=starred' }
   }
-  return { label: t('page.collection_manage.back_to_collection'), to: `/c/${collectInfo.value.collection_code}` }
+  return { label: t('page.collection_manage.back_to_collection'), to: `/${locale.value}/c/${collectInfo.value.collection_code}` }
 })
 
 const applyModel = (info: MyShareCollectionInfo) => {

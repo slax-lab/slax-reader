@@ -15,7 +15,7 @@ export function vendorExternalize(baseDir: string, isDev: boolean) {
   const aliases = useVendor
     ? [
         { find: /^markmap-common$/, replacement: shim('markmap-common.ts') },
-        { find: /^markmap-lib$/, replacement: shim('markmap-lib.ts') },
+        { find: /^markmap-lib\/no-plugins$/, replacement: shim('markmap-lib.ts') },
         { find: /^markmap-view$/, replacement: shim('markmap-view.ts') },
         { find: /^highlight\.js$/, replacement: shim('highlight-js.ts') },
         { find: /^@vscode\/markdown-it-katex$/, replacement: shim('vscode-markdown-it-katex.ts') }

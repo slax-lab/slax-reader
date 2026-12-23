@@ -1,11 +1,8 @@
-import { isMultiLine, PRELINE_FLAG_HTML } from './preline.processor'
 import type { DOMProcessor, SsrRewriter, WebProcessorContext } from './types'
 
 /**
  * 标记纯空白容器：CSS 的 :empty/:blank 判不了，
  * 落 marker 交给 :has() 读取。
- * SSR 同遍兼标记多行 <p>（见 preline.processor.ts），
- * 复用候选 onEndTag，避免重复注册被引擎丢弃。
  */
 
 const CANDIDATE_SELECTOR = 'section, p, figure, h1, h2, h3, h4, div'
@@ -38,7 +35,7 @@ export class BlankMarkProcessor implements DOMProcessor {
     return true
   }
 
-  process(context: WebProcessorContext): void {
+  process(context: Pick<WebProcessorContext, 'container'>): void {
     const root = context.container.querySelector<HTMLElement>(':scope > .html-text')
     if (!root) return
 
@@ -70,7 +67,6 @@ export class BlankMarkProcessor implements DOMProcessor {
       rewriter
         .on(CANDIDATE_SELECTOR, {
           element(el) {
-            const isParagraph = el.tagName === 'p'
             const frame = { textBuf: '', hasVisualChild: false }
             stack.push(frame)
 
@@ -91,10 +87,6 @@ export class BlankMarkProcessor implements DOMProcessor {
 
               // 非空白冒泡给父级，避免外层误判
               if (parent) parent.hasVisualChild = true
-              // 多行 <p> 落 preline；与 blank 互斥
-              if (isParagraph && isMultiLine(top.textBuf)) {
-                endTag.before(PRELINE_FLAG_HTML, { html: true })
-              }
             })
           },
           text(chunk) {

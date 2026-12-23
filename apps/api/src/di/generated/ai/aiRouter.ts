@@ -44,6 +44,10 @@ export function getRouter(container: Container) {
     const controller = container.resolve(BookmarkAiController)
     return await controller.handleUserGetBookmarkOverviewRequest(ctx, req)
   })
+  router.post('/v1/bookmark/translation', async (req: Request, ctx: ContextManager) => {
+    const controller = container.resolve(BookmarkAiController)
+    return await controller.handleUserBookmarkTranslationRequest(ctx, req)
+  })
   router.post('/v1/bookmark/outline', async (req: Request, ctx: ContextManager) => {
     const controller = container.resolve(BookmarkAiController)
     return await controller.handlerUserGetBookmarkOutlineRequest(ctx, req)

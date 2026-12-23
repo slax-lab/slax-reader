@@ -43,9 +43,39 @@
       <p v-else class="pdf-load-status" role="status">{{ t(pdfLoadError ? 'pdf.load_failed' : 'pdf.loading') }}<button v-if="pdfLoadError" @click="emits('retryPdf')">{{ t('pdf.retry') }}</button></p>
     </ClientOnly>
     <!-- 保留 .article-detail ref + articleStyle class，processors 管道 / mark 绘制依赖 -->
-    <div v-else class="article-detail article-body" ref="articleDetail" :class="{ [articleStyle]: true, 'newsletter-body': isNewsletterBookmarkTarget(detail.target_url) }">
+    <div v-else v-show="!translationVisible" class="article-detail article-body" ref="articleDetail" :class="{ [articleStyle]: true, 'newsletter-body': isNewsletterBookmarkTarget(detail.target_url) }">
       <div ref="articleProse" class="html-text" lang="en" v-article-html="articleHTML"
         :data-reader-size="appearance?.size !== 'standard' ? appearance?.size : undefined"></div>
+    </div>
+    <div v-if="translationLanguage && translationUnits" v-show="translationVisible" ref="translationDetail" class="article-detail article-body" :class="{ [articleStyle]: true, 'newsletter-body': isNewsletterBookmarkTarget(detail.target_url) }">
+      <BookmarkTranslationBody
+        :key="translationLanguage"
+        :html="articleHTML"
+        ref="translationBody"
+        :visible="translationVisible"
+        :language="translationLanguage"
+        :units="translationUnits"
+        :paragraphs="translationParagraphs"
+        :loading-label="t('snapshot_translation.loading')"
+        :retry-label="t('snapshot_translation.retry')"
+        :target-url="detail.target_url"
+        :article-style="articleStyle"
+        :original-prose="articleProse"
+        :highlight-label="t('snapshot_translation.open_highlight')"
+        :data-reader-size="appearance?.size !== 'standard' ? appearance?.size : undefined"
+        @visible-targets="(targets, hasEligible) => emits('translationVisibleTargets', targets, hasEligible)"
+        @retry="emits('translationRetry', $event)"
+        @screen-lock-update="emits('screenLockUpdate', $event)"
+        @open-mark="openTranslationMark"
+      />
+      <TranslationSelectionMenu
+        v-if="translationVisible && translationDetail"
+        :key="`${translationMode}:${translationLanguage}`"
+        :container="translationDetail"
+        :allow-chatbot="adapters.allowChatbot ?? true"
+        :resolve-annotation="resolveTranslationAnnotation"
+        @quote="emits('chatBotQuote', $event)"
+      />
     </div>
     <!-- Content derived from the article (YouTube AI article). Outside .article-detail on purpose:
          the original DOM, marks and processors stay untouched -->
@@ -60,6 +90,8 @@ import PdfDocumentSource from './Pdf/PdfDocumentSource.vue'
 import type { ReaderSelection } from './Selection/ReaderSelection'
 import type { ObjectDirective } from 'vue'
 const PdfReader = defineAsyncComponent(() => import('./Pdf/PdfReader.client.vue'))
+import BookmarkTranslationBody from './BookmarkTranslationBody.vue'
+import TranslationSelectionMenu from './Selection/TranslationSelectionMenu.client.vue'
 import BookmarkTags from '~/components/BookmarkTags.vue'
 import SnapshotArticleFooter from '~/components/Snapshot/SnapshotArticleFooter.vue'
 import SnapshotArticleSource from '~/components/Snapshot/SnapshotArticleSource.vue'
@@ -73,15 +105,22 @@ import { registerComponents } from './CEComponents'
 import { ArticleStyle } from './processors'
 import { ArticleSelectionAdaptersKey } from './Selection/injection'
 import type { MarkDetail } from '@commons/frontend-types/models'
+import { type BookmarkTranslationUnit, snapshotTranslationTargets } from '@slax-reader/contracts/bookmark-translation'
 import type { QuoteData } from '~/components/Chat/type'
 import { useArticleDetail } from '~/composables/bookmark/useArticle'
 import { useArticleSelection } from '~/composables/bookmark/useArticleSelection'
+import type { BookmarkTranslationMode, BookmarkTranslationParagraphStatus } from '~/composables/bookmark/useBookmarkTranslation'
 import { useArticleKatexStyles } from '~/composables/useKatexStyles'
+import type { ReadingAnchor } from '~/composables/useReadingPosition'
 import { selectProseBlocks, useReflowAnchor } from '~/composables/useReflowAnchor'
 
 const titleErrorId = useId()
 const props = defineProps({
   invalidTitle: Boolean,
+  translationMode: { type: String as PropType<BookmarkTranslationMode>, default: 'original' },
+  translationUnits: Object as PropType<ReadonlyMap<string, BookmarkTranslationUnit>>,
+  translationLanguage: { type: String, default: '' },
+  translationParagraphs: Object as PropType<ReadonlyMap<string, BookmarkTranslationParagraphStatus>>,
   detail: {
     type: Object as PropType<BookmarkArticleDetail>,
     required: true
@@ -119,19 +158,21 @@ const props = defineProps({
   appearance: Object as PropType<ReaderTypography>
 })
 
-const emits = defineEmits(['screenLockUpdate', 'chatBotQuote', 'retryPdf'])
+const emits = defineEmits(['translationVisibleTargets', 'translationRetry', 'openTranslationMark', 'screenLockUpdate', 'chatBotQuote', 'retryPdf'])
 
 // 行为注入，默认空=现状
 const adapters = inject(ArticleSelectionAdaptersKey, {})
 
 const { t } = useI18n()
 const appConfig = useAppConfig()
-const { detail } = toRefs(props)
+const { detail, translationMode } = toRefs(props)
+const translationVisible = computed(() => translationMode.value === 'bilingual')
 const bookmarkArticle = ref<HTMLDivElement>()
 const articleDetail = ref<HTMLDivElement>()
 const articleProse = ref<HTMLDivElement>()
-// HTML prose only: PDF pages keep their own anchor when the column changes width
-useReflowAnchor(articleProse)
+const translationDetail = ref<HTMLElement>()
+// PDF pages retain their own anchor when the column changes width.
+useReflowAnchor(computed(() => translationVisible.value ? translationDetail.value : articleProse.value))
 
 watch(() => props.appearance?.size, async () => {
   const prose = articleProse.value
@@ -243,7 +284,119 @@ onUnmounted(cleanup)
 
 const activeSelection = computed<ReaderSelection | null>(() => (props.detail.pdf ? pdfSelection.value : articleSelectionRef.value))
 const findQuote = (quote: QuoteData) => (props.detail.pdf ? pdfSelection.value?.findQuote(quote) : findHtmlQuote(quote))
-defineExpose({ findQuote, articleSelection: activeSelection })
+const translationBody = ref<InstanceType<typeof BookmarkTranslationBody>>()
+
+function translationReadingBlocks(translated = translationVisible.value) {
+  const current = outlineProse(translated)
+  if (!current) return []
+  const occurrences = new Map<string, number>()
+  return snapshotTranslationTargets(current).flatMap((node, index) => {
+    const source = translated ? translationBody.value?.sourceText(node) : node.textContent
+    const text = source?.replace(/\s+/gu, ' ').trim()
+    if (!text) return []
+    const key = `${node.localName}:${text}`
+    const occurrence = occurrences.get(key) ?? 0
+    occurrences.set(key, occurrence + 1)
+    return [{ node, index, key, occurrence }]
+  })
+}
+
+function isAtReadingPosition(node: Element, boundary: number) {
+  const { top, bottom, height } = node.getBoundingClientRect()
+  return bottom > boundary && top < window.innerHeight && height > 0
+}
+
+function topLevelViewportAnchor(prose: HTMLElement, boundary: number) {
+  const children = Array.from(prose.children)
+  const index = children.findIndex(node => isAtReadingPosition(node, boundary))
+  if (index < 0) return null
+  const { top, height } = children[index]!.getBoundingClientRect()
+  const offset = top - boundary
+  return { index, offset, progress: Math.max(0, -offset / height), tags: children.map(node => node.localName) }
+}
+
+function matchingTopLevelBlock(prose: HTMLElement, { index, tags }: { index: number; tags: string[] }) {
+  const children = Array.from(prose.children)
+  if (children.length !== tags.length || children.some((node, i) => node.localName !== tags[i])) return
+  return children[index]
+}
+
+function translatedReadingPosition(boundary: number, bodyVersion: string): Omit<ReadingAnchor, 'percent'> | null {
+  const original = articleProse.value
+  const translated = outlineProse(true)
+  if (!translationVisible.value || !original || !translated) return null
+
+  const sourceChildren = Array.from(original.children)
+  const derivedBlocks = translationReadingBlocks()
+  const sourceBlocks = translationReadingBlocks(false)
+  const ratioAtBoundary = (node: Element) => {
+    const { top, height } = node.getBoundingClientRect()
+    return Math.min(1, Math.max(0, (boundary - top) / height))
+  }
+  for (const current of derivedBlocks) {
+    if (!isAtReadingPosition(current.node, boundary)) continue
+    const matches = sourceBlocks.filter(block => block.key === current.key)
+    if (matches.length !== derivedBlocks.filter(block => block.key === current.key).length) continue
+    const source = matches[current.occurrence]
+    if (!source) continue
+
+    const index = sourceChildren.findIndex(node => node.contains(source.node))
+    if (index < 0) continue
+    const paragraphRatio = ratioAtBoundary(current.node)
+    return {
+      index,
+      ratio: current.node.parentElement === translated ? paragraphRatio : 0,
+      paragraph: { index: source.index, ratio: paragraphRatio, bodyVersion }
+    }
+  }
+
+  const fallback = topLevelViewportAnchor(translated, boundary)
+  return fallback && matchingTopLevelBlock(original, fallback) ? { index: fallback.index, ratio: fallback.progress } : null
+}
+
+function outlineProse(translated = translationVisible.value) {
+  return translated ? translationDetail.value?.querySelector<HTMLElement>(':scope > .html-text') ?? undefined : articleProse.value
+}
+
+const translationBoundary = () => Math.max(0, document.querySelector('.snapshot-topbar')?.getBoundingClientRect().bottom ?? 0)
+
+const translationAnchor = () => {
+  const boundary = translationBoundary()
+  for (const { node, key, occurrence } of translationReadingBlocks()) {
+    const { top, bottom, height } = node.getBoundingClientRect()
+    if (bottom <= boundary || top >= window.innerHeight || height === 0) continue
+    const offset = top - boundary
+    return { key, occurrence, offset, progress: Math.max(0, -offset / height) }
+  }
+  const prose = outlineProse()
+  return prose ? topLevelViewportAnchor(prose, boundary) : null
+}
+
+const restoreTranslationAnchor = (anchor: ReturnType<typeof translationAnchor>) => {
+  if (!anchor) return
+  const prose = outlineProse()
+  if (!prose) return
+  const target = 'key' in anchor
+    ? translationReadingBlocks().find(block => block.key === anchor.key && block.occurrence === anchor.occurrence)?.node
+    : matchingTopLevelBlock(prose, anchor)
+  if (!target) return
+  const { top, height } = target.getBoundingClientRect()
+  const offset = anchor.offset < 0 ? -height * anchor.progress : anchor.offset
+  window.scrollBy({ top: top - translationBoundary() - offset, behavior: 'instant' })
+}
+
+function resolveTranslationAnnotation(range: Range) {
+  if (!(adapters.allowActionOverride ?? allowAction.value)) return
+  const original = translationBody.value?.resolveSourceRange(range)
+  if (original) return articleSelectionRef.value?.describeTranslationSelection(original)
+}
+
+const revealTranslationMark = (id: string) => translationBody.value?.revealMark(id) ?? false
+const openTranslationMark = (id: string) => {
+  if (articleSelectionRef.value?.markItemInfos.value.some(info => info.id === id)) emits('openTranslationMark', id)
+}
+
+defineExpose({ findQuote, articleSelection: activeSelection, translationAnchor, restoreTranslationAnchor, revealTranslationMark, translatedReadingPosition, outlineProse })
 </script>
 
 <style lang="scss" scoped>

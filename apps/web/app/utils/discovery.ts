@@ -27,7 +27,8 @@ export function discoveryUpdatedLabel(t: Translate, addedAt: string | undefined,
 export function matchesDiscoveryQuery(collection: DiscoveryCollection, query: string): boolean {
   const terms = query.trim().toLocaleLowerCase().split(/\s+/).filter(Boolean)
   if (!terms.length) return true
-  const text = [collection.name, collection.description, ...collection.previews.map(preview => preview.title)].join('\n').toLocaleLowerCase()
+  const text = [collection.name, collection.description, ...Object.values(collection.translations?.display_name ?? {}), ...Object.values(collection.translations?.description ?? {}),
+    ...collection.previews.flatMap(preview => [preview.title, ...Object.values(preview.title_translations ?? {})])].join('\n').toLocaleLowerCase()
   return terms.every(term => text.includes(term))
 }
 

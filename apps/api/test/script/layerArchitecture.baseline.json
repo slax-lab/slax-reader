@@ -88,7 +88,7 @@
   "layer-import src/utils/responseUtils.ts utils -> middleware ../middleware/cors": 1,
   "layer-import src/utils/youtubeArticle.ts utils -> infra @/infra/external/deepseekClient": 1,
   "prisma src/domain/subscriptionApple.ts prisma": 1,
-  "prisma src/domain/userDeletion.ts prisma": 30,
+  "prisma src/domain/userDeletion.ts prisma": 29,
   "prisma src/utils/activeUser.ts prisma": 1,
   "prisma src/utils/apiKeyAuth.ts prisma": 2,
   "raw-sql src/domain/userDeletion.ts DELETE": 3,

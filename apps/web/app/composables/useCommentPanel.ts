@@ -86,13 +86,20 @@ export function useCommentPanel({
     })
   }
 
+  const openExistingComment = (infoId: string, compose = false) => {
+    activePanel.value = 'comment'
+    pendingSelection.value = null
+    pendingQuote.value = null
+    composeStroke.value = allowAction() && compose
+    focusByInfoId(infoId)
+  }
+
   // 监听 slax:open-comment-panel 事件
   if (import.meta.client) {
     const onOpenCommentPanel = (e: Event) => {
       const detail = (e as CustomEvent).detail as CommentPanelEvent | CommentPanelExistingEvent
-      activePanel.value = 'comment'
-
       if (detail.kind === 'new') {
+        activePanel.value = 'comment'
         if (!allowAction()) return
         pendingSelection.value = detail.info
         pendingQuote.value = detail.quote
@@ -101,11 +108,7 @@ export function useCommentPanel({
         requestComposerFocus()
       } else {
         // 点划线只看列表；菜单点评论才弹输入框
-        activeInfoId.value = detail.infoId
-        pendingSelection.value = null
-        pendingQuote.value = null
-        composeStroke.value = allowAction() && detail.compose === true
-        focusByInfoId(detail.infoId)
+        openExistingComment(detail.infoId, detail.compose === true)
       }
     }
 
@@ -120,6 +123,7 @@ export function useCommentPanel({
     composeStroke,
     markUidToInfoId,
     focusByInfoId,
+    openExistingComment,
     flashMarkByInfoId,
     composerFocusTick,
     requestComposerFocus

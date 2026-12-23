@@ -70,6 +70,13 @@ describe('snapshot metadata access failures', () => {
     expect(readBody).toHaveBeenCalledExactlyOnceWith('snapshots/current.html')
   })
 
+  it.each(['owner', 'visitor'])('exposes only the displayed R2 version to the %s reader when eligible', async role => {
+    fetchMetadata.mockResolvedValue(Response.json({ role, content_key: 'snapshots/current.html' }))
+    readBody.mockResolvedValue({ text: async () => 'Authorized article', version: 'version-1' })
+    const result = await loadContent(event(), 'snapshot')
+    expect(result.bodyVersion).toBe(role === 'owner' ? 'version-1' : undefined)
+  })
+
   it('carries the document Ray and records metadata and body phases for SSR', async () => {
     const ray = '0123456789abcdef-HKG'
     const ssr = event({ 'x-slax-ray-id': 'spoofed' })

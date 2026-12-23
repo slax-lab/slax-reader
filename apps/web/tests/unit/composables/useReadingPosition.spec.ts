@@ -131,6 +131,27 @@ describe('reading position restoration', () => {
     expect(scroll).not.toHaveBeenCalled()
   })
 
+  it('combines the source paragraph anchor with scroll completion in a translated layout', async () => {
+    const anchor = { index: 1, ratio: 0, paragraph: { index: 5, ratio: 0.6, bodyVersion: 'v1' } }
+    const options = start({ captureOverride: () => anchor })
+    await vi.advanceTimersByTimeAsync(1700)
+    y = 1500
+    window.dispatchEvent(new Event('scroll'))
+    await vi.advanceTimersByTimeAsync(450)
+    expect(options.save).toHaveBeenLastCalledWith({ ...anchor, percent: 1 })
+  })
+
+  it('can report scroll completion without overwriting an unmapped anchor', async () => {
+    const savePercent = vi.fn()
+    const options = start({ captureOverride: () => null, savePercent })
+    await vi.advanceTimersByTimeAsync(1700)
+    y = 1501
+    window.dispatchEvent(new Event('scroll'))
+    await vi.advanceTimersByTimeAsync(450)
+    expect(savePercent).toHaveBeenLastCalledWith(1)
+    expect(options.save).not.toHaveBeenCalled()
+  })
+
   it('typing in an editable control does not interrupt restoration', async () => {
     start()
     await vi.advanceTimersByTimeAsync(30)

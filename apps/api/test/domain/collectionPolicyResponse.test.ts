@@ -21,6 +21,7 @@ describe('Collection list policy response', () => {
         {
           id: 100,
           title: 'Article',
+          title_translations: { source: 'Article', values: { zh: '文章' } },
           host_url: 'https://example.com',
           target_url: 'https://example.com/article',
           content_icon: '',
@@ -43,6 +44,7 @@ describe('Collection list policy response', () => {
     expect(result).toEqual([
       expect.objectContaining({
         id: 'enc_100',
+        title_translations: { zh: '文章' },
         mark_count: 3,
         first_mark: firstMark
       })

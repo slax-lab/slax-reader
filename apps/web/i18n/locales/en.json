@@ -267,14 +267,6 @@
     },
     "tips": {
       "interface_load_failed": "Unable to load this interface. Reload to try again; unsaved drafts will be lost.",
-      "update_notice": {
-        "available_title": "A new version is available",
-        "available_message": "Refresh to get the latest version of Slax Reader.",
-        "outdated_title": "This page is out of date",
-        "outdated_message": "Refresh to keep using Slax Reader.",
-        "refresh": "Refresh",
-        "close": "Dismiss update notice"
-      },
       "in_app_browser": {
         "title": "Open this page in your browser",
         "message_before": "For the best experience, tap",
@@ -440,6 +432,12 @@
     },
     "snapshot_article_source": {
       "label": "Source:"
+    },
+    "snapshot_article_info": {
+      "button": "Article info and contents",
+      "current": "Current: {section}",
+      "progress": "{percent}% read",
+      "contents": "Contents"
     },
     "chat_tips_message": {
       "generate_question_title": "You might want to ask..."
@@ -661,6 +659,8 @@
       "cycle_oneoff": "One-time",
       "current_plan": "Current plan",
       "badge_popular": "Most popular",
+      "pro_plan_title": "Pro",
+      "ai_translation": "Translate saved articles with AI",
       "cta_subscribe": "Subscribe",
       "secure_payment": "Secure payment · Cancel anytime",
       "secure_payment_oneoff": "Secure payment · No auto-renewal"
@@ -715,7 +715,15 @@
       "copied": "Copied",
       "empty_desc": "Or select text to ask about a specific part",
       "empty_title": "Ask AI anything about this article",
+      "expand_block": "Expand",
+      "expand_code": "Expand code block",
+      "expand_table": "Expand table",
       "scroll_to_bottom": "Jump to latest"
+    },
+    "chat_block_overlay": {
+      "close": "Close",
+      "code": "Code",
+      "table": "Table"
     },
     "snapshot_comment": {
       "empty_desc": "No comments yet.\nSelect text in this article to leave one."
@@ -1040,9 +1048,7 @@
       "continue_reading": {
         "title": "Continue reading",
         "untitled": "Untitled",
-        "progress": "{percent}% read · {time}",
-        "today": "Today {time}",
-        "yesterday": "Yesterday {time}",
+        "progress": "{percent}% read",
         "more_actions": "More actions",
         "remove": "Remove from Continue reading",
         "archive": "Archive",
@@ -1751,5 +1757,26 @@
     "confirm_cancel": "Go back",
     "confirm_create": "Confirm and create",
     "creating": "Creating…"
+  },
+  "snapshot_translation": {
+    "action": "Translate article",
+    "pro_required": "AI translation · Pro required",
+    "pro_description": "Get Pro to translate this article into Simplified Chinese or English and read the translation below each original paragraph.",
+    "open_highlight": "Open highlight discussion",
+    "resume_bilingual": "Resume bilingual reading",
+    "loading": "Translating…",
+    "target_language": "Translate into",
+    "stop": "Turn off translation",
+    "no_eligible_paragraphs": "This snapshot has no paragraphs to translate.",
+    "same_language": "The visible paragraphs are already in the selected language.",
+    "partial": "Some paragraphs are still in the original language.",
+    "failed": "Translation could not be loaded.",
+    "busy": "Translation is already running. Try again shortly.",
+    "unavailable": "Translation is unavailable for this snapshot.",
+    "article_limit": "This snapshot is too long to translate.",
+    "unsupported_prose": "This snapshot’s text format is not supported for translation.",
+    "stale": "This snapshot has changed.",
+    "retry": "Retry translation",
+    "refresh": "Reload snapshot"
   }
 }

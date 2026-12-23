@@ -61,7 +61,7 @@ const {
     mockNavigateTo: vi.fn(),
     mockRequest: vi.fn(() => ({ get: vi.fn(), post: mockPost })),
     mockPost,
-    mockUseI18n: vi.fn(() => ({ t: mockT, locale: { value: 'en' } })),
+    mockUseI18n: vi.fn(() => ({ t: mockT, locale: ref('en') })),
     mockT,
     mockUseArticleDetail: vi.fn(),
     mockArticleDetailReturn: articleDetailReturn,
@@ -174,8 +174,6 @@ vi.mock('~~/app/components/Article/processors', () => {
     ListProcessor: class {},
     PhotoSwipeProcessor: class {},
     PodcastProcessor: class {},
-    PRELINE_FLAG_CLASS: 'preline-flag',
-    PreLineProcessor: class {},
     SocialPostProcessor: class {},
     SpanProcessor: class {},
     SvgProcessor: class {},
@@ -273,7 +271,7 @@ describe('Article/BookmarkArticle', () => {
       })
       const provenance = wrapper.get('.article-provenance.is-forked')
       expect(provenance.get('a.article-source').attributes('href')).toBe('https://example.com/article')
-      expect(provenance.get('a.fork-attribution').attributes('to')).toBe('/b/source-1')
+      expect(provenance.get('a.fork-attribution').attributes('to')).toBe('/en/b/source-1')
     })
 
     it('mount → 渲染 .bookmark-article + title + source', () => {
@@ -365,6 +363,70 @@ describe('Article/BookmarkArticle', () => {
     })
   })
 
+  it('saves a visible paragraph below a figure, then falls back to the figure if it fills the viewport', async () => {
+    const wrapper = mountWithApp(BookmarkArticle, {
+      props: {
+        detail: buildDetail({ content: '<p>Before image</p><figure><img src="/tall.jpg"></figure><p>After image</p>' }),
+        translationMode: 'bilingual',
+        translationLanguage: 'zh-Hans',
+        translationUnits: new Map()
+      },
+      global: { stubs }
+    })
+    const viewport = vi.spyOn(window, 'innerHeight', 'get').mockReturnValue(600)
+    try {
+      await flushPromises()
+      const [before, figure, after] = Array.from(wrapper.get('.bookmark-translation-body').element.children)
+      const rect = (top: number, bottom: number) => ({ top, bottom, height: bottom - top }) as DOMRect
+      vi.spyOn(before!, 'getBoundingClientRect').mockReturnValue(rect(-200, -120))
+      const imageBounds = vi.spyOn(figure!, 'getBoundingClientRect').mockReturnValue(rect(-100, 360))
+      const afterBounds = vi.spyOn(after!, 'getBoundingClientRect').mockReturnValue(rect(370, 420))
+      expect(wrapper.vm.translatedReadingPosition(60, 'v1')).toEqual({
+        index: 2, ratio: 0, paragraph: { index: 1, ratio: 0, bodyVersion: 'v1' }
+      })
+
+      imageBounds.mockReturnValue(rect(-140, 660))
+      afterBounds.mockReturnValue(rect(670, 720))
+      expect(wrapper.vm.translatedReadingPosition(60, 'v1')).toEqual({ index: 1, ratio: 0.25 })
+    } finally {
+      wrapper.unmount()
+      viewport.mockRestore()
+    }
+  })
+
+  it('restores the relative position in a tall figure after switching back to the original', async () => {
+    const wrapper = mountWithApp(BookmarkArticle, {
+      props: {
+        detail: buildDetail({ content: '<p>Before image</p><figure><img src="/tall.jpg"></figure><p>After image</p>' }),
+        translationMode: 'bilingual',
+        translationLanguage: 'zh-Hans',
+        translationUnits: new Map()
+      },
+      global: { stubs }
+    })
+    const viewport = vi.spyOn(window, 'innerHeight', 'get').mockReturnValue(600)
+    const scroll = vi.spyOn(window, 'scrollBy').mockImplementation(() => {})
+    try {
+      await flushPromises()
+      const [before, figure, after] = Array.from(wrapper.get('.bookmark-translation-body').element.children)
+      const rect = (top: number, bottom: number) => ({ top, bottom, height: bottom - top }) as DOMRect
+      vi.spyOn(before!, 'getBoundingClientRect').mockReturnValue(rect(-400, -320))
+      vi.spyOn(figure!, 'getBoundingClientRect').mockReturnValue(rect(-200, 800))
+      vi.spyOn(after!, 'getBoundingClientRect').mockReturnValue(rect(820, 860))
+      const anchor = wrapper.vm.translationAnchor()
+      expect(anchor).toMatchObject({ index: 1, progress: 0.2 })
+      await wrapper.setProps({ translationMode: 'original' })
+      vi.spyOn(wrapper.get('.html-text:not(.bookmark-translation-body) figure').element, 'getBoundingClientRect')
+        .mockReturnValue(rect(-380, 620))
+      wrapper.vm.restoreTranslationAnchor(anchor)
+      expect(scroll).toHaveBeenLastCalledWith({ top: -180, behavior: 'instant' })
+    } finally {
+      wrapper.unmount()
+      scroll.mockRestore()
+      viewport.mockRestore()
+    }
+  })
+
   describe('交互', () => {
     it('websiteClick：article-url 已移至 SnapshotArticleSource，BookmarkArticle 内不含 .article-url 按钮', async () => {
       const wrapper = mountWithApp(BookmarkArticle, { props: { detail: buildDetail() }, global: { stubs } })
@@ -378,11 +440,11 @@ describe('Article/BookmarkArticle', () => {
   })
 
   describe('handleHTML + handleDrawMark 流程', () => {
-    it('registers 19 processors and runs the DOM pipeline once after mounting', async () => {
+    it('registers 18 processors and runs the DOM pipeline once after mounting', async () => {
       mountWithApp(BookmarkArticle, { props: { detail: buildDetail() }, global: { stubs } })
       await flushPromises()
       await flushPromises()
-      expect(pipelineRegistered.length).toBe(19)
+      expect(pipelineRegistered.length).toBe(18)
       expect(pipelineRunCalls.length).toBe(1)
     })
 

@@ -1,3 +1,5 @@
+import type { TweetInfo } from '@/const/twitterapi/struct'
+
 const twitterArticleHandler = (url: URL, document: Document) => {
   const testid = document.querySelector('[data-testid="twitter-article-title"]')
   if (!testid || !testid.textContent) return
@@ -75,4 +77,46 @@ export function prepareFxArticle(document: Document) {
   clone.insertBefore(preview.heading, clone.firstChild)
   article.replaceWith(clone)
   return { usable, preview: true, title }
+}
+
+/** A tweet from FxEmbed Open Graph metadata, used when the status provider is unavailable. It has no creation time. */
+export function tweetFromFxEmbed(document: Document, sourceUrl: string): TweetInfo | null {
+  const meta = (key: string) => document.querySelector(`meta[property="${key}"], meta[name="${key}"]`)?.getAttribute('content')?.trim() || ''
+  const heading = meta('og:title') || meta('twitter:title')
+  const text = meta('og:description') || meta('twitter:description')
+  const image = meta('og:image') || meta('twitter:image')
+  const video = meta('og:video:secure_url') || meta('og:video') || meta('twitter:player:stream')
+  if (!text && !image && !video) return null
+  const [, name = heading, userName = ''] = heading.match(/^(.*?)\s*\(@(\w+)\)$/) ?? []
+  const url = meta('og:url') || sourceUrl
+  const media = video ? [{ type: 'video', media_url_https: image, video_info: { variants: [{ url: video }] } }] : image ? [{ type: 'photo', media_url_https: image }] : []
+  const profile = userName ? `https://x.com/${userName}` : ''
+  return {
+    type: 'tweet',
+    id: url.match(/\/status\/(\d+)/)?.[1] ?? '',
+    url,
+    twitterUrl: url,
+    text,
+    createdAt: '',
+    retweetCount: 0,
+    replyCount: 0,
+    likeCount: 0,
+    quoteCount: 0,
+    viewCount: 0,
+    author: {
+      userName,
+      name,
+      profilePicture: document.querySelector('link[rel="apple-touch-icon"]')?.getAttribute('href') || '',
+      url: profile,
+      twitterUrl: profile,
+      description: '',
+      location: '',
+      createdAt: '',
+      followers: 0,
+      following: 0
+    },
+    extendedEntities: media.length ? { media } : undefined,
+    quoted_tweet: null,
+    retweeted_tweet: null
+  } as TweetInfo
 }

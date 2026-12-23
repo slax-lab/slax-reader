@@ -1,4 +1,8 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { DEEPSEEK_CLIENT } from '@/const/symbol'
+import { Container } from '@/decorators/di'
+import { provide } from '@/di/providers/DEEPSEEK_CLIENT'
+import type { ContextManager } from '@/utils/context'
 import { DeepSeekClient, DeepSeekError } from '@/infra/external/deepseekClient'
 
 const config = { maxOutputTokens: 4000, responseSchema: { type: 'object', properties: { text: { type: 'string' } } } }
@@ -78,6 +82,32 @@ describe('DeepSeek article client', () => {
     const fetcher = vi.fn()
     vi.stubGlobal('fetch', fetcher)
     await expect(new DeepSeekClient(env).chat(input, config, options)).rejects.toBeInstanceOf(DeepSeekError)
+    expect(fetcher).not.toHaveBeenCalled()
+  })
+})
+
+describe('bookmark translation credential', () => {
+  const resolve = (env: Partial<Env>) => {
+    const container = new Container()
+    provide({ env } as ContextManager, container)
+    return container.resolve<DeepSeekClient>(DEEPSEEK_CLIENT)
+  }
+
+  it.each([
+    ['prod', 'translate-fixture', 'translate-fixture'],
+    ['development', 'translate-fixture', 'translate-fixture'],
+    ['development', undefined, 'shared-fixture']
+  ] as const)('selects the translation key in %s with a local-only fallback', async (RUN_ENV, DEEPSEEK_TRANSLATE_API_KEY, expected) => {
+    const fetcher = vi.fn().mockResolvedValue(reply())
+    vi.stubGlobal('fetch', fetcher)
+    await resolve({ RUN_ENV, DEEPSEEK_TRANSLATE_API_KEY, DEEPSEEK_API_KEY: 'shared-fixture' }).chat(input, config, options)
+    expect(fetcher.mock.calls[0][1].headers.Authorization).toBe(`Bearer ${expected}`)
+  })
+
+  it('requires the dedicated key outside development', async () => {
+    const fetcher = vi.fn()
+    vi.stubGlobal('fetch', fetcher)
+    await expect(resolve({ RUN_ENV: 'prod', DEEPSEEK_API_KEY: 'shared-fixture' }).chat(input, config, options)).rejects.toMatchObject({ code: 'configuration' })
     expect(fetcher).not.toHaveBeenCalled()
   })
 })

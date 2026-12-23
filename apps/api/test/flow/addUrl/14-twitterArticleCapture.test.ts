@@ -404,23 +404,73 @@ describe('X Article provider fallback', () => {
     expect(api).not.toHaveBeenCalled()
   })
 
-  test('empty initial tweet lookup preserves the original failure when fallback is exhausted', async () => {
+  test('empty initial tweet lookup preserves the original failure when the embed is exhausted', async () => {
     const { service, ctx, embed, api } = wire()
     vi.spyOn(SocialMediaApi, 'fetchTwitter').mockResolvedValue([])
     embed.mockRejectedValue(new Error('fxembed unavailable'))
-    api.mockRejectedValue(new Error('article API unavailable'))
 
     await expect(service.fetchTwitterData(ctx, STATUS_URL)).rejects.toThrow('Failed to fetch tweet')
-    expect(api).toHaveBeenCalledExactlyOnceWith(ctx.env, '2100956349601624464')
+    expect(embed).toHaveBeenCalledOnce()
+    expect(api).not.toHaveBeenCalled()
   })
 
-  test('initial transport failures do not trigger the empty-tweet fallback', async () => {
+  test('an initial provider error falls back to the embed once', async () => {
     const { service, ctx, embed, api } = wire()
-    vi.spyOn(SocialMediaApi, 'fetchTwitter').mockRejectedValue(new Error('transport unavailable'))
+    vi.spyOn(SocialMediaApi, 'fetchTwitter').mockRejectedValue(new Error('provider unavailable'))
 
-    await expect(service.fetchTwitterData(ctx, STATUS_URL)).rejects.toThrow('transport unavailable')
-    expect(embed).not.toHaveBeenCalled()
+    expect(await service.fetchTwitterData(ctx, STATUS_URL)).toMatchObject({ kind: 'article', sourceUrl: STATUS_URL, viaFxEmbedHtml: expect.stringContaining(BODY) })
+    expect(embed).toHaveBeenCalledExactlyOnceWith('https://slaxfxembed.workers.dev/twitter/isnail/status/2100956349601624464', expect.anything())
     expect(api).not.toHaveBeenCalled()
+  })
+
+  test('an initial provider error with an unavailable embed keeps the provider error', async () => {
+    const { service, ctx, embed, api } = wire()
+    vi.spyOn(SocialMediaApi, 'fetchTwitter').mockRejectedValue(new Error('provider unavailable'))
+    embed.mockRejectedValue(new Error('fxembed unavailable'))
+
+    await expect(service.fetchTwitterData(ctx, STATUS_URL)).rejects.toThrow('provider unavailable')
+    expect(embed).toHaveBeenCalledOnce()
+    expect(api).not.toHaveBeenCalled()
+  })
+
+  test('an embed without an article body saves its metadata as an undated tweet', async () => {
+    const { service, ctx, embed, put, repo } = wire()
+    vi.spyOn(SocialMediaApi, 'fetchTwitter').mockRejectedValue(new Error('provider unavailable'))
+    embed.mockImplementation(
+      async () =>
+        new Response(`<html><head><meta property="og:title" content="Writer (@writer)"><meta property="og:url" content="${STATUS_URL}">
+          <meta property="og:description" content="Embedded post text"><meta property="og:image" content="https://pbs.twimg.com/media/photo.jpg">
+          <link rel="apple-touch-icon" href="https://pbs.twimg.com/profile/avatar.jpg"></head><body></body></html>`)
+    )
+
+    const fetched = await service.fetchTwitterData(ctx, STATUS_URL)
+    expect(fetched).toMatchObject({
+      kind: 'tweet',
+      quoteTweetHtml: '',
+      tweetInfo: {
+        id: '2100956349601624464',
+        url: STATUS_URL,
+        text: 'Embedded post text',
+        createdAt: '',
+        author: { name: 'Writer', userName: 'writer', profilePicture: 'https://pbs.twimg.com/profile/avatar.jpg' },
+        extendedEntities: { media: [{ type: 'photo', media_url_https: 'https://pbs.twimg.com/media/photo.jpg' }] }
+      }
+    })
+    expect(JSON.parse(JSON.stringify(fetched))).toEqual(fetched)
+
+    const result = await service.parseAndSaveTwitter(ctx, fetched, 42, 'embed-tweet')
+    expect(result).toMatchObject({ textContent: 'Embedded post text', byline: 'Writer', publishedTime: undefined })
+    expect(put).toHaveBeenCalledWith('snapshots/embed-tweet/test/body.txt', 'Embedded post text')
+    expect(repo.updateBookmark.mock.calls[0][1]).toMatchObject({ status: 'success', byline: 'Writer' })
+    expect(repo.updateBookmark.mock.calls[0][1].published_at).toBeUndefined()
+  })
+
+  test('an embed with neither article body nor metadata keeps the provider error', async () => {
+    const { service, ctx, embed } = wire()
+    vi.spyOn(SocialMediaApi, 'fetchTwitter').mockRejectedValue(new Error('provider unavailable'))
+    embed.mockImplementation(async () => new Response('<html><head><title>FxTwitter</title></head><body></body></html>'))
+
+    await expect(service.fetchTwitterData(ctx, STATUS_URL)).rejects.toThrow('provider unavailable')
   })
 
   test('direct internal article URLs never send the internal ID to the status-ID API', async () => {

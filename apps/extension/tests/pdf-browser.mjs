@@ -10,12 +10,13 @@ const root = path.resolve(import.meta.dirname, '..')
 const scratch = path.join(root, 'build/pdf-browser')
 const extensionBuild = process.env.SLAX_PDF_TEST_OUT_DIR || 'build/pdf-popup-e2e'
 await mkdir(scratch, { recursive: true })
-const objects = ['<< /Type /Catalog /Pages 2 0 R >>', '<< /Type /Pages /Kids [3 0 R] /Count 1 >>', '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 200] /Contents 4 0 R >>', '<< /Length 0 >>\nstream\n\nendstream']
+const embeddedTitle = 'Extension PDF metadata title'
+const objects = ['<< /Type /Catalog /Pages 2 0 R >>', '<< /Type /Pages /Kids [3 0 R] /Count 1 >>', '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 200] /Contents 4 0 R >>', '<< /Length 0 >>\nstream\n\nendstream', `<< /Title (${embeddedTitle}) >>`]
 let pdf = '%PDF-1.4\n' + '% Sample data for a paused transfer\n'.repeat(200000)
 const offsets = [0]
 objects.forEach((object, i) => { offsets.push(Buffer.byteLength(pdf)); pdf += `${i + 1} 0 obj\n${object}\nendobj\n` })
 const xref = Buffer.byteLength(pdf)
-pdf += `xref\n0 5\n0000000000 65535 f \n${offsets.slice(1).map(offset => `${String(offset).padStart(10, '0')} 00000 n \n`).join('')}trailer\n<< /Size 5 /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF\n`
+pdf += `xref\n0 5\n0000000000 65535 f \n${offsets.slice(1).map(offset => `${String(offset).padStart(10, '0')} 00000 n \n`).join('')}trailer\n<< /Size 6 /Root 1 0 R /Info 5 0 R >>\nstartxref\n${xref}\n%%EOF\n`
 const bytes = Buffer.from(pdf)
 const file = path.join(scratch, 'local 空 格.pdf')
 await writeFile(file, bytes)
@@ -161,6 +162,12 @@ try {
     const popup = await saveFromAction(source)
     await waitFor(() => !!release, 'fixture received ' + endpoint)
     await expectText(popup, /Saving|收藏中/)
+    if (endpoint === '/v1/bookmark/upload_pdf') {
+      await waitFor(
+        async () => await popup.popupValue("document.querySelector('.page-title')?.textContent") === embeddedTitle,
+        'the popup displays the embedded PDF title while uploading'
+      )
+    }
     assert.equal(await source.locator('slax-reader-modal iframe:visible').count(), 0)
     assert.equal(await source.locator('slax-reader-modal iframe[hidden]').count(), 1)
     assert.equal(await popup.popupValue('document.hasFocus()'), true)
@@ -200,6 +207,7 @@ try {
   assert.equal(upload.headers['content-type'], 'application/pdf')
   assert.equal(upload.headers.authorization, 'Bearer ' + token)
   assert.equal(upload.headers['x-client-type'], 'extension')
+  assert.equal(await saved.popupValue("document.querySelector('.page-title')?.textContent"), embeddedTitle)
   const reader = context.waitForEvent('page')
   await saved.popupValue("document.querySelector('.action-primary').click()")
   const detail = await reader

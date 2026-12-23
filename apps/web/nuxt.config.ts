@@ -491,6 +491,14 @@ export default defineNuxtConfig({
       '/c/:id': { ssr: true, prerender: false, streaming: false },
       '/c/:id/:cid': { ssr: true, prerender: false, streaming: false },
       // Public Discover page: data in the first render; a failed load becomes 502.
+      '/zh/discovery': { ssr: true, prerender: false, streaming: false },
+      '/zh/c/:id': { ssr: true, prerender: false, streaming: false },
+      '/zh/c/:id/:cid': { ssr: true, prerender: false, streaming: false },
+      '/zh/b/**': { ssr: true, prerender: false, streaming: false },
+      '/en/discovery': { ssr: true, prerender: false, streaming: false },
+      '/en/c/:id': { ssr: true, prerender: false, streaming: false },
+      '/en/c/:id/:cid': { ssr: true, prerender: false, streaming: false },
+      '/en/b/**': { ssr: true, prerender: false, streaming: false },
       '/discovery': { ssr: true, prerender: false, streaming: false }
     },
     cloudflare: {
@@ -508,6 +516,12 @@ export default defineNuxtConfig({
             '/s/*',
             '/b/*',
             '/c/*',
+            '/zh/discovery',
+            '/zh/c/*',
+            '/zh/b/*',
+            '/en/discovery',
+            '/en/c/*',
+            '/en/b/*',
             '/discovery',
             '/api/content/*',
             '/api/collection/*',
@@ -533,10 +547,8 @@ export default defineNuxtConfig({
   experimental: {
     sharedPrerenderData: false,
     ssrStreaming: true,
-    // An open page learns of a new build within 5 minutes and shows the update notice.
-    checkOutdatedBuildInterval: 5 * 60_000,
-    // Keeps chunk-error events but drops Nuxt's silent reload on the next navigation after a new
-    // build; `update-notice.client.ts` keeps the reload for a navigation whose chunk failed.
+    checkOutdatedBuildInterval: false,
+    // Keep chunk events for failed-route recovery without reloading on navigation after a deployment.
     emitRouteChunkError: 'manual'
   },
   robots: {
@@ -565,7 +577,7 @@ export default defineNuxtConfig({
     sitemaps: {
       home: {
         // 无可靠变更时间，不造 lastmod
-        urls: () => [{ loc: '/' }, { loc: '/discovery', changefreq: 'daily' as const, priority: 0.8 }]
+        urls: () => [{ loc: '/' }, ...['/discovery', '/zh/discovery', '/en/discovery'].map(loc => ({ loc, changefreq: 'daily' as const, priority: 0.8 }))]
       },
       collection: {
         sources: ['/api/__sitemap__/collections']
@@ -623,8 +635,7 @@ export default defineNuxtConfig({
     filename: profile.swFilename,
     strategies: 'injectManifest',
     registerType: 'autoUpdate',
-    // `pwa-register.client.ts` is the only registration, so a new worker shows the update notice
-    // instead of reloading the page; no generated register script or @vite-pwa/nuxt client plugin.
+    // Only pwa-register.client.ts registers the worker so activation cannot force a reload.
     injectRegister: false,
     client: { registerPlugin: false },
     includeManifestIcons: false,

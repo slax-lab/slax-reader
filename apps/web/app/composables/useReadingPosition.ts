@@ -1,7 +1,9 @@
 import { onBeforeUnmount, onMounted } from 'vue'
 
 import type { ReaderNavigation } from '~/utils/readerStartup'
+import { currentPageReadFraction, getReaderHeaderOffset } from '~/utils/readingProgress'
 
+import { snapshotTranslationTargets } from '@slax-reader/contracts/bookmark-translation'
 import { useEventListener, useThrottleFn } from '@vueuse/core'
 
 const TOP_DEAD_ZONE = 240
@@ -11,6 +13,7 @@ export interface ReadingAnchor {
   index: number
   ratio: number
   percent: number
+  paragraph?: { index: number; ratio: number; bodyVersion: string }
 }
 
 interface ReadingPositionOptions {
@@ -18,17 +21,15 @@ interface ReadingPositionOptions {
   enabled?: () => boolean
   ready?: () => boolean
   skipRestore?: () => boolean
+  bodyVersion?: () => string | undefined
+  captureOverride?: (headerOffset: number) => Omit<ReadingAnchor, 'percent'> | null | undefined
   load: () => Promise<ReadingAnchor | null>
   save: (anchor: ReadingAnchor) => Promise<unknown> | void
+  savePercent?: (percent: number) => Promise<unknown> | void
   clear: () => Promise<unknown> | void
 }
 
-export function getHeaderOffset(): number {
-  const root = getComputedStyle(document.documentElement)
-  const varName = window.innerWidth <= 768 ? '--slax-header-h-mobile' : '--slax-header-h-snapshot'
-  const px = parseFloat(root.getPropertyValue(varName))
-  return Number.isFinite(px) ? px : 56
-}
+export const getHeaderOffset = getReaderHeaderOffset
 
 function getMaxScroll(): number {
   return Math.max(0, document.documentElement.scrollHeight - window.innerHeight)
@@ -49,8 +50,7 @@ export function useReadingPosition(uuid: string, options: ReadingPositionOptions
 
   const capture = () => {
     if (disposed || restoring || !enabled() || options.ready?.() === false) return
-    const container = document.querySelector<HTMLElement>(HTML_TEXT_SELECTOR)
-    const headerOffset = getHeaderOffset()
+    const headerOffset = getReaderHeaderOffset()
     const scrollY = window.scrollY
 
     if (scrollY <= TOP_DEAD_ZONE) {
@@ -58,6 +58,15 @@ export function useReadingPosition(uuid: string, options: ReadingPositionOptions
       return
     }
 
+    const percent = currentPageReadFraction()
+    const override = options.captureOverride?.(headerOffset)
+    if (override !== undefined) {
+      if (override) void options.save({ ...override, percent })
+      else void options.savePercent?.(percent)
+      return
+    }
+
+    const container = document.querySelector<HTMLElement>(HTML_TEXT_SELECTOR)
     const children = container?.children
     let index = -1
     let ratio = 0
@@ -72,14 +81,21 @@ export function useReadingPosition(uuid: string, options: ReadingPositionOptions
       }
     }
 
-    const max = getMaxScroll()
-    void options.save({ index, ratio, percent: max > 0 ? scrollY / max : 0 })
+    void options.save({ index, ratio, percent })
   }
   const throttledCapture = useThrottleFn(capture, 400, true)
 
   const computeTarget = (saved: ReadingAnchor): number => {
-    const headerOffset = getHeaderOffset()
+    const headerOffset = getReaderHeaderOffset()
     const container = document.querySelector<HTMLElement>(HTML_TEXT_SELECTOR)
+    const paragraph = saved.paragraph
+    if (container && paragraph && paragraph.bodyVersion === options.bodyVersion?.()) {
+      const target = snapshotTranslationTargets(container)[paragraph.index]
+      if (target instanceof HTMLElement && target.offsetHeight > 0) {
+        const top = target.getBoundingClientRect().top + window.scrollY
+        return Math.max(0, top + paragraph.ratio * target.offsetHeight - headerOffset)
+      }
+    }
     const el = saved.index >= 0 ? (container?.children[saved.index] as HTMLElement | undefined) : undefined
     if (el) {
       const top = el.getBoundingClientRect().top + window.scrollY

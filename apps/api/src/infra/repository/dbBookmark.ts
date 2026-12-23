@@ -40,6 +40,7 @@ export interface bookmarkPO {
   bookmark_id?: number
   title: string
   alias_title?: string
+  title_translations?: unknown
   host_url: string
   target_url: string
   content_icon: string
@@ -174,21 +175,14 @@ export class BookmarkRepo {
   }
 
   public async deleteUserBookmark(bmId: number, userId: number): Promise<MultiLangError | null> {
+    const userBookmark = { user_id: Number(userId), bookmark_id: Number(bmId) }
+    const pg = this.prismaPg()
     try {
-      await this.prismaPg().sr_user_delete_bookmark.delete({ where: { user_id_bookmark_id: { user_id: Number(userId), bookmark_id: Number(bmId) } } })
-    } catch (e) {
-      const err = e as { code: string; message: string; name: string }
-      if (err.code !== 'P2025') {
-        console.log(`delete expired trashed bookmark failed: ${err}`)
-        return DeleteBookmarkFailError()
-      }
-
-      console.log(`delete expired trashed bookmark failed: ${err}`)
-    }
-
-    try {
-      await this.prismaPg().sr_user_bookmark_tag.deleteMany({ where: { bookmark_id: Number(bmId), user_id: Number(userId) } })
-      await this.prismaPg().sr_user_bookmark.delete({ where: { user_id_bookmark_id: { bookmark_id: Number(bmId), user_id: Number(userId) } } })
+      await pg.$transaction([
+        pg.sr_user_delete_bookmark.deleteMany({ where: userBookmark }),
+        pg.sr_user_bookmark_tag.deleteMany({ where: userBookmark }),
+        pg.sr_user_bookmark.delete({ where: { user_id_bookmark_id: userBookmark } })
+      ])
       return null
     } catch (err) {
       console.log(`delete user bookmark failed: ${err}, userId: ${userId}, bookmarkId: ${bmId} `)
@@ -659,6 +653,10 @@ export class BookmarkRepo {
 
   public async updateBookmarkStatus(bmId: number, status: queueStatus) {
     return await this.prismaPg().sr_bookmark.update({ where: { id: bmId }, data: { status, updated_at: new Date() } })
+  }
+
+  public async saveTitleTranslations(id: number, title_translations: import('@prisma/hyperdrive-client').Prisma.InputJsonObject) {
+    await this.prismaPg().sr_user_bookmark.update({ where: { id }, data: { title_translations } })
   }
 
   public async updateBookmarkAliasTitle(bmId: number, userId: number, alias_title: string) {
@@ -1224,6 +1222,7 @@ export class BookmarkRepo {
         bookmark.uuid,
         bookmark.title,
         user_bookmark.alias_title,
+        user_bookmark.title_translations,
         bookmark.host_url,
         bookmark.target_url,
         bookmark.site_name,

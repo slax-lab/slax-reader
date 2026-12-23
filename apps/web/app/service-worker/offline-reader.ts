@@ -12,7 +12,7 @@ const escapeText = (s: string) => s.replaceAll('&', '&amp;').replaceAll('<', '&l
 
 function offlineDocument(article: OfflineArticle | undefined, appearance: ReaderAppearance, typography: ReaderTypography) {
   const copy = messages[appearance.locale]
-  const title = escapeText(article?.title || copy.unavailable)
+  const title = escapeText(article?.title_translations?.[appearance.locale] || article?.title || copy.unavailable)
   const size = typography.size === 'standard' ? '' : ` data-reader-size="${typography.size}"`
   return new Response(`<!doctype html><html lang="${appearance.locale}" data-slax-theme="${appearance.theme}"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${title}</title>
@@ -47,9 +47,12 @@ export async function readerNavigation(request: Request, path: string) {
     const appearance = await cache.match(appearancePath)
     const typographyResponse = record ? await cache.match(offlineTypographyPath) : undefined
     const typography = await typographyResponse?.json() as { size?: unknown } | undefined
-    return offlineDocument(await record?.json(), appearance ? await appearance.json() : {
+    const settings: ReaderAppearance = appearance ? await appearance.json() as ReaderAppearance : {
       locale: navigator.language.startsWith('zh') ? 'zh' : 'en', theme: 'light'
-    }, resolveReaderTypography(typography?.size))
+    }
+    const lang = /^\/(zh|en)\//.exec(key)?.[1]
+    if (lang === 'zh' || lang === 'en') settings.locale = lang
+    return offlineDocument(await record?.json(), settings, resolveReaderTypography(typography?.size))
   }
   if (denied(live.status)) {
     const cache = await caches.open(publicReaderCache)

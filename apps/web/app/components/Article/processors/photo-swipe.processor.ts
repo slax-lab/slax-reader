@@ -116,6 +116,7 @@ export class PhotoSwipeProcessor implements DOMProcessor {
 
     context.cleanups.push(() => {
       dotsEle.removeEventListener('indexSelected', indexSelectedHandler)
+      dotsEle.remove()
       swiper.removeEventListener('scroll', debouncedScrollFn)
       swiperEl.removeEventListener('pointerdown', onPointerDown)
       swiperEl.removeEventListener('pointermove', onPointerMove)
