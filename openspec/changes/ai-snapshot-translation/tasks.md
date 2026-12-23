@@ -107,3 +107,8 @@
 - [x] Exclude video fallback from code, table and image annotation matching. Run the three regressions and check comment visibility and jumps in bilingual mode at narrow and desktop widths.
 - [x] Verify encoded same-page links and map a selection across a video within one code block or table cell when the original text matches exactly.
 - [x] Repair confirmed findings from both independent reviews, including legacy and selector-sensitive fragments, native fallback images, linked nested content, and outline headings around video.
+
+## 17. Bilingual source presentation parity
+
+- [x] Reuse the reader's missing presentation processors in the bilingual view and remove the unused whole-body R2 read helper.
+- [x] Check styled fixtures and carousel mode switches while retaining existing translation and annotation behavior.

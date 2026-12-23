@@ -3,15 +3,22 @@
 </template>
 
 <script setup lang="ts">
-import { isNewsletterBookmarkTarget } from '~/utils/bookmarkSource'
+import { httpOriginalUrl, isNewsletterBookmarkTarget } from '~/utils/bookmarkSource'
 
 import { BLANK_FLAG_CLASS, BlankMarkProcessor } from './processors/blank-mark.processor'
 import { ClassIsolationProcessor } from './processors/class-isolation.processor'
 import { DetailsProcessor } from './processors/details.processor'
 import { IFrameProcessor } from './processors/iframe.processor'
 import { ImageProcessor } from './processors/image.processor'
+import { PhotoSwipeProcessor } from './processors/photo-swipe.processor'
+import { SocialPostProcessor } from './processors/social-post.processor'
+import { SpanProcessor } from './processors/span.processor'
+import { SvgProcessor } from './processors/svg.processor'
 import { observeTableLayout } from './processors/table-layout.processor'
-import { ArticleStyle } from './processors/types'
+import { TweetProcessor } from './processors/tweet.processor'
+import { ArticleStyle, type WebProcessorContext } from './processors/types'
+import { WechatHeaderProcessor } from './processors/wechat-header.processor'
+import { WechatVideoProcessor } from './processors/wechat-video.processor'
 import { projectTranslationHighlights, sourceAnnotationBlocks, translationAnnotationBlocks, translationHighlightNodes } from './Selection/translationHighlights'
 import { snapshotTranslationInlineRanges, snapshotTranslationLeafBlocks, snapshotTranslationSourceText, snapshotTranslationTextWalker } from './snapshotTranslationBlocks'
 import {
@@ -75,8 +82,20 @@ watch([body, () => props.html], ([root, html]) => {
   inlineBlocks.length = 0
   prose.querySelectorAll(`script, ${blankFlag}`).forEach(node => node.remove())
   new ClassIsolationProcessor().process({ container })
-  new IFrameProcessor().process({ container: prose })
-  new DetailsProcessor().process({ container: prose })
+  const context = presentationContext(prose)
+  // Identify authored metadata and empty spans before rewriting IDs or adding translation wrappers.
+  for (const processor of [
+    new WechatHeaderProcessor(),
+    new SvgProcessor(),
+    new IFrameProcessor(),
+    new WechatVideoProcessor(),
+    new DetailsProcessor(),
+    new SpanProcessor(),
+    new TweetProcessor(),
+    new SocialPostProcessor()
+  ]) {
+    if (processor.match(context)) processor.process(context)
+  }
   const fragmentIds = new Map<string, string>()
   const idOwners = new WeakSet<Element>()
   const registerFragment = (value: string) => {
@@ -331,22 +350,33 @@ function clearLayout() {
   for (const cleanup of layoutCleanups.splice(0)) cleanup()
 }
 
+function presentationContext(container: HTMLElement): WebProcessorContext {
+  return {
+    container,
+    url: new URL(props.targetUrl),
+    articleStyle: props.articleStyle ?? ArticleStyle.Default,
+    callbacks: {
+      screenLockUpdate: locked => emit('screenLockUpdate', locked),
+      showImagePreview: Preview.showImagePreview,
+      websiteClick: () => {
+        const href = httpOriginalUrl(props.targetUrl)
+        if (href) window.open(href)
+      }
+    },
+    cleanups: layoutCleanups
+  }
+}
+
 function display() {
   const root = body.value
   if (!root || !held) return
   clearLayout()
   if (props.visible) {
     root.appendChild(held)
-    new ImageProcessor().process({
-      container: root,
-      url: new URL(props.targetUrl),
-      articleStyle: props.articleStyle ?? ArticleStyle.Default,
-      callbacks: {
-        screenLockUpdate: locked => emit('screenLockUpdate', locked),
-        showImagePreview: Preview.showImagePreview
-      },
-      cleanups: layoutCleanups
-    })
+    const context = presentationContext(root)
+    new ImageProcessor().process(context)
+    const gallery = new PhotoSwipeProcessor()
+    if (gallery.match(context)) gallery.process(context)
     const stopTableLayout = observeTableLayout(root, isNewsletterBookmarkTarget(props.targetUrl))
     if (stopTableLayout) layoutCleanups.push(stopTableLayout)
     refreshHighlights()

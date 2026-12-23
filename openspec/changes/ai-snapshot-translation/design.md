@@ -62,6 +62,8 @@ Preserve the validated translation response when caching reaches capacity or a w
 
 Use the Web reader's current whitespace rules on both surfaces. Reuse the reader's disclosure and iframe processors for the bilingual source DOM. Markable source text and translatable prose have separate eligibility. Map text selections within a source block by exact text and occurrence, whether or not that block can be sent for translation.
 
+Reuse the reader's SVG, empty-span, WeChat and social presentation processors on the bilingual copy before extracting paragraphs. Run WeChat header detection before rewriting fragment IDs and run empty-span cleanup before creating translation wrappers. Initialize photo carousel controls on the mounted bilingual body and dispose of their indicators and listeners when hiding or rebuilding it.
+
 Treat the video itself as the boundary on both surfaces. Ignore structural descendants inside its fallback content. When extracting a range splits an inline wrapper, retain the rewritten anchor ID on its first fragment in document order. Use the existing snapshot header height tokens as the fragment's scroll margin.
 
 Apply the same video boundary to source-only annotation blocks and image matching. Fallback nodes do not count as occurrences of visible code, table content or images. If an annotated block contains a video, use the same visible text for the match and its offsets on both surfaces.

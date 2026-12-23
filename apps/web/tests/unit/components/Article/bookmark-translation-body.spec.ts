@@ -4,6 +4,8 @@ import BookmarkTranslationBody from '~/components/Article/BookmarkTranslationBod
 
 import { type BookmarkTranslationSourceUnit, type BookmarkTranslationUnit, SNAPSHOT_TRANSLATION_MAX_MARKERS } from '@slax-reader/contracts/bookmark-translation'
 import { mount } from '@vue/test-utils'
+import { registerComponents } from '~/components/Article/CEComponents'
+import { ArticleStyle } from '~/components/Article/processors/types'
 import { expect, it, vi } from 'vitest'
 
 it.each([false, true])('preserves authored breaks and blank presentation with server markers present: %s', async hasServerMarkers => {
@@ -46,6 +48,72 @@ it('opens source disclosures and resizes wide frames with the original reader pr
     await nextTick()
     expect(article.get<HTMLDetailsElement>('details').element.open).toBe(true)
     expect(article.findAll('iframe').map(frame => frame.attributes('width'))).toEqual(['100%', '90'])
+  } finally {
+    article.unmount()
+  }
+})
+
+it('keeps WeChat metadata, decorative SVG and empty spans hidden without hiding translation wrappers', async () => {
+  registerComponents()
+  const article = mount(BookmarkTranslationBody, {
+    props: {
+      html: '<p id="metadata"><span id="meta_content_hide_info">Published today</span></p><p>Useful prose.</p><span id="spacer">&nbsp;</span><svg viewBox="0 0 4 4"><path d="M0 0 L4 4"/></svg><mp-common-videosnap data-nickname="Writer"></mp-common-videosnap>',
+      visible: true, targetUrl: 'https://mp.weixin.qq.com/s/example', language: 'zh-Hans', units: new Map()
+    }
+  })
+  try {
+    await nextTick()
+    for (const selector of ['[id$="-metadata"]', '[id$="-spacer"]', 'svg']) {
+      expect(article.get<HTMLElement>(selector).element.style.display).toBe('none')
+    }
+    expect(article.get<HTMLElement>('p:nth-of-type(2) .translation-output').element.style.display).toBe('')
+    expect(article.find('mp-common-videosnap').exists()).toBe(false)
+    expect(article.findAll('wechat-video-info')).toHaveLength(1)
+  } finally {
+    article.unmount()
+  }
+})
+
+it.each([
+  [ArticleStyle.Twitter, '<div class="tweet"><tweet-header></tweet-header><p>Post body.</p><tweet-footer data-reply-count="2"></tweet-footer></div>', ['twwet-footer-info']],
+  [ArticleStyle.SocialPost, '<div class="social-post"><social-post-header data-name="Writer"></social-post-header><p>Post body.</p><social-post-footer data-like-count="10"></social-post-footer></div>', ['social-post-user-info', 'social-post-footer-info']]
+] as const)('preserves the original %s metadata components on the bilingual surface', async (articleStyle, html, components) => {
+  registerComponents()
+  const article = mount(BookmarkTranslationBody, {
+    props: { html, articleStyle, visible: true, targetUrl: 'https://example.test/article', language: 'zh-Hans', units: new Map() }
+  })
+  try {
+    await nextTick()
+    expect(article.find('tweet-header,tweet-footer,social-post-header,social-post-footer').exists()).toBe(false)
+    for (const selector of components) expect(article.findAll(selector)).toHaveLength(1)
+    expect(article.get('.translation-source').text()).toBe('Post body.')
+  } finally {
+    article.unmount()
+  }
+})
+
+it('reinitializes photo carousel controls without accumulating dots across mode switches', async () => {
+  registerComponents()
+  const article = mount(BookmarkTranslationBody, {
+    props: {
+      html: '<slax-photo-swipe-topic><div class="topic-container"><div class="swiper"><div class="swiper-slide">A</div><div class="swiper-slide">B</div></div><p>Description.</p></div></slax-photo-swipe-topic>',
+      articleStyle: ArticleStyle.PhotoSwipeTopic, visible: true, targetUrl: 'https://mp.weixin.qq.com/s/example', language: 'zh-Hans', units: new Map()
+    }
+  })
+  try {
+    await nextTick()
+    const swiper = article.get<HTMLElement>('.swiper').element
+    const scroll = vi.spyOn(swiper, 'scrollTo')
+    for (let toggle = 0; toggle < 3; toggle++) {
+      const [dots] = article.findAll('photo-swiper-dots')
+      expect(article.findAll('photo-swiper-dots')).toHaveLength(1)
+      dots!.element.dispatchEvent(new CustomEvent('indexSelected', { detail: [1] }))
+      expect(scroll).toHaveBeenCalledTimes(toggle + 1)
+      await article.setProps({ visible: false })
+      dots!.element.dispatchEvent(new CustomEvent('indexSelected', { detail: [1] }))
+      expect(scroll).toHaveBeenCalledTimes(toggle + 1)
+      await article.setProps({ visible: true })
+    }
   } finally {
     article.unmount()
   }

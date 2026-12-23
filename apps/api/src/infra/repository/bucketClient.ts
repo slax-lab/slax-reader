@@ -42,11 +42,6 @@ export class BucketClient {
     return this.R2Bucket.head(key)
   }
 
-  public async getBookmarkBody(key: string, etag: string) {
-    const object = await this.R2Bucket.get(key, { onlyIf: { etagMatches: etag } })
-    return object && 'body' in object ? object : null
-  }
-
   public getIfKeyExists(key: string): Promise<R2Object | null> {
     if (!key) return Promise.resolve(null)
     return this.R2Bucket.get(key)

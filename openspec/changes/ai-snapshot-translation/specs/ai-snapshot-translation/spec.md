@@ -129,6 +129,13 @@ The browser SHALL keep source annotations independent of translated display node
 - **WHEN** the reader switches between Original and bilingual views
 - **THEN** source whitespace and authored line breaks SHALL follow the Web reader line-break rules
 - **AND** source disclosure blocks and iframe widths SHALL follow the existing original reader behavior
+- **AND** SVG and empty-span presentation, hidden WeChat metadata, and WeChat and social card rendering SHALL follow the existing original reader behavior
+
+#### Scenario: Switch views in an article with a photo carousel
+
+- **WHEN** the reader opens or reopens a photo carousel in bilingual mode
+- **THEN** the carousel SHALL retain its page indicators and mouse drag behavior
+- **AND** switching modes SHALL NOT duplicate the indicators or their handlers
 
 #### Scenario: Follow the article table of contents in bilingual mode
 
