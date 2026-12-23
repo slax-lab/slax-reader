@@ -4,6 +4,7 @@ import { lazy } from '../../../decorators/lazy'
 import { ContextManager } from '@/utils/context'
 import { DatabaseRegistry } from '../../data'
 import { provide as provideBucketClient } from '../../providers/BucketClient'
+import { provide as provideDEEPSEEK_CLIENT } from '../../providers/DEEPSEEK_CLIENT'
 import { provide as provideGEMINI_AGENT } from '../../providers/GEMINI_AGENT'
 import { provide as provideGEMINI_BATCH_PROVIDER } from '../../providers/GEMINI_BATCH_PROVIDER'
 import { provide as providePRISIMA_CLIENT } from '../../providers/PRISIMA_CLIENT'
@@ -19,6 +20,7 @@ import { provide as provideVectorSearchClient } from '../../providers/VectorSear
 import { provide as provideVectorSourceRepo } from '../../providers/VectorSourceRepo'
 import { AigcService } from '../../../domain/aigc'
 import {
+  DEEPSEEK_CLIENT,
   GEMINI_AGENT,
   GEMINI_BATCH_PROVIDER,
   PRISIMA_CLIENT,
@@ -59,10 +61,12 @@ import { CollectionRepo } from '../../../infra/repository/dbCollection'
 import { VectorSourceRepo } from '../../../infra/repository/vectorSources'
 import { VectorPreferenceClient } from '../../../infra/repository/vectorPreferenceClient'
 import { BookmarkAiOrchestrator } from '../../../domain/orchestrator/bookmarkAi'
+import { BookmarkTranslationOrchestrator } from '../../../domain/orchestrator/bookmarkTranslation'
+import { BookmarkTranslationRepo } from '../../../infra/repository/dbBookmarkTranslation'
+import { RedisClient } from '../../../infra/repository/redisClient'
 import { ContentRecommendationOrchestrator } from '../../../domain/orchestrator/contentRecommendation'
 import { DiscoveryCacheRepo } from '../../../infra/repository/redisDiscoveryCache'
 import { HybridSearchOrchestrator } from '../../../domain/orchestrator/hybridSearch'
-import { RedisClient } from '../../../infra/repository/redisClient'
 import { AigcController } from '../../../handler/http/aigcController'
 import { BookmarkAiController } from '../../../handler/http/bookmarkAiController'
 import { CollectionVectorController } from '../../../handler/http/collectionVectorController'
@@ -165,6 +169,19 @@ container.register(BookmarkAiOrchestrator, {
     new BookmarkAiOrchestrator(container.resolve(BookmarkReadService), container.resolve(TagService), container.resolve(AigcService), container.resolve(UserProfileService))
 })
 
+container.register(BookmarkTranslationOrchestrator, {
+  useFactory: container =>
+    new BookmarkTranslationOrchestrator(
+      container.resolve(BookmarkRepo),
+      container.resolve(BookmarkTranslationRepo),
+      lazy(() => container.resolve(BucketClient)),
+      lazy(() => container.resolve(RedisClient)),
+      container.resolve(DEEPSEEK_CLIENT),
+      container.resolve(UserProfileService),
+      container.resolve(BookmarkForkRepo)
+    )
+})
+
 container.register(ContentRecommendationOrchestrator, {
   useFactory: container =>
     new ContentRecommendationOrchestrator(
@@ -203,6 +220,10 @@ container.register(BookmarkForkRepo, {
 
 container.register(BookmarkSearchRepo, {
   useFactory: container => new BookmarkSearchRepo(lazy(() => container.resolve(PRISIMA_FULLTEXT_CLIENT)))
+})
+
+container.register(BookmarkTranslationRepo, {
+  useFactory: container => new BookmarkTranslationRepo(lazy(() => container.resolve(PRISIMA_HYPERDRIVE_CLIENT)))
 })
 
 container.register(CollectionRepo, {
@@ -295,7 +316,13 @@ container.register(AigcController, {
 })
 
 container.register(BookmarkAiController, {
-  useFactory: container => new BookmarkAiController(container.resolve(BookmarkAiOrchestrator), container.resolve(SearchService), container.resolve(VectorMaintenanceService))
+  useFactory: container =>
+    new BookmarkAiController(
+      container.resolve(BookmarkAiOrchestrator),
+      container.resolve(BookmarkTranslationOrchestrator),
+      container.resolve(SearchService),
+      container.resolve(VectorMaintenanceService)
+    )
 })
 
 container.register(CollectionVectorController, {
@@ -313,6 +340,7 @@ container.register(SearchController, {
 // Kept per module so two tiers loaded into one isolate never replace each other's providers.
 const registry = new DatabaseRegistry([
   provideBucketClient,
+  provideDEEPSEEK_CLIENT,
   provideGEMINI_AGENT,
   provideGEMINI_BATCH_PROVIDER,
   providePRISIMA_CLIENT,

@@ -92,6 +92,7 @@ export const RUNTIME_KEYS: Record<'edge' | 'core' | 'ai' | 'objects' | 'vector',
   ai: [
     'BACKEND_API_PREFIX',
     'DEEPSEEK_API_KEY',
+    'DEEPSEEK_TRANSLATE_API_KEY',
     'EDGE_SHARED_SECRET',
     'FRONT_END_URL',
     'GEMINI_BATCH_API_KEY',

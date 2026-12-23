@@ -29,7 +29,6 @@ import { SearchService } from '@/domain/search'
 import { BookmarkTag } from '@/domain/tag'
 import { supportedLang } from '@/const/lang'
 import type { Prisma } from '@prisma/hyperdrive-client'
-import { MultiLangError } from '@/utils/multiLangError'
 import { authToken } from '@/middleware/auth'
 import { randomUUID } from 'crypto'
 import { selectDORegion } from '@/utils/location'
@@ -480,9 +479,11 @@ export class BookmarkService extends BookmarkReadService {
 
       console.log('delete user bookmark:', bmId, ' user:', userId, ' deleted_at: ', bmInfo.deleted_at, ' id: ', bmInfo.id)
 
+      const deleteError = await bmRepo.deleteUserBookmark(bmId, userId)
+      if (deleteError) throw deleteError
+
       const deleteDate = new Date()
-      const [resErr, _] = await Promise.all([
-        bmRepo.deleteUserBookmark(bmId, userId),
+      await Promise.all([
         searchRepo.deleteUserBookmark(userId, bmId),
         this.markRepo.deleteByBookmarkId(bmInfo.id),
         bmRepo.createBookmarkChangeLog(userId, bmInfo.bookmark?.target_url ?? '', bmId, 'delete', deleteDate)
@@ -497,11 +498,6 @@ export class BookmarkService extends BookmarkReadService {
           action: 'delete'
         })
       )
-
-      if (resErr instanceof MultiLangError) {
-        console.error('delete user bookmark error:', resErr)
-        return resErr
-      }
     }
 
     // 判断是否需要删除slax_bookmark （根据private_user === 用户自己的id）

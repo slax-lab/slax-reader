@@ -1,6 +1,8 @@
-import { onBeforeUnmount, onMounted, ref, shallowRef } from 'vue'
+import { onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
 
 import { currentHeadingIndex, currentPageReadFraction, getReaderHeaderOffset } from '~/utils/readingProgress'
+
+import { isSnapshotVideoFallback, snapshotTranslationTextWalker } from '~/components/Article/snapshotTranslationBlocks'
 
 const TITLE_SELECTOR = '.bookmark-detail .article-title'
 const BODY_SELECTOR = '.bookmark-detail .html-text'
@@ -12,6 +14,15 @@ const JUMP_GAP = 12
 
 const normalize = (text: string | null | undefined) => (text ?? '').replace(/\s+/g, ' ').trim()
 
+function sourceHeadingText(heading: HTMLElement) {
+  const walker = snapshotTranslationTextWalker(heading)
+  let text = ''
+  for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+    if (!node.parentElement?.closest('.translation-output')) text += (node as Text).data
+  }
+  return normalize(text)
+}
+
 export interface ArticleHeading {
   text: string
   level: 2 | 3
@@ -22,7 +33,7 @@ export interface ArticleHeading {
  * the body's section headings, the current section, and the read fraction. Never scrolls on its own;
  * only jumpTo() moves the page.
  */
-export function useArticleContext() {
+export function useArticleContext(getBody = () => document.querySelector<HTMLElement>(BODY_SELECTOR) ?? undefined) {
   const titlePast = ref(false)
   const title = ref('')
   const headings = shallowRef<ArticleHeading[]>([])
@@ -53,18 +64,22 @@ export function useArticleContext() {
 
   const collect = () => {
     collectFrame = 0
-    const body = document.querySelector<HTMLElement>(BODY_SELECTOR)
-    const next = body ? [...body.querySelectorAll<HTMLElement>(HEADING_SELECTOR)].filter(el => normalize(el.textContent)) : []
-    const changed = next.length !== elements.length || next.some((el, i) => el !== elements[i] || normalize(el.textContent) !== headings.value[i]?.text)
+    const next = Array.from(getBody()?.querySelectorAll<HTMLElement>(HEADING_SELECTOR) ?? []).flatMap(element => {
+      if (isSnapshotVideoFallback(element) || element.closest('.translation-output')) return []
+      const text = sourceHeadingText(element)
+      return text ? [{ element, text, level: element.tagName === 'H2' ? (2 as const) : (3 as const) }] : []
+    })
+    const changed = next.length !== elements.length || next.some(({ element, text }, i) => element !== elements[i] || text !== headings.value[i]?.text)
     if (changed) {
-      elements = next
-      headings.value = next.map(el => ({ text: normalize(el.textContent), level: el.tagName === 'H2' ? 2 : 3 }))
+      elements = next.map(({ element }) => element)
+      headings.value = next.map(({ text, level }) => ({ text, level }))
     }
     schedule()
   }
   const scheduleCollect = () => {
     if (!collectFrame) collectFrame = requestAnimationFrame(collect)
   }
+  watch(getBody, scheduleCollect, { flush: 'post' })
 
   const touchesContent = (node: Node) =>
     node instanceof Element ? node.matches(CONTENT_SELECTOR) || !!node.querySelector(CONTENT_SELECTOR) || !!node.closest(CONTENT_SELECTOR) : !!node.parentElement?.closest(CONTENT_SELECTOR)
@@ -82,7 +97,9 @@ export function useArticleContext() {
     window.dispatchEvent(new Event('slax:reader-navigation'))
     const eink = document.documentElement.dataset.slaxTheme === 'eink'
     const top = el.getBoundingClientRect().top + window.scrollY - getReaderHeaderOffset() - JUMP_GAP
-    window.scrollTo({ top: Math.max(0, top), behavior: eink ? 'auto' : 'smooth' })
+    // Translating passages along a smooth scroll changes the heading's destination mid-jump.
+    const bilingual = getBody()?.classList.contains('bookmark-translation-body')
+    window.scrollTo({ top: Math.max(0, top), behavior: bilingual ? 'instant' : eink ? 'auto' : 'smooth' })
   }
 
   onMounted(() => {

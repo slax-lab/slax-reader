@@ -38,6 +38,10 @@ export class BucketClient {
     return this.R2Bucket.delete(key)
   }
 
+  public headBookmarkBody(key: string) {
+    return this.R2Bucket.head(key)
+  }
+
   public getIfKeyExists(key: string): Promise<R2Object | null> {
     if (!key) return Promise.resolve(null)
     return this.R2Bucket.get(key)

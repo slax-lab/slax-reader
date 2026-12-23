@@ -7,7 +7,7 @@ export class IFrameProcessor implements DOMProcessor {
     return true
   }
 
-  process(context: WebProcessorContext): void {
+  process(context: Pick<WebProcessorContext, 'container'>): void {
     const iframes = Array.from(context.container.querySelectorAll('iframe')) as HTMLIFrameElement[]
 
     iframes.forEach(iframe => {
