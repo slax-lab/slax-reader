@@ -187,6 +187,7 @@ A visitor SHALL be able to filter the wall by text matched against Collection na
 
 - **WHEN** the recent article strip is present
 - **THEN** a single thin rule spans the content width between the strip and the wall
+- **AND** the wall heading starts 40px below the rule, matching the gap above the recent articles heading
 - **AND** without a strip the wall receives no additional separator
 
 #### Scenario: Consistent Collection panels

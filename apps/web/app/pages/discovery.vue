@@ -637,7 +637,6 @@ onMounted(() => {
   padding-top: 40px;
 
   & + .dp-section {
-    padding-top: 24px;
     border-top: 1px solid var(--slax-border);
   }
 }
