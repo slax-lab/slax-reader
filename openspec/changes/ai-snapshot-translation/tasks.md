@@ -112,3 +112,8 @@
 
 - [x] Reuse the reader's missing presentation processors in the bilingual view and remove the unused whole-body R2 read helper.
 - [x] Check styled fixtures and carousel mode switches while retaining existing translation and annotation behavior.
+
+## 18. Prose around standalone images
+
+- [x] Translate visible source runs around standalone images while preserving source layout, paragraph anchors and annotation behavior.
+- [x] Verify mixed-image snapshots, image and text annotations, and existing video and inline-image controls. Record both review passes and running-reader verification.

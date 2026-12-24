@@ -157,17 +157,25 @@ watch([body, () => props.html], ([root, html]) => {
   const occurrences = new Map<string, number>()
   const leafBlocks = snapshotTranslationLeafBlocks(prose)
   const splitIds = new Set<string>()
+  const imageParents = new Set<Element>()
+  const imageRuns: HTMLElement[] = []
   // A range can cross formatting ancestors. Wrap the later ranges first.
-  for (const range of snapshotTranslationInlineRanges(prose, leafBlocks).reverse()) {
+  for (const { range, imageParent } of snapshotTranslationInlineRanges(prose, leafBlocks, { splitImages: true }).reverse()) {
     const block = inertDocument.createElement('span')
     block.appendChild(range.extractContents())
     for (const node of block.querySelectorAll('[id]')) {
       if (!idOwners.has(node)) splitIds.add(node.id)
     }
     range.insertNode(block)
-    inlineBlocks.push(block)
+    if (imageParent) {
+      imageParents.add(imageParent)
+      imageRuns.push(block)
+    } else {
+      inlineBlocks.push(block)
+    }
   }
   inlineBlocks.reverse()
+  imageRuns.reverse()
   // Keep the first fragment of a split wrapper and place all destinations below the reader toolbar.
   const firstIds = new Set<string>()
   for (const node of prose.querySelectorAll('[id]')) {
@@ -178,7 +186,8 @@ watch([body, () => props.html], ([root, html]) => {
     if (splitIds.has(node.id)) firstIds.add(node.id)
     node.classList.add('translation-fragment-anchor')
   }
-  const nodes = [...leafBlocks, ...inlineBlocks]
+  const wholeBlocks = leafBlocks.filter(block => !imageParents.has(block))
+  const nodes = [...wholeBlocks, ...inlineBlocks, ...imageRuns]
   for (const block of translationAnnotationBlocks(prose, inlineBlocks)) sourceText.set(block, snapshotTranslationSourceText(block))
   const extracted = nodes.map(snapshotTranslationSource)
   new BlankMarkProcessor().process({ container })
@@ -207,12 +216,12 @@ watch([body, () => props.html], ([root, html]) => {
       unit: {
         id: `p${index + 1}`, source: source.source, occurrence, markers: snapshotTranslationMarkers(source),
         // Keep the cache context of existing leaf paragraphs when adding source runs.
-        before: index < leafBlocks.length ? extracted[index - 1]?.source.slice(-SNAPSHOT_TRANSLATION_MAX_CONTEXT) : undefined,
-        after: index + 1 < leafBlocks.length ? extracted[index + 1]?.source.slice(0, SNAPSHOT_TRANSLATION_MAX_CONTEXT) : undefined
+        before: index < wholeBlocks.length ? extracted[index - 1]?.source.slice(-SNAPSHOT_TRANSLATION_MAX_CONTEXT) : undefined,
+        after: index + 1 < wholeBlocks.length ? extracted[index + 1]?.source.slice(0, SNAPSHOT_TRANSLATION_MAX_CONTEXT) : undefined
       }
     })
   }
-  if (inlineBlocks.length) {
+  if (inlineBlocks.length || imageRuns.length) {
     targets.sort((first, second) => {
       const position = first.node.compareDocumentPosition(second.node)
       if (!position) return 0
@@ -310,8 +319,12 @@ function resolveSourceRange(range: Range) {
   if (!block) return
   const row = block.querySelector(':scope > .translation-source') ?? block
   if (!row.contains(range.commonAncestorContainer)) return
+  // An image-split source paragraph can contain several independent translation outputs.
+  for (const output of row.querySelectorAll('.translation-output:not(:empty)')) {
+    if (range.intersectsNode(output)) return
+  }
   const text = sourceText.get(block)
-  if (snapshotTranslationSourceText(row) !== text) return
+  if (snapshotTranslationSourceText(row, true) !== text) return
   const sameText = (node: Element, value: string | null | undefined) => node.localName === block.localName && value === text
   const sourceMatches = sourceAnnotationBlocks(original).filter(({ tag, range }) => tag === block.localName && snapshotTranslationSourceText(range) === text)
   const targetMatches = blocks.filter(node => sameText(node, sourceText.get(node)))
@@ -323,7 +336,7 @@ function resolveSourceRange(range: Range) {
   prefix.setEnd(range.startContainer, range.startOffset)
   const selectedText = snapshotTranslationSourceText(range)
   if (!selectedText) return
-  const start = snapshotTranslationSourceText(prefix).length
+  const start = snapshotTranslationSourceText(prefix, true).length
   const end = start + selectedText.length
   const walker = snapshotTranslationTextWalker(source.range.commonAncestorContainer)
   const mapped = document.createRange()

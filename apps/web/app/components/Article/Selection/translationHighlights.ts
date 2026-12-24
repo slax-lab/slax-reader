@@ -29,7 +29,7 @@ export function sourceAnnotationBlocks(root: HTMLElement) {
     range.selectNodeContents(block)
     return { tag: block.localName, range }
   })
-  for (const range of snapshotTranslationInlineRanges(root, elements)) {
+  for (const { range } of snapshotTranslationInlineRanges(root, elements)) {
     blocks.push({ tag: 'span', range })
   }
   return blocks
@@ -113,7 +113,7 @@ function projectImageMarks(original: HTMLElement, translated: HTMLElement, label
 
 function drawHighlight(row: Element, { id, start, end, comment }: Highlight, label: string, projectedMarks: HighlightProjection['marks']) {
   const doc = row.ownerDocument
-  const walker = snapshotTranslationTextWalker(row)
+  const walker = snapshotTranslationTextWalker(row, true)
   const slices: { node: Text; from: number; to: number }[] = []
   let offset = 0
   for (let child = walker.nextNode(); child; child = walker.nextNode()) {
