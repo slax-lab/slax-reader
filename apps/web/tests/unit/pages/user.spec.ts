@@ -310,11 +310,11 @@ describe('pages/user', () => {
       expect(mockNavigateTo).not.toHaveBeenCalled()
     })
 
-    it('顶栏反馈 → showFeedbackModal 带用户邮箱和 settings 入口', async () => {
+    it('opens general inbox feedback with the user email and no bookmark', async () => {
       const wrapper = mountWithApp(UserPage, { global: { stubs } })
       await flushPromises()
       await wrapper.findComponent({ name: 'BookmarksTopBar' }).vm.$emit('feedback')
-      expect(mockShowFeedbackModal).toHaveBeenCalledWith(expect.objectContaining({ email: 'test@example.com', params: { entry_point: 'settings' } }))
+      expect(mockShowFeedbackModal).toHaveBeenCalledWith(expect.objectContaining({ email: 'test@example.com', params: { entry_point: 'inbox' } }))
     })
   })
 
