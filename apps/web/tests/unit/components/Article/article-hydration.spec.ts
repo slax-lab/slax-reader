@@ -1,8 +1,10 @@
+import { type App, createApp, createSSRApp, h, nextTick, reactive, ref } from 'vue'
+
+import BookmarkArticle from '~/components/Article/BookmarkArticle.vue'
+
 import { mockNuxtImport } from '@nuxt/test-utils/runtime'
 import { renderToString } from '@vue/server-renderer'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { createApp, createSSRApp, h, nextTick, reactive, ref, type App } from 'vue'
-import BookmarkArticle from '~/components/Article/BookmarkArticle.vue'
 
 mockNuxtImport('useAppConfig', () => () => ({ lcp: { articleImagePriority: true } }))
 mockNuxtImport('useI18n', () => () => ({ t: (key: string) => key }))
@@ -20,19 +22,20 @@ vi.mock('~/composables/bookmark/useArticleSelection', () => ({
 
 const apps: App[] = []
 const body = '<h2 id="chapter">A chapter</h2><p>Readable article text</p><img src="https://fixtures.invalid/cover.png" width="800" height="400">'
-const detail = (content: string) => ({ content, title: 'Article' }) as BookmarkArticleDetail
+const detail = (content: string, targetUrl = 'https://example.com') => ({ content, title: 'Article', target_url: targetUrl }) as BookmarkArticleDetail
 
-async function hydrate(serverBody = body, clientBody = serverBody) {
-  const server = createSSRApp({ render: () => h(BookmarkArticle, { detail: detail(serverBody), footerVia: '' }) })
+async function hydrate(serverBody = body, clientBody = serverBody, targetUrl?: string) {
+  const server = createSSRApp({ render: () => h(BookmarkArticle, { detail: detail(serverBody, targetUrl), footerVia: '' }) })
   const html = await renderToString(server)
   const container = document.createElement('div')
   container.innerHTML = html
   document.body.append(container)
   const root = container.querySelector('.html-text')!
   if (serverBody) expect(root.textContent).toContain('A chapter')
+  const originalHeader = root.querySelector('p[hidden]')
   const originalText = root.querySelector('p')?.firstChild
   const originalImage = root.querySelector('img')
-  const props = reactive({ detail: detail(clientBody), footerVia: '', bodyKey: 0 })
+  const props = reactive({ detail: detail(clientBody, targetUrl), footerVia: '', bodyKey: 0 })
   const warnings: string[] = []
   const app = createSSRApp({ render: () => h(BookmarkArticle, { detail: props.detail, footerVia: props.footerVia, key: props.bodyKey }) })
   app.config.warnHandler = message => warnings.push(message)
@@ -40,7 +43,7 @@ async function hydrate(serverBody = body, clientBody = serverBody) {
   app.mount(container)
   await nextTick()
   expect(warnings).toEqual([])
-  return { container, root, originalText, originalImage, props }
+  return { container, root, originalHeader, originalText, originalImage, props }
 }
 
 afterEach(() => {
@@ -49,6 +52,25 @@ afterEach(() => {
 })
 
 describe('article body hydration', () => {
+  it('hides only the nested WeChat metadata in SSR and reuses the paragraph through hydration', async () => {
+    const header = '<p><span id="copyright_logo">Original</span><span><span id="js_author_name">Author</span></span><span id="profileBt">Profile</span><span id="meta_content_hide_info"></span><template class="oc-blank-flag"></template></p>'
+    const source = `<div id="readability-page-1" class="oc-page"><div id="img-content">${header}${body}</div></div>`
+    const { root, originalHeader, originalImage, props } = await hydrate(source, source, 'https://mp.weixin.qq.com/s/post')
+    expect(originalHeader).not.toBeNull()
+    expect(root.querySelector('p')).toBe(originalHeader)
+    expect(root.querySelector('img')).toBe(originalImage)
+    expect(root.querySelectorAll('[hidden]')).toHaveLength(1)
+    expect(root.querySelector('#chapter + p')!.textContent).toBe('Readable article text')
+    expect(props.detail.content).toBe(source)
+
+    props.detail.target_url = 'https://mp.weixin.qq.com.example.org/'
+    await nextTick()
+    expect(root.querySelector('[hidden]')).toBeNull()
+    props.detail.target_url = 'https://mp.weixin.qq.com/s/other'
+    await nextTick()
+    expect(root.querySelector('p[hidden] #profileBt')).not.toBeNull()
+  })
+
   it('keeps the complete SSR body and its original text and image nodes', async () => {
     const { root, originalText, originalImage } = await hydrate()
     expect(originalText).not.toBeNull()

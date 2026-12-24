@@ -99,6 +99,7 @@ import SnapshotForkAttribution from '~/components/Snapshot/SnapshotForkAttributi
 import { applyArticleImageLoading } from '~/utils/articleImageLoading'
 import { isNewsletterBookmarkTarget } from '~/utils/bookmarkSource'
 import type { ReaderTypography } from '~/utils/readerTypography'
+import { isWechatArticle } from '~/utils/wechatHeader'
 
 import { registerComponents } from './CEComponents'
 import { preparePdfRuntime } from './Pdf/runtime'
@@ -253,6 +254,7 @@ const articleStyle = computed(() => {
 const articleHTML = computed(() => {
   return applyArticleImageLoading(detail.value.content || '', {
     enabled: Boolean(appConfig.lcp?.articleImagePriority),
+    wechat: isWechatArticle(detail.value.target_url),
     excludedPresentation: isPdf.value || articleStyle.value === ArticleStyle.PhotoSwipeTopic
   })
 })

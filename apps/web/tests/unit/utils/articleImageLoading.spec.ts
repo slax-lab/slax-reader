@@ -256,3 +256,64 @@ describe('source-preserving image policy', () => {
     expect(fetchSpy).not.toHaveBeenCalled()
   })
 })
+
+describe('WeChat header presentation', () => {
+  const options = { ...enabled, wechat: true }
+  const render = (html: string) => applyArticleImageLoading(html, options)
+
+  it.each(['meta_content_hide_info', 'profileBt', 'copyright_logo'])('hides the leading paragraph for %s without altering its contents', id => {
+    const source = `<!-- before -->\n<section><div> <P style='color: red' data-x="a>b"><em><span id="${id}">Source</span></em></P><p id="anchor">Opening</p></div></section>`
+    const result = render(source)
+    expect(result).toContain(' hidden=""')
+    expect(result.replace(' hidden=""', '')).toBe(source)
+    expect(render(result)).toBe(result)
+    const restored = parser.serialize(parser.parseFragment(result))
+    expect(render(restored)).toBe(restored)
+  })
+
+  it.each([
+    '<p>Opening</p>',
+    '<p>Opening<span id="profileBt">Profile</span></p>',
+    '<p><span id="profileBt">Profile</span>Opening</p>',
+    '<p><em id="profileBt">Opening</em></p>',
+    '<p>Opening</p><p><span id="profileBt"></span></p>',
+    '<article><h1>Opening</h1><section><p><span id="profileBt"></span></p></section></article>',
+    '<p><span id="profileBt"></span></p><p><span id="meta_content_hide_info"></span></p>',
+    '<p><span id="copyright_logo"></span></p><span id="profileBt"></span>',
+    '<p><template><span id="profileBt"></span></template></p>'
+  ])('keeps nonqualifying openings intact: %s', source => {
+    expect(render(source)).toBe(source)
+  })
+
+  it.each([
+    ['style="display:block;color:red"', 'style="display:block;color:red;display:none!important"'],
+    ["STYLE = 'display:flex !important'", "STYLE = 'display:flex !important;display:none!important'"],
+    ['style=display:block!important', 'style=display:block!important;display:none!important'],
+    ['style="display:none"', 'style="display:none"']
+  ])('overrides an authored display in the rendered copy of %s', (before, after) => {
+    const content = '<span id="profileBt">Profile</span></p>'
+    const result = render(`<p ${before}>${content}`)
+    expect(result).toBe(`<p hidden="" ${after}>${content}`)
+    expect(render(result)).toBe(result)
+    const restored = parser.serialize(parser.parseFragment(result))
+    expect(render(restored)).toBe(restored)
+  })
+
+  it('parses once and excludes hidden metadata from image selection', () => {
+    const parse = vi.spyOn(parser, 'parseFragment')
+    const source = '<p><span id="profileBt"><img src="profile"></span></p>' + hero
+    const result = render(source)
+    expect(parse).toHaveBeenCalledOnce()
+    expect(images(result)).toEqual([
+      { src: 'profile', loading: 'lazy', fetchpriority: 'auto' },
+      { src: 'hero.jpg', loading: 'eager', fetchpriority: 'high' }
+    ])
+  })
+
+  it('keeps the header rule independent of image priority and excludes custom media', () => {
+    const header = '<p><span id="profileBt">Profile</span></p>'
+    expect(applyArticleImageLoading(header, enabled)).toBe(header)
+    expect(applyArticleImageLoading(header, { ...options, excludedPresentation: true })).toBe(header)
+    expect(applyArticleImageLoading(header + hero, { ...options, enabled: false })).toBe(render(header) + '<img loading="lazy" src="hero.jpg">')
+  })
+})
