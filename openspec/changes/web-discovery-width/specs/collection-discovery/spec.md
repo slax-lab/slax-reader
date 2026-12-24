@@ -2,7 +2,7 @@
 
 ### Requirement: Inline subscriptions on Discover articles
 
-The collection name beside a Discover article SHALL have a borderless subscription action. Other collection subscription surfaces SHALL keep their existing presentation.
+The collection name beside a Discover article SHALL have a borderless subscription action. The wall keeps an outlined button, while the drawer and standalone Collection controls retain their existing presentation.
 
 #### Scenario: Visitor can subscribe
 
@@ -53,6 +53,12 @@ The Discover header and main area SHALL share a centered 1200px maximum width in
 - **AND** the shared brand and theme controls stay aligned
 - **AND** the Daily Reader masthead uses a 54px font size for both populated and empty pages
 
+#### Scenario: Signed-in reader returns to the Inbox
+
+- **WHEN** a signed-in reader views Discover
+- **THEN** the Inbox link retains its 14px label, 1px border and right alignment with 12px horizontal padding and a minimum height of 32px, or 40px for a coarse pointer
+- **AND** keyboard focus highlights the existing border without shifting the header
+
 #### Scenario: Narrow window
 
 - **WHEN** the viewport is narrower than 1200px
@@ -70,12 +76,18 @@ The Daily Reader masthead SHALL scale linearly from 32px at a viewport width of 
 
 ### Requirement: Discover lead story proportions
 
-Above 900px, the pictured lead SHALL center the cover and text vertically. After subtracting the 36px gap, the cover SHALL occupy 40% of the available width and the text SHALL occupy 60%. The cover SHALL retain its 16:10 aspect ratio.
+Above 900px, the pictured lead SHALL start its text column 28px below the cover's top edge, regardless of the amount of copy. After subtracting the 36px gap, the cover SHALL occupy 40% of the available width and the text SHALL occupy 60%. The cover SHALL retain its 16:10 aspect ratio.
 
 #### Scenario: Pictured article at full shell width
 
 - **WHEN** the lead has a usable cover and the content area is 1144px wide
 - **THEN** the cover is approximately 443px by 277px and the text column is approximately 665px wide
+
+#### Scenario: Switching from a long summary to a short one
+
+- **WHEN** the active pictured story changes on a desktop
+- **THEN** the cover and collection row keep their respective top positions
+- **AND** the headline, summary and metadata flow down in order with unused space below
 
 #### Scenario: Stacked or text-only article
 
@@ -105,7 +117,19 @@ When no collections are available, Discover SHALL display the localized topic qu
 
 ### Requirement: Recent article titles and horizontal scrollbar
 
-In the recent article strip, titles below pictures SHALL show one line with ellipsis when needed. The strip SHALL keep its native horizontal scrolling and use a light thumb matching the inactive carousel bars, with a 3px visible height where custom scrollbar sizing is supported.
+In the recent article strip, all titles SHALL show one line with ellipsis when needed. The strip SHALL keep its native horizontal scrolling and use a light thumb matching the inactive carousel bars, with a 3px visible height where custom scrollbar sizing is supported.
+
+#### Scenario: Scroll the strip
+
+- **WHEN** the reader scrolls horizontally
+- **THEN** the thumb appears and hides 800ms after the last scroll event without changing layout
+- **AND** the thumb is transparent at rest and does not appear on hover alone
+
+#### Scenario: Indicate additional articles at either edge
+
+- **WHEN** recent articles extend beyond one or both sides of the visible strip
+- **THEN** only the sides with more content fade toward the edge
+- **AND** the fades update after scrolling and resizing, disappear when all articles fit, and do not intercept input
 
 #### Scenario: Inspect a truncated headline
 
@@ -117,3 +141,56 @@ In the recent article strip, titles below pictures SHALL show one line with elli
 
 - **WHEN** the title fits on one line
 - **THEN** the metadata stays visible on hover and focus
+
+## MODIFIED Requirements
+
+### Requirement: Front page and Collection wall
+
+Discover SHALL open with a front page: a masthead with the date and the number of articles added this week, summed over the eligible Collections' weekly counts, a lead article with a cover, up to three further articles with covers from Collections other than the lead's, and the remaining stream articles. When a front-page cover turns out unusable in the browser, its slot SHALL pass to the next article with a cover. When no article has a usable cover, the lead SHALL be set without an image. Each remaining article SHALL reserve a 16:10 cover frame with the Collection chip, article title and metadata below. A pending, missing or unusable cover in this strip SHALL have a deep navy placeholder that pulses while visible, with a static alternative for reduced motion and e-ink. A usable cover SHALL replace the placeholder without moving the text. Below it, Discover SHALL show every eligible Collection as a cover that displays an image from its newest covered article or its mark, its name, its newest article title, its article count, and a badge with the recommendation, the week's count or its last update. Each Collection SHALL keep one artwork color from a fixed palette and SHALL show its avatar, the publisher account's picture as on the Collection page and in the Inbox, beside its name, in its panel and where an article has no usable cover; a Collection without a loadable avatar SHALL show its first character on its color instead.
+
+Selecting a Collection's cover or chip SHALL open a dialog with its description, counts, subscribe action, up to six newest articles loaded from its public Collection page when the dialog opens, and a link to that page, without leaving Discover. Labels such as 今天更新 SHALL count calendar days in the reader's time zone and SHALL be rendered in the browser. Escape or the backdrop SHALL close the dialog and return focus to the control that opened it.
+
+A visitor SHALL be able to filter the wall by text matched against Collection names, descriptions and preview titles without a network request. The page SHALL support light, dark and e-ink themes and remain usable without horizontal scrolling from 320px to desktop widths.
+
+#### Scenario: Lead without a duplicated Collection
+
+- **WHEN** the two newest articles with covers come from the same Collection
+- **THEN** the first leads and the second moves to the strip of remaining articles, while the secondary slots take covered articles from other Collections
+
+#### Scenario: Site icon as the newest cover
+
+- **WHEN** the newest article's cover is a 64×64 site icon and the next article's cover is 1280×544
+- **THEN** the icon is never shown enlarged, the next article leads, and the newest article appears in the strip with a placeholder above its title
+
+#### Scenario: Preview a Collection before subscribing
+
+- **WHEN** a visitor selects a Collection cover
+- **THEN** a dialog loads and lists that Collection's six newest articles with a subscribe action, and closing it returns focus to the cover
+
+#### Scenario: Filter matches nothing
+
+- **WHEN** a visitor types a term that matches no Collection
+- **THEN** the wall shows a no-match message and clearing the term restores every Collection
+
+#### Scenario: Narrow viewport
+
+- **WHEN** Discover is opened at a 320px viewport in dark theme
+- **THEN** stories stack in one column, the wall uses two columns, text and controls remain readable, and nothing overflows horizontally
+
+#### Scenario: Missing or loading cover in the strip
+
+- **WHEN** a recent article has no cover, its cover is pending or its image fails validation
+- **THEN** its linked placeholder occupies the same space as the neighboring covers, with a single linked title below the collection name
+- **AND** adjacent placeholders pulse 0.6s apart on a 2.4s cycle and the pulse stops when the placeholder leaves the viewport or a valid image loads
+
+#### Scenario: Collection wall below the recent article strip
+
+- **WHEN** the recent article strip is present
+- **THEN** a single thin rule spans the content width between the strip and the wall
+- **AND** without a strip the wall receives no additional separator
+
+#### Scenario: Consistent Collection panels
+
+- **WHEN** the wall shows several Collections
+- **THEN** their lower panels share the theme’s solid surface, subtle border, primary title, muted supporting text and outlined subscription control
+- **AND** the cover artwork and its badge retain their own colors

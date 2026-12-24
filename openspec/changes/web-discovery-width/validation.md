@@ -13,7 +13,7 @@
 
 ## Lead proportions
 
-- Tested the updated Vue template and styles in the offline Chromium preview at 320, 390, 768, 900, 901, 960, 1024, 1100, 1200 and 1440px with the sample headline and a fourfold longer variant. Every image retained its 16:10 ratio. At widths above 900px the columns shared a vertical center and a 36px gap. At 900px and below the image stacked above the text with an 18px gap. Neither variant produced horizontal page overflow.
+- Tested the updated Vue template and styles in the offline Chromium preview at 320, 390, 768, 900, 901, 960, 1024, 1100, 1200 and 1440px with the sample headline and a fourfold longer variant. Every image retained its 16:10 ratio. At widths above 900px the columns retained a 36px gap. The follow-up below replaces the original vertical centering. At 900px and below the image stacked above the text with an 18px gap. Neither variant produced horizontal page overflow.
 - Verified a 40/60 split after subtracting the gap at every tested width above 900px. At a 1440px viewport the cover changed from 488 × 305px to approximately 443 × 277px and the text column grew from 620px to approximately 665px. Both captures used the same sample article.
 - Switched the preview to an article pool with no covers, verified a text-only lead and no secondary cover row, then restored the pictured layout. The preview simulates absent covers. Production cover validation and article ranking are unchanged.
 
@@ -46,7 +46,17 @@
 
 ## Automated checks and scope
 
-- From an isolated copy with the frozen workspace dependencies and generated Nuxt types, ran `pnpm test tests/unit/pages/discovery.spec.ts tests/unit/components/Collection/SubscribeCollectionButton.spec.ts tests/unit/utils/discovery.spec.ts tests/unit/utils/discoveryAnalytics.spec.ts tests/unit/components/Discovery/ tests/unit/components/Layouts/BookmarksLayout.spec.ts` under apps/web. All 63 tests in seven files passed.
+- From an isolated copy with the frozen workspace dependencies and generated Nuxt types, ran `pnpm test tests/unit/pages/discovery.spec.ts tests/unit/components/Collection/SubscribeCollectionButton.spec.ts tests/unit/utils/discovery.spec.ts tests/unit/utils/discoveryAnalytics.spec.ts tests/unit/components/Discovery/ tests/unit/components/Layouts/BookmarksLayout.spec.ts` under apps/web. All 66 tests in seven files passed after the follow-up.
 - Targeted ESLint reported zero errors and one unused-selector warning for the adjacent metadata selector with `:has(a:focus-visible)`. The selector was exercised by keyboard navigation in Chromium.
 - `pnpm exec vue-tsc --noEmit -p .nuxt/tsconfig.app.json` reported 13 errors in unchanged files. Running the same check on dev at dc0291c5 produced identical output.
 - The requested layout and interactions were verified in local Chromium fixtures. End-to-end verification is partial. The preview replaces routing, account data, network responses and submission handlers. Live sign-in, subscription persistence, email, feedback delivery, analytics ingestion and unrelated app smoke journeys were not tested.
+
+## Follow-up checks in the local Chromium preview
+
+On 2026-12-24 the requester exercised the local sample-data preview, switched between stories with different excerpt lengths and scrolled to the missing images at the end of the strip. Their screenshots informed the fixed text inset, smaller Inbox control, navy pulse, idle scrollbar, neutral panels and divider. After asking for softer strip edges and receiving the updated preview and captures, they requested a separate follow-up PR. The implementer checked the final edge behavior in Chromium.
+
+- Measured all four slides at 320, 390, 768, 900, 901, 1024, 1200 and 1440px. The collection row began 28px below the top of the picture above 900px and 18px below the picture on stacked layouts. Short and long excerpts had the same starting position. No page overflow occurred.
+- At 1440px the Inbox link retained a 14px label and a 1px border in a 32px-high control. Hover and keyboard focus kept the same bounds. The link opened the simulated Inbox. A touch viewport at 390px retained a 40px target.
+- In the sample strip, both missing covers kept their neighbors’ title and metadata baselines. The navy pulse ran for 2.4s with adjacent layers offset by 0.6s. Checked static reduced-motion and e-ink fallbacks and that offscreen placeholders stopped pulsing. The component tests exercise loading and rejected images.
+- At 1440px the strip faded on the right at the start, on both sides at an intermediate position and only on the left at the end. Resizing a shorter set removed both fades. Forced colors disabled the mask. The strip retained a 262px height throughout scrolling. Verified the 800ms thumb timeout and reset with fake timers.
+- The 1px separator above the collection wall spanned 1144px at 1440px. Verified that all collection panels shared a solid surface in each theme. Checked subscribe, hover, unsubscribe, opening and closing a collection, and Chinese and English button bounds at 320, 390, 600, 768, 901 and 1440px. At narrow widths the action can wrap below the count, and shows one label at a time.

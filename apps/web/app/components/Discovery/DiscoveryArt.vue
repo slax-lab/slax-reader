@@ -1,5 +1,6 @@
 <template>
   <span class="discovery-art" :style="color && !showCover ? { background: color } : undefined" aria-hidden="true">
+    <span v-if="placeholder && !ready" ref="placeholderLayer" class="da-placeholder" :class="{ 'is-visible': placeholderVisible }"></span>
     <span v-if="!showCover && avatarUsable && avatar" class="da-mark"><img class="da-avatar" :src="avatar" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer" @error="avatarUsable = false" /></span>
     <span v-else-if="!showCover && mark" class="da-mark">{{ mark }}</span>
     <img v-if="showCover" ref="image" :class="{ 'is-ready': ready }" :src="src" alt="" :loading="eager ? 'eager' : 'lazy'" decoding="async" @load="check" @error="fail" />
@@ -9,6 +10,8 @@
 <script setup lang="ts">
 import { isUsableCover } from '~/utils/discovery'
 
+import { useElementVisibility } from '@vueuse/core'
+
 const props = defineProps<{
   src?: string
   color?: string
@@ -16,6 +19,7 @@ const props = defineProps<{
   /** The Collection's avatar, shown on its color when the article has no usable cover. */
   avatar?: string
   eager?: boolean
+  placeholder?: boolean
 }>()
 
 /** Reports a cover that failed to load or is not usable, so the page can lay the article out without it. */
@@ -26,6 +30,8 @@ const usable = ref(true)
 const ready = ref(false)
 const avatarUsable = ref(true)
 const image = ref<HTMLImageElement>()
+const placeholderLayer = ref<HTMLElement>()
+const placeholderVisible = props.placeholder && typeof IntersectionObserver === 'function' && useElementVisibility(placeholderLayer)
 const showCover = computed(() => !!props.src && usable.value)
 
 const fail = () => {
@@ -64,6 +70,38 @@ watch(
   inset: 0;
   display: block;
   overflow: hidden;
+}
+
+.da-placeholder {
+  position: absolute;
+  inset: 0;
+  background: var(--slax-discovery-placeholder);
+
+  @media (hover: hover) {
+    &:hover {
+      background: color-mix(in srgb, var(--slax-discovery-placeholder) 92%, var(--slax-discovery-cover-text));
+    }
+  }
+
+  @media (prefers-reduced-motion: no-preference) and (forced-colors: none) {
+    html:not([data-slax-theme='eink']) &.is-visible::after {
+      content: '';
+      position: absolute;
+      inset: 0;
+      background: var(--slax-discovery-cover-2);
+      animation: cover-pulse 2.4s ease-in-out var(--discovery-pulse-delay, 0s) infinite;
+    }
+  }
+}
+
+@keyframes cover-pulse {
+  0%, 100% {
+    opacity: 0;
+  }
+
+  50% {
+    opacity: 0.65;
+  }
 }
 
 .da-mark {

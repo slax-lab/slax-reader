@@ -1,7 +1,7 @@
 <template>
   <!-- The slot reserves the revealed width so hover never reflows the surrounding layout -->
   <span v-if="subscribed" class="collection-action-slot" :class="{ 'is-inline': inline }">
-    <button class="collection-action-btn is-subscriber" :class="{ loading: busy, 'is-compact': compact, 'is-inverse': inverse }" type="button" :aria-label="$t('page.c_index.unsubscribe')" @click="unsubscribe">
+    <button class="collection-action-btn is-subscriber" :class="{ loading: busy, 'is-compact': compact }" type="button" :aria-label="$t('page.c_index.unsubscribe')" @click="unsubscribe">
       <!-- 收起态只占「已订阅」宽度，hover 展开分隔线+退订 -->
       <span class="cab-content" :class="{ 'is-hidden': busy }">
         <span class="primary-text">{{ $t('page.c_index.subscribed') }}</span>
@@ -11,7 +11,7 @@
       <div v-if="busy" class="cab-spinner i-svg-spinners:90-ring text-20px" aria-hidden="true" style="color: var(--slax-accent)"></div>
     </button>
     <!-- Same element type as the real control so user-agent button fonts size it identically -->
-    <button class="collection-action-btn is-subscriber is-expanded cab-sizer" :class="{ 'is-compact': compact, 'is-inverse': inverse }" type="button" tabindex="-1" aria-hidden="true" disabled>
+    <button class="collection-action-btn is-subscriber is-expanded cab-sizer" :class="{ 'is-compact': compact }" type="button" tabindex="-1" aria-hidden="true" disabled>
       <span class="cab-content">
         <span class="primary-text">{{ $t('page.c_index.subscribed') }}</span>
         <span class="action-divider"></span>
@@ -19,13 +19,13 @@
       </span>
     </button>
   </span>
-  <button v-else class="collection-action-btn is-visitor" :class="{ loading: busy, 'is-compact': compact, 'is-inline': inline, 'is-inverse': inverse }" type="button" :aria-label="label || undefined" @click="subscribe">
+  <button v-else class="collection-action-btn is-visitor" :class="{ loading: busy, 'is-compact': compact, 'is-inline': inline }" type="button" :aria-label="label || undefined" @click="subscribe">
     <!-- Visitor：订阅合集 -->
     <template v-if="!busy">
       <AppIcon v-if="inline" name="tags.add" :size="16" />
       <span>{{ compact ? $t('page.c_index.subscribe_short') : $t('page.c_index.subscribe') }}</span>
     </template>
-    <div v-else class="i-svg-spinners:90-ring text-20px" :style="{ color: inverse ? 'var(--slax-discovery-cover-action-text)' : compact ? 'var(--slax-accent)' : 'var(--slax-btn-text)' }"></div>
+    <div v-else class="i-svg-spinners:90-ring text-20px" :style="{ color: compact ? 'var(--slax-accent)' : 'var(--slax-btn-text)' }"></div>
   </button>
 </template>
 
@@ -56,11 +56,6 @@ const props = defineProps({
     default: false
   },
   inline: Boolean,
-  // Light pill for Discover's colored Collection covers
-  inverse: {
-    type: Boolean,
-    default: false
-  },
   // Analytics surface; Discover omits the collection-only sign-in attribution
   source: {
     type: String as PropType<'collection' | 'discovery'>,
@@ -316,7 +311,7 @@ defineExpose({ subscribe })
     border-color: var(--slax-accent);
     color: var(--slax-btn-text);
 
-    &:where(:not(.is-inline)) {
+    &:where(:not(.is-compact)) {
       &:hover {
         opacity: 0.9;
         transform: translateY(-1px);
@@ -418,6 +413,22 @@ defineExpose({ subscribe })
       min-height: 36px;
     }
 
+    // Narrow Collection cards have room for one label at a time.
+    @container collection-panel (max-width: 196px) {
+      padding-inline: 8px;
+
+      &.is-subscriber:is(:hover, :focus-visible, .is-expanded) {
+        .primary-text,
+        .action-divider {
+          display: none;
+        }
+
+        .secondary-text {
+          transition: none;
+        }
+      }
+    }
+
     // Repeated beside many articles, so it stays secondary to the featured buttons
     &.is-visitor {
       background: transparent;
@@ -444,50 +455,18 @@ defineExpose({ subscribe })
         }
       }
 
-      &:where(:not(.is-inline)):hover {
-        background: var(--slax-accent-bg);
-        opacity: 1;
+      &:where(:not(.is-inline)) {
+        @media (hover: hover) {
+          &:hover {
+            background: var(--slax-accent-bg);
+            opacity: 1;
+          }
+        }
+
+        &:active {
+          background: var(--slax-border);
+        }
       }
-    }
-
-    &.is-inverse {
-      border-radius: 999px;
-    }
-  }
-
-  &.is-inverse {
-    &.is-visitor {
-      background: var(--slax-discovery-cover-text);
-      border-color: var(--slax-discovery-cover-text);
-      color: var(--slax-discovery-cover-action-text);
-      font-weight: 600;
-
-      &:hover {
-        background: var(--slax-discovery-cover-text);
-        opacity: 0.92;
-      }
-    }
-
-    &.is-subscriber {
-      background: transparent;
-      border-color: var(--slax-discovery-cover-text);
-
-      .primary-text,
-      .secondary-text {
-        color: var(--slax-discovery-cover-text);
-      }
-
-      &:hover,
-      &:focus-visible {
-        background: transparent;
-        border-color: var(--slax-discovery-cover-text);
-        color: var(--slax-discovery-cover-text);
-      }
-    }
-
-    &:focus-visible {
-      outline: 2px solid var(--slax-discovery-cover-text);
-      outline-offset: 2px;
     }
   }
 }

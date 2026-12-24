@@ -32,3 +32,10 @@
 - [x] 6.1 Apply a subtle cover zoom in both article layouts and check motion preferences.
 - [x] 6.2 Lighten the horizontal scrollbar and expand truncated titles into the metadata space on hover or keyboard focus.
 - [x] 6.3 Separate the populated suggestion area from the collections with one divider and check the empty view remains unboxed.
+
+## 7. Discover layout refinements
+
+- [x] 7.1 Anchor the lead copy at a common top inset and reduce the signed-in Inbox control.
+- [x] 7.2 Keep recent article frames and titles aligned, including missing and rejected images. Verify placeholder motion and static modes.
+- [x] 7.3 Show the scrollbar during scrolling and fade only edges with additional content.
+- [x] 7.4 Add the separator above the collection wall and check its neutral panels and outlined actions in three themes and at narrow widths.

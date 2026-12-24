@@ -23,7 +23,6 @@
           placement="cover"
           source="discovery"
           compact
-          inverse
           stay-on-page
           @update="value => emit('update', value)"
         />
@@ -67,28 +66,29 @@ const badge = computed(() => {
   flex-direction: column;
   min-width: 0;
   overflow: hidden;
-  border: 1px solid var(--slax-discovery-cover-border);
+  border: 1px solid var(--slax-border);
   border-radius: var(--slax-radius);
-  background: var(--cover-color);
-  color: var(--slax-discovery-cover-text);
+  background: var(--slax-surface-solid);
+  color: var(--slax-text);
   box-shadow: var(--slax-shadow-sm);
-  transition:
-    transform var(--slax-dur-normal) ease,
-    box-shadow var(--slax-dur-normal) ease;
+  transition: box-shadow var(--slax-dur-normal) ease;
 
-  &:hover {
-    transform: translateY(-3px);
-    box-shadow: var(--slax-shadow-warm);
+  @media (hover: hover) {
+    &:has(.dc-open:hover) {
+      border-color: var(--slax-border-strong);
+      box-shadow: var(--slax-shadow-warm);
+    }
   }
 
-  &:focus-within {
-    outline: 2px solid var(--slax-accent);
-    outline-offset: 3px;
+  &:has(.dc-open:active) {
+    background: var(--slax-accent-bg);
   }
 
-  @media (prefers-reduced-motion: reduce) {
-    &:hover {
-      transform: none;
+  &:has(.dc-open:focus) {
+    border-color: var(--slax-accent);
+
+    @media (forced-colors: active) {
+      border-color: Highlight;
     }
   }
 }
@@ -100,7 +100,7 @@ const badge = computed(() => {
   flex: none;
   aspect-ratio: 4 / 3;
   overflow: hidden;
-  background: color-mix(in srgb, var(--slax-discovery-cover-text) 8%, transparent);
+  background: color-mix(in srgb, var(--slax-discovery-cover-text) 8%, var(--cover-color));
 
   @media (max-width: 768px) {
     --discovery-art-mark-size: 72px;
@@ -121,6 +121,7 @@ const badge = computed(() => {
 }
 
 .dc-panel {
+  container: collection-panel / inline-size;
   flex: 1;
   display: flex;
   flex-direction: column;
@@ -166,7 +167,7 @@ const badge = computed(() => {
     inset: 0;
   }
 
-  &:focus-visible {
+  &:focus {
     outline: none;
   }
 }
@@ -178,7 +179,7 @@ const badge = computed(() => {
   overflow: hidden;
   font-size: var(--slax-fs-aux);
   line-height: 1.5;
-  opacity: 0.88;
+  color: var(--slax-text-muted);
   overflow-wrap: anywhere;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
@@ -186,6 +187,7 @@ const badge = computed(() => {
 
 .dc-foot {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: 8px;
@@ -194,10 +196,11 @@ const badge = computed(() => {
 }
 
 .dc-meta {
-  min-width: 0;
+  flex: 1;
+  min-width: min(4em, 100%);
   overflow: hidden;
   font-size: var(--slax-fs-tag);
-  opacity: 0.9;
+  color: var(--slax-text-muted);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -212,5 +215,16 @@ const badge = computed(() => {
   position: relative;
   z-index: 1;
   flex-shrink: 0;
+  margin-left: auto;
+
+  &:focus,
+  :deep(button:focus) {
+    border-color: var(--slax-accent);
+    outline: none;
+
+    @media (forced-colors: active) {
+      border-color: Highlight;
+    }
+  }
 }
 </style>

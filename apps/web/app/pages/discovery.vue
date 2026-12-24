@@ -10,7 +10,7 @@
           <ThemeSwitcher />
           <PublicLanguageSwitch />
         </div>
-        <NuxtLink v-if="signedIn" class="dp-button" to="/bookmarks" data-discovery-element="discovery_inbox_button">{{ $t('page.discovery.library') }}</NuxtLink>
+        <NuxtLink v-if="signedIn" class="dp-button is-inbox" to="/bookmarks" data-discovery-element="discovery_inbox_button">{{ $t('page.discovery.library') }}</NuxtLink>
         <button v-else class="dp-button is-primary" type="button" data-discovery-element="discovery_sign_in_button" @click="signIn('discovery_sign_in_button')">
           {{ $t('page.discovery.sign_in') }}
         </button>
@@ -65,15 +65,11 @@
             <h2 id="dp-more-heading">{{ $t('page.discovery.more_articles') }}</h2>
             <p>{{ $t('page.discovery.more_hint') }}</p>
           </div>
-          <ul class="dp-strip" @scroll.passive="onStripScroll">
+          <ul ref="strip" class="dp-strip" :class="[stripEdges, { 'is-scrolling': stripScrolling }]" @scroll.passive="onStripScroll">
             <li v-for="(article, position) in front.rest" :key="article.bookmark_uuid" class="dp-strip-item">
-              <a v-if="hasCover(article)" class="dp-strip-art" v-bind="articleLink(article, 'strip', position)" target="_blank" rel="noopener noreferrer" tabindex="-1" aria-hidden="true">
-                <DiscoveryArt :src="article.cover" @unusable="failCover(article.cover)" />
+              <a class="dp-strip-art" v-bind="articleLink(article, 'strip', position)" target="_blank" rel="noopener noreferrer" tabindex="-1" aria-hidden="true">
+                <DiscoveryArt :src="hasCover(article) ? article.cover : undefined" placeholder @unusable="failCover(article.cover)" />
               </a>
-              <!-- Without a picture the title takes the frame, so the row keeps its rhythm -->
-              <h3 v-else class="dp-strip-card" :style="{ '--card-color': coverColor(article.collection_code) }">
-                <a v-bind="articleLink(article, 'strip', position)" target="_blank" rel="noopener noreferrer">{{ article.title || article.url }}</a>
-              </h3>
               <DiscoveryCollectionChip
                 v-if="collectionOf(article)"
                 :collection="collectionOf(article)!"
@@ -82,7 +78,7 @@
                 @open="openCollection(article.collection_code, $event, 'strip')"
                 @update="value => setFollowed(article.collection_code, value)"
               />
-              <h3 v-if="hasCover(article)" class="dp-strip-title" @pointerenter="checkStripTitle" @focusin="checkStripTitle">
+              <h3 class="dp-strip-title" @pointerenter="checkStripTitle" @focusin="checkStripTitle">
                 <a v-bind="articleLink(article, 'strip', position)" target="_blank" rel="noopener noreferrer">{{ article.title || article.url }}</a>
               </h3>
               <p class="dp-story-meta">
@@ -168,6 +164,7 @@ import { languageLinks } from '~/utils/publicLanguage'
 
 import type { CollectionDiscovery, DiscoveryArticle, DiscoveryArticlePreview } from '@slax-reader/contracts/collections'
 import type { DiscoveryAuthAttribution } from '@slax-reader/contracts/events'
+import { useResizeObserver } from '@vueuse/core'
 import { showFeedbackModal, showLoginModal } from '~/components/Modal'
 import { useDiscoveryAnalytics } from '~/composables/useDiscoveryAnalytics'
 import { useUserStore } from '~/stores/user'
@@ -237,7 +234,31 @@ const setFollowed = (code: string, value: boolean) => {
 }
 
 const analytics = useDiscoveryAnalytics({ signedIn, personalized, query, resultCount: computed(() => wall.value.length) })
-const onStripScroll = analytics.onStripScroll
+const strip = ref<HTMLElement>()
+const stripEdges = reactive({ 'fade-left': false, 'fade-right': false })
+
+function updateStripEdges() {
+  if (!strip.value) return
+  const { scrollLeft, clientWidth, scrollWidth } = strip.value
+  stripEdges['fade-left'] = scrollLeft > 1
+  stripEdges['fade-right'] = scrollWidth - clientWidth - scrollLeft > 1
+}
+
+useResizeObserver(strip, updateStripEdges)
+watch(() => front.value.rest.length, updateStripEdges, { flush: 'post' })
+
+const stripScrolling = ref(false)
+let hideScrollbar: ReturnType<typeof setTimeout>
+function onStripScroll(event: Event) {
+  updateStripEdges()
+  analytics.onStripScroll(event)
+  stripScrolling.value = true
+  clearTimeout(hideScrollbar)
+  hideScrollbar = setTimeout(() => {
+    stripScrolling.value = false
+  }, 800)
+}
+onBeforeUnmount(() => clearTimeout(hideScrollbar))
 
 // The heading reserves one line even while its link expands over the metadata.
 function checkStripTitle(event: Event) {
@@ -389,6 +410,34 @@ onMounted(() => {
     color: var(--slax-text);
   }
 
+  &.is-inbox {
+    min-height: 32px;
+    padding-inline: 12px;
+
+    @media (pointer: coarse) {
+      min-height: 40px;
+    }
+
+    @media (hover: hover) {
+      &:hover {
+        background: var(--slax-accent-bg);
+      }
+    }
+
+    &:active {
+      background: var(--slax-border-strong);
+    }
+
+    &:focus {
+      border-color: var(--slax-accent);
+      outline: none;
+
+      @media (forced-colors: active) {
+        border-color: Highlight;
+      }
+    }
+  }
+
   // The app's primary button, as on the Collection subscribe action
   &.is-primary {
     border-color: var(--slax-accent);
@@ -470,9 +519,11 @@ onMounted(() => {
     grid-template-columns: minmax(0, 1fr);
     grid-template-rows: auto 1fr;
     gap: 18px;
+  }
 
-    .dp-lead-text {
-      justify-content: flex-start;
+  @media (width > 900px) {
+    &:not(.is-text) .dp-lead-text {
+      padding-top: 28px;
     }
   }
 
@@ -526,7 +577,7 @@ onMounted(() => {
 .dp-lead-art {
   --discovery-art-mark-size: 160px;
 
-  align-self: center;
+  align-self: start;
   width: 100%;
 
   @media (max-width: 768px) {
@@ -537,7 +588,6 @@ onMounted(() => {
 .dp-lead-text {
   display: flex;
   flex-direction: column;
-  justify-content: center;
   gap: 14px;
   min-width: 0;
 }
@@ -567,8 +617,7 @@ onMounted(() => {
 }
 
 .dp-lead-title a,
-.dp-strip-title a,
-.dp-strip-card a {
+.dp-strip-title a {
   color: inherit;
   text-decoration: none;
 
@@ -586,6 +635,12 @@ onMounted(() => {
 // Sections
 .dp-section {
   padding-top: 40px;
+
+  & + .dp-section {
+    margin-top: 16px;
+    padding-top: 24px;
+    border-top: 1px solid var(--slax-border);
+  }
 }
 
 .dp-section-head {
@@ -607,6 +662,8 @@ onMounted(() => {
 
 // More articles strip
 .dp-strip {
+  --fade-width: clamp(20px, 5%, 44px);
+
   display: grid;
   grid-auto-columns: minmax(240px, calc((100% - 3 * 20px) / 4));
   grid-auto-flow: column;
@@ -616,12 +673,36 @@ onMounted(() => {
   overflow-x: auto;
   list-style: none;
   scroll-snap-type: x mandatory;
+  // Keep the snapped card clear of the fade.
+  scroll-padding-inline: var(--fade-width);
   scrollbar-width: thin;
-  scrollbar-color: var(--slax-border-strong) transparent;
+  scrollbar-color: transparent transparent;
+
+  @media (forced-colors: none) {
+    &.fade-left {
+      --fade-left: var(--fade-width);
+    }
+
+    &.fade-right {
+      --fade-right: var(--fade-width);
+    }
+
+    &.fade-left,
+    &.fade-right {
+      mask-image: linear-gradient(to right, transparent, currentColor var(--fade-left, 0px), currentColor calc(100% - var(--fade-right, 0px)), transparent);
+    }
+  }
+
+  &.is-scrolling {
+    scrollbar-color: var(--slax-border-strong) transparent;
+  }
 
   @supports selector(::-webkit-scrollbar) {
     scrollbar-width: auto;
-    scrollbar-color: auto;
+    &,
+    &.is-scrolling {
+      scrollbar-color: auto;
+    }
 
     // Keep a draggable hit area around the 3px thumb.
     &::-webkit-scrollbar {
@@ -631,11 +712,15 @@ onMounted(() => {
     &::-webkit-scrollbar-thumb {
       border-block: 4px solid transparent;
       border-radius: 6px;
-      background: var(--slax-border-strong) padding-box;
+      background: transparent padding-box;
+    }
+
+    &.is-scrolling::-webkit-scrollbar-thumb {
+      background-color: var(--slax-border-strong);
     }
 
     @media (hover: hover) {
-      &::-webkit-scrollbar-thumb:hover {
+      &.is-scrolling::-webkit-scrollbar-thumb:hover {
         background-color: color-mix(in srgb, var(--slax-text) 28%, transparent);
       }
     }
@@ -654,32 +739,9 @@ onMounted(() => {
   gap: 10px;
   min-width: 0;
   scroll-snap-align: start;
-}
 
-.dp-strip-card {
-  display: flex;
-  // Grows into the room a pictured neighbor's title takes, so every item in the row ends on the same line
-  flex: 1 0 auto;
-  align-items: flex-end;
-  aspect-ratio: 16 / 10;
-  margin: 0;
-  padding: 16px 18px;
-  overflow: hidden;
-  border: 1px solid var(--slax-border);
-  border-top: 3px solid var(--card-color);
-  border-radius: var(--slax-radius-sm);
-  background: var(--slax-surface-solid);
-  font-family: var(--slax-font-serif);
-  font-size: 19px;
-  font-weight: 700;
-  line-height: 1.4;
-  overflow-wrap: anywhere;
-
-  a {
-    display: -webkit-box;
-    overflow: hidden;
-    -webkit-box-orient: vertical;
-    -webkit-line-clamp: 4;
+  &:nth-child(even) {
+    --discovery-pulse-delay: -0.6s;
   }
 }
 

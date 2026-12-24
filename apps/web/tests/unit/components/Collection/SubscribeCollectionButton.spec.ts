@@ -70,7 +70,7 @@ describe('SubscribeCollectionButton', () => {
     expect(wrapper.get('.collection-action-slot').classes()).toContain('is-inline')
     expect(wrapper.find('svg').exists()).toBe(false)
     expect(wrapper.get('.is-subscriber:not(.cab-sizer) .secondary-text').text()).toBe('Unsubscribe')
-    await wrapper.setProps({ subscribed: false, inline: false, inverse: true })
+    await wrapper.setProps({ subscribed: false, inline: false })
     expect(wrapper.get('.is-visitor').find('svg').exists()).toBe(false)
   })
 

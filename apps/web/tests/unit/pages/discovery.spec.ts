@@ -111,8 +111,10 @@ describe('Discover page', () => {
     // Secondary stories need a cover and come from Collections other than the lead's
     expect(wrapper.findAll('.featured-slide .dp-lead-title').slice(1).map(title => title.text())).toEqual(['Story b1', 'Story d1', 'Story e1'])
     expect(wrapper.findAll('.dp-strip-item h3').map(title => title.text())).toEqual(['Story a2', 'Story c1', 'Story f1'])
-    // An article without a cover sets its title in the frame
-    expect(wrapper.get('.dp-strip-card').text()).toBe('Story c1')
+    const missing = wrapper.findAll('.dp-strip-item')[1]!
+    expect(missing.find('.dp-strip-art .da-placeholder').exists()).toBe(true)
+    expect(missing.find('.dp-strip-art img').exists()).toBe(false)
+    expect(missing.get('.dp-strip-art').attributes('href')).toBe(missing.get('.dp-strip-title a').attributes('href'))
     expect(wrapper.findAll('.dp-wall .discovery-cover')).toHaveLength(6)
     expect(wrapper.find('.dp-topbar .dp-button.is-primary').exists()).toBe(true)
     expect(eventLog).toHaveBeenCalledWith({ event_name: 'screen_viewed', properties: { screen_name: 'discovery', signed_in: false, personalized: false } })
@@ -146,13 +148,49 @@ describe('Discover page', () => {
     }
   })
 
-  it('gives the slot of a cover that fails to the next article with a cover, and sets the failed article as a title card', async () => {
+  it('gives the slot of a cover that fails to the next article with a cover, and keeps the failed article in the strip with a placeholder', async () => {
     const wrapper = await open()
     await wrapper.get('.dp-lead-art img').trigger('error')
     expect(wrapper.get('.dp-lead-title a').attributes('href')).toBe('/en/b/a2?_slax_entry=discovery')
     expect(wrapper.findAll('.featured-slide .dp-lead-title').slice(1).map(title => title.text())).toEqual(['Story b1', 'Story d1', 'Story e1'])
-    expect(wrapper.findAll('.dp-strip-card').map(card => card.text())).toEqual(['Story lead', 'Story c1'])
-    expect(wrapper.findAll('.dp-strip-title').map(title => title.text())).toEqual(['Story f1'])
+    expect(wrapper.findAll('.dp-strip-title').map(title => title.text())).toEqual(['Story lead', 'Story c1', 'Story f1'])
+    expect(wrapper.findAll('.dp-strip-art').map(frame => frame.find('img').exists())).toEqual([false, false, true])
+    expect(wrapper.get('.dp-strip-art .da-placeholder').exists()).toBe(true)
+  })
+
+  it('fades only the edges with more articles', async () => {
+    const strip = (await open()).get('.dp-strip')
+    Object.defineProperties(strip.element, {
+      scrollWidth: { configurable: true, value: 900 },
+      clientWidth: { configurable: true, value: 500 }
+    })
+    const edges = async (offset: number) => {
+      strip.element.scrollLeft = offset
+      await strip.trigger('scroll')
+      return strip.classes().filter(name => name.startsWith('fade-'))
+    }
+    expect(await edges(0)).toEqual(['fade-right'])
+    expect(await edges(200)).toEqual(['fade-left', 'fade-right'])
+    expect(await edges(399.75)).toEqual(['fade-left'])
+    Object.defineProperty(strip.element, 'clientWidth', { value: 900 })
+    expect(await edges(0)).toEqual([])
+  })
+
+  it('shows the scrollbar only while scrolling and for 800ms after the last scroll', async () => {
+    const strip = (await open()).get('.dp-strip')
+    vi.useFakeTimers()
+    try {
+      expect(strip.classes()).not.toContain('is-scrolling')
+      await strip.trigger('scroll')
+      await vi.advanceTimersByTimeAsync(500)
+      await strip.trigger('scroll')
+      await vi.advanceTimersByTimeAsync(799)
+      expect(strip.classes()).toContain('is-scrolling')
+      await vi.advanceTimersByTimeAsync(1)
+      expect(strip.classes()).not.toContain('is-scrolling')
+    } finally {
+      vi.useRealTimers()
+    }
   })
 
   it('sets the lead in type when no article has a cover', async () => {
@@ -267,9 +305,9 @@ describe('Discover page', () => {
       expect(eventLog).toHaveBeenCalledWith(element('discovery_article_open', { bookmark_id: 'd1', collection_id: 'D', placement: 'secondary', position: 1, match: false }))
       eventLog.mockClear()
       // A right click opens the menu, not the article
-      await wrapper.get('.dp-strip-card a').trigger('auxclick', { button: 2 })
+      await wrapper.findAll('.dp-strip-art')[1]!.trigger('auxclick', { button: 2 })
       expect(eventLog).not.toHaveBeenCalled()
-      await wrapper.get('.dp-strip-card a').trigger('click')
+      await wrapper.findAll('.dp-strip-art')[1]!.trigger('click')
       expect(eventLog).toHaveBeenCalledWith(element('discovery_article_open', { bookmark_id: 'c1', collection_id: 'C', placement: 'strip', position: 1, match: false }))
     })
 
@@ -424,7 +462,7 @@ describe('Discover page', () => {
         const wrapper = await open()
         const carousel = wrapper.get('.featured').element
         const wall = wrapper.get('[data-discovery-section="wall"]').element
-        expect([...observed.keys()].filter(target => target !== carousel).map(target => target.getAttribute('data-discovery-section'))).toEqual(['strip', 'wall', 'suggest'])
+        expect([...observed.keys()].filter(target => target.hasAttribute('data-discovery-section')).map(target => target.getAttribute('data-discovery-section'))).toEqual(['strip', 'wall', 'suggest'])
         observed.get(wall)!([{ target: wall, isIntersecting: false }])
         observed.get(carousel)!([{ target: carousel, isIntersecting: true }])
         await flushPromises()
