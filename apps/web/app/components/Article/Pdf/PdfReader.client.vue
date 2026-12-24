@@ -1,5 +1,5 @@
 <template>
-  <section class="pdf-reader" :class="{ 'pdf-original-colors': !themePaper, 'pdf-pages-spaced': pageSpacing }" ref="root" :aria-label="t('pdf.reader')">
+  <section class="pdf-reader" :class="{ 'pdf-original-colors': !themePaper }" ref="root" :aria-label="t('pdf.reader')">
     <div v-show="!isH5 || !panelOpen" class="pdf-control-rail" :class="{ expanded: controlsOpen }" :style="{ right: !isH5 && panelOpen ? `${panelWidth}px` : undefined }">
       <button class="pdf-control-toggle" :aria-label="t('pdf.controls')" :title="t('pdf.controls')" :aria-expanded="controlsOpen" aria-controls="pdf-page-controls" @click="controlsOpen = !controlsOpen">
         <span class="pdf-current-page"><span class="pdf-page-now">{{ currentPage }}</span><span class="pdf-page-rule" aria-hidden="true" /><span class="pdf-handle-total">{{ pages || '—' }}</span></span>
@@ -46,7 +46,7 @@
       </Transition>
     </div>
     <p v-if="loading || error" class="pdf-status" role="status">{{ error || t('pdf.loading') }}<button v-if="error" @click="loadDocument">{{ t('pdf.retry') }}</button></p>
-    <p v-if="pdf.text_status !== 'ready'" class="pdf-text-status" role="status">{{ t(`pdf.text_${pdf.text_status}`) }}</p>
+    <p :style="{ visibility: loading ? 'hidden' : undefined }" v-if="pdf.text_status !== 'ready'" class="pdf-text-status" role="status">{{ t(`pdf.text_${pdf.text_status}`) }}</p>
     <div class="pdfViewer" ref="viewerElement" tabindex="0" :aria-label="t('pdf.reader')" @pointerdown="onViewerPointerDown" @keyup="queueSelection" @click="onPdfClick" />
     <div v-if="draft" ref="selectionMenu" class="pdf-selection-actions" :style="selectionStyle" role="toolbar" :aria-label="t('pdf.selection_actions')" @pointerdown.prevent @keydown.esc="clearDraft">
       <PdfSelectionMenu :key="draft.id" :allow-action="allowAction" :is-stroked="hasOwnStroke" :saving="saving"
@@ -57,29 +57,31 @@
 </template>
 
 <script setup lang="ts">
-import { MarkManager, type IMarkRenderer, type IMarkModal, type SelectionConfig } from '@slax-reader/selection'
-import { MarkType } from '@slax-reader/contracts/interface'
-import { validatePdfSources, pdfMetadataAuthor, type PdfDescriptor, type PdfMarkSource } from '@slax-reader/contracts/pdf'
-import type { MarkDetail } from '@commons/frontend-types/models'
-import type { MarkItemInfo, QuoteData } from '@slax-reader/selection/types'
-import type { EventBus } from 'pdfjs-dist/types/web/pdf_viewer'
-import type { PDFDocumentLoadingTask } from 'pdfjs-dist/types/src/display/api'
+import PdfSelectionMenu from './PdfSelectionMenu.client.vue'
+
+import 'pdfjs-dist/web/pdf_viewer.css'
 import { DwebBookmarkProvider, DwebEnvironmentAdapter, DwebHttpClient, DwebI18nService, DwebToastService, DwebUserProvider } from '../Selection/adapters'
 import type { ArticleSelectionAdapters } from '../Selection/injection'
 import type { ReaderSelection } from '../Selection/ReaderSelection'
-import Toast, { ToastType } from '~/components/Toast'
+import { MenuType } from '../Selection/type'
 import { capturePdfSelection, findPdfTextRange, quadToViewport } from './geometry'
 import { InlinePdfViewer } from './InlinePdfViewer'
-import { themedPdfPageView } from './ThemedPdfPageView'
+import { preparePdfRuntime } from './runtime'
 import { placeSelectionMenu } from './selectionPosition'
 import { createSelectionScheduler } from './selectionScheduler'
-import PdfSelectionMenu from './PdfSelectionMenu.client.vue'
-import { MenuType } from '../Selection/type'
+import { themedPdfPageView } from './ThemedPdfPageView'
+import { createPdfTransfer } from './transfer'
+import type { MarkDetail } from '@commons/frontend-types/models'
 import { copyText } from '@commons/frontend-utils/string'
+import { MarkType } from '@slax-reader/contracts/interface'
+import { type PdfDescriptor, type PdfMarkSource,pdfMetadataAuthor, validatePdfSources } from '@slax-reader/contracts/pdf'
+import { type IMarkModal, type IMarkRenderer, MarkManager, type SelectionConfig } from '@slax-reader/selection'
+import type { MarkItemInfo, QuoteData } from '@slax-reader/selection/types'
 import CursorToast from '~/components/CursorToast'
+import Toast, { ToastType } from '~/components/Toast'
 import { useSnapshotLayout } from '~/composables/useSnapshotLayout'
-import workerUrl from 'pdfjs-dist/legacy/build/pdf.worker.min.mjs?url'
-import 'pdfjs-dist/web/pdf_viewer.css'
+import type { PDFDocumentLoadingTask } from 'pdfjs-dist/types/src/display/api'
+import type { EventBus } from 'pdfjs-dist/types/web/pdf_viewer'
 
 const props = defineProps<{
   pdf: PdfDescriptor
@@ -116,6 +118,7 @@ const hasOwnStroke = computed(() => draft.value?.stroke.some(stroke => stroke.us
 let viewer: InlinePdfViewer | undefined
 let bus: EventBus | undefined
 let loadingTask: PDFDocumentLoadingTask | undefined
+let abortTransfer: (() => void) | undefined
 let manager: MarkManager | undefined
 let resizeObserver: ResizeObserver | undefined
 let generation = 0
@@ -354,6 +357,7 @@ function captureSelection(event?: Event) {
 function queueSelection(event?: Event) { selectionScheduler.queue(event) }
 function onViewerPointerDown(event: PointerEvent) {
   if (event.pointerType === 'mouse' && event.button !== 0) return
+  draft.value = null; selectionAnchor = undefined
   stopPointerWatch?.()
   selectionScheduler.press()
   // Listen on the document so a drag that ends outside the viewer still releases the hold.
@@ -431,20 +435,34 @@ async function selectionAction(type: MenuType, event: MouseEvent) {
 async function loadDocument() {
   const currentGeneration = ++generation
   loading.value = true; error.value = ''; pages.value = 0; clearDraft()
-  await loadingTask?.destroy().catch(() => {})
+  abortTransfer?.()
+  abortTransfer = undefined
   viewer?.destroy()
+  await loadingTask?.destroy().catch(() => {})
+  if (generation !== currentGeneration) return
+  currentPage.value = 1
   try {
-    const api = await import('pdfjs-dist/legacy/build/pdf.mjs')
-    api.GlobalWorkerOptions.workerSrc = workerUrl
-    const components = await import('pdfjs-dist/web/pdf_viewer.mjs')
+    const { api, components } = await preparePdfRuntime()
     if (currentGeneration !== generation || !viewerElement.value) return
     bus = new components.EventBus()
     viewer = new InlinePdfViewer({ element: viewerElement.value, eventBus: bus, PageView: themedPdfPageView(components.PDFPageView, () => themePaper.value), maxCanvasPixels: isH5.value ? 2_000_000 : 4_000_000, pageColors: readPageColors() })
-    bus.on('pagesinit', () => { fitWidth(); loading.value = false; redrawRendered() })
+    viewer.setSpacing(pageSpacing.value)
+    bus.on('pagesinit', fitWidth)
+    bus.on('visiblepaint', () => {
+      if (currentGeneration !== generation) return
+      loading.value = false
+      if (!manager) setupMarks()
+      redrawRendered()
+      void viewer?.pdfDocument?.getMetadata().then(metadata => {
+        if (currentGeneration !== generation) return
+        emit('metadata', { author: pdfMetadataAuthor(metadata.metadata?.get('dc:creator'), (metadata.info as { Author?: unknown })?.Author) })
+      }).catch(() => {})
+    })
     bus.on('pagechanging', (event: { pageNumber: number }) => { currentPage.value = event.pageNumber })
     bus.on('scalechanging', (event: { scale: number }) => { scale.value = event.scale; redrawRendered() })
     bus.on('pageerror', () => { error.value = t('pdf.load_failed') })
     bus.on('textlayerrendered', (event: { pageNumber: number }) => {
+      if (currentGeneration !== generation) return
       drawPage(event.pageNumber)
       flashQuote(event.pageNumber)
       if (pendingReveal) {
@@ -452,26 +470,34 @@ async function loadDocument() {
         if (source?.type === 'pdf' && source.page === event.pageNumber) { const id = pendingReveal; pendingReveal = undefined; revealMark(id) }
       }
     })
-    loadingTask = api.getDocument({ url: props.pdf.url, cMapUrl: '/pdfjs/cmaps/', cMapPacked: true, standardFontDataUrl: '/pdfjs/standard_fonts/', wasmUrl: '/pdfjs/wasm/', disableAutoFetch: true, disableStream: true, enableXfa: false })
+    const transfer = createPdfTransfer(api, props.pdf.url, props.pdf.size, () => {
+      // PDFDataRangeTransport has no rejection callback. Stop pending reads and expose retry.
+      if (currentGeneration !== generation) return
+      generation++
+      loading.value = false
+      error.value = t('pdf.load_failed')
+      void loadingTask?.destroy().catch(() => {})
+    }, props.pdf.document_id)
+    if ('range' in transfer) abortTransfer = () => transfer.range.abort()
+    loadingTask = api.getDocument({ ...transfer, cMapUrl: '/pdfjs/cmaps/', cMapPacked: true, standardFontDataUrl: '/pdfjs/standard_fonts/', wasmUrl: '/pdfjs/wasm/', enableXfa: false })
     const document = await loadingTask.promise
     if (currentGeneration !== generation) { await document.loadingTask.destroy(); return }
     pages.value = document.numPages
-    await viewer.setDocument(document)
-    void document.getMetadata().then(metadata => {
-      if (currentGeneration !== generation) return
-      emit('metadata', { author: pdfMetadataAuthor(metadata.metadata?.get('dc:creator'), (metadata.info as { Author?: unknown })?.Author) })
-    }).catch(() => {})
+    await viewer.setDocument(document, props.pdf.page_sizes)
   } catch (failure) {
     if (currentGeneration !== generation) return
+    abortTransfer?.()
     console.warn('PDF reader initialization failed:', (failure as Error)?.message)
     error.value = t((failure as Error)?.name === 'PasswordException' ? 'pdf.password' : 'pdf.load_failed')
     loading.value = false
   }
 }
+watch(pageSpacing, value => viewer?.setSpacing(value))
+watch(() => props.pdf.page_sizes, sizes => { if (sizes) viewer?.setPageSizes(sizes) })
 watch(() => [props.marks, props.ready] as const, () => { if (props.ready && manager) void manager.drawMarks(props.marks ?? { mark_list: [], user_list: {} }) }, { deep: true })
 watch(() => [colorMode.value, themePaper.value], async () => { clearDraft(); await nextTick(); if (viewer && root.value) viewer.setPageColors(readPageColors()) })
 onMounted(() => {
-  setupMarks(); void loadDocument()
+  void loadDocument()
   document.addEventListener('selectionchange', onSelectionChange)
   window.addEventListener('scroll', positionSelectionMenu, { passive: true, capture: true })
   window.addEventListener('resize', positionSelectionMenu)
@@ -491,6 +517,7 @@ onBeforeUnmount(() => {
   window.removeEventListener('resize', positionSelectionMenu)
   window.visualViewport?.removeEventListener('resize', positionSelectionMenu)
   window.visualViewport?.removeEventListener('scroll', positionSelectionMenu)
+  abortTransfer?.()
   viewer?.destroy(); void loadingTask?.destroy().catch(() => {})
   infos.clear(); emit('selection', null)
 })
@@ -688,10 +715,12 @@ defineExpose({ findQuote, revealMark })
 button:disabled { opacity: .4; cursor: default; }
 button:focus-visible, input:focus-visible, .pdfViewer:focus-visible { outline: 2px solid var(--slax-accent); outline-offset: -2px; }
 .pdf-status, .pdf-text-status { padding: 12px; font-size: var(--slax-fs-aux); color: var(--slax-text-muted); }
-.pdfViewer { padding: 0; }
+.pdf-status { position: absolute; top: 0; z-index: 4; background: var(--slax-surface-solid); }
+.pdfViewer { padding: 0; min-height: 96px; overflow-anchor: none; }
 :deep(.pdf-page-slot) { width: 100%; overflow-x: auto; overflow-y: hidden; margin-bottom: 0; scroll-margin-top: calc(var(--slax-header-h-snapshot) + 16px); }
-.pdf-pages-spaced :deep(.pdf-page-slot) { margin-bottom: 20px; }
-:deep(.pdfViewer .page) { margin: 0 auto; border: 0; box-shadow: none; flex-shrink: 0; background: transparent; }
+/* Outrank the scoped PDF.js page rule even when its stylesheet loads last. A border
+   shrinks the canvas inside the page while the text layer keeps the full viewport. */
+.pdf-reader :deep(.pdfViewer .page) { margin: 0 auto; border: 0; box-shadow: none; flex-shrink: 0; background: transparent; }
 .pdf-original-colors :deep(.pdfViewer .page) { background: var(--page-bg-color); }
 .pdf-selection-actions { position: fixed; z-index: 46; max-width: calc(100vw - 24px); }
 :deep(.slax-pdf-marks) { position: absolute; inset: 0; width: 100%; height: 100%; z-index: 4; pointer-events: none; overflow: visible; }
@@ -706,10 +735,13 @@ button:focus-visible, input:focus-visible, .pdfViewer:focus-visible { outline: 2
 /* pdf.js paints text-layer selections with the system AccentColor (blue). Use the same --slax-selection as article
    text. The layer's glyphs are transparent over the canvas, so only the background changes; pdf.js's own
    `selectionRendering` state is left alone. */
+/* A fallback font's selection can be taller than the PDF line, especially in lists. */
+:deep(.textLayer span[role="presentation"]) { overflow: clip; }
 :deep(.textLayer:not(.selectionRendering) ::selection) { background: var(--slax-selection); }
 /* The layer sits above the canvas, so e-ink's opaque selection grey would hide the glyphs underneath: use the same
    grey as a translucent ink overlay instead. */
 :global([data-slax-theme='eink'] .pdf-reader .textLayer:not(.selectionRendering) ::selection) { background: rgba(0, 0, 0, 0.13); }
+:deep(.textLayer br::selection) { background: transparent !important; }
 @media (max-width: 768px) {
   .pdf-control-rail { top: calc(var(--slax-header-h-mobile) + 12px); }
   .pdf-toolbar { width: 244px; max-width: calc(100vw - 68px - env(safe-area-inset-right, 0px)); max-height: calc(100dvh - var(--slax-header-h-mobile) - 100px); }

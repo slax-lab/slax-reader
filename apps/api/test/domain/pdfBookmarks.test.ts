@@ -2,6 +2,8 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 vi.mock('@/decorators/di', () => ({ injectable: () => (target: unknown) => target, inject: () => () => undefined, singleton: () => (target: unknown) => target }))
 vi.mock('@/utils/publicFetch', () => ({ publicFetch: vi.fn() }))
 import { BookmarkService } from '../../src/domain/bookmark'
+import { BucketClient } from '@/infra/repository/bucketClient'
+import * as paperTitles from '@/infra/external/pdfPaper'
 import { publicFetch } from '../../src/utils/publicFetch'
 import { pdfFixture } from '../helpers/pdfFixture'
 import { pdfWithVisibleTitle, visiblePdfTitle } from '../helpers/pdfTitleFixture'
@@ -34,7 +36,7 @@ function wire() {
   const labs = new (LabService as any)(labRepo) as LabService
   const service = Object.assign(Object.create(BookmarkService.prototype), {
     labService: labs,
-    bucket: () => ({ R2Bucket: bucket }),
+    bucket: () => new BucketClient({ OSS: bucket } as unknown as Env),
     bucketData: () => ({ R2Bucket: bucket }),
     bookmarkRepo: repo,
     searchService: { clearSearchCache: vi.fn() }
@@ -82,6 +84,28 @@ describe('PDF bookmark persistence', () => {
       expect.anything(),
       expect.objectContaining({ clearForkProvenance: true })
     )
+  })
+  it('keeps a newly accepted Info title when the same file is explicitly saved again', async () => {
+    const { service, repo, bucket } = wire()
+    const bytes = pdfFixture(['Body text'], [], 'Research Notes', undefined, 'Untitled')
+    const bookmark = { id: 10, title: 'Research Notes', byline: '', content_key: 'pdf/body/new.pdf' }
+    bucket.head.mockResolvedValue({ customMetadata: { filename: '2412.12345.pdf', titlePolicy: '1' } })
+    expect(await service.repairCachedPdfMetadata(createMockCtx(), bookmark, bytes)).toBe('Research Notes')
+    expect(repo.updatePdfMetadata).not.toHaveBeenCalled()
+    expect(bucket.put).not.toHaveBeenCalled()
+  })
+  it('looks up an ambiguous public capture only once and stores the accepted title', async () => {
+    const { service, repo, bucket } = wire()
+    vi.mocked(publicFetch).mockImplementation(async url => {
+      if (String(url).startsWith('https://export.arxiv.org/')) {
+        return new Response('<feed><entry><id>http://arxiv.org/abs/2406.00845v1</id><title>Research Notes</title></entry></feed>')
+      }
+      return new Response(pdfFixture(['Body'], [], 'Untitled'), { headers: { 'Content-Type': 'application/pdf' } })
+    })
+    await service.capturePdf(createMockCtx(), 10, 'uuid', 'https://arxiv.org/pdf/2406.00845')
+    expect(vi.mocked(publicFetch).mock.calls.filter(([url]) => String(url).startsWith('https://export.arxiv.org/'))).toHaveLength(1)
+    expect(repo.completePdfBookmark.mock.calls[0][1].title).toBe('Research Notes')
+    expect(bucket.put).toHaveBeenCalledWith('pdf/body/uuid.pdf', expect.anything(), expect.objectContaining({ customMetadata: expect.objectContaining({ titlePolicy: '1' }) }))
   })
   it('repairs a cached filename title from the stored PDF without refetching or replacing any object', async () => {
     const { service, bucket, repo } = wire()
@@ -608,6 +632,23 @@ describe('PDF upload', () => {
     expect((service as any).crawlService.setCaptureStatus).toHaveBeenCalledWith(expect.anything(), 10, 'failed')
     expect((repo as any).updateBookmarkStatus).not.toHaveBeenCalled()
   })
+  it('never sends an uploaded filename or document to public title lookup', async () => {
+    const lookup = vi.spyOn(paperTitles, 'publicPaperTitle').mockResolvedValue(undefined)
+    try {
+      const { service } = uploadWire()
+      await service.uploadPdf(
+        createMockCtx(),
+        new Request('https://reader.test/upload?filename=2406.00845.pdf', {
+          method: 'POST',
+          body: pdfFixture(['arXiv:2406.00845'])
+        })
+      )
+      expect(lookup).not.toHaveBeenCalled()
+    } finally {
+      lookup.mockRestore()
+    }
+  })
+
   it('rejects invalid bytes before creating a bookmark', async () => {
     const { service, create } = uploadWire()
     await expect(service.uploadPdf(createMockCtx(), new Request('https://example.com/upload', { method: 'POST', body: 'not PDF' }))).rejects.toBeTruthy()
@@ -634,6 +675,10 @@ describe('PDF file delivery', () => {
     const response = await service.getPdfResponse(createMockCtx(), 'uuid', new Request('https://example.com'))
     expect(response.status).toBe(200)
     expect(response.headers.get('Content-Type')).toBe('application/pdf')
+    expect(response.headers.get('ETag')).toBe('"' + 'a'.repeat(64) + '"')
+    expect(response.headers.get('Cache-Control')).toBe('private, no-store')
+    expect(bucket.get).toHaveBeenCalledExactlyOnceWith('pdf/body/uuid.pdf')
+    expect(bucket.head).not.toHaveBeenCalled()
     expect(labRepo.isEnabled).not.toHaveBeenCalled()
     await response.body?.cancel()
   })
@@ -642,7 +687,29 @@ describe('PDF file delivery', () => {
     Object.assign(service, { getBookmarkReadAccess: vi.fn().mockResolvedValue(null) })
     expect((await service.getPdfResponse(createMockCtx(), 'uuid', new Request('https://example.com', { headers: { Range: 'bytes=0-2' } }))).status).toBe(404)
     expect(bucket.head).not.toHaveBeenCalled()
+    expect(bucket.get).not.toHaveBeenCalled()
   })
+  it('rechecks access after revocation and does not write legacy data on reads', async () => {
+    const { service, bucket, object, repo } = wire()
+    const access = vi
+      .fn()
+      .mockResolvedValueOnce({ bookmark: { bookmark: { content_key: 'pdf/body/uuid.pdf' } } })
+      .mockResolvedValueOnce(null)
+    Object.assign(service, { getBookmarkReadAccess: access })
+    bucket.head.mockResolvedValue(object())
+    const first = await service.getPdfResponse(createMockCtx(), 'uuid', new Request('https://example.com', { headers: { Range: 'bytes=-4' } }))
+    expect(first.status).toBe(206)
+    expect(first.headers.get('Content-Range')).toBe(`bytes ${object().size - 4}-${object().size - 1}/${object().size}`)
+    await first.body?.cancel()
+    expect((await service.getPdfResponse(createMockCtx(), 'uuid', new Request('https://example.com'))).status).toBe(404)
+    expect(access).toHaveBeenCalledTimes(2)
+    expect(bucket.head).not.toHaveBeenCalled()
+    expect(bucket.get).toHaveBeenCalledExactlyOnceWith('pdf/body/uuid.pdf', { range: { suffix: 4 } })
+    expect(bucket.put).not.toHaveBeenCalled()
+    expect(repo.completePdfBookmark).not.toHaveBeenCalled()
+    expect(repo.updatePdfMetadata).not.toHaveBeenCalled()
+  })
+
   it('streams single ranges and answers HEAD without reading the object body', async () => {
     const { service, bucket, bytes, object } = wire()
     Object.assign(service, { getBookmarkReadAccess: vi.fn().mockResolvedValue({ bookmark: { bookmark: { content_key: 'pdf/body/uuid.pdf' } } }) })
@@ -654,6 +721,94 @@ describe('PDF file delivery', () => {
     const range = await service.getPdfResponse(createMockCtx(), 'uuid', new Request('https://example.com', { headers: { Range: 'bytes=0-3' } }))
     expect(range.status).toBe(206)
     expect(bucket.get).toHaveBeenCalledWith('pdf/body/uuid.pdf', { range: { offset: 0, length: 4 } })
-    expect((await service.getPdfResponse(createMockCtx(), 'uuid', new Request('https://example.com', { headers: { Range: 'bytes=999999-' } }))).status).toBe(416)
+    expect(bucket.head).toHaveBeenCalledOnce()
+    bucket.get.mockRejectedValueOnce(new Error('The requested range is not satisfiable (10039)'))
+    const outside = await service.getPdfResponse(createMockCtx(), 'uuid', new Request('https://example.com', { headers: { Range: 'bytes=999999-' } }))
+    expect(outside.status).toBe(416)
+    expect(outside.headers.get('Content-Range')).toBe(`bytes */${bytes.length}`)
+    expect(bucket.head).toHaveBeenCalledTimes(2)
+  })
+
+  it.each([
+    ['bytes=2-', { offset: 2 }, 2],
+    ['bytes=2-100', { offset: 2, length: 99 }, 2],
+    ['bytes=-20', { suffix: 20 }, 0]
+  ] as const)('streams the clipped body for %s with a single R2 read', async (value, expected, offset) => {
+    const { service, bucket } = wire()
+    Object.assign(service, { getBookmarkReadAccess: vi.fn().mockResolvedValue({ bookmark: { bookmark: { content_key: 'pdf/body/uuid.pdf' } } }) })
+    bucket.get.mockResolvedValue({ size: 10, body: new Response('0123456789'.slice(offset)).body })
+    const result = await service.getPdfResponse(createMockCtx(), 'uuid', new Request('https://example.com', { headers: { Range: value } }))
+    expect(result.status).toBe(206)
+    expect(result.headers.get('Content-Length')).toBe(String(10 - offset))
+    expect(result.headers.get('Content-Range')).toBe(`bytes ${offset}-9/10`)
+    expect(await result.text()).toBe('0123456789'.slice(offset))
+    expect(bucket.get).toHaveBeenCalledExactlyOnceWith('pdf/body/uuid.pdf', { range: expected })
+    expect(bucket.head).not.toHaveBeenCalled()
+  })
+
+  it.each(['bytes=0-2,4-6', 'bytes=-0', 'bytes=3-1', 'bytes=-', 'other=0-9'])('never turns %s into a full object read', async value => {
+    const { service, bucket } = wire()
+    Object.assign(service, { getBookmarkReadAccess: vi.fn().mockResolvedValue({ bookmark: { bookmark: { content_key: 'pdf/body/uuid.pdf' } } }) })
+    bucket.head.mockResolvedValue({ size: 10 })
+    const result = await service.getPdfResponse(createMockCtx(), 'uuid', new Request('https://example.com', { headers: { Range: value } }))
+    expect(result.status).toBe(416)
+    expect(result.headers.get('Content-Range')).toBe('bytes */10')
+    expect(bucket.get).not.toHaveBeenCalled()
+  })
+
+  it('streams the valid prefix when storage rejects the original end past EOF', async () => {
+    const { service, bucket } = wire()
+    Object.assign(service, { getBookmarkReadAccess: vi.fn().mockResolvedValue({ bookmark: { bookmark: { content_key: 'pdf/body/uuid.pdf' } } }) })
+    bucket.head.mockResolvedValue({ size: 10 })
+    bucket.get.mockRejectedValueOnce(new Error('range error (10039)')).mockResolvedValueOnce({ size: 10, body: new Response('89').body })
+    const result = await service.getPdfResponse(createMockCtx(), 'uuid', new Request('https://example.com', { headers: { Range: 'bytes=8-99' } }))
+    expect(result.status).toBe(206)
+    expect(await result.text()).toBe('89')
+    expect(bucket.get).toHaveBeenLastCalledWith('pdf/body/uuid.pdf', { range: { offset: 8, length: 2 } })
+  })
+
+  it('preserves missing objects and propagates unrelated R2 failures', async () => {
+    const { service, bucket } = wire()
+    Object.assign(service, { getBookmarkReadAccess: vi.fn().mockResolvedValue({ bookmark: { bookmark: { content_key: 'pdf/body/uuid.pdf' } } }) })
+    const request = new Request('https://example.com', { headers: { Range: 'bytes=0-3' } })
+    bucket.get.mockResolvedValueOnce(null).mockRejectedValueOnce(new Error('storage unavailable'))
+    expect((await service.getPdfResponse(createMockCtx(), 'uuid', request)).status).toBe(404)
+    await expect(service.getPdfResponse(createMockCtx(), 'uuid', request)).rejects.toThrow('storage unavailable')
+    expect(bucket.head).not.toHaveBeenCalled()
+  })
+})
+
+describe('PDF layout and upload title preservation', () => {
+  it('exposes dimensions only when explicitly requested and accepts older state', async () => {
+    const { service, bucket, object } = wire()
+    bucket.head.mockResolvedValue(object())
+    const state = {
+      text_status: 'ready',
+      pages: 2,
+      page_sizes: [
+        [320, 200, 0],
+        [200, 320, 90]
+      ]
+    }
+    bucket.get.mockResolvedValue({ json: async () => state })
+    const key = 'pdf/body/uuid.pdf'
+    expect(await service.getPdfDescriptor(key, 'uuid')).not.toHaveProperty('page_sizes')
+    expect(await service.getPdfDescriptor(key, 'uuid', true)).toMatchObject({ page_sizes: state.page_sizes })
+    bucket.get.mockResolvedValue({ json: async () => ({ ...state, page_sizes: [state.page_sizes[0]] }) })
+    expect(await service.getPdfDescriptor(key, 'uuid', true)).toMatchObject({ page_sizes: [state.page_sizes[0]] })
+    bucket.get.mockResolvedValue({ json: async () => ({ text_status: 'ready', pages: 2 }) })
+    expect(await service.getPdfDescriptor(key, 'uuid', true)).not.toHaveProperty('page_sizes')
+    expect(bucket.put).not.toHaveBeenCalled()
+    expect(bucket.delete).not.toHaveBeenCalled()
+  })
+
+  it('preserves an accepted upload title when background extraction has weaker evidence', async () => {
+    const { service, repo } = wire()
+    const bytes = pdfFixture(['Ordinary body text'], [], 'Untitled')
+    await service['persistPdf'](createMockCtx(), 10, 'uuid', bytes, 'upload.pdf', 'upload', true, {
+      existingKey: 'pdf/body/uuid.pdf',
+      acceptedTitle: 'A previously accepted title'
+    })
+    expect(repo.completePdfBookmark).toHaveBeenCalledWith(10, expect.objectContaining({ title: 'A previously accepted title' }), expect.anything(), expect.anything())
   })
 })
