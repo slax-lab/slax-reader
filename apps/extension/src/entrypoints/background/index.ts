@@ -9,8 +9,9 @@ import { ensureLocaleCalibrationAlarm } from './localeAlarm'
 import { readLocaleUserInfo } from './localeApi'
 import { LocaleService } from './localeService'
 import { expireLocaleSession } from './localeSessionExpiry'
-import { cancelPdf, clearPdfAccount, pdfBookmark } from './pdfOperations'
+import { cancelPdf, clearPdfAccount, hasPdfOperation, pdfBookmark } from './pdfOperations'
 import { trackPopupInteraction } from './popupAnalytics'
+import { bookmarkFromLookup, forgetBookmark, readKnownBookmark, rememberBookmark } from './popupKnownBookmark'
 import { PopupNotifications } from './popupNotifications'
 import { AuthService } from '@/entrypoints/background/authService'
 import { BridgeService, canUseBridgeState } from '@/entrypoints/background/bridgeService'
@@ -22,7 +23,6 @@ import { PendingCollection } from '@/entrypoints/background/pendingCollection'
 import { getSessionAccountKey, getTokenIdentityKeys, SessionService, userInfoMatchesIdentity } from '@/entrypoints/background/sessionService'
 import { StorageService } from '@/entrypoints/background/storageService'
 import { isPopupInboxPath, type PopupBookmarkCheckpoint } from '@commons/frontend-types/frontend'
-import { readerBookmarkUuid } from '@slax-reader/contracts'
 import type { MetricActionType } from '@slax-reader/contracts/analytics'
 import type { UserInfo } from '@slax-reader/contracts/interface'
 
@@ -218,6 +218,11 @@ export default defineBackground(() => {
     return { bookmarkUid: null, bridgeReady: false, bookmark: null }
   }
 
+  const sessionAccount = async () => {
+    const token = await sessionService.getToken()
+    return token ? getSessionAccountKey(token) : null
+  }
+
   type PopupSaveReceipt = { url: string; account: string }
   const popupSaves = new Map<string, Promise<ActionPopupActionResponse>>()
   const receiptKey = (tabId: number) => `slax:action-popup-save:${tabId}`
@@ -230,31 +235,50 @@ export default defineBackground(() => {
     return receipt?.url === url && receipt.account === account
   }
 
+  const lookupTabBookmark = async (tabId: number, url: string): Promise<BookmarkLookupResult> => {
+    const account = await sessionAccount()
+    const lookup = await queryBookmarkRef(url)
+    const bookmark = bookmarkFromLookup(url, lookup)
+    // The page or the account can change while the bridge answers.
+    if (account && bookmark && (await sessionAccount()) === account && (await browser.tabs.get(tabId).catch(() => null))?.url === url) {
+      await rememberBookmark(tabId, { url, account, bookmark }).catch(() => console.warn('[popup] could not store the bookmark state'))
+    }
+    return lookup
+  }
+
   const readPopupBookmark = async (tabId: number, url: string, account: string | null): Promise<ActionPopupBookmark | undefined> => {
     const pdf = await pdfBookmark(tabId, url, account)
     if (pdf && (pdf.state !== 'pdf' || !['queued', 'failed', 'cancelled'].includes(pdf.stage))) return pdf
     if (popupSaves.has(submissionKey(tabId, url, account))) return { state: 'saving' }
     if (!/^https?:\/\//.test(url)) return pdf ?? { state: 'unsaved' }
     const acknowledged = await hasSaveReceipt(tabId, url, account)
-    const lookup = await queryBookmarkRef(url)
-    if (lookup.bookmark) {
-      const { readable, status, uuid } = lookup.bookmark
-      const canOpen = readable ?? (status === 'success')
-      if (canOpen || status === 'failed') {
-        if (acknowledged) await browser.storage.session.remove(receiptKey(tabId))
-        if (!canOpen) return pdf && pdf.stage !== 'queued' ? pdf : { state: 'unsaved' }
-        const currentReader = readerBookmarkUuid(url, [process.env.PUBLIC_BASE_URL, process.env.SHARE_BASE_URL])
-        return currentReader === uuid.toLowerCase() ? { state: 'current-reader' } : { state: 'readable', id: uuid }
-      }
-      return pdf ?? { state: 'saved' }
+    const lookup = await lookupTabBookmark(tabId, url)
+    const bookmark = bookmarkFromLookup(url, lookup)
+    if (lookup.bookmark && bookmark) {
+      if (bookmark.state === 'saved') return pdf ?? bookmark
+      if (acknowledged) await browser.storage.session.remove(receiptKey(tabId))
+      return bookmark.state === 'unsaved' && pdf && pdf.stage !== 'queued' ? pdf : bookmark
     }
     if (pdf) return pdf
     if (acknowledged) return { state: 'saved' }
-    if (lookup.bridgeReady) return { state: 'unsaved' }
+    return bookmark
+  }
+
+  // Must not wait for the bridge or the page: the popup stays hidden until this returns.
+  const knownPopupBookmark = async (tabId: unknown, url: unknown): Promise<ActionPopupBookmark | undefined> => {
+    if (typeof tabId !== 'number' || typeof url !== 'string') return
+    const account = await sessionAccount()
+    // Restoring PDF progress can need an answer from the page, so the live lookup owns it.
+    if (!account || (await hasPdfOperation(tabId, url, account))) return
+    if (popupSaves.has(submissionKey(tabId, url, account))) return { state: 'saving' }
+    const known = await readKnownBookmark(tabId, url, account)
+    // An unsaved entry can be older than the acknowledged save.
+    if (known?.state !== 'readable' && known?.state !== 'current-reader' && (await hasSaveReceipt(tabId, url, account))) return { state: 'saved' }
+    return known
   }
 
   const updateTabBookmarkStatus = async (tabId: number, url: string) => {
-    const bookmarkRef = await queryBookmarkRef(url)
+    const bookmarkRef = await lookupTabBookmark(tabId, url)
     if ((await browser.tabs.get(tabId).catch(() => null))?.url !== url) return
     await BrowserService.setToolbarBookmarkSaved(tabId, Boolean(bookmarkRef.bookmarkUid))
   }
@@ -534,7 +558,13 @@ export default defineBackground(() => {
           await sessionTransition
           if (!(await sessionService.hasSession())) return { ok: false }
         } else if (!(await checkPopupLogin())) return { ok: true, redirected: true }
-        if (message.method === 'open') return { ok: true, ...await popupNotifications.openPopup(!passiveOpen) }
+        if (message.method === 'open') {
+          const [opened, bookmark] = await Promise.all([
+            popupNotifications.openPopup(!passiveOpen),
+            knownPopupBookmark(message.tabId, message.url).catch(() => undefined)
+          ])
+          return { ok: true, ...opened, ...(bookmark && { bookmark }) }
+        }
         if (message.method === 'open-inbox') {
           await browser.tabs.create({ url: new URL('/', process.env.PUBLIC_BASE_URL).href })
           return { ok: true }
@@ -553,8 +583,10 @@ export default defineBackground(() => {
           return { ok: typeof message.operation === 'string' && await cancelPdf(tabId, url, account, message.operation) }
         }
         if (message.method === 'bookmark-state' || message.method === 'open-bookmark') {
-          const bookmark = await readPopupBookmark(tabId, url, account)
+          let bookmark = await readPopupBookmark(tabId, url, account)
           if (message.method === 'bookmark-state') return { ok: true, bookmark }
+          // The popup can offer a known snapshot while the bridge is not ready.
+          bookmark ??= await knownPopupBookmark(tabId, url)
           if (bookmark?.state !== 'readable') {
             if (!(await checkPopupLogin())) return { ok: true, redirected: true }
             return { ok: false, bookmark }
@@ -807,6 +839,7 @@ export default defineBackground(() => {
     void BrowserService.forgetToolbarTab(tabId).catch(error => logTabMessageError('[toolbar] could not release tab icon:', error))
     void BrowserService.clearContentScript(tabId)
     void browser.storage.session.remove(receiptKey(tabId))
+    void forgetBookmark(tabId)
     void import('./pdfOperations').then(({ invalidatePdfSource }) => invalidatePdfSource(tabId, true)).catch(() => {})
   })
 })
