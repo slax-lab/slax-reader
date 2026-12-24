@@ -30,7 +30,16 @@ export async function handleContentRequest(request: Request, env: Env, ctx: Exec
 
   try {
     if (url.pathname === '/content/meta' && request.method === 'GET') response = await handleMeta(env, ctx, request, token, timings)
-    else if (url.pathname === '/content/visit' && request.method === 'POST') response = await handleVisit(env, ctx, request, token, timings)
+    else if (url.pathname === '/content/pdf') {
+      const uuid = url.searchParams.get('uuid')
+      if (!['GET', 'HEAD'].includes(request.method)) response = json({ error: 'method not allowed' }, 405, 'no-store')
+      else if (!uuid) response = json({ error: 'missing uuid' }, 400, 'no-store')
+      else
+        response = await withContext(env, ctx, timings, async ({ currentContainer, ctxManager }) => {
+          await authenticate(ctxManager, currentContainer, token)
+          return currentContainer.resolve(BookmarkService).getPdfResponse(ctxManager, uuid, request)
+        })
+    } else if (url.pathname === '/content/visit' && request.method === 'POST') response = await handleVisit(env, ctx, request, token, timings)
     else if (url.pathname === '/content/share_uuid' && request.method === 'GET') response = await handleShareUuid(env, ctx, url, timings, token)
     else if (url.pathname === '/content/collection' && request.method === 'GET') response = await handleCollection(env, ctx, url, token, timings)
     else if (url.pathname === '/content/collections_sitemap' && request.method === 'GET') response = await handleCollectionsSitemap(env, ctx, timings, token)

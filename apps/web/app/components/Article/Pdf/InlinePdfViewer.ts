@@ -1,24 +1,30 @@
 import type { PDFDocumentProxy } from 'pdfjs-dist/types/src/display/api'
-import type { PDFPageView, PDFPageViewOptions } from 'pdfjs-dist/types/web/pdf_page_view'
 import type { EventBus } from 'pdfjs-dist/types/web/event_utils'
+import type { PDFPageView, PDFPageViewOptions } from 'pdfjs-dist/types/web/pdf_page_view'
 
 const PDF_TO_CSS = 96 / 72
-const MAX_LIVE_PAGES = 6
+// PDF.js can keep the previous canvas while drawing its replacement.
+const WINDOW_SIZE = 5
 
-/** Use supported upstream page views in the detail page's normal scroll flow. */
+/** Index page heights, but only create upstream page views near the viewport. */
 export class InlinePdfViewer {
   pdfDocument: PDFDocumentProxy | null = null
-  private views: PDFPageView[] = []
-  private nearby = new Set<number>()
-  private retained = new Set<number>()
-  private desired = new Set<number>()
+  private views = new Map<number, PDFPageView>()
+  private before = document.createElement('div')
+  private after = document.createElement('div')
+  private heights: number[] = []
+  private measured = new Set<number>()
+  private offsets: number[] = []
+  private makeView?: (number: number, slot: HTMLDivElement) => PDFPageView
   private failed = new Set<number>()
-  private observer?: IntersectionObserver
+  private painted = new Set<number>()
   private frame = 0
-  private rendering = false
+  private drawing?: PDFPageView
   private generation = 0
   private page = 1
   private scale = 1
+  private gap = 0
+  private ready = false
 
   constructor(private options: {
     element: HTMLDivElement
@@ -31,67 +37,108 @@ export class InlinePdfViewer {
     window.addEventListener('resize', this.schedule, { passive: true })
   }
 
-  getPageView(index: number) { return this.views[index] }
+  getPageView(index: number) { return this.views.get(index + 1) }
   get currentPageNumber() { return this.page }
   set currentPageNumber(number: number) {
-    const view = this.views[number - 1]
-    if (!view) return
+    if (!Number.isInteger(number) || number < 1 || number > this.heights.length) return
+    this.mount(number)
     this.setPage(number)
-    this.nearby.add(number)
-    view.div.parentElement?.scrollIntoView({ block: 'start', inline: 'nearest' })
+    this.views.get(number)?.div.parentElement?.scrollIntoView({ block: 'start', inline: 'nearest' })
     this.schedule()
   }
   get currentScale() { return this.scale }
   set currentScale(value: number) { this.setScale(value) }
   set currentScaleValue(value: string) {
-    if (value !== 'page-width' || !this.views.length) return
-    const view = this.views[this.page - 1]!
-    const widthAtScaleOne = view.viewport.width / this.scale
-    this.setScale(this.options.element.clientWidth / widthAtScaleOne)
+    const view = this.views.get(this.page)
+    if (value === 'page-width' && view) this.setScale(this.options.element.clientWidth * this.scale / view.viewport.width)
   }
 
-  async setDocument(document: PDFDocumentProxy | null) {
+  async setDocument(doc: PDFDocumentProxy | null, sizes?: [number, number, number][]) {
     const generation = ++this.generation
-    this.observer?.disconnect()
     cancelAnimationFrame(this.frame); this.frame = 0
-    for (const view of this.views) view.destroy()
-    this.views = []; this.nearby.clear(); this.retained.clear(); this.desired.clear(); this.failed.clear()
+    for (const view of this.views.values()) view.destroy()
+    this.views.clear(); this.failed.clear(); this.painted.clear(); this.measured.clear()
+    this.makeView = undefined; this.drawing = undefined; this.ready = false
+    this.heights = []; this.offsets = []
     this.options.element.replaceChildren()
-    this.pdfDocument = document
-    if (!document) return
-    const firstPage = await document.getPage(1)
+    this.pdfDocument = doc
+    if (!doc) return
+    const first = await doc.getPage(1)
     if (generation !== this.generation) return
     this.page = 1; this.scale = 1
-    const viewport = firstPage.getViewport({ scale: PDF_TO_CSS })
-    const optionalContentConfigPromise = document.getOptionalContentConfig()
-    const fragment = window.document.createDocumentFragment()
-    for (let number = 1; number <= document.numPages; number++) {
-      const slot = window.document.createElement('div')
-      slot.className = 'pdf-page-slot'
-      slot.dataset.pageNumber = String(number)
-      const view = new this.options.PageView({
-        container: slot, id: number, eventBus: this.options.eventBus,
-        defaultViewport: viewport.clone(), scale: this.scale, optionalContentConfigPromise,
-        maxCanvasPixels: this.options.maxCanvasPixels, maxCanvasDim: 4096,
-        annotationMode: 0, textLayerMode: 1, enableDetailCanvas: false,
-        enableSelectionRendering: false, enableAutoLinking: false, pageColors: this.options.pageColors
-      })
-      if (number === 1) view.setPdfPage(firstPage)
-      this.views.push(view); fragment.append(slot)
-    }
-    this.options.element.appendChild(fragment)
-    this.observer = new IntersectionObserver(entries => {
-      for (const entry of entries) {
-        const number = Number((entry.target as HTMLElement).dataset.pageNumber)
-        if (entry.isIntersecting) this.nearby.add(number)
-        else this.nearby.delete(number)
-      }
-      this.schedule()
-    }, { rootMargin: '800px 0px' })
-    for (const view of this.views) this.observer.observe(view.div.parentElement!)
-    this.nearby.add(1)
+    const viewport = first.getViewport({ scale: PDF_TO_CSS })
+    const optionalContentConfigPromise = doc.getOptionalContentConfig()
+    this.heights = Array(doc.numPages).fill(viewport.height)
+    this.measured.add(1)
+    if (sizes) this.setPageSizes(sizes)
+    this.makeView = (id, container) => new this.options.PageView({
+      container, id, eventBus: this.options.eventBus,
+      defaultViewport: viewport.clone({ scale: this.scale * PDF_TO_CSS }), scale: this.scale, optionalContentConfigPromise,
+      maxCanvasPixels: this.options.maxCanvasPixels, maxCanvasDim: 4096,
+      annotationMode: 0, textLayerMode: 1, enableDetailCanvas: false,
+      enableSelectionRendering: false, enableAutoLinking: false, pageColors: this.options.pageColors
+    })
+    this.options.element.appendChild(this.before)
+    this.options.element.appendChild(this.after)
+    this.index()
+    this.mount(1)
+    this.views.get(1)!.setPdfPage(first)
     this.options.eventBus.dispatch('pagesinit', { source: this })
     this.schedule()
+  }
+
+  // Pending uploads can finish extraction while the document is already open.
+  setPageSizes(sizes: [number, number, number][]) {
+    this.reflow(() => {
+      for (let i = 0; i < Math.min(this.heights.length, sizes.length); i++) {
+        const height = sizes[i]?.[1]
+        if (height && Number.isFinite(height) && height > 0 && !this.measured.has(i + 1)) this.heights[i] = height * PDF_TO_CSS
+      }
+    })
+  }
+
+  private index() {
+    this.offsets = [0]
+    for (const height of this.heights) this.offsets.push(this.offsets.at(-1)! + Math.ceil(height * this.scale) + this.gap)
+  }
+
+  private pageAt(y: number) {
+    let lo = 1, hi = this.heights.length
+    while (lo < hi) {
+      const mid = (lo + hi) >>> 1
+      if (this.offsets[mid]! <= y) lo = mid + 1
+      else hi = mid
+    }
+    return lo
+  }
+
+  private mount(target: number) {
+    const roomForPrevious = this.offsets[Math.min(target + WINDOW_SIZE - 2, this.heights.length)]! - this.offsets[target]! > window.innerHeight
+    const start = Math.max(1, Math.min(target - Number(roomForPrevious), this.heights.length - WINDOW_SIZE + 1))
+    const end = Math.min(this.heights.length, start + WINDOW_SIZE - 1)
+    for (const [number, view] of this.views) {
+      if (number >= start && number <= end) continue
+      if (this.drawing === view) this.drawing = undefined
+      view.destroy(); view.div.parentElement?.remove()
+      this.views.delete(number); this.painted.delete(number); this.failed.delete(number)
+    }
+    let next = this.after
+    for (let n = end; n >= start; n--) {
+      const view = this.views.get(n)
+      if (view) next = view.div.parentElement as HTMLDivElement
+      else {
+        const slot = document.createElement('div')
+        slot.className = 'pdf-page-slot'
+        slot.dataset.pageNumber = String(n)
+        this.options.element.insertBefore(slot, next)
+        this.views.set(n, this.makeView!(n, slot))
+        next = slot
+      }
+      next.style.height = Math.ceil(this.heights[n - 1]! * this.scale) + 'px'
+      next.style.marginBottom = this.gap + 'px'
+    }
+    this.before.style.height = this.offsets[start - 1]! + 'px'
+    this.after.style.height = (this.offsets.at(-1)! - this.offsets[end]!) + 'px'
   }
 
   private setPage(number: number) {
@@ -103,32 +150,42 @@ export class InlinePdfViewer {
   setPageColors(colors: { background: string; foreground: string }) {
     if (colors.background === this.options.pageColors.background && colors.foreground === this.options.pageColors.foreground) return
     Object.assign(this.options.pageColors, colors)
-    this.failed.clear()
-    for (const view of this.views) {
+    this.failed.clear(); this.painted.clear()
+    for (const view of this.views.values()) {
       view.div.parentElement?.style.setProperty('--page-bg-color', colors.background)
       view.destroy()
     }
     this.schedule()
   }
 
+  setSpacing(spaced: boolean) {
+    const gap = spaced ? 20 : 0
+    if (this.gap !== gap) this.reflow(() => { this.gap = gap })
+  }
+
+  private reflow(change: () => void) {
+    const anchor = this.views.get(this.page)
+    const before = anchor?.div.getBoundingClientRect()
+    change()
+    if (!anchor) return
+    this.index()
+    this.mount(this.page)
+    if (before && before.bottom > 0 && before.top < window.innerHeight && before.height) {
+      const after = anchor.div.getBoundingClientRect()
+      window.scrollBy(0, after.top - before.top / before.height * after.height)
+    }
+    this.schedule()
+  }
+
   private setScale(value: number) {
     const scale = Math.min(3, Math.max(0.25, value))
-    if (!this.views.length || Math.abs(scale - this.scale) < 0.001) return
-    const anchor = this.views[this.page - 1]!
-    const before = anchor.div.getBoundingClientRect()
-    const relativeTop = before.top / before.height
-    const preservePassage = before.bottom > 0 && before.top < window.innerHeight
-    this.scale = scale; this.failed.clear()
-    for (const view of this.views) {
-      // Reset cancels native canvas/text rendering before applying a new scale.
-      view.reset(); view.update({ scale })
-    }
-    if (preservePassage) {
-      const after = anchor.div.getBoundingClientRect()
-      window.scrollBy(0, after.top - relativeTop * after.height)
-    }
+    if (!this.views.size || Math.abs(scale - this.scale) < 0.001) return
+    this.reflow(() => {
+      this.scale = scale; this.failed.clear()
+      // update preserves the old canvas while PDF.js draws the new resolution.
+      for (const view of this.views.values()) view.update({ scale })
+    })
     this.options.eventBus.dispatch('scalechanging', { source: this, scale })
-    this.schedule()
   }
 
   private schedule = () => {
@@ -136,55 +193,55 @@ export class InlinePdfViewer {
   }
 
   private update() {
-    if (!this.pdfDocument) return
-    const selection = window.getSelection()
-    const range = selection && !selection.isCollapsed && selection.rangeCount ? selection.getRangeAt(0) : undefined
+    if (!this.heights.length) return
+    const top = this.options.element.getBoundingClientRect().top
     const header = window.innerWidth <= 768 ? 64 : 68
-    const candidates = [...this.nearby].map(number => {
-      const view = this.views[number - 1]!
-      const rect = view.div.getBoundingClientRect()
-      const visible = Math.max(0, Math.min(rect.bottom, window.innerHeight) - Math.max(rect.top, header))
-      const selected = !!range && range.intersectsNode(view.div)
-      return { number, rect, visible, selected }
-    }).filter(item => item.selected || item.rect.bottom > -800 && item.rect.top < window.innerHeight + 800)
-    const visible = candidates.filter(item => item.visible > 0).sort((a, b) => b.visible - a.visible)
-    if (visible[0]) this.setPage(visible[0].number)
-    candidates.sort((a, b) => Number(b.selected) - Number(a.selected) || b.visible - a.visible || Math.abs(a.rect.top - header) - Math.abs(b.rect.top - header))
-    this.desired = new Set(candidates.slice(0, MAX_LIVE_PAGES).map(item => item.number))
-    for (const number of this.retained) if (!this.desired.has(number)) {
-      this.views[number - 1]!.destroy()
-      this.retained.delete(number)
+    const first = this.pageAt(header - top)
+    this.mount(first)
+    const candidates = Array.from(this.views, ([number, view]) => {
+      const y = top + this.offsets[number - 1]!
+      const bottom = top + this.offsets[number]! - this.gap
+      const visible = Math.max(0, Math.min(bottom, window.innerHeight) - Math.max(y, header))
+      return { number, view, visible, distance: Math.max(0, header - bottom, y - window.innerHeight) }
+    }).sort((a, b) => b.visible - a.visible || a.distance - b.distance || a.number - b.number)
+    const current = candidates[0]!
+    if (current.visible) {
+      this.setPage(current.number)
+      if (this.failed.has(current.number)) {
+        this.options.eventBus.dispatch('pageerror', { source: this, pageNumber: current.number })
+        return
+      }
+      if (!this.ready && this.painted.has(current.number)) {
+        this.ready = true
+        this.options.eventBus.dispatch('visiblepaint', { source: this, pageNumber: current.number })
+      }
     }
-    void this.renderNext()
+    if (this.drawing) return
+    const pending = candidates.find(c => c.distance < 800 && !this.failed.has(c.number) && c.view.renderingState === 0)
+    if (pending) void this.render(pending.number, pending.view)
   }
 
-  private async renderNext() {
-    if (this.rendering || !this.pdfDocument) return
-    this.rendering = true
+  private async render(number: number, view: PDFPageView) {
+    this.drawing = view
     const generation = this.generation
     try {
-      for (const number of this.desired) {
-        if (generation !== this.generation || !this.pdfDocument) break
-        const view = this.views[number - 1]!
-        if (view.renderingState !== 0 || this.failed.has(number)) continue
-        try {
-          const page = view.pdfPage ?? await this.pdfDocument.getPage(number)
-          if (generation !== this.generation) break
-          if (!this.desired.has(number)) continue
-          if (!view.pdfPage) view.setPdfPage(page)
-          this.retained.add(number)
-          await view.draw()
-        } catch (error) {
-          if ((error as Error).name !== 'RenderingCancelledException' && generation === this.generation) {
-            this.failed.add(number)
-            this.options.eventBus.dispatch('pageerror', { source: this, pageNumber: number })
-          }
-        }
+      if (!view.pdfPage) {
+        const page = await this.pdfDocument!.getPage(number)
+        if (this.views.get(number) !== view) return
+        this.measured.add(number)
+        const height = page.getViewport({ scale: PDF_TO_CSS }).height
+        if (height !== this.heights[number - 1]) {
+          this.reflow(() => { this.heights[number - 1] = height; view.setPdfPage(page) })
+        } else view.setPdfPage(page)
       }
+      if (this.views.get(number) !== view) return
+      await view.draw()
+      if (this.views.get(number) === view && view.renderingState === 3) this.painted.add(number)
+    } catch (error) {
+      if ((error as Error).name !== 'RenderingCancelledException' && this.views.get(number) === view) this.failed.add(number)
     } finally {
-      this.rendering = false
-      // A jump/resize may have replaced the queue while an earlier page was drawing.
-      if ([...this.desired].some(number => this.views[number - 1]?.renderingState === 0 && !this.failed.has(number))) this.schedule()
+      if (this.drawing === view) this.drawing = undefined
+      if (generation === this.generation) this.schedule()
     }
   }
 

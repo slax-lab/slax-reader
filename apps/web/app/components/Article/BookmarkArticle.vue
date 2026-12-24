@@ -35,13 +35,16 @@
     </header>
     <!-- Status above the body (podcast transcript). Outside .article-detail: marks and processors stay untouched -->
     <slot name="before-body" />
-    <ClientOnly v-if="isPdf">
-      <PdfReader v-if="detail.pdf" :key="detail.pdf.document_id" :pdf="detail.pdf" :marks="pdfMarks" :ready="ready"
+    <template v-if="isPdf">
+      <p v-if="!detail.pdf || !PdfReader" class="pdf-load-status" role="status">
+        {{ t(pdfLoadError || readerFailed ? 'pdf.load_failed' : 'pdf.loading') }}
+        <button v-if="pdfLoadError || readerFailed" @click="retryPdf">{{ t('pdf.retry') }}</button>
+      </p>
+      <PdfReader v-else :key="detail.pdf.document_id" :pdf="detail.pdf" :marks="pdfMarks" :ready="ready"
         :allow-action="adapters.allowActionOverride ?? allowAction" :bookmark-id="bookmarkId" :bookmark-uid="bookmarkUid"
         :share-code="shareCode" :owner-user-id="bookmarkUserId" :collection="pdfCollection" :adapters="adapters"
         @selection="pdfSelection = $event" @quote="emits('chatBotQuote', $event)" @metadata="pdfMetadata = $event" />
-      <p v-else class="pdf-load-status" role="status">{{ t(pdfLoadError ? 'pdf.load_failed' : 'pdf.loading') }}<button v-if="pdfLoadError" @click="emits('retryPdf')">{{ t('pdf.retry') }}</button></p>
-    </ClientOnly>
+    </template>
     <!-- 保留 .article-detail ref + articleStyle class，processors 管道 / mark 绘制依赖 -->
     <div v-else v-show="!translationVisible" class="article-detail article-body" ref="articleDetail" :class="{ [articleStyle]: true, 'newsletter-body': isNewsletterBookmarkTarget(detail.target_url) }">
       <div ref="articleProse" class="html-text" lang="en" v-article-html="articleHTML"
@@ -85,12 +88,8 @@
 </template>
 
 <script lang="ts" setup>
-import PdfDocumentSource from './Pdf/PdfDocumentSource.vue'
-
-import type { ReaderSelection } from './Selection/ReaderSelection'
-import type { ObjectDirective } from 'vue'
-const PdfReader = defineAsyncComponent(() => import('./Pdf/PdfReader.client.vue'))
 import BookmarkTranslationBody from './BookmarkTranslationBody.vue'
+import PdfDocumentSource from './Pdf/PdfDocumentSource.vue'
 import TranslationSelectionMenu from './Selection/TranslationSelectionMenu.client.vue'
 import BookmarkTags from '~/components/BookmarkTags.vue'
 import SnapshotArticleFooter from '~/components/Snapshot/SnapshotArticleFooter.vue'
@@ -102,8 +101,10 @@ import { isNewsletterBookmarkTarget } from '~/utils/bookmarkSource'
 import type { ReaderTypography } from '~/utils/readerTypography'
 
 import { registerComponents } from './CEComponents'
+import { preparePdfRuntime } from './Pdf/runtime'
 import { ArticleStyle } from './processors'
 import { ArticleSelectionAdaptersKey } from './Selection/injection'
+import type { ReaderSelection } from './Selection/ReaderSelection'
 import type { MarkDetail } from '@commons/frontend-types/models'
 import { type BookmarkTranslationUnit, snapshotTranslationTargets } from '@slax-reader/contracts/bookmark-translation'
 import type { QuoteData } from '~/components/Chat/type'
@@ -113,6 +114,7 @@ import type { BookmarkTranslationMode, BookmarkTranslationParagraphStatus } from
 import { useArticleKatexStyles } from '~/composables/useKatexStyles'
 import type { ReadingAnchor } from '~/composables/useReadingPosition'
 import { selectProseBlocks, useReflowAnchor } from '~/composables/useReflowAnchor'
+import type { ObjectDirective } from 'vue'
 
 const titleErrorId = useId()
 const props = defineProps({
@@ -194,6 +196,22 @@ watch(() => props.appearance?.size, async () => {
 })
 const pdfSelection = shallowRef<ReaderSelection | null>(null)
 const isPdf = computed(() => !!props.detail.pdf || ('type' in props.detail && props.detail.type === 'pdf'))
+const PdfReader = shallowRef<typeof import('./Pdf/PdfReader.client.vue')['default']>()
+const readerFailed = ref(false)
+async function prepareReader() {
+  readerFailed.value = false
+  void preparePdfRuntime().catch(() => {}) // The reader retries and surfaces any remaining error.
+  try {
+    PdfReader.value = (await import('./Pdf/PdfReader.client.vue')).default
+  } catch {
+    readerFailed.value = true
+  }
+}
+function retryPdf() {
+  if (readerFailed.value) void prepareReader()
+  if (props.pdfLoadError) emits('retryPdf')
+}
+if (import.meta.client) watch(isPdf, value => { if (value) void prepareReader() }, { immediate: true })
 const pdfMetadata = shallowRef<{ author?: string }>()
 const pdfAuthor = computed(() => props.detail.byline?.trim() || pdfMetadata.value?.author)
 watch(

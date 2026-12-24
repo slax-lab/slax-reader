@@ -109,11 +109,12 @@ describe('getContentMeta', () => {
   })
   test.each([10, 0])('includes the PDF type and descriptor for permitted viewer %s', async userId => {
     const { orch, bs } = wire()
-    const pdf = { url: '/api/content/ub-uuid/pdf', document_id: 'a'.repeat(64), text_status: 'ready' }
+    const pdf = { url: '/api/content/ub-uuid/pdf', document_id: 'a'.repeat(64), text_status: 'ready', page_sizes: [[612, 792, 0]] }
     bs.getPdfDescriptor.mockResolvedValue(pdf)
     bs.getUserBookmarkByUuidWithDetail.mockResolvedValue(ub({ type: 2, bookmark: { ...BM, content_key: 'pdf/body/ub-uuid.pdf' }, metadata: { share: share() } }))
     const result = await orch.getContentMeta(createMockCtx({ userId }), 'ub-uuid')
     expect(result.type).toBe('pdf')
+    expect(bs.getPdfDescriptor).toHaveBeenCalledWith('pdf/body/ub-uuid.pdf', 'ub-uuid', true)
     expect(result.pdf).toEqual(pdf)
   })
   test.each([0, 20, 10])('hidden profile does not expose collection identity to viewer %s; owner retains footer', async userId => {

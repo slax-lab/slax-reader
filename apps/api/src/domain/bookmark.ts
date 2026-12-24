@@ -1,3 +1,4 @@
+import { publicPaperTitle } from '@/infra/external/pdfPaper'
 import { parseHTML } from 'linkedom'
 import { assertExternalNewsletterTarget } from '@/utils/newsletterTarget'
 import { isPublisherUser, publisherPublishedTime, suppliedArticleTime } from '@/utils/publishedTime'
@@ -110,6 +111,11 @@ export type UpdateParseQueueRetryOptions =
   | { status: bookmarkFetchRetryStatus.SUCCESS | bookmarkFetchRetryStatus.FAILED }
   | { status: bookmarkFetchRetryStatus.PARSING; retryCount: number }
 
+/** Older objects keep their original explicit re-save behavior. */
+function titlePolicyFilename(metadata?: Record<string, string>) {
+  return metadata?.titlePolicy === '1' ? metadata.filename : undefined
+}
+
 @injectable()
 export class BookmarkService extends BookmarkReadService {
   private bookmarkData: BookmarkRepo
@@ -151,12 +157,17 @@ export class BookmarkService extends BookmarkReadService {
 
   public async repairCachedPdfMetadata(ctx: ContextManager, bookmark: { id: number; title: string; byline: string; content_key: string }, bytes?: Uint8Array) {
     let title = bookmark.title
+    let filename: string | undefined
     if (!bytes) {
       const object = await this.bucket().R2Bucket.get(bookmark.content_key)
       if (!object) throw BookmarkContentNotFoundError()
       bytes = await readPdfBody(object.body, String(object.size))
+      filename = titlePolicyFilename(object.customMetadata)
+    } else {
+      const stored = await this.bucket().R2Bucket.head(bookmark.content_key)
+      filename = titlePolicyFilename(stored?.customMetadata)
     }
-    const metadata = await extractPdfMetadata(bytes).catch(() => ({}) as { title?: string; author?: string })
+    const metadata = await extractPdfMetadata(bytes, filename).catch(() => ({}) as { title?: string; author?: string })
     if ((metadata.title && metadata.title !== title) || (metadata.author && metadata.author !== bookmark.byline)) {
       title = metadata.title || title
       await this.bookmarkRepo.updatePdfMetadata(bookmark.id, { title, ...(metadata.author ? { byline: metadata.author } : {}) })
@@ -655,7 +666,7 @@ export class BookmarkService extends BookmarkReadService {
     return this.bookmarkListByTopics(ctx, page, size, [tagId])
   }
 
-  public async getPdfDescriptor(contentKey: string, uuid: string): Promise<PdfDescriptor | undefined> {
+  public async getPdfDescriptor(contentKey: string, uuid: string, includeLayout = false): Promise<PdfDescriptor | undefined> {
     if (!isPdfContentKey(contentKey)) return
     const object = await this.bucket().R2Bucket.head(contentKey)
     if (!object) return
@@ -665,6 +676,7 @@ export class BookmarkService extends BookmarkReadService {
       ? await state.json<{
           text_status: PdfDescriptor['text_status']
           pages: number
+          page_sizes?: PdfDescriptor['page_sizes']
         }>()
       : { text_status: 'pending' as const, pages: 0 }
     return {
@@ -674,27 +686,29 @@ export class BookmarkService extends BookmarkReadService {
       document_id: meta.sha256 || '',
       source: meta.source === 'upload' ? 'upload' : 'url',
       text_status: text.text_status,
-      pages: text.pages || undefined
+      pages: text.pages || undefined,
+      ...(includeLayout && text.page_sizes?.length ? { page_sizes: text.page_sizes } : {})
     }
   }
 
   public async getPdfResponse(ctx: ContextManager, uuid: string, request: Request): Promise<Response> {
     const access = await this.getBookmarkReadAccess(ctx, uuid)
     const key = access?.bookmark.bookmark.content_key
-    if (!key || !isPdfContentKey(key)) return new Response(null, { status: 404 })
-    const bucket = this.bucket().R2Bucket
-    const object = await bucket.head(key)
-    if (!object) return new Response(null, { status: 404 })
+    if (!key || !isPdfContentKey(key)) return new Response(null, { status: 404, headers: { 'Cache-Control': 'private, no-store' } })
+    const header = request.headers.get('Range')
+    const object = await this.bucket().readPdf(key, request.method === 'HEAD', header)
+    if (!object) return new Response(null, { status: 404, headers: { 'Cache-Control': 'private, no-store' } })
     let range: ReturnType<typeof pdfByteRange>
     try {
-      range = pdfByteRange(request.headers.get('Range'), object.size)
+      range = pdfByteRange(header, object.size)
     } catch {
       return new Response(null, { status: 416, headers: { 'Content-Range': `bytes */${object.size}`, 'Cache-Control': 'private, no-store' } })
     }
     const headers = pdfResponseHeaders(object.customMetadata?.filename || 'document.pdf', object.size, range)
-    if (request.method === 'HEAD') return new Response(null, { status: range ? 206 : 200, headers })
-    const body = await bucket.get(key, range ? { range } : undefined)
-    return new Response(body?.body ?? null, { status: body ? (range ? 206 : 200) : 404, headers })
+    const digest = object.customMetadata?.sha256
+    if (digest && /^[a-f0-9]{64}$/.test(digest)) headers.ETag = `"${digest}"`
+    const body = request.method !== 'HEAD' && 'body' in object ? object.body : null
+    return new Response(body, { status: range ? 206 : 200, headers })
   }
 
   private async persistPdf(
@@ -705,8 +719,9 @@ export class BookmarkService extends BookmarkReadService {
     filename: string,
     source: 'url' | 'upload',
     extract: boolean,
-    existingKey?: string
+    context: { existingKey?: string; acceptedTitle?: string; publicUrl?: string } = {}
   ) {
+    const { existingKey } = context
     const bucket = this.bucket().R2Bucket
     const documentId = await pdfHash(bytes)
     const key = existingKey || `pdf/body/${uuid}.pdf`
@@ -718,26 +733,31 @@ export class BookmarkService extends BookmarkReadService {
     if (!previous || !existingKey) {
       const saved = await bucket.put(key, bytes, {
         httpMetadata: { contentType: 'application/pdf' },
-        customMetadata: { filename, sha256: documentId, source }
+        // Repeated saves must use the same evaluator as the original acquisition.
+        customMetadata: { filename, sha256: documentId, source, titlePolicy: '1' }
       })
       // Admission owns this UUID; a retry may replace an uncommitted binary.
       if (!saved) throw new PdfSaveInProgressError()
     }
     let title = filename.replace(/\.pdf$/i, '')
     const result = extract
-      ? await extractPdfText(bytes)
+      ? await extractPdfText(bytes, filename)
       : {
-          ...(await extractPdfMetadata(bytes)),
+          ...(await extractPdfMetadata(bytes, filename)),
+          page_sizes: undefined,
           text: '',
           pages: 0,
           status: 'pending' as const
         }
-    title = result.title || title
+    const accepted = context.acceptedTitle && context.acceptedTitle !== title ? context.acceptedTitle : undefined
+    title = accepted || result.title || (context.publicUrl && (await publicPaperTitle(context.publicUrl))) || title
     if (result.text)
       await bucket.put(textKey, result.text, {
         httpMetadata: { contentType: 'text/plain; charset=utf-8' }
       })
-    await bucket.put(stateKey, JSON.stringify({ text_status: result.status, pages: result.pages }), { httpMetadata: { contentType: 'application/json' } })
+    await bucket.put(stateKey, JSON.stringify({ text_status: result.status, pages: result.pages, page_sizes: result.page_sizes }), {
+      httpMetadata: { contentType: 'application/json' }
+    })
     const publishedRevision = await this.bookmarkRepo.completePdfBookmark(
       bookmarkId,
       {
@@ -780,13 +800,13 @@ export class BookmarkService extends BookmarkReadService {
             object.customMetadata?.filename || 'document.pdf',
             object.customMetadata?.source === 'upload' ? 'upload' : 'url',
             true,
-            bookmark.content_key
+            { existingKey: bookmark.content_key, acceptedTitle: bookmark.title }
           )
         } else {
           // An explicit cached save must also repair filename titles produced by
           // older extractors, without downloading or replacing the original PDF.
           const metadata = await readPdfBody(object.body, String(object.size))
-            .then(extractPdfMetadata)
+            .then(bytes => extractPdfMetadata(bytes, titlePolicyFilename(object.customMetadata)))
             .catch(() => ({}) as { title?: string; author?: string })
           const publishedRevision = await this.bookmarkRepo.completePdfBookmark(
             bookmarkId,
@@ -850,7 +870,7 @@ export class BookmarkService extends BookmarkReadService {
       name = decodeURIComponent(path)
     } catch {}
     if (!/\.pdf$/i.test(name)) name += '.pdf'
-    await this.persistPdf(ctx, bookmarkId, bookmark?.content_key.match(/^pdf\/body\/([^/]+)\.pdf$/)?.[1] ?? uuid, bytes, pdfFilename(name), 'url', true)
+    await this.persistPdf(ctx, bookmarkId, bookmark?.content_key.match(/^pdf\/body\/([^/]+)\.pdf$/)?.[1] ?? uuid, bytes, pdfFilename(name), 'url', true, { publicUrl: url })
     return true
   }
 
@@ -887,12 +907,13 @@ export class BookmarkService extends BookmarkReadService {
     if (!(await this.crawlService.claimCapture(ctx, bookmark.id))) throw new PdfSaveInProgressError()
     let title = bookmark.title || filename.replace(/\.pdf$/i, '')
     try {
-      if (!isPdfContentKey(bookmark.content_key) || !(await this.bucket().R2Bucket.head(bookmark.content_key))) {
+      const stored = isPdfContentKey(bookmark.content_key) && (await this.bucket().R2Bucket.head(bookmark.content_key))
+      if (!stored) {
         title = await this.persistPdf(ctx, bookmark.id, bookmark.content_key.match(/^pdf\/body\/([^/]+)\.pdf$/)?.[1] ?? relation.uuid, bytes, filename, 'upload', false)
       } else {
         // Explicitly saving the same bytes also repairs older filename titles,
         // without replacing files, extraction state or the user's alias.
-        const metadata = await extractPdfMetadata(bytes)
+        const metadata = await extractPdfMetadata(bytes, titlePolicyFilename(stored.customMetadata))
         const pending = (await this.getPdfDescriptor(bookmark.content_key, relation.uuid))?.text_status === 'pending'
         const status = pending ? queueStatus.PENDING : queueStatus.SUCCESS
         if (metadata.title && metadata.title !== title) {

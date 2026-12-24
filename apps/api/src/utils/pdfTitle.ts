@@ -5,8 +5,26 @@ type Line = { text: string; left: number; right: number; top: number; size: numb
 type Viewport = { width: number; height: number; transform: number[] }
 const boilerplate = /^(?:arxiv\s*:|doi\s*:|https?:\/\/|www\.|abstract\b|keywords?\b|preprint\b|copyright\b|proceedings\b|(?:\d+[.)]?\s*)?(?:introduction|contents|references)\b)/i
 
+const cjk = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}]/u
+const placeholder =
+  /^(?:untitled(?: document)?|document\d*|无标题|未命名|タイトルなし|microsoft (?:word|powerpoint|excel)(?:\s*[-–—:]\s*.*)?|.+\.(?:pdf|docx?|pptx?|xlsx?|tex|dvi))$/i
+const identifier = /^(?:(?:arxiv:\s*)?\d+(?:\.\d+)?(?:v\d+)?|[a-f\d]{16,}|[a-f\d]{8}-(?:[a-f\d]{4}-){3}[a-f\d]{12}|10\.\d{4,9}\/\S+)$/i
+
+/** Compare fields independently so a placeholder in XMP cannot mask a useful Info title. */
+export function reliablePdfTitle(xmp: unknown, info: unknown, filename: string) {
+  const primary = pdfMetadataTitle(xmp, undefined)
+  const secondary = pdfMetadataTitle(undefined, info)
+  if (primary && primary === secondary && /^\d{1,4}$/.test(primary)) return primary
+  const basename = filename.replace(/\.pdf$/i, '').toLowerCase()
+  for (const title of [primary, secondary]) {
+    if (!title || placeholder.test(title) || identifier.test(title) || /^(?:arxiv\s*:|doi\s*:|https?:\/\/|www\.)/i.test(title)) continue
+    if (title.toLowerCase() === basename && /^(?:download|export|file|scan|main|manuscript|final)(?:[ _-]*\d+)?$|_|[-.]\d{4}/i.test(title)) continue
+    return title
+  }
+}
+
 /** A conservative heading fallback, never a substitute for usable PDF title metadata. */
-export function pdfFirstPageTitle(items: readonly unknown[], viewport: Viewport): string | undefined {
+export function pdfFirstPageTitle(items: readonly unknown[], viewport: Viewport, newCapture = false): string | undefined {
   const { width, height, transform: v } = viewport
   if (![width, height, ...v].every(Number.isFinite) || width <= 0 || height <= 0 || v.length !== 6) return
   const segments: Segment[] = []
@@ -62,6 +80,47 @@ export function pdfFirstPageTitle(items: readonly unknown[], viewport: Viewport)
     line.left = line.segments[0].left
     line.right = Math.max(...line.segments.map(item => item.left + item.width))
   }
+  if (newCapture) {
+    const eligible = (line: Line) =>
+      line.top <= height * 0.55 &&
+      line.size >= dominant[0] * 1.18 &&
+      line.text.length <= 500 &&
+      (!boilerplate.test(line.text) || /^introduction to\s/i.test(line.text)) &&
+      !identifier.test(line.text) &&
+      !placeholder.test(line.text) &&
+      !/^(?:摘要|关键词|目次|目录|vol(?:ume)?\b|journal of\b|published by\b|issn\b|©)/i.test(line.text)
+    const blocks: { title: string; score: number }[] = []
+    for (let i = 0; i < lines.length; i++) {
+      const first = lines[i]
+      if (!eligible(first) || first.top < height * 0.045) continue
+      let title = first.text
+      let last = first
+      const limit = Math.min(i + 4, lines.length)
+      while (i + 1 < limit) {
+        const next = lines[i + 1]
+        const aligned = Math.abs(next.left - last.left) < first.size * 2 || Math.abs(next.left + next.right - last.left - last.right) < first.size * 4
+        if (
+          !eligible(next) ||
+          !aligned ||
+          Math.abs(next.size - first.size) > first.size * 0.12 ||
+          next.top - last.top > first.size * 1.85 ||
+          /@|^(?:by|authors?)\b/i.test(next.text)
+        )
+          break
+        const tight = title.endsWith('-') || (cjk.test(title.slice(-1)) && cjk.test(next.text[0]))
+        title += (tight ? '' : ' ') + next.text
+        last = next
+        i++
+      }
+      if (title.length > 500 || title.length < (cjk.test(title) ? 2 : 3) || !/\p{L}/u.test(title) || identifier.test(title)) continue
+      const spaceBelow = (lines[i + 1]?.top ?? height) - last.top
+      const score = first.size / dominant[0] + Math.min(0.3, (spaceBelow / height) * 3) - first.top / height
+      blocks.push({ title, score })
+    }
+    blocks.sort((a, b) => b.score - a.score)
+    return blocks[0]?.title
+  }
+
   const candidate = (line: Line) =>
     line.top <= height * 0.55 && line.size >= dominant[0] * 1.2 && line.text.length >= 8 && line.text.length <= 500 && /\p{L}/u.test(line.text) && !boilerplate.test(line.text)
   const candidates = lines.filter(candidate)

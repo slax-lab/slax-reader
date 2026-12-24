@@ -85,7 +85,7 @@ export class ShareOrchestrator {
     return {
       ...restProps,
       type: bookmarkContentType(userBm.type),
-      pdf: await this.bookmarkService.getPdfDescriptor(bookmark.content_key, userBm.uuid),
+      pdf: await this.bookmarkService.getPdfDescriptor(bookmark.content_key, userBm.uuid, true),
       content: bmContent || '',
       created_at: bookmark.created_at.toISOString(),
       published_at: bookmark.published_at.toISOString(),
