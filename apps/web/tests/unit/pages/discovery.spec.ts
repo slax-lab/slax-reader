@@ -109,7 +109,7 @@ describe('Discover page', () => {
     expect(wrapper.get('.dp-dateline').text()).not.toContain('collections')
     expect(wrapper.get('.dp-lead-title a').attributes('href')).toBe('/en/b/lead?_slax_entry=discovery')
     // Secondary stories need a cover and come from Collections other than the lead's
-    expect(wrapper.findAll('.dp-secondary .dp-story-title').map(title => title.text())).toEqual(['Story b1', 'Story d1', 'Story e1'])
+    expect(wrapper.findAll('.featured-slide .dp-lead-title').slice(1).map(title => title.text())).toEqual(['Story b1', 'Story d1', 'Story e1'])
     expect(wrapper.findAll('.dp-strip-item h3').map(title => title.text())).toEqual(['Story a2', 'Story c1', 'Story f1'])
     // An article without a cover sets its title in the frame
     expect(wrapper.get('.dp-strip-card').text()).toBe('Story c1')
@@ -118,11 +118,39 @@ describe('Discover page', () => {
     expect(eventLog).toHaveBeenCalledWith({ event_name: 'screen_viewed', properties: { screen_name: 'discovery', signed_in: false, personalized: false } })
   })
 
+  it('pauses while hovered and starts a full interval after leaving, including at the last story', async () => {
+    vi.stubGlobal('IntersectionObserver', undefined)
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    try {
+      const wrapper = await open()
+      const carousel = wrapper.get('.featured')
+      const title = () => carousel.get('.featured-slide.is-current .dp-lead-title').text()
+      await vi.advanceTimersByTimeAsync(6000)
+      expect(title()).toBe('Story b1')
+      await carousel.trigger('pointerenter')
+      await carousel.findAll('.featured-position')[3]!.trigger('click')
+      expect(carousel.get('.featured-controls').text()).toBe('')
+      expect(carousel.findAll('.featured-controls button')).toHaveLength(4)
+      expect(carousel.findAll('.featured-position')[3]!.attributes('aria-current')).toBe('true')
+      await vi.advanceTimersByTimeAsync(12000)
+      expect(title()).toBe('Story e1')
+      await carousel.trigger('pointerleave')
+      await vi.advanceTimersByTimeAsync(5999)
+      expect(title()).toBe('Story e1')
+      await vi.advanceTimersByTimeAsync(1)
+      expect(title()).toBe('Story lead')
+      expect(carousel.get('.featured-position').attributes('aria-current')).toBe('true')
+    } finally {
+      vi.useRealTimers()
+      vi.unstubAllGlobals()
+    }
+  })
+
   it('gives the slot of a cover that fails to the next article with a cover, and sets the failed article as a title card', async () => {
     const wrapper = await open()
     await wrapper.get('.dp-lead-art img').trigger('error')
     expect(wrapper.get('.dp-lead-title a').attributes('href')).toBe('/en/b/a2?_slax_entry=discovery')
-    expect(wrapper.findAll('.dp-secondary .dp-story-title').map(title => title.text())).toEqual(['Story b1', 'Story d1', 'Story e1'])
+    expect(wrapper.findAll('.featured-slide .dp-lead-title').slice(1).map(title => title.text())).toEqual(['Story b1', 'Story d1', 'Story e1'])
     expect(wrapper.findAll('.dp-strip-card').map(card => card.text())).toEqual(['Story lead', 'Story c1'])
     expect(wrapper.findAll('.dp-strip-title').map(title => title.text())).toEqual(['Story f1'])
   })
@@ -133,7 +161,7 @@ describe('Discover page', () => {
     expect(wrapper.get('.dp-lead').classes()).toContain('is-text')
     expect(wrapper.find('.dp-lead-art').exists()).toBe(false)
     expect(wrapper.get('.dp-lead-title a').attributes('href')).toBe('/en/b/lead?_slax_entry=discovery')
-    expect(wrapper.find('.dp-secondary').exists()).toBe(false)
+    expect(wrapper.find('.featured-controls').exists()).toBe(false)
   })
 
   it('shares one subscription state across every control for a Collection', async () => {
@@ -234,7 +262,8 @@ describe('Discover page', () => {
       await wrapper.get('.dp-lead-title a').trigger('click')
       expect(eventLog).toHaveBeenCalledWith(element('discovery_article_open', { bookmark_id: 'lead', collection_id: 'A', placement: 'lead', position: 0, match: false }))
       eventLog.mockClear()
-      await wrapper.findAll('.dp-secondary .dp-story-art')[1]!.trigger('auxclick', { button: 1 })
+      await wrapper.findAll('.featured-position')[2]!.trigger('click')
+      await wrapper.get('.featured-slide.is-current .dp-lead-art').trigger('auxclick', { button: 1 })
       expect(eventLog).toHaveBeenCalledWith(element('discovery_article_open', { bookmark_id: 'd1', collection_id: 'D', placement: 'secondary', position: 1, match: false }))
       eventLog.mockClear()
       // A right click opens the menu, not the article
@@ -378,45 +407,50 @@ describe('Discover page', () => {
     })
 
     it('records each section once as it comes into view', async () => {
-      const observed: Element[] = []
-      let notify: (entries: Array<{ target: Element; isIntersecting: boolean }>) => void = () => {}
+      type Notify = (entries: Array<{ target: Element; isIntersecting: boolean }>) => void
+      const observed = new Map<Element, Notify>()
       vi.stubGlobal(
         'IntersectionObserver',
         class {
-          constructor(callback: typeof notify) {
-            notify = callback
-          }
+          constructor(private notify: Notify) {}
           observe(target: Element) {
-            observed.push(target)
+            observed.set(target, this.notify)
           }
           unobserve() {}
           disconnect() {}
         }
       )
       try {
-        await open()
-        expect(observed.map(target => (target as HTMLElement).dataset.discoverySection)).toEqual(['lead', 'secondary', 'strip', 'wall', 'suggest'])
-        const wall = observed[3]!
-        notify([
-          { target: wall, isIntersecting: false },
-          { target: observed[0]!, isIntersecting: true }
-        ])
-        notify([
+        const wrapper = await open()
+        const carousel = wrapper.get('.featured').element
+        const wall = wrapper.get('[data-discovery-section="wall"]').element
+        expect([...observed.keys()].filter(target => target !== carousel).map(target => target.getAttribute('data-discovery-section'))).toEqual(['strip', 'wall', 'suggest'])
+        observed.get(wall)!([{ target: wall, isIntersecting: false }])
+        observed.get(carousel)!([{ target: carousel, isIntersecting: true }])
+        await flushPromises()
+        await wrapper.findAll('.featured-position')[1]!.trigger('click')
+        await wrapper.findAll('.featured-position')[2]!.trigger('click')
+        observed.get(wall)!([
           { target: wall, isIntersecting: true },
           { target: wall, isIntersecting: true }
         ])
         const sections = eventLog.mock.calls.filter(([call]) => call.event_name === 'discovery_section_viewed').map(([call]) => call.properties.section)
-        expect(sections).toEqual(['lead', 'wall'])
+        expect(sections).toEqual(['lead', 'secondary', 'wall'])
       } finally {
         vi.unstubAllGlobals()
       }
     })
   })
 
-  it('explains an empty pool', async () => {
+  it('shows topic suggestions below the empty heading without a separate card', async () => {
     data.value = fixture({ collections: [], articles: [] })
     const wrapper = await open()
-    expect(wrapper.find('.dp-empty').exists()).toBe(true)
+    const empty = wrapper.get('.dp-empty')
+    expect(empty.get('h2').text()).toBe('No collections to browse yet')
+    expect(empty.get('p').text()).toBe('What should we collect next?')
+    expect(empty.get('button').text()).toBe('Send a suggestion')
+    expect(empty.get('a').attributes('href')).toMatch(/^mailto:reader@slax\.com\?/)
+    expect(wrapper.find('.dp-suggest').exists()).toBe(false)
     expect(wrapper.find('.dp-lead').exists()).toBe(false)
   })
 })

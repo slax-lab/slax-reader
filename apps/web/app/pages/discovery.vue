@@ -3,11 +3,11 @@
     <header class="dp-topbar">
       <div class="dp-topbar-inner">
         <div class="dp-topbar-left">
-          <NuxtLink class="dp-logo" to="/">
+          <NuxtLink class="dp-logo" to="/" :aria-label="$t('common.app.name')">
             <img src="@images/icon-logo-bookmark.png" width="24" height="24" alt="" />
             <span class="dp-logo-text">{{ $t('common.app.name') }}</span>
           </NuxtLink>
-          <ClientOnly><ThemeSwitcher /></ClientOnly>
+          <ThemeSwitcher />
           <PublicLanguageSwitch />
         </div>
         <NuxtLink v-if="signedIn" class="dp-button" to="/bookmarks" data-discovery-element="discovery_inbox_button">{{ $t('page.discovery.library') }}</NuxtLink>
@@ -26,71 +26,39 @@
         </p>
       </section>
 
-      <section v-if="!collections.length" class="dp-empty" role="status">
-        <h2>{{ $t('page.discovery.empty_title') }}</h2>
-        <p>{{ $t('page.discovery.empty_desc') }}</p>
-      </section>
-
-      <template v-else>
-        <section v-if="front.lead" class="dp-lead" :class="{ 'is-text': !leadPictured }" :aria-label="$t('page.discovery.front_label')" data-discovery-section="lead">
-          <a v-if="leadPictured" class="dp-lead-art" v-bind="articleLink(front.lead, 'lead', 0)" target="_blank" rel="noopener noreferrer" tabindex="-1" aria-hidden="true">
-            <DiscoveryArt
-              :src="front.lead.cover"
-              :color="coverColor(front.lead.collection_code)"
-              :avatar="collectionOf(front.lead)?.avatar"
-              :mark="markOf(front.lead)"
-              eager
-              @unusable="failCover(front.lead!.cover)"
-            />
-          </a>
-          <div class="dp-lead-text">
-            <DiscoveryCollectionChip
-              v-if="collectionOf(front.lead)"
-              :collection="collectionOf(front.lead)!"
-              :subscribed="isFollowed(front.lead.collection_code)"
-              placement="lead"
-              @open="openCollection(front.lead.collection_code, $event, 'lead')"
-              @update="value => setFollowed(front.lead!.collection_code, value)"
-            />
-            <h2 class="dp-lead-title">
-              <a v-bind="articleLink(front.lead, 'lead', 0)" target="_blank" rel="noopener noreferrer">{{ front.lead.title || front.lead.url }}</a>
-            </h2>
-            <p v-if="front.lead.excerpt || collectionOf(front.lead)?.description" class="dp-lead-excerpt">{{ front.lead.excerpt || collectionOf(front.lead)?.description }}</p>
-            <p class="dp-story-meta">
-              <span v-if="front.lead.reason === 'interest'" class="dp-match">{{ $t('page.discovery.match') }}</span>
-              <span>{{ articleMeta(front.lead) }}</span>
-            </p>
-          </div>
-        </section>
-
-        <section v-if="front.secondary.length" class="dp-secondary" data-discovery-section="secondary">
-          <article v-for="(article, position) in front.secondary" :key="article.bookmark_uuid" class="dp-story">
-            <a class="dp-story-art" v-bind="articleLink(article, 'secondary', position)" target="_blank" rel="noopener noreferrer" tabindex="-1" aria-hidden="true">
+      <template v-if="collections.length">
+        <DiscoveryCarousel v-if="featured.length" v-slot="{ article, placement, position }" :articles="featured" :suspended="!!openCode" @view="analytics.sectionViewed">
+          <div class="dp-lead" :class="{ 'is-text': !hasCover(article) }">
+            <a v-if="hasCover(article)" class="dp-lead-art" v-bind="articleLink(article, placement, position)" target="_blank" rel="noopener noreferrer" tabindex="-1" aria-hidden="true">
               <DiscoveryArt
                 :src="article.cover"
                 :color="coverColor(article.collection_code)"
                 :avatar="collectionOf(article)?.avatar"
                 :mark="markOf(article)"
+                :eager="placement === 'lead'"
                 @unusable="failCover(article.cover)"
               />
             </a>
-            <DiscoveryCollectionChip
-              v-if="collectionOf(article)"
-              :collection="collectionOf(article)!"
-              :subscribed="isFollowed(article.collection_code)"
-              placement="secondary"
-              @open="openCollection(article.collection_code, $event, 'secondary')"
-              @update="value => setFollowed(article.collection_code, value)"
-            />
-            <h3 class="dp-story-title">
-              <a v-bind="articleLink(article, 'secondary', position)" target="_blank" rel="noopener noreferrer">{{ article.title || article.url }}</a>
-            </h3>
-            <p class="dp-story-meta">
-              <span v-if="article.reason === 'interest'" class="dp-match">{{ $t('page.discovery.match') }}</span>
-              <span>{{ articleMeta(article) }}</span>
-            </p>
-          </article>
-        </section>
+            <div class="dp-lead-text">
+              <DiscoveryCollectionChip
+                v-if="collectionOf(article)"
+                :collection="collectionOf(article)!"
+                :subscribed="isFollowed(article.collection_code)"
+                :placement="placement"
+                @open="openCollection(article.collection_code, $event, placement)"
+                @update="value => setFollowed(article.collection_code, value)"
+              />
+              <h2 class="dp-lead-title">
+                <a v-bind="articleLink(article, placement, position)" target="_blank" rel="noopener noreferrer">{{ article.title || article.url }}</a>
+              </h2>
+              <p v-if="article.excerpt || collectionOf(article)?.description" class="dp-lead-excerpt">{{ article.excerpt || collectionOf(article)?.description }}</p>
+              <p class="dp-story-meta">
+                <span v-if="article.reason === 'interest'" class="dp-match">{{ $t('page.discovery.match') }}</span>
+                <span>{{ articleMeta(article) }}</span>
+              </p>
+            </div>
+          </div>
+        </DiscoveryCarousel>
 
         <section v-if="front.rest.length" class="dp-section" aria-labelledby="dp-more-heading" data-discovery-section="strip">
           <div class="dp-section-head">
@@ -114,7 +82,7 @@
                 @open="openCollection(article.collection_code, $event, 'strip')"
                 @update="value => setFollowed(article.collection_code, value)"
               />
-              <h3 v-if="hasCover(article)" class="dp-strip-title">
+              <h3 v-if="hasCover(article)" class="dp-strip-title" @pointerenter="checkStripTitle" @focusin="checkStripTitle">
                 <a v-bind="articleLink(article, 'strip', position)" target="_blank" rel="noopener noreferrer">{{ article.title || article.url }}</a>
               </h3>
               <p class="dp-story-meta">
@@ -154,8 +122,12 @@
         </section>
       </template>
 
-      <section class="dp-suggest" aria-labelledby="dp-suggest-heading" data-discovery-section="suggest">
-        <h2 id="dp-suggest-heading">{{ $t('page.discovery.suggest_title') }}</h2>
+      <section :class="collections.length ? 'dp-suggest' : 'dp-empty'" aria-labelledby="dp-suggest-heading" data-discovery-section="suggest">
+        <h2 v-if="collections.length" id="dp-suggest-heading">{{ $t('page.discovery.suggest_title') }}</h2>
+        <div v-else role="status">
+          <h2 id="dp-suggest-heading">{{ $t('page.discovery.empty_title') }}</h2>
+          <p>{{ $t('page.discovery.suggest_title') }}</p>
+        </div>
         <div class="dp-suggest-actions">
           <button class="dp-button is-primary" type="button" data-discovery-element="discovery_suggest_feedback" @click="suggestTopic">{{ $t('page.discovery.suggest_feedback') }}</button>
           <a class="dp-button" :href="suggestMailto" data-discovery-element="discovery_suggest_email">{{ $t('page.discovery.suggest_email', { email: CONTACT_EMAIL }) }}</a>
@@ -175,6 +147,7 @@
 
 <script setup lang="ts">
 import DiscoveryArt from '@/components/Discovery/DiscoveryArt.vue'
+import DiscoveryCarousel from '@/components/Discovery/DiscoveryCarousel.vue'
 import DiscoveryCollectionChip from '@/components/Discovery/DiscoveryCollectionChip.vue'
 import DiscoveryCover from '@/components/Discovery/DiscoveryCover.vue'
 import DiscoveryDrawer from '@/components/Discovery/DiscoveryDrawer.vue'
@@ -195,7 +168,6 @@ import { languageLinks } from '~/utils/publicLanguage'
 
 import type { CollectionDiscovery, DiscoveryArticle, DiscoveryArticlePreview } from '@slax-reader/contracts/collections'
 import type { DiscoveryAuthAttribution } from '@slax-reader/contracts/events'
-import { ClientOnly } from '#components'
 import { showFeedbackModal, showLoginModal } from '~/components/Modal'
 import { useDiscoveryAnalytics } from '~/composables/useDiscoveryAnalytics'
 import { useUserStore } from '~/stores/user'
@@ -235,7 +207,10 @@ const failCover = (url: string) => {
 }
 const hasCover = (article: DiscoveryArticle) => !!article.cover && !failedCovers.value.has(article.cover)
 const front = computed(() => discoveryFrontPage(discovery.value.articles, failedCovers.value))
-const leadPictured = computed(() => !!front.value.lead && hasCover(front.value.lead))
+const featured = computed(() => {
+  const { lead, secondary } = front.value
+  return lead ? [lead, ...secondary] : []
+})
 
 const weekTotal = computed(() => collections.value.reduce((sum, collection) => sum + collection.week_count, 0))
 // The week count runs from Monday in Asia/Shanghai, so the dateline uses that zone on the server and in the browser
@@ -263,6 +238,12 @@ const setFollowed = (code: string, value: boolean) => {
 
 const analytics = useDiscoveryAnalytics({ signedIn, personalized, query, resultCount: computed(() => wall.value.length) })
 const onStripScroll = analytics.onStripScroll
+
+// The heading reserves one line even while its link expands over the metadata.
+function checkStripTitle(event: Event) {
+  const heading = event.currentTarget as HTMLElement
+  heading.classList.toggle('is-truncated', heading.querySelector('a')!.scrollHeight > heading.clientHeight)
+}
 
 // The entry hint makes the article page report the visit as coming from Discover; the data attributes describe the click
 const articleLink = (article: DiscoveryArticle, placement: DiscoveryArticlePlacement, position: number) => ({
@@ -325,9 +306,6 @@ onMounted(() => {
 </script>
 
 <style lang="scss" scoped>
-// Wider than the app shell, so large windows show more of the wall and the strip
-$page-width: 1440px;
-
 .discovery-page {
   min-height: 100vh;
   background: var(--slax-bg);
@@ -340,10 +318,17 @@ $page-width: 1440px;
   right: 0;
   left: 0;
   z-index: 100;
-  height: 56px;
+  height: var(--slax-header-height);
   border-bottom: 1px solid var(--slax-border);
   background: var(--slax-topbar-bg);
   backdrop-filter: var(--slax-blur);
+}
+
+.dp-topbar-inner,
+.dp-shell {
+  max-width: var(--slax-shell-w);
+  margin: 0 auto;
+  padding-inline: 28px;
 }
 
 .dp-topbar-inner {
@@ -351,20 +336,13 @@ $page-width: 1440px;
   align-items: center;
   justify-content: space-between;
   gap: 16px;
-  max-width: $page-width;
   height: 100%;
-  margin: 0 auto;
-  padding: 0 32px;
-
-  @media (max-width: 768px) {
-    padding: 0 16px;
-  }
 }
 
 .dp-topbar-left {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 12px;
 }
 
 .dp-logo {
@@ -375,6 +353,7 @@ $page-width: 1440px;
   font-family: var(--slax-font-serif);
   font-size: var(--slax-fs-brand);
   font-weight: 500;
+  line-height: 1;
   text-decoration: none;
 
   img {
@@ -429,12 +408,10 @@ $page-width: 1440px;
 }
 
 .dp-shell {
-  max-width: $page-width;
-  margin: 0 auto;
-  padding: 56px 32px 96px;
+  padding-block: var(--slax-header-height) 96px;
 
   @media (max-width: 768px) {
-    padding: 56px 16px 72px;
+    padding-bottom: 72px;
   }
 }
 
@@ -451,14 +428,10 @@ $page-width: 1440px;
 .dp-title {
   margin: 0 0 12px;
   font-family: var(--slax-font-serif);
-  font-size: 64px;
+  font-size: clamp(32px, 24px + 2.5vw, 54px);
   font-weight: 700;
   letter-spacing: 0.02em;
   line-height: 1;
-
-  @media (max-width: 768px) {
-    font-size: 42px;
-  }
 }
 
 .dp-dateline {
@@ -490,21 +463,23 @@ $page-width: 1440px;
 // Lead story
 .dp-lead {
   display: grid;
-  grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr);
+  grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
   gap: 36px;
-  padding: 32px 0;
-  border-bottom: 1px solid var(--slax-border);
 
   @media (max-width: 900px) {
     grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto 1fr;
     gap: 18px;
-    padding: 20px 0 24px;
+
+    .dp-lead-text {
+      justify-content: flex-start;
+    }
   }
 
   // Without a picture the lead is set in type alone
   &.is-text {
     grid-template-columns: minmax(0, 1fr);
-    padding: 40px 0 36px;
+    padding: 8px 0 4px;
 
     .dp-lead-text {
       max-width: 820px;
@@ -518,15 +493,15 @@ $page-width: 1440px;
       }
     }
 
-    @media (max-width: 768px) {
-      padding: 24px 0;
+    @media (max-width: 900px) {
+      grid-template-rows: auto;
+      padding: 4px 0 0;
     }
   }
 }
 
-.dp-lead-art {
-  --discovery-art-mark-size: 160px;
-
+.dp-lead-art,
+.dp-strip-art {
   position: relative;
   display: block;
   aspect-ratio: 16 / 10;
@@ -534,6 +509,25 @@ $page-width: 1440px;
   border: 1px solid var(--slax-discovery-cover-border);
   border-radius: var(--slax-radius-sm);
   background: var(--slax-surface-solid);
+
+  @media (hover: hover) and (prefers-reduced-motion: no-preference) {
+    html:not([data-slax-theme='eink']) & {
+      .discovery-art {
+        transition: transform var(--slax-dur-normal) ease-out;
+      }
+
+      &:hover .discovery-art {
+        transform: scale(1.04);
+      }
+    }
+  }
+}
+
+.dp-lead-art {
+  --discovery-art-mark-size: 160px;
+
+  align-self: center;
+  width: 100%;
 
   @media (max-width: 768px) {
     --discovery-art-mark-size: 112px;
@@ -573,7 +567,6 @@ $page-width: 1440px;
 }
 
 .dp-lead-title a,
-.dp-story-title a,
 .dp-strip-title a,
 .dp-strip-card a {
   color: inherit;
@@ -587,78 +580,6 @@ $page-width: 1440px;
     outline: 2px solid var(--slax-accent);
     outline-offset: 2px;
     border-radius: 2px;
-  }
-}
-
-// Secondary stories
-.dp-secondary {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 28px;
-  padding: 28px 0;
-  border-bottom: 1px solid var(--slax-border);
-
-  @media (max-width: 768px) {
-    grid-template-columns: minmax(0, 1fr);
-    gap: 20px;
-    padding: 20px 0;
-  }
-}
-
-.dp-story {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-  min-width: 0;
-
-  // Narrow screens list the secondary stories as rows with a thumbnail on the right
-  @media (max-width: 768px) {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) 112px;
-    align-content: start;
-    gap: 8px 14px;
-
-    > :not(.dp-story-art) {
-      grid-column: 1;
-    }
-  }
-}
-
-.dp-story-art {
-  --discovery-art-mark-size: 88px;
-
-  position: relative;
-  display: block;
-  aspect-ratio: 3 / 2;
-  overflow: hidden;
-  border: 1px solid var(--slax-discovery-cover-border);
-  border-radius: var(--slax-radius-sm);
-  background: var(--slax-surface-solid);
-
-  @media (max-width: 768px) {
-    --discovery-art-mark-size: 40px;
-
-    grid-row: 1 / span 3;
-    grid-column: 2;
-    align-self: start;
-    aspect-ratio: 4 / 3;
-  }
-}
-
-.dp-story-title {
-  display: -webkit-box;
-  margin: 0;
-  overflow: hidden;
-  font-family: var(--slax-font-serif);
-  font-size: 19px;
-  font-weight: 700;
-  line-height: 1.4;
-  overflow-wrap: anywhere;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 3;
-
-  @media (max-width: 768px) {
-    font-size: 17px;
   }
 }
 
@@ -696,6 +617,29 @@ $page-width: 1440px;
   list-style: none;
   scroll-snap-type: x mandatory;
   scrollbar-width: thin;
+  scrollbar-color: var(--slax-border-strong) transparent;
+
+  @supports selector(::-webkit-scrollbar) {
+    scrollbar-width: auto;
+    scrollbar-color: auto;
+
+    // Keep a draggable hit area around the 3px thumb.
+    &::-webkit-scrollbar {
+      height: 11px;
+    }
+
+    &::-webkit-scrollbar-thumb {
+      border-block: 4px solid transparent;
+      border-radius: 6px;
+      background: var(--slax-border-strong) padding-box;
+    }
+
+    @media (hover: hover) {
+      &::-webkit-scrollbar-thumb:hover {
+        background-color: color-mix(in srgb, var(--slax-text) 28%, transparent);
+      }
+    }
+  }
 
   // Narrow screens keep cards at a readable size and show the start of the next one
   @media (max-width: 768px) {
@@ -710,16 +654,6 @@ $page-width: 1440px;
   gap: 10px;
   min-width: 0;
   scroll-snap-align: start;
-}
-
-.dp-strip-art {
-  position: relative;
-  display: block;
-  aspect-ratio: 16 / 10;
-  overflow: hidden;
-  border: 1px solid var(--slax-discovery-cover-border);
-  border-radius: var(--slax-radius-sm);
-  background: var(--slax-surface-solid);
 }
 
 .dp-strip-card {
@@ -750,15 +684,47 @@ $page-width: 1440px;
 }
 
 .dp-strip-title {
-  display: -webkit-box;
+  height: 1lh;
   margin: 0;
-  overflow: hidden;
   font-size: var(--slax-fs-body);
   font-weight: 600;
   line-height: 1.5;
   overflow-wrap: anywhere;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
+
+  a {
+    display: -webkit-box;
+    overflow: hidden;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 1;
+
+    &:focus-visible {
+      outline: none;
+      color: var(--slax-accent);
+      text-decoration: underline;
+    }
+  }
+
+  &.is-truncated:has(a:focus-visible) {
+    a {
+      -webkit-line-clamp: 2;
+    }
+
+    + .dp-story-meta {
+      visibility: hidden;
+    }
+  }
+
+  @media (hover: hover) {
+    &.is-truncated:hover {
+      a {
+        -webkit-line-clamp: 2;
+      }
+
+      + .dp-story-meta {
+        visibility: hidden;
+      }
+    }
+  }
 }
 
 // Collection wall
@@ -842,7 +808,17 @@ $page-width: 1440px;
   p {
     margin: 0;
   }
+}
 
+.dp-empty {
+  padding-top: min(24svh, 168px);
+
+  @media (max-width: 768px) {
+    padding-top: min(16svh, 96px);
+  }
+}
+
+.dp-no-match {
   button {
     margin-top: 16px;
     padding: 8px 14px;
@@ -867,9 +843,7 @@ $page-width: 1440px;
 .dp-suggest {
   margin-top: 56px;
   padding: 36px 32px;
-  border: 1px solid var(--slax-border);
-  border-radius: var(--slax-radius);
-  background: var(--slax-surface-solid);
+  border-top: 1px solid var(--slax-border);
   text-align: center;
 
   h2 {
@@ -891,6 +865,10 @@ $page-width: 1440px;
   justify-content: center;
   gap: 12px;
   margin-top: 20px;
+
+  .dp-empty & {
+    margin-top: 32px;
+  }
 
   .dp-button {
     white-space: normal;

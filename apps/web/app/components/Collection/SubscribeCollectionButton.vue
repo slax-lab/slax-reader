@@ -1,6 +1,6 @@
 <template>
   <!-- The slot reserves the revealed width so hover never reflows the surrounding layout -->
-  <span v-if="subscribed" class="collection-action-slot">
+  <span v-if="subscribed" class="collection-action-slot" :class="{ 'is-inline': inline }">
     <button class="collection-action-btn is-subscriber" :class="{ loading: busy, 'is-compact': compact, 'is-inverse': inverse }" type="button" :aria-label="$t('page.c_index.unsubscribe')" @click="unsubscribe">
       <!-- 收起态只占「已订阅」宽度，hover 展开分隔线+退订 -->
       <span class="cab-content" :class="{ 'is-hidden': busy }">
@@ -19,14 +19,19 @@
       </span>
     </button>
   </span>
-  <button v-else class="collection-action-btn is-visitor" :class="{ loading: busy, 'is-compact': compact, 'is-inverse': inverse }" type="button" :aria-label="label || undefined" @click="subscribe">
+  <button v-else class="collection-action-btn is-visitor" :class="{ loading: busy, 'is-compact': compact, 'is-inline': inline, 'is-inverse': inverse }" type="button" :aria-label="label || undefined" @click="subscribe">
     <!-- Visitor：订阅合集 -->
-    <span v-if="!busy">{{ compact ? $t('page.c_index.subscribe_short') : $t('page.c_index.subscribe') }}</span>
+    <template v-if="!busy">
+      <AppIcon v-if="inline" name="tags.add" :size="16" />
+      <span>{{ compact ? $t('page.c_index.subscribe_short') : $t('page.c_index.subscribe') }}</span>
+    </template>
     <div v-else class="i-svg-spinners:90-ring text-20px" :style="{ color: inverse ? 'var(--slax-discovery-cover-action-text)' : compact ? 'var(--slax-accent)' : 'var(--slax-btn-text)' }"></div>
   </button>
 </template>
 
 <script setup lang="ts">
+import AppIcon from '~/components/AppIcon.vue'
+
 import { RESTMethodPath } from '@slax-reader/contracts/const'
 import { showLoginModal } from '~/components/Modal'
 import Toast, { ToastType } from '~/components/Toast'
@@ -50,6 +55,7 @@ const props = defineProps({
     type: Boolean,
     default: false
   },
+  inline: Boolean,
   // Light pill for Discover's colored Collection covers
   inverse: {
     type: Boolean,
@@ -252,6 +258,19 @@ defineExpose({ subscribe })
   align-items: center;
   vertical-align: middle;
 
+  &.is-inline {
+    justify-items: start;
+
+    > .collection-action-btn.is-subscriber {
+      border-color: transparent;
+      background: transparent;
+
+      &:focus-visible .secondary-text {
+        text-decoration: underline;
+      }
+    }
+  }
+
   > .collection-action-btn {
     grid-area: 1 / 1;
   }
@@ -297,14 +316,16 @@ defineExpose({ subscribe })
     border-color: var(--slax-accent);
     color: var(--slax-btn-text);
 
-    &:hover {
-      opacity: 0.9;
-      transform: translateY(-1px);
-    }
+    &:where(:not(.is-inline)) {
+      &:hover {
+        opacity: 0.9;
+        transform: translateY(-1px);
+      }
 
-    &:active {
-      opacity: 0.8;
-      transform: scale(0.98);
+      &:active {
+        opacity: 0.8;
+        transform: scale(0.98);
+      }
     }
   }
 
@@ -403,7 +424,27 @@ defineExpose({ subscribe })
       border-color: var(--slax-accent-soft);
       color: var(--slax-accent);
 
-      &:hover {
+      &.is-inline {
+        gap: 2px;
+        padding-inline: 5px;
+        border-color: transparent;
+        color: color-mix(in srgb, var(--slax-text-muted) 70%, var(--slax-text-light));
+        transition: color var(--slax-dur-fast) ease-out;
+
+        @media (hover: hover) {
+          &:hover {
+            color: var(--slax-accent);
+          }
+        }
+
+        &:focus-visible,
+        &:active {
+          color: var(--slax-accent);
+          text-decoration: underline;
+        }
+      }
+
+      &:where(:not(.is-inline)):hover {
         background: var(--slax-accent-bg);
         opacity: 1;
       }

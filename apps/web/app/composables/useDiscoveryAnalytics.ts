@@ -26,6 +26,12 @@ export function useDiscoveryAnalytics(options: { signedIn: Ref<boolean>; persona
   let filterReported = ''
   let panel: { code: string; openedAt: number } | undefined
 
+  const sectionViewed = (section: DiscoverySection) => {
+    if (sectionsSeen.has(section)) return
+    sectionsSeen.add(section)
+    track('discovery_section_viewed', { section })
+  }
+
   const onClick = (event: MouseEvent) => {
     if (event.type === 'auxclick' && event.button !== 1) return
     if (!(event.target instanceof Element)) return
@@ -106,10 +112,9 @@ export function useDiscoveryAnalytics(options: { signedIn: Ref<boolean>; persona
       entries => {
         for (const entry of entries) {
           const section = (entry.target as HTMLElement).dataset.discoverySection as DiscoverySection
-          if (!entry.isIntersecting || sectionsSeen.has(section)) continue
-          sectionsSeen.add(section)
+          if (!entry.isIntersecting) continue
           observer?.unobserve(entry.target)
-          track('discovery_section_viewed', { section })
+          sectionViewed(section)
         }
       },
       { rootMargin: '0px 0px -20% 0px' }
@@ -128,5 +133,5 @@ export function useDiscoveryAnalytics(options: { signedIn: Ref<boolean>; persona
     observer?.disconnect()
   })
 
-  return { collectionOpened, panelClosed: closePanel, onStripScroll }
+  return { sectionViewed, collectionOpened, panelClosed: closePanel, onStripScroll }
 }
