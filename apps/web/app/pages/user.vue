@@ -344,7 +344,7 @@ const feedbackClick = () => {
     title: '',
     email: userInfo.value?.email || '',
     params: {
-      entry_point: 'settings'
+      entry_point: 'inbox'
     }
   })
 }
