@@ -115,6 +115,8 @@ const badge = computed(() => {
   border-radius: 999px;
   border: 1px solid var(--slax-discovery-cover-border);
   background: var(--slax-discovery-badge-bg);
+  -webkit-backdrop-filter: var(--slax-blur);
+  backdrop-filter: var(--slax-blur);
   color: var(--slax-discovery-badge-text);
   font-size: var(--slax-fs-tag);
   line-height: 1.5;

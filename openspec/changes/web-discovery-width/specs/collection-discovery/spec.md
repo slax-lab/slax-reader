@@ -195,3 +195,4 @@ A visitor SHALL be able to filter the wall by text matched against Collection na
 - **WHEN** the wall shows several Collections
 - **THEN** their lower panels share the theme’s solid surface, subtle border, primary title, muted supporting text and outlined subscription control
 - **AND** the cover artwork and its badge retain their own colors
+- **AND** in light and dark themes, supported browsers blur only the artwork behind the badge, keeping its text sharp. E-ink retains an opaque badge without blur.
