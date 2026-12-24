@@ -427,6 +427,44 @@ describe('Article/BookmarkArticle', () => {
     }
   })
 
+  it('restores the reading line within the same repeated image when the containing paragraph grows', async () => {
+    const paragraph = '<p>First.<br><img src="/tall.jpg"><br>Middle.<br><img src="/tall.jpg"><br>Last.</p>'
+    const wrapper = mountWithApp(BookmarkArticle, {
+      props: {
+        detail: buildDetail({ content: paragraph }),
+        translationMode: 'bilingual',
+        translationLanguage: 'zh-Hans',
+        translationUnits: new Map([['p3', { id: 'p3', source: 'Last.', occurrence: 0, text: '最后一段。' }]])
+      },
+      global: { stubs }
+    })
+    const rect = (top: number, bottom: number) => ({ top, bottom, height: bottom - top, width: 390 }) as DOMRect
+    const scroll = vi.spyOn(window, 'scrollBy').mockImplementation(() => {})
+    try {
+      await flushPromises()
+      const bilingual = wrapper.get('.bookmark-translation-body p')
+      vi.spyOn(bilingual.element, 'getBoundingClientRect').mockReturnValue(rect(-1040, 345))
+      vi.spyOn(bilingual.findAll('img')[0]!.element, 'getBoundingClientRect').mockReturnValue(rect(-1025, -925))
+      vi.spyOn(bilingual.findAll('img')[1]!.element, 'getBoundingClientRect').mockReturnValue(rect(-895, 105))
+      const anchor = wrapper.vm.translationAnchor()
+      await wrapper.setProps({ translationMode: 'original' })
+      const original = wrapper.get('.html-text:not(.bookmark-translation-body) p')
+      vi.spyOn(original.element, 'getBoundingClientRect').mockReturnValue(rect(-1040, 145))
+      vi.spyOn(original.findAll('img')[0]!.element, 'getBoundingClientRect').mockReturnValue(rect(-1025, -925))
+      const originalImage = vi.spyOn(original.findAll('img')[1]!.element, 'getBoundingClientRect').mockReturnValue(rect(-895, 105))
+      wrapper.vm.restoreTranslationAnchor(anchor)
+      expect(scroll).toHaveBeenLastCalledWith({ top: 0, behavior: 'instant' })
+
+      // A proportion is needed if switching language also changes the image scale.
+      originalImage.mockReturnValue(rect(-440, 60))
+      wrapper.vm.restoreTranslationAnchor(anchor)
+      expect(scroll).toHaveBeenLastCalledWith({ top: 7.5, behavior: 'instant' })
+    } finally {
+      wrapper.unmount()
+      scroll.mockRestore()
+    }
+  })
+
   describe('交互', () => {
     it('websiteClick：article-url 已移至 SnapshotArticleSource，BookmarkArticle 内不含 .article-url 按钮', async () => {
       const wrapper = mountWithApp(BookmarkArticle, { props: { detail: buildDetail() }, global: { stubs } })

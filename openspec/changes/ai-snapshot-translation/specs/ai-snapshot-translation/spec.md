@@ -107,6 +107,20 @@ The browser SHALL keep source annotations independent of translated display node
 - **AND** existing image comments SHALL remain attached to their original source images
 - **AND** an existing image annotation’s visual mark SHALL appear on the corresponding bilingual source image and open the same annotation
 
+#### Scenario: Translate text around a standalone image inside a paragraph
+
+- **WHEN** a source paragraph interleaves text and standalone images on authored lines and its media consists of images
+- **THEN** visible text on either side SHALL be eligible for translation using the existing limits
+- **AND** the image SHALL appear once in its source position, with line breaks separating it from prose kept on the source side
+- **AND** the source paragraph SHALL retain its existing marks, annotation mapping, and reading anchor
+- **AND** selecting both source and translation SHALL continue to offer Copy and Chat
+
+#### Scenario: Switch reading modes with a standalone image on the reading line
+
+- **WHEN** the reader changes the translation language or switches between Original and bilingual while the reading line intersects a standalone image in a source paragraph
+- **THEN** the reader SHALL restore its relative position within the matching image
+- **AND** the reader SHALL use the source paragraph as the fallback anchor if the image cannot be matched
+
 #### Scenario: Select text in a source paragraph containing an inline image
 
 - **WHEN** the reader selects text in an original paragraph that remains untranslated in bilingual mode

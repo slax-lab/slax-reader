@@ -143,6 +143,95 @@ it('maps the exact source occurrence even when an inline image prevents translat
   }
 })
 
+it('translates text runs around standalone images without copying images or line separators into the translation', async () => {
+  const html = '<p>开头。<br>前言。<br><br><img src="/camera.png"><br>摄像头支持<strong>RTSP</strong>。<br><a href="/diagram"><picture><source srcset="/wide.png"><img src="/flow.png"></picture></a><img src="/example.png"><br><strong>推流</strong>：发送画面。<br><strong>拉流</strong>：播放画面。</p>'
+  vi.stubGlobal('IntersectionObserver', class { observe() {} disconnect() {} })
+  const bounds = vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue({ top: 30, bottom: 60, height: 30, width: 280 } as DOMRect)
+  const article = mount(BookmarkTranslationBody, {
+    attachTo: document.body,
+    props: { html, visible: true, targetUrl: 'https://example.test/article', language: 'en', units: new Map() }
+  })
+  try {
+    await nextTick()
+    const targets = article.emitted('visibleTargets')?.at(-1)?.[0] as { unit: BookmarkTranslationSourceUnit }[]
+    const sources = targets.map(({ unit }) => unit.source)
+    expect(sources.map(source => source.replace(/⟦[^⟧]+⟧/g, ''))).toEqual([
+      '开头。前言。', '摄像头支持RTSP。', '推流：发送画面。拉流：播放画面。'
+    ])
+    expect(sources[0]).toBe('开头。⟦C1⟧前言。')
+    expect(sources.every(source => !/⟦C\d+⟧$/.test(source))).toBe(true)
+    expect(sources.slice(1).every(source => !source.startsWith('⟦C'))).toBe(true)
+    const replacements = new Map([['前言', 'Introduction'], ['摄像头支持', 'The camera supports '], ['发送画面', 'sending video'], ['播放画面', 'playing video']])
+    await article.setProps({ units: new Map(targets.map(({ unit }) => [unit.id, {
+      id: unit.id, source: unit.source, occurrence: unit.occurrence,
+      text: [...replacements].reduce((text, [from, to]) => text.replace(from, to), unit.source)
+    }])) })
+    const rendered = article.findAll('[data-translation-text]')
+    expect(rendered).toHaveLength(3)
+    expect(rendered.map(row => row.findAll('br').length)).toEqual([1, 0, 1])
+    expect(article.findAll('p br').filter(br => !br.element.closest('[data-translation-text]'))).toHaveLength(7)
+    expect(rendered[1]!.get('strong').text()).toBe('RTSP')
+    expect(rendered[2]!.get('br').exists()).toBe(true)
+    expect(article.findAll('img')).toHaveLength(3)
+    expect(article.findAll('picture img')).toHaveLength(1)
+    expect(article.find('[data-translation-text] img').exists()).toBe(false)
+    expect(article.get('p').findAll('.translation-source').map(row => row.text())).toEqual([
+      '开头。前言。', '摄像头支持RTSP。', '推流：发送画面。拉流：播放画面。'
+    ])
+  } finally {
+    article.unmount()
+    bounds.mockRestore()
+    vi.unstubAllGlobals()
+  }
+})
+
+it('keeps repeated source marks and image comments mapped to the whole image-split paragraph', async () => {
+  const body = 'Same phrase.<br><img src="/flow.png"><br>Same phrase.'
+  const html = `<p id="first">${body}</p><p id="second">${body}</p>`
+  const originalProse = document.createElement('div')
+  originalProse.innerHTML = `<p id="first">${body}</p><p id="second"><slax-mark data-uuid="cross-note" class="slax-mk-comment">Same phrase.</slax-mark><br><slax-mark data-uuid="image-note" class="slax-mk-comment"><img src="/flow.png"></slax-mark><br><slax-mark data-uuid="cross-note" class="slax-mk-comment">Same</slax-mark> phrase.</p>`
+  vi.stubGlobal('IntersectionObserver', class { observe() {} disconnect() {} })
+  const bounds = vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue({ top: 30, bottom: 60, height: 30, width: 280 } as DOMRect)
+  const article = mount(BookmarkTranslationBody, {
+    attachTo: document.body,
+    props: { html, originalProse, highlightLabel: 'Open comment', visible: true, targetUrl: 'https://example.test/article', language: 'zh-Hans', units: new Map() }
+  })
+  try {
+    await nextTick()
+    const first = article.get<HTMLElement>('p[id$="-first"]')
+    const second = article.get<HTMLElement>('p[id$="-second"]')
+    const firstText = second.get('.translation-source').element.firstChild!
+    const followingText = second.findAll('.translation-source')[1]!.element
+    const range = document.createRange()
+    range.setStart(firstText, 0)
+    range.setEnd(followingText, followingText.childNodes.length)
+    expect(article.vm.resolveSourceRange(range)?.toString()).toBe('Same phrase.Same phrase.')
+    const targets = article.emitted('visibleTargets')?.at(-1)?.[0] as { unit: BookmarkTranslationSourceUnit }[]
+    expect(targets.map(({ unit }) => unit.occurrence)).toEqual([0, 1, 2, 3])
+    await article.setProps({ units: new Map(targets.map(({ unit }) => [unit.id, {
+      id: unit.id, source: unit.source, occurrence: unit.occurrence, text: unit.source.replace('Same phrase.', '同样的句子。')
+    }])) })
+    expect(article.vm.sourceText(second.element)).toBe(originalProse.querySelector('#second')!.textContent)
+    expect(first.find('[data-translation-mark]').exists()).toBe(false)
+    const textMarks = second.findAll('[data-translation-mark="cross-note"]')
+    expect(textMarks.map(mark => mark.text())).toEqual(['Same phrase.', 'Same'])
+    const image = second.get('[data-translation-mark="image-note"] img')
+    await image.trigger('click')
+    expect(article.emitted('openMark')).toEqual([['image-note']])
+    expect(article.vm.revealMark('image-note')).toBe(true)
+    expect(article.vm.revealMark('cross-note')).toBe(true)
+    range.setStart(textMarks[0]!.element.firstChild!, 0)
+    range.setEnd(followingText, followingText.childNodes.length)
+    expect(article.vm.resolveSourceRange(range)).toBeUndefined()
+    range.selectNodeContents(textMarks[1]!.element)
+    expect(article.vm.resolveSourceRange(range)?.startContainer).toBe(originalProse.querySelectorAll('#second slax-mark[data-uuid="cross-note"]')[1]!.firstChild)
+  } finally {
+    article.unmount()
+    bounds.mockRestore()
+    vi.unstubAllGlobals()
+  }
+})
+
 it('maps and reveals annotations spanning lines inside preformatted source code', async () => {
   const snippet = '  const x = 1\n  run(x)'
   const html = `<p>Eligible prose.</p><pre><code>${snippet}</code></pre>`

@@ -79,3 +79,7 @@ The requester approved treating structured video fallback as outside the surroun
 The requester approved excluding video fallback from code, table and image annotation matching. They requested three regression cases, narrow and desktop verification of comment visibility and jumps in bilingual mode, and a follow-up review.
 
 The requester delegated the decision to address the follow-up review findings. This revision covers encoded same-page fragments and safely mapping text selected across a video inside one code block or table cell. The requester also asked for independent GPT-6.3 Astra and Claude Opus 5.5 reviews, with confirmed issues repaired. Those reviews covered additional anchor forms, native fallback images during annotation creation, linked media with visible nested content, and headings in the article outline.
+
+## Prose around standalone images
+
+The change requester approved translating prose on either side of standalone images after reporting missing Chinese-to-English translations in a WeChat snapshot. The snapshot places multiple lines and images inside single paragraphs. The requester accepted regeneration on reopening the affected article and approved implementation after a boundary review. Keep this repair in the Web reader and reuse the existing viewport, translation and cache flow.
