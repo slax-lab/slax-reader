@@ -5,6 +5,7 @@ import localPdfWorker from './plugins/local-pdf-worker.plugin'
 import toUtf8 from './plugins/vite-plugin-to-utf8'
 
 import pkg from './package.json'
+import { readerPageMatches } from './src/config/pageMatches'
 import { vendorExternalize } from './vendor.config'
 import path from 'path'
 import type { Plugin } from 'vite'
@@ -42,12 +43,6 @@ if (isDev) {
   }
   if (useLocalhost && normalizedEnvConfig.COOKIE_DOMAIN === '127.0.0.1') normalizedEnvConfig.COOKIE_DOMAIN = 'localhost'
 }
-const developmentHostPermissions = [
-  'https://*.slax.dev/',
-  'http://localhost:3000/*',
-  ...(typeof normalizedEnvConfig.PUBLIC_BASE_URL === 'string' ? [`${normalizedEnvConfig.PUBLIC_BASE_URL}/*`] : [])
-]
-
 const convertToProcessEnv = (envConfig: Record<string, unknown>) => {
   const result: Record<string, string> = {}
   for (const key in envConfig) {
@@ -91,11 +86,8 @@ export default defineConfig({
     key: EXTENSION_KEYS[env as keyof typeof EXTENSION_KEYS] ?? EXTENSION_KEYS.development,
     description: 'An AI-powered browser extension that generates outlines and highlights key points to enhance your web reading experience.',
     default_locale: 'en',
-    permissions: ['storage', 'tabs', 'activeTab', 'scripting', 'sidePanel', 'cookies', 'contextMenus', 'alarms', 'offscreen', 'webRequest'],
-    host_permissions: [...(({
-      production: ['https://*.slax.app/', 'https://*.slax.com/'],
-      beta: ['https://*.slax.app/', 'https://*.slax.com/']
-    } as Record<string, string[]>)[env] ?? developmentHostPermissions), 'http://*/*', 'https://*/*', 'file:///*'],
+    permissions: ['storage', 'scripting', 'cookies', 'contextMenus', 'alarms', 'offscreen', 'webRequest'],
+    host_permissions: [...readerPageMatches],
     content_security_policy: {
       extension_pages: "script-src 'self'; object-src 'self'"
     },
@@ -113,7 +105,7 @@ export default defineConfig({
       '48': 'icon/48.png',
       '128': 'icon/128.png'
     },
-    web_accessible_resources: [{ resources: ['pdf-save.html'], matches: ['<all_urls>'] }],
+    web_accessible_resources: [{ resources: ['pdf-save.html'], matches: [...readerPageMatches] }],
     minimum_chrome_version: '115',
     commands: {
       _execute_action: {
@@ -170,7 +162,7 @@ export default defineConfig({
       manifest.content_scripts ??= []
       manifest.content_scripts.push({
         css: ['content-scripts/mark.css'],
-        matches: ['<all_urls>'],
+        matches: [...readerPageMatches],
         run_at: 'document_idle'
       })
       // vendor.js 必须先于主 content 注入（同一 isolated world，先设好 __SLAX_VENDOR__）

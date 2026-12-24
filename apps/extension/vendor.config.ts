@@ -4,6 +4,8 @@ import { existsSync } from 'node:fs'
 import path from 'node:path'
 import type { ResolvedPublicFile } from 'wxt'
 
+import { readerPageMatches } from './src/config/pageMatches'
+
 type ManifestLike = { content_scripts?: { js?: string[]; css?: string[]; matches?: string[]; run_at?: string }[] }
 
 export function vendorExternalize(baseDir: string, isDev: boolean) {
@@ -35,7 +37,7 @@ export function vendorExternalize(baseDir: string, isDev: boolean) {
     extendManifest(manifest: ManifestLike) {
       if (!useVendor) return
       manifest.content_scripts ??= []
-      manifest.content_scripts.unshift({ js: ['vendor.js'], matches: ['<all_urls>'], run_at: 'document_idle' })
+      manifest.content_scripts.unshift({ js: ['vendor.js'], matches: [...readerPageMatches], run_at: 'document_idle' })
     }
   }
 }
