@@ -59,6 +59,8 @@ const saveLabel = computed(() => {
 })
 let source: { tabId: number; url: string } | undefined
 let bookmarkRead = 0
+let runningLookup = 0
+let lookupQueued = false
 let feedbackTimer: ReturnType<typeof setTimeout> | undefined
 let accountKey: string | null = null
 let toolbarAcknowledgementPending = false
@@ -96,9 +98,16 @@ function showSaved() {
   }, 600)
 }
 
-async function refreshBookmark(interactive = false) {
+async function refreshBookmark({ interactive = false, replace = interactive }: { interactive?: boolean; replace?: boolean } = {}) {
   if (disposed || working.value || feedbackTimer) return
+  if (!replace && runningLookup && runningLookup === bookmarkRead) {
+    // Restarting would discard an answer that is about to arrive.
+    lookupQueued = true
+    return
+  }
   const version = ++bookmarkRead
+  runningLookup = version
+  lookupQueued = false
   try {
     const tab = await activeSource()
     if (!tab) return
@@ -117,7 +126,11 @@ async function refreshBookmark(interactive = false) {
   } catch {
     // A temporary lookup failure shouldn't reset feedback for an accepted save.
   } finally {
-    if (!disposed && version === bookmarkRead && bookmark.value.state === 'checking') bookmark.value = { state: 'lookup-failed' }
+    if (runningLookup === version) runningLookup = 0
+    if (!disposed && version === bookmarkRead) {
+      if (lookupQueued) void refreshBookmark()
+      else if (bookmark.value.state === 'checking') bookmark.value = { state: 'lookup-failed' }
+    }
   }
 }
 
@@ -139,9 +152,10 @@ async function verifySnapshotAccount(snapshot: ActionPopupNotificationsSnapshot)
   const response = await browser.runtime.sendMessage({ target: 'action-popup', method: 'open', passive: true }).catch(() => undefined) as { accountKey?: string | null } | undefined
   if (disposed || notificationRevision !== snapshot.revision || response?.accountKey !== snapshot.accountKey) return
   toolbarAcknowledgementPending = false
+  if (accountKey !== snapshot.accountKey && !working.value) bookmark.value = { state: 'checking' }
   accountKey = snapshot.accountKey
   result.value = snapshot.result
-  void refreshBookmark()
+  void refreshBookmark({ replace: true })
 }
 
 function acknowledgeToolbarDot(candidates: PopupNotificationTarget[] | undefined) {
@@ -157,7 +171,7 @@ function acknowledgeToolbarDot(candidates: PopupNotificationTarget[] | undefined
 }
 
 const onStorageChanged = (changes: Record<string, Browser.storage.StorageChange>, area: string) => {
-  if (area === 'session' && changes[PDF_OPERATIONS_KEY] && (pdf.value || bookmark.value.state === 'saving' || bookmark.value.state === 'checking')) void refreshBookmark()
+  if (area === 'session' && changes[PDF_OPERATIONS_KEY] && (pdf.value || bookmark.value.state === 'saving' || bookmark.value.state === 'checking')) void refreshBookmark({ replace: true })
   const change = changes[ACTION_POPUP_NOTIFICATIONS_KEY]
   if (area !== 'session' || !change) return
   const snapshot = change.newValue as ActionPopupNotificationsSnapshot | undefined
@@ -178,8 +192,10 @@ const onStorageChanged = (changes: Record<string, Browser.storage.StorageChange>
 onMounted(async () => {
   let toolbarCandidates: PopupNotificationTarget[] | undefined
   try {
-    const response = (await browser.runtime.sendMessage({ target: 'action-popup', method: 'open' })) as {
+    const tab = await activeSource().catch(() => undefined)
+    const response = (await browser.runtime.sendMessage({ target: 'action-popup', method: 'open', ...tab })) as {
       redirected?: boolean
+      bookmark?: ActionPopupBookmark
       accountKey?: string | null
       toolbarCandidates?: PopupNotificationTarget[]
     } | undefined
@@ -189,6 +205,10 @@ onMounted(async () => {
     }
     accountKey = response?.accountKey ?? null
     toolbarCandidates = response?.toolbarCandidates
+    // The page can navigate while the popup opens.
+    source = undefined
+    const current = await activeSource()
+    if (response?.bookmark && current?.tabId === tab?.tabId && current?.url === tab?.url) bookmark.value = response.bookmark
   } catch {
     // The actions can still check the session if the worker restarted during opening.
   }
@@ -235,7 +255,7 @@ function onPrimaryAction() {
   if (bookmark.value.state === 'lookup-failed') {
     source = undefined
     bookmark.value = { state: 'checking' }
-    void refreshBookmark(true)
+    void refreshBookmark({ interactive: true })
     return
   }
   void act(bookmark.value.state === 'readable' ? 'open-bookmark' : 'save')
