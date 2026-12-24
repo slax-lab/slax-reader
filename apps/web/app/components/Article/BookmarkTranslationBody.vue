@@ -159,8 +159,9 @@ watch([body, () => props.html], ([root, html]) => {
   const splitIds = new Set<string>()
   const imageParents = new Set<Element>()
   const imageRuns: HTMLElement[] = []
+  const imageSourceBreaks = new Map<Element, Set<Element>>()
   // A range can cross formatting ancestors. Wrap the later ranges first.
-  for (const { range, imageParent } of snapshotTranslationInlineRanges(prose, leafBlocks, { splitImages: true }).reverse()) {
+  for (const { range, imageParent, sourceBreaks } of snapshotTranslationInlineRanges(prose, leafBlocks, { splitImages: true }).reverse()) {
     const block = inertDocument.createElement('span')
     block.appendChild(range.extractContents())
     for (const node of block.querySelectorAll('[id]')) {
@@ -170,6 +171,7 @@ watch([body, () => props.html], ([root, html]) => {
     if (imageParent) {
       imageParents.add(imageParent)
       imageRuns.push(block)
+      if (sourceBreaks.length) imageSourceBreaks.set(block, new Set(sourceBreaks))
     } else {
       inlineBlocks.push(block)
     }
@@ -189,7 +191,20 @@ watch([body, () => props.html], ([root, html]) => {
   const wholeBlocks = leafBlocks.filter(block => !imageParents.has(block))
   const nodes = [...wholeBlocks, ...inlineBlocks, ...imageRuns]
   for (const block of translationAnnotationBlocks(prose, inlineBlocks)) sourceText.set(block, snapshotTranslationSourceText(block))
-  const extracted = nodes.map(snapshotTranslationSource)
+  const extracted = nodes.map(node => {
+    const source = snapshotTranslationSource(node)
+    const breaks = imageSourceBreaks.get(node)
+    if (!source || !breaks) return source
+    // The breaks belong to the visible source line even when its translation has no break.
+    for (const [id, marker] of source.markers) {
+      if (marker.kind === 'keep' && breaks.has(marker.node)) {
+        source.source = source.source.replace(`⟦${id}⟧`, '')
+        source.markers.delete(id)
+      }
+    }
+    source.source = source.source.trimEnd()
+    return source
+  })
   new BlankMarkProcessor().process({ container })
   for (const [index, node] of nodes.entries()) {
     const source = extracted[index]

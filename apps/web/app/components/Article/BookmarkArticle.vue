@@ -106,6 +106,7 @@ import { preparePdfRuntime } from './Pdf/runtime'
 import { ArticleStyle } from './processors'
 import { ArticleSelectionAdaptersKey } from './Selection/injection'
 import type { ReaderSelection } from './Selection/ReaderSelection'
+import { groupSnapshotImages } from './snapshotTranslationBlocks'
 import type { MarkDetail } from '@commons/frontend-types/models'
 import { type BookmarkTranslationUnit, snapshotTranslationTargets } from '@slax-reader/contracts/bookmark-translation'
 import type { QuoteData } from '~/components/Chat/type'
@@ -380,13 +381,24 @@ function outlineProse(translated = translationVisible.value) {
 
 const translationBoundary = () => Math.max(0, document.querySelector('.snapshot-topbar')?.getBoundingClientRect().bottom ?? 0)
 
+function imageReadingAnchor(paragraph: Element, boundary: number) {
+  for (const [source, images] of groupSnapshotImages(paragraph)) {
+    for (const [occurrence, image] of images.entries()) {
+      const { top, bottom, width, height } = image.getBoundingClientRect()
+      if (width > 0 && height > 0 && top <= boundary && bottom > boundary) {
+        return { source, occurrence, count: images.length, progress: (boundary - top) / height }
+      }
+    }
+  }
+}
+
 const translationAnchor = () => {
   const boundary = translationBoundary()
   for (const { node, key, occurrence } of translationReadingBlocks()) {
     const { top, bottom, height } = node.getBoundingClientRect()
     if (bottom <= boundary || top >= window.innerHeight || height === 0) continue
     const offset = top - boundary
-    return { key, occurrence, offset, progress: Math.max(0, -offset / height) }
+    return { key, occurrence, offset, progress: Math.max(0, -offset / height), image: imageReadingAnchor(node, boundary) }
   }
   const prose = outlineProse()
   return prose ? topLevelViewportAnchor(prose, boundary) : null
@@ -400,9 +412,21 @@ const restoreTranslationAnchor = (anchor: ReturnType<typeof translationAnchor>) 
     ? translationReadingBlocks().find(block => block.key === anchor.key && block.occurrence === anchor.occurrence)?.node
     : matchingTopLevelBlock(prose, anchor)
   if (!target) return
+  const boundary = translationBoundary()
+  if ('image' in anchor && anchor.image) {
+    const { source, occurrence, count, progress } = anchor.image
+    const images = groupSnapshotImages(target).get(source)
+    if (images?.length === count) {
+      const { top, width, height } = images[occurrence]!.getBoundingClientRect()
+      if (width > 0 && height > 0) {
+        window.scrollBy({ top: top + height * progress - boundary, behavior: 'instant' })
+        return
+      }
+    }
+  }
   const { top, height } = target.getBoundingClientRect()
   const offset = anchor.offset < 0 ? -height * anchor.progress : anchor.offset
-  window.scrollBy({ top: top - translationBoundary() - offset, behavior: 'instant' })
+  window.scrollBy({ top: top - boundary - offset, behavior: 'instant' })
 }
 
 function resolveTranslationAnnotation(range: Range) {

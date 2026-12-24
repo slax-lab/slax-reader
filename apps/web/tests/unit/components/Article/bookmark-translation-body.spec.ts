@@ -144,7 +144,7 @@ it('maps the exact source occurrence even when an inline image prevents translat
 })
 
 it('translates text runs around standalone images without copying images or line separators into the translation', async () => {
-  const html = '<p>前言。<br><img src="/camera.png"><br>摄像头支持<strong>RTSP</strong>。<br><a href="/diagram"><picture><source srcset="/wide.png"><img src="/flow.png"></picture></a><img src="/example.png"><br><strong>推流</strong>：发送画面。<br><strong>拉流</strong>：播放画面。</p>'
+  const html = '<p>开头。<br>前言。<br><br><img src="/camera.png"><br>摄像头支持<strong>RTSP</strong>。<br><a href="/diagram"><picture><source srcset="/wide.png"><img src="/flow.png"></picture></a><img src="/example.png"><br><strong>推流</strong>：发送画面。<br><strong>拉流</strong>：播放画面。</p>'
   vi.stubGlobal('IntersectionObserver', class { observe() {} disconnect() {} })
   const bounds = vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue({ top: 30, bottom: 60, height: 30, width: 280 } as DOMRect)
   const article = mount(BookmarkTranslationBody, {
@@ -156,8 +156,10 @@ it('translates text runs around standalone images without copying images or line
     const targets = article.emitted('visibleTargets')?.at(-1)?.[0] as { unit: BookmarkTranslationSourceUnit }[]
     const sources = targets.map(({ unit }) => unit.source)
     expect(sources.map(source => source.replace(/⟦[^⟧]+⟧/g, ''))).toEqual([
-      '前言。', '摄像头支持RTSP。', '推流：发送画面。拉流：播放画面。'
+      '开头。前言。', '摄像头支持RTSP。', '推流：发送画面。拉流：播放画面。'
     ])
+    expect(sources[0]).toBe('开头。⟦C1⟧前言。')
+    expect(sources.every(source => !/⟦C\d+⟧$/.test(source))).toBe(true)
     expect(sources.slice(1).every(source => !source.startsWith('⟦C'))).toBe(true)
     const replacements = new Map([['前言', 'Introduction'], ['摄像头支持', 'The camera supports '], ['发送画面', 'sending video'], ['播放画面', 'playing video']])
     await article.setProps({ units: new Map(targets.map(({ unit }) => [unit.id, {
@@ -166,13 +168,15 @@ it('translates text runs around standalone images without copying images or line
     }])) })
     const rendered = article.findAll('[data-translation-text]')
     expect(rendered).toHaveLength(3)
+    expect(rendered.map(row => row.findAll('br').length)).toEqual([1, 0, 1])
+    expect(article.findAll('p br').filter(br => !br.element.closest('[data-translation-text]'))).toHaveLength(7)
     expect(rendered[1]!.get('strong').text()).toBe('RTSP')
     expect(rendered[2]!.get('br').exists()).toBe(true)
     expect(article.findAll('img')).toHaveLength(3)
     expect(article.findAll('picture img')).toHaveLength(1)
     expect(article.find('[data-translation-text] img').exists()).toBe(false)
     expect(article.get('p').findAll('.translation-source').map(row => row.text())).toEqual([
-      '前言。', '摄像头支持RTSP。', '推流：发送画面。拉流：播放画面。'
+      '开头。前言。', '摄像头支持RTSP。', '推流：发送画面。拉流：播放画面。'
     ])
   } finally {
     article.unmount()
@@ -203,7 +207,7 @@ it('keeps repeated source marks and image comments mapped to the whole image-spl
     range.setEnd(followingText, followingText.childNodes.length)
     expect(article.vm.resolveSourceRange(range)?.toString()).toBe('Same phrase.Same phrase.')
     const targets = article.emitted('visibleTargets')?.at(-1)?.[0] as { unit: BookmarkTranslationSourceUnit }[]
-    expect(targets.map(({ unit }) => unit.occurrence)).toEqual([0, 0, 1, 1])
+    expect(targets.map(({ unit }) => unit.occurrence)).toEqual([0, 1, 2, 3])
     await article.setProps({ units: new Map(targets.map(({ unit }) => [unit.id, {
       id: unit.id, source: unit.source, occurrence: unit.occurrence, text: unit.source.replace('Same phrase.', '同样的句子。')
     }])) })

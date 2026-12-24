@@ -117,3 +117,7 @@
 
 - [x] Translate visible source runs around standalone images while preserving source layout, paragraph anchors and annotation behavior.
 - [x] Verify mixed-image snapshots, image and text annotations, and existing video and inline-image controls. Record both review passes and running-reader verification.
+
+- [x] Keep the breaks separating text from an image out of the translation and retain authored line breaks within prose.
+- [x] Restore the position within a visible image on mode and language switches. Verify both reported regressions and record the quick review.
+- [x] Record the model boundary review outcome and the requester-approved independent Codex review for the spacing and image-anchor fixes.

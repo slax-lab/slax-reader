@@ -15,6 +15,18 @@ export function isSnapshotVideoFallback(element: Element) {
   return Boolean(element.closest(videoBoundary))
 }
 
+export function groupSnapshotImages(root: Element) {
+  const groups = new Map<string, HTMLImageElement[]>()
+  for (const image of root.querySelectorAll<HTMLImageElement>('img[src]')) {
+    if (image.closest('[data-translation-text]') || isSnapshotVideoFallback(image)) continue
+    const key = image.getAttribute('src')!
+    const group = groups.get(key)
+    if (group) group.push(image)
+    else groups.set(key, [image])
+  }
+  return groups
+}
+
 export function snapshotTranslationTextWalker(root: Node, excludeOutput = false) {
   const boundary = excludeOutput ? sourceTextBoundary : videoBoundary
   return root.ownerDocument!.createTreeWalker(root, NodeFilter.SHOW_ELEMENT | NodeFilter.SHOW_TEXT, {
@@ -51,21 +63,27 @@ export function snapshotTranslationLeafBlocks(root: HTMLElement) {
 }
 
 function standaloneImageBoundaries(paragraph: Element) {
-  const boundaries = new Map<Element, 'image-line' | 'wrapper'>()
+  const boundaries = new Map<Element, 'image-line' | 'source-break' | 'wrapper'>()
   if (!paragraph.querySelector('img') || !paragraph.textContent?.trim()) return boundaries
 
   let images: Element[] = []
+  const precedingBreaks: Element[] = []
   let hasOtherContent = false
+  const markBoundary = (boundary: Element, kind: 'image-line' | 'source-break') => {
+    if (boundaries.has(boundary)) return
+    boundaries.set(boundary, kind)
+    for (let wrapper = boundary.parentElement!; wrapper !== paragraph; wrapper = wrapper.parentElement!) {
+      boundaries.set(wrapper, 'wrapper')
+    }
+  }
   const endLine = (lineBreak?: Element) => {
     if (images.length && !hasOtherContent) {
-      // Leave the break after an image with the source, outside the next text run.
-      for (const boundary of lineBreak ? [...images, lineBreak] : images) {
-        boundaries.set(boundary, 'image-line')
-        for (let wrapper = boundary.parentElement!; wrapper !== paragraph; wrapper = wrapper.parentElement!) {
-          boundaries.set(wrapper, 'wrapper')
-        }
-      }
+      for (const preceding of precedingBreaks) markBoundary(preceding, 'source-break')
+      for (const image of images) markBoundary(image, 'image-line')
+      if (lineBreak) markBoundary(lineBreak, 'image-line')
     }
+    if (images.length || hasOtherContent) precedingBreaks.length = 0
+    if (lineBreak) precedingBreaks.push(lineBreak)
     images = []
     hasOtherContent = false
   }
@@ -91,7 +109,7 @@ export function snapshotTranslationInlineRanges(
   { splitImages = false }: { splitImages?: boolean } = {}
 ) {
   const leaves = new Set(leafBlocks)
-  const ranges: { range: Range; imageParent?: Element }[] = []
+  const ranges: { range: Range; imageParent?: Element; sourceBreaks: Element[] }[] = []
   for (const parent of root.querySelectorAll(`${proseContainer},${paragraphOrHeading}`)) {
     if (parent.closest(`code,${nonProse}`)) continue
     const leaf = leaves.has(parent)
@@ -100,22 +118,25 @@ export function snapshotTranslationInlineRanges(
     if (!imageParent && (leaf || (!parent.matches(proseContainer) && !parent.querySelector(videoBoundary)))) continue
     let first: Node | undefined
     let last: Node | undefined
+    let sourceBreaks: Element[] = []
     const flush = () => {
       if (first && last) {
         const range = root.ownerDocument.createRange()
         range.setStartBefore(first)
         range.setEndAfter(last)
-        if (range.toString().trim()) ranges.push({ range, imageParent })
+        if (range.toString().trim()) ranges.push({ range, imageParent, sourceBreaks })
       }
       first = last = undefined
+      sourceBreaks = []
     }
     const visit = (child: Node) => {
       if (child instanceof Element) {
-        if (child.matches(runBoundary) || images?.get(child) === 'image-line') {
+        const boundary = images?.get(child)
+        if (child.matches(runBoundary) || boundary === 'image-line') {
           flush()
           return
         }
-        if (images?.get(child) === 'wrapper' || child.querySelector(videoBoundary)) {
+        if (boundary === 'wrapper' || child.querySelector(videoBoundary)) {
           // Descend through inline wrappers to stop at each actual media boundary.
           if (child.matches(inlineFormatting)) child.childNodes.forEach(visit)
           else flush()
@@ -125,6 +146,7 @@ export function snapshotTranslationInlineRanges(
           flush()
           return
         }
+        if (boundary === 'source-break') sourceBreaks.push(child)
       }
       first ??= child
       last = child

@@ -1,4 +1,4 @@
-import { isSnapshotVideoFallback, snapshotTranslationInlineRanges, snapshotTranslationLeafBlocks, snapshotTranslationSourceText, snapshotTranslationTextWalker } from '../snapshotTranslationBlocks'
+import { groupSnapshotImages, isSnapshotVideoFallback, snapshotTranslationInlineRanges, snapshotTranslationLeafBlocks, snapshotTranslationSourceText, snapshotTranslationTextWalker } from '../snapshotTranslationBlocks'
 
 const highlightSelector = '[data-translation-mark]'
 const tableAnnotationBlock = 'td,th,caption'
@@ -70,21 +70,9 @@ function createMark(document: Document, tag: 'span' | 'slax-mark', id: string, l
   return mark
 }
 
-function groupImages(root: HTMLElement) {
-  const groups = new Map<string, HTMLImageElement[]>()
-  for (const image of root.querySelectorAll<HTMLImageElement>('img[src]')) {
-    if (image.closest('[data-translation-text]') || isSnapshotVideoFallback(image)) continue
-    const key = image.getAttribute('src')!
-    const group = groups.get(key)
-    if (group) group.push(image)
-    else groups.set(key, [image])
-  }
-  return groups
-}
-
 function projectImageMarks(original: HTMLElement, translated: HTMLElement, label: string, projectedMarks: HighlightProjection['marks']) {
-  const originalImages = groupImages(original)
-  const translationImages = groupImages(translated)
+  const originalImages = groupSnapshotImages(original)
+  const translationImages = groupSnapshotImages(translated)
   const classes = ['slax-mk-stroke', 'slax-mk-comment', 'slax-mk-self-stroke']
   for (const [key, images] of translationImages) {
     const source = originalImages.get(key)
