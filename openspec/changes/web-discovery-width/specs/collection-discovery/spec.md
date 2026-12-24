@@ -24,6 +24,7 @@ Discover SHALL apply the same hover effect to covers in the featured carousel an
 - **WHEN** a pointer hovers over a cover on a hover-capable device with motion enabled outside e-ink mode
 - **THEN** the image scales to 104% within its existing frame over 200ms and returns to its original size when the pointer leaves
 - **AND** the frame and surrounding text stay in place
+- **AND** in light and dark themes a fixed 1px black border at 3% opacity follows the rounded inside edge before, during and after zoom
 
 ### Requirement: Discover featured article carousel
 

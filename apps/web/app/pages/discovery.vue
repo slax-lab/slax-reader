@@ -557,9 +557,18 @@ onMounted(() => {
   display: block;
   aspect-ratio: 16 / 10;
   overflow: hidden;
-  border: 1px solid var(--slax-discovery-cover-border);
   border-radius: var(--slax-radius-sm);
   background: var(--slax-surface-solid);
+
+  // Keep the border above the image as it zooms.
+  &::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    border: 1px solid var(--slax-discovery-article-border);
+    border-radius: inherit;
+    pointer-events: none;
+  }
 
   @media (hover: hover) and (prefers-reduced-motion: no-preference) {
     html:not([data-slax-theme='eink']) & {
