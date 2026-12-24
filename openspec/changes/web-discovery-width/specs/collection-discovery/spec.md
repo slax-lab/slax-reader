@@ -122,7 +122,7 @@ In the recent article strip, all titles SHALL show one line with ellipsis when n
 #### Scenario: Scroll the strip
 
 - **WHEN** the reader scrolls horizontally
-- **THEN** the thumb appears and hides 800ms after the last scroll event without changing layout
+- **THEN** the thumb appears on the divider above the collection wall and hides 800ms after the last scroll event without changing layout
 - **AND** the thumb is transparent at rest and does not appear on hover alone
 
 #### Scenario: Indicate additional articles at either edge

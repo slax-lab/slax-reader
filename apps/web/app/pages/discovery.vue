@@ -637,7 +637,6 @@ onMounted(() => {
   padding-top: 40px;
 
   & + .dp-section {
-    margin-top: 16px;
     padding-top: 24px;
     border-top: 1px solid var(--slax-border);
   }
@@ -668,8 +667,9 @@ onMounted(() => {
   grid-auto-columns: minmax(240px, calc((100% - 3 * 20px) / 4));
   grid-auto-flow: column;
   gap: 20px;
-  margin: 0;
-  padding: 0 0 8px;
+  position: relative;
+  margin: 0 0 -1px;
+  padding: 0 0 30px;
   overflow-x: auto;
   list-style: none;
   scroll-snap-type: x mandatory;
@@ -698,6 +698,8 @@ onMounted(() => {
   }
 
   @supports selector(::-webkit-scrollbar) {
+    // Center the 11px drag target on the following section’s 1px divider.
+    margin-bottom: -6px;
     scrollbar-width: auto;
     &,
     &.is-scrolling {

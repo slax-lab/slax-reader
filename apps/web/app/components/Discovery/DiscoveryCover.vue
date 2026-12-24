@@ -138,7 +138,7 @@ const badge = computed(() => {
 .dc-name {
   margin: 0;
   font-family: var(--slax-font-serif);
-  font-size: 21px;
+  font-size: 20px;
   font-weight: 600;
   line-height: 1.25;
 

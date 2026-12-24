@@ -39,3 +39,4 @@
 - [x] 7.2 Keep recent article frames and titles aligned, including missing and rejected images. Verify placeholder motion and static modes.
 - [x] 7.3 Show the scrollbar during scrolling and fade only edges with additional content.
 - [x] 7.4 Add the separator above the collection wall and check its neutral panels and outlined actions in three themes and at narrow widths.
+- [x] 7.5 Align the thumb with the separator and use 20px collection names above 768px.
