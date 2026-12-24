@@ -1571,22 +1571,13 @@ export class BookmarkService extends BookmarkReadService {
 
   /** 批量删除导入失败的书签关系记录 */
   public async batchDeleteFailedImportBookmarkRelations(userId: number, importId: number, relationIds: number[], deleteAll: boolean) {
-    let bookmarkIds: number[]
-
-    if (deleteAll) {
-      bookmarkIds = await this.bookmarkData.getAllImportBookmarkIds(userId, importId)
-    } else {
-      bookmarkIds = await this.bookmarkData.validateImportBookmarkIds(userId, importId, relationIds)
-    }
-
-    const deletePromises = []
-    for (let i = 0; i < bookmarkIds.length; i += 50) {
-      const batch = bookmarkIds.slice(i, i + 50)
-      deletePromises.push(this.bookmarkData.batchDeleteBookmarksByIds(userId, batch), this.bookmarkSearchRepo.deleteUserBookmarks(userId, batch))
-    }
+    const bookmarkIds = await this.bookmarkData.getFailedImportBookmarkIds(userId, importId, deleteAll ? undefined : relationIds)
 
     try {
-      await Promise.all(deletePromises)
+      for (let i = 0; i < bookmarkIds.length; i += 50) {
+        const deleted = await this.bookmarkData.deleteFailedImportBookmarks(userId, importId, bookmarkIds.slice(i, i + 50))
+        if (deleted.length) await this.bookmarkSearchRepo.deleteUserBookmarks(userId, deleted)
+      }
     } catch (err) {
       console.log(`batchDeleteFailedImportBookmarkRelations error: ${err}`)
       throw ServerError()
