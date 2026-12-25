@@ -5,12 +5,12 @@
       <span v-if="badge" class="dc-badge">{{ badge }}</span>
     </div>
     <div class="dc-panel">
-      <h3 class="dc-name">
+      <h3 ref="heading" class="dc-name">
         <button type="button" class="dc-open" :aria-label="$t('page.discovery.open_collection', { name: collection.name })" @click="emit('open', $event)">
           {{ collection.name }}
         </button>
       </h3>
-      <p v-if="latest" class="dc-latest">{{ latest.title }}</p>
+      <p v-if="latest" class="dc-latest" :class="{ 'is-single-line': nameWraps }">{{ latest.title }}</p>
       <div class="dc-foot">
         <span class="dc-meta">
           {{ $t('page.discovery.article_count', { count: collection.article_count }) }}<span v-if="updatedLabel" class="dc-meta-wide"> · {{ updatedLabel }}</span>
@@ -38,6 +38,7 @@ import DiscoveryArt from '@/components/Discovery/DiscoveryArt.vue'
 import { discoveryCoverColor, discoveryMark, discoveryUpdatedLabel } from '~/utils/discovery'
 
 import type { DiscoveryCollection } from '@slax-reader/contracts/collections'
+import { useResizeObserver } from '@vueuse/core'
 
 const props = defineProps<{
   collection: DiscoveryCollection
@@ -48,6 +49,16 @@ const props = defineProps<{
 const emit = defineEmits<{ open: [event: MouseEvent]; update: [subscribed: boolean] }>()
 
 const { t } = useI18n()
+const heading = useTemplateRef<HTMLElement>('heading')
+const nameWraps = ref(false)
+
+// Keep the name and preview within three lines as fonts and card widths change.
+useResizeObserver(heading, ([entry]) => {
+  if (!entry) return
+  const lineHeight = Number.parseFloat(getComputedStyle(entry.target).lineHeight)
+  nameWraps.value = entry.contentRect.height > lineHeight * 1.5
+})
+
 const color = computed(() => discoveryCoverColor(props.collection.code))
 const latest = computed(() => props.collection.previews[0])
 const cover = computed(() => props.collection.previews.find(preview => preview.cover)?.cover ?? '')
@@ -170,6 +181,7 @@ const badge = computed(() => {
   cursor: pointer;
   font: inherit;
   text-align: left;
+  overflow-wrap: anywhere;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
 
@@ -186,7 +198,7 @@ const badge = computed(() => {
 
 .dc-latest {
   display: -webkit-box;
-  min-height: calc(2 * 1.5em);
+  min-height: 2lh;
   margin: 0;
   overflow: hidden;
   font-size: var(--slax-fs-aux);
@@ -195,6 +207,11 @@ const badge = computed(() => {
   overflow-wrap: anywhere;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
+
+  &.is-single-line {
+    min-height: 1lh;
+    -webkit-line-clamp: 1;
+  }
 }
 
 .dc-foot {

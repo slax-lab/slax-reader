@@ -141,7 +141,7 @@ watchEffect(onCleanup => {
 .featured-position {
   display: grid;
   place-items: center start;
-  width: 38px;
+  width: 32px;
   height: 32px;
   padding: 0;
   border: 0;
@@ -158,7 +158,7 @@ watchEffect(onCleanup => {
 
   &::before {
     content: '';
-    width: 30px;
+    width: 24px;
     height: 3px;
     border-radius: 2px;
     background: var(--slax-border-strong);

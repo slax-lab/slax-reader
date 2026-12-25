@@ -65,8 +65,8 @@
             <h2 id="dp-more-heading">{{ $t('page.discovery.more_articles') }}</h2>
             <p>{{ $t('page.discovery.more_hint') }}</p>
           </div>
-          <ul ref="strip" class="dp-strip" :class="[stripEdges, { 'is-scrolling': stripScrolling }]" @scroll.passive="onStripScroll">
-            <li v-for="(article, position) in front.rest" :key="article.bookmark_uuid" class="dp-strip-item">
+          <ul ref="strip" class="dp-strip" :lang="locale" :class="[stripEdges, { 'is-scrolling': stripScrolling }]" @scroll.passive="onStripScroll">
+            <li v-for="({ article, source, updated }, position) in stripArticles" :key="article.bookmark_uuid" class="dp-strip-item">
               <a class="dp-strip-art" v-bind="articleLink(article, 'strip', position)" target="_blank" rel="noopener noreferrer" tabindex="-1" aria-hidden="true">
                 <DiscoveryArt :src="hasCover(article) ? article.cover : undefined" placeholder @unusable="failCover(article.cover)" />
               </a>
@@ -82,8 +82,11 @@
                 <a v-bind="articleLink(article, 'strip', position)" target="_blank" rel="noopener noreferrer">{{ article.title || article.url }}</a>
               </h3>
               <p class="dp-story-meta">
-                <span v-if="article.reason === 'interest'" class="dp-match">{{ $t('page.discovery.match') }}</span>
-                <span>{{ articleMeta(article) }}</span>
+                <span class="dp-attribution">
+                  <span v-if="article.reason === 'interest'" class="dp-match">{{ $t('page.discovery.match') }}</span>
+                  <span v-if="source" class="dp-source" :title="source">{{ source }}</span>
+                </span>
+                <span v-if="updated" class="dp-updated">{{ source ? ' · ' : '' }}{{ updated }}</span>
               </p>
             </li>
           </ul>
@@ -218,6 +221,11 @@ const weekTotal = computed(() => collections.value.reduce((sum, collection) => s
 const dateline = computed(() => new Intl.DateTimeFormat(locale.value === 'zh' ? 'zh-CN' : 'en-US', { dateStyle: 'full', timeZone: 'Asia/Shanghai' }).format(new Date(now.value)))
 // Relative day labels use the reader's time zone, so they appear once the page runs in the browser
 const clientNow = ref(0)
+const stripArticles = computed(() => front.value.rest.map(article => ({
+  article,
+  source: discoveryArticleSource(article),
+  updated: discoveryUpdatedLabel(t, article.published_at, clientNow.value)
+})))
 
 const query = useState('discovery-filter', () => '')
 const wall = computed(() => collections.value.filter(item => matchesDiscoveryQuery(item.original, query.value)))
@@ -611,22 +619,26 @@ onMounted(() => {
   font-size: 32px;
   font-weight: 700;
   line-height: 1.28;
-  overflow-wrap: anywhere;
 
   @media (max-width: 768px) {
     font-size: 24px;
   }
 }
 
+.dp-lead-title a,
 .dp-lead-excerpt {
   display: -webkit-box;
-  margin: 0;
   overflow: hidden;
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+.dp-lead-excerpt {
+  margin: 0;
   color: var(--slax-text-muted);
   font-size: var(--slax-fs-body);
   line-height: 1.8;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 4;
 }
 
 .dp-lead-title a,
@@ -740,10 +752,21 @@ onMounted(() => {
     }
   }
 
+  // Only widen English cards on desktop so narrow screens still hint at horizontal scrolling.
+  @media (min-width: 769px) {
+    &[lang='en'] {
+      grid-auto-columns: minmax(min(270px, 100%), calc((100% - 3 * 20px) / 4));
+    }
+  }
+
   // Narrow screens keep cards at a readable size and show the start of the next one
   @media (max-width: 768px) {
     grid-auto-columns: min(240px, 72%);
     gap: 14px;
+
+    &[lang='en'] .dp-strip-item {
+      container: article-strip-card / inline-size;
+    }
   }
 }
 
@@ -756,6 +779,36 @@ onMounted(() => {
 
   &:nth-child(even) {
     --discovery-pulse-delay: -0.6s;
+  }
+}
+
+.dp-strip-item .dp-story-meta {
+  // The date and its separator wrap together beyond the single visible line.
+  max-height: 1lh;
+  overflow: clip;
+  column-gap: 0;
+  white-space: nowrap;
+
+  .dp-attribution {
+    display: flex;
+    min-width: 0;
+  }
+
+  .dp-match,
+  .dp-source {
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .dp-match {
+    flex: none;
+    max-width: calc(100% - 10px - 1em);
+    margin-inline-end: 10px;
+  }
+
+  .dp-updated {
+    flex: none;
+    white-space: pre;
   }
 }
 
