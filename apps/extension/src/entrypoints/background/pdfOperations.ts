@@ -74,9 +74,17 @@ async function reconcilePdf(item: PdfOperation) {
   })
 }
 
+async function findPdf(tabId: number, url: string, account: string) {
+  return (await read()).find(op => !op.invalid && op.sourceTabId === tabId && op.sourceUrl === url && op.account === account)
+}
+
+export async function hasPdfOperation(tabId: number, url: string, account: string): Promise<boolean> {
+  return !!(await findPdf(tabId, url, account))
+}
+
 export async function pdfBookmark(tabId: number, url: string, account: string | null): Promise<ActionPopupBookmark | undefined> {
   if (!account) return
-  const receipt = (await read()).find(op => !op.invalid && op.sourceTabId === tabId && op.sourceUrl === url && op.account === account)
+  const receipt = await findPdf(tabId, url, account)
   if (!receipt) return
   const item = await reconcilePdf(receipt)
   if (item?.state === 'saved' && item.uid) return { state: 'readable', id: item.uid, title: item.title }

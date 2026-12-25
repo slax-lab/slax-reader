@@ -11,6 +11,8 @@ interface __BaseEnv_Env {
 
   VECTOR_V5_MAINTENANCE_WORKFLOW?: Workflow<import('./src/domain/vectorMaintenanceHooks').VectorMaintenanceWorkflowParams>
 
+  DEEPSEEK_TRANSLATE_API_KEY?: string
+
   POWERSYNC_API_URLS?: string
 
   PUBLISHER_USER_IDS?: string

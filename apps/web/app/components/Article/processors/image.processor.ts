@@ -2,7 +2,7 @@ import type { DOMProcessor, WebProcessorContext } from './types'
 import { ArticleStyle } from './types'
 
 function unwrapImgAnchorsInTweet(container: HTMLElement) {
-  const firstDiv = container.querySelector(':scope > .html-text > div')
+  const firstDiv = container.querySelector(':scope.html-text > div, :scope > .html-text > div')
   // tweet 与 social-post 卡片
   // 都需解包 <a><img>
   if (!firstDiv?.classList.contains('tweet') && !firstDiv?.classList.contains('social-post')) return
@@ -60,6 +60,10 @@ interface ImageLifecycleState {
 const imageLifecycleStates = new WeakMap<HTMLImageElement, ImageLifecycleState>()
 const resizeObserverCleanups = new WeakMap<HTMLElement, () => void>()
 
+type ImageProcessorContext = Omit<WebProcessorContext, 'callbacks'> & {
+  callbacks: Pick<WebProcessorContext['callbacks'], 'screenLockUpdate' | 'showImagePreview'>
+}
+
 export class ImageProcessor implements DOMProcessor {
   readonly name = 'ImageProcessor'
 
@@ -67,7 +71,7 @@ export class ImageProcessor implements DOMProcessor {
     return true
   }
 
-  process(context: WebProcessorContext): void {
+  process(context: ImageProcessorContext): void {
     unwrapImgAnchorsInTweet(context.container)
 
     const preserveStyle = STYLE_PRESERVED_HOSTS.includes(context.url.host)

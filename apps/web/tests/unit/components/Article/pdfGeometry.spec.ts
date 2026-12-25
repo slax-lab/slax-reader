@@ -1,8 +1,15 @@
-import { describe, expect, it, vi } from 'vitest'
 import { MarkManager } from '@slax-reader/selection'
-import { capturePdfSelection, findPdfTextRange } from '~/components/Article/Pdf/geometry'
+import { capturePdfSelection, findPdfTextRange, joinPdfText } from '~/components/Article/Pdf/geometry'
+import { describe, expect, it, vi } from 'vitest'
 
 describe('PDF passage lookup and grouping', () => {
+  it('joins adjacent word and CJK fragments without inserting arbitrary spaces', () => {
+    const part = (text: string, left: number, right: number) => ({ text, left, right, top: 0, height: 12 })
+    expect(joinPdfText([part('read', 0, 24), part('ing', 24, 42)])).toBe('reading')
+    expect(joinPdfText([part('阅读', 0, 24), part('理解', 24, 48)])).toBe('阅读理解')
+    expect(joinPdfText([part('read', 0, 24), part('more', 29, 53)])).toBe('read more')
+  })
+
   it('clips a cross-page selection at its text boundaries without changing text-layer nodes', () => {
     const root = document.createElement('div')
     root.innerHTML = '<div class="page" data-page-number="1"><div class="textLayer"><span>First line</span></div></div><div class="page" data-page-number="2"><div class="textLayer"><span>Next page</span></div></div>'
@@ -24,6 +31,26 @@ describe('PDF passage lookup and grouping', () => {
       expect(root.innerHTML).toBe(html)
     } finally { rects.mockRestore() }
   })
+  it('keeps the native partial selection within the visible PDF line box', () => {
+    const root = document.createElement('div')
+    root.innerHTML = '<div class="page" data-page-number="1"><div class="textLayer"><span role="presentation">Report</span></div></div>'
+    const page = root.firstElementChild!
+    Object.defineProperties(page, { clientWidth: { value: 100 }, clientHeight: { value: 100 } })
+    const span = root.querySelector('span')!
+    span.getBoundingClientRect = () => new DOMRect(10, 20, 50, 14)
+    const range = document.createRange()
+    range.setStart(span.firstChild!, 1)
+    range.setEnd(span.firstChild!, 4)
+    const rects = vi.spyOn(Range.prototype, 'getClientRects').mockReturnValue([new DOMRect(18, 17, 25, 19)] as never)
+    try {
+      const [source] = capturePdfSelection(range, root, 'a'.repeat(64), () => ({
+        width: 100, height: 100, convertToPdfPoint: (x, y) => [x, y], convertToViewportPoint: (x, y) => [x, y]
+      }))
+      expect(source?.text).toBe('epo')
+      expect(source?.quads).toEqual([[18, 20, 43, 20, 43, 34, 18, 34]])
+    } finally { rects.mockRestore() }
+  })
+
   it('finds an AI quote spanning text nodes and preserves the original layer', () => {
     const layer = document.createElement('div')
     layer.innerHTML = '<span>First line </span><span> second line</span>'

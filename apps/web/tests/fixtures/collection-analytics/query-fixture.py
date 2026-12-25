@@ -29,9 +29,9 @@ def verify_first_click_conversion():
     db.execute('create table events(user_id integer,event_name text,properties text,occurred_at integer,device_id text)')
     samples = []
 
-    def click(device, t=1000, user=0, collection='Collection123'):
+    def click(device, t=1000, user=0, collection='Collection123', **properties):
         return row(device, 'element_clicked', t, user, collection_id=collection,
-                   screen_name='collection', element_id='collection_subscribe_button')
+                   screen_name='collection', element_id='collection_subscribe_button', **properties)
 
     def entry(device, t=0, **properties):
         return row(device, 'collection_opened', t, **{'surface': 'public_page', **properties})
@@ -83,7 +83,7 @@ def verify_first_click_conversion():
               and length(collection_id) between 1 and 64
               and collection_id not glob '*[^a-zA-Z0-9]*';
         create view ranked_clicks as
-            select k.*, row_number() over (
+            select k.*, dense_rank() over (
                 partition by k.device_id, k.collection_id order by k.occurred_at
             ) as position
             from eligible k
@@ -99,9 +99,17 @@ def verify_first_click_conversion():
                   and o.occurred_at >= 0 and o.occurred_at < 300000
                   and o.occurred_at <= k.occurred_at
               );
-        create view click_anchors as select * from ranked_clicks where position = 1;
+        create view first_click_groups as
+            select device_id, collection_id, occurred_at,
+                   max(user_id) = 0 as is_anonymous,
+                   min(user_id) = 0 and max(user_id) > 0 as has_identity_conflict
+            from ranked_clicks where position = 1
+            group by device_id, collection_id, occurred_at;
+        create view click_anchors as
+            select device_id, collection_id, occurred_at, is_anonymous
+            from first_click_groups where not has_identity_conflict;
         create view mature as
-            select k.device_id, k.collection_id, k.occurred_at as anchor, k.user_id,
+            select k.device_id, k.collection_id, k.occurred_at as anchor, k.is_anonymous,
                    exists (
                      select 1 from eligible s
                      where s.event_name = 'collection_subscribed' and s.user_id > 0
@@ -111,32 +119,73 @@ def verify_first_click_conversion():
             from click_anchors k where k.occurred_at + 172800 <= 345600;
     ''')
 
-    # Independent expected values: (first click time, click-time identity, outcome).
+    # Independent expected values: (first click time, is anonymous, converted).
     expected = {
-        'anonymous_boundary': (1000, 0, 1), 'direct': (1000, 10, 1),
-        'late': (1000, 0, 0), 'before_click': (1000, 0, 0),
-        'other_collection': (1000, 0, 0), 'other_device': (1000, 0, 0),
-        'anonymous_success': (1000, 0, 0), 'maturity_boundary': (172800, 0, 1),
-        'simultaneous': (0, 0, 1),
+        'anonymous_boundary': (1000, 1, 1), 'direct': (1000, 0, 1),
+        'late': (1000, 1, 0), 'before_click': (1000, 1, 0),
+        'other_collection': (1000, 1, 0), 'other_device': (1000, 1, 0),
+        'anonymous_success': (1000, 1, 0), 'maturity_boundary': (172800, 1, 1),
+        'simultaneous': (0, 1, 1),
     }
-    observed = {device: (anchor, user, converted) for device, anchor, user, converted
-                in db.execute('select device_id, anchor, user_id, converted from mature')}
+    observed = {
+        device: (anchor, is_anonymous, converted)
+        for device, anchor, is_anonymous, converted in db.execute(
+            'select device_id, anchor, is_anonymous, converted from mature'
+        )
+    }
     assert observed == expected, observed
     assert db.execute('select count(*) from click_anchors').fetchone()[0] == 10
     assert db.execute('select count(*) from mature where device_id = ?', ('immature',)).fetchone()[0] == 0
     # Click and visit windows are independent: this success is too late for entry=0.
     assert db.execute("select count(*) from eligible where device_id='anonymous_boundary' and event_name='collection_subscribed' and occurred_at<=172800").fetchone()[0] == 0
-    counts = db.execute('select user_id=0, count(*), sum(converted) from mature group by user_id=0 order by user_id=0').fetchall()
+    counts = db.execute('''
+        select is_anonymous, count(*), sum(converted)
+        from mature group by is_anonymous order by is_anonymous
+    ''').fetchall()
     assert counts == [(0, 1, 1), (1, 8, 3)], counts
     assert db.execute("select sum(converted)*1.0/nullif(count(*),0) from mature where collection_id='Empty123'").fetchone()[0] is None
     # Redelivery, including duplicate successes, must not change either cohort.
     db.executemany('insert into events values (?,?,?,?,?)', samples)
-    replayed = {device: (anchor, user, converted) for device, anchor, user, converted
-                in db.execute('select device_id, anchor, user_id, converted from mature')}
+    replayed = {
+        device: (anchor, is_anonymous, converted)
+        for device, anchor, is_anonymous, converted in db.execute(
+            'select device_id, anchor, is_anonymous, converted from mature'
+        )
+    }
     assert replayed == expected
     assert db.execute('select (select count(*) from events), (select count(*) from dedup)').fetchone() == (len(samples) * 2, len(samples))
+    # Reverse insertion order, including the two identities at the same first timestamp.
+    tied_samples = [
+        entry('anonymous_tie'), click('anonymous_tie', fixture_click_id=1),
+        click('anonymous_tie', fixture_click_id=2), success('anonymous_tie', 1001),
+        entry('authenticated_tie'), click('authenticated_tie', user=10),
+        click('authenticated_tie', user=20), success('authenticated_tie', 1001, 20),
+        entry('mixed_tie'), click('mixed_tie'), click('mixed_tie', user=10),
+        click('mixed_tie', 1001, 10), success('mixed_tie', 1002, 10),
+        entry('mixed_tie', collection_id='Other123'),
+        click('mixed_tie', user=10, collection='Other123'),
+    ]
+    cohorts = []
+    for events in (tied_samples, reversed(tied_samples)):
+        db.execute('delete from events')
+        db.executemany('insert into events values (?,?,?,?,?)', events)
+        cohorts.append(db.execute('''
+            select device_id, collection_id, anchor, is_anonymous, converted
+            from mature order by device_id, collection_id
+        ''').fetchall())
+        conflicts = db.execute('''
+            select device_id, collection_id, occurred_at
+            from first_click_groups where has_identity_conflict
+        ''').fetchall()
+        assert conflicts == [('mixed_tie', 'Collection123', 1000)], conflicts
+    assert cohorts[0] == cohorts[1], cohorts
+    assert cohorts[0] == [
+        ('anonymous_tie', 'Collection123', 1000, 1, 1),
+        ('authenticated_tie', 'Collection123', 1000, 0, 1),
+        ('mixed_tie', 'Other123', 1000, 0, 0),
+    ], cohorts[0]
     db.close()
-    print('PASS: first-click cohort, click-time identity, 48h endpoints/maturity, independent visit window, matching device/collection, period and quality exclusions, zero denominator, duplicate replay.')
+    print('PASS: first-click cohort, click-time identity, tied first clicks in both insertion orders, 48h endpoints/maturity, independent visit window, matching device/collection, period and quality exclusions, zero denominator, duplicate replay.')
 
 
 verify_first_click_conversion()

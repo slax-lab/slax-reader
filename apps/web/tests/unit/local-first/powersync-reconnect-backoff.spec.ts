@@ -33,7 +33,6 @@ vi.mock('~/utils/clientErrorLog', () => ({
     flush: async () => {}
   })
 }))
-vi.mock('~/composables/useUpdateNotice', () => ({ useUpdateNotice: () => ({ report: vi.fn() }) }))
 vi.mock('~/local-first/connector', async importOriginal => {
   const actual = await importOriginal<typeof import('~/local-first/connector')>()
   return {

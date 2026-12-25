@@ -38,6 +38,8 @@ export interface PdfDescriptor {
   source: 'url' | 'upload'
   text_status: 'pending' | 'ready' | 'empty' | 'failed'
   pages?: number
+  /** Rotated viewport width and height at unit scale, followed by rotation in degrees. */
+  page_sizes?: [number, number, number][]
 }
 
 export interface PdfMarkSource {

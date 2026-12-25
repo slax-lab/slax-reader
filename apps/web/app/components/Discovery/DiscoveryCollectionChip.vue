@@ -13,6 +13,7 @@
       source="discovery"
       compact
       stay-on-page
+      inline
       @update="value => emit('update', value)"
     />
   </div>
@@ -36,8 +37,9 @@ const emit = defineEmits<{ open: [event: MouseEvent]; update: [subscribed: boole
 <style lang="scss" scoped>
 .discovery-chip {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 10px;
+  column-gap: 3px;
   min-width: 0;
 }
 

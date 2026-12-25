@@ -33,7 +33,7 @@
       <template v-for="message in messageList" :key="message.id">
         <!-- 用户消息（右气泡 + 可选引用块） -->
         <template v-if="message.type === 'bubble' && message.direction === 'right'">
-          <div v-if="message.quote && message.quote.data.length > 0" class="chat-msg-quote">
+          <div v-if="message.quote && message.quote.data.length > 0" class="chat-msg-quote" :class="{ 'is-text-only': isTextOnlyQuote(message.quote) }">
             <span v-if="message.quote.context">{{ message.quote.context.before }}</span>
             <span v-for="(item, index) in message.quote.data" :key="index" :class="{ 'quote-selected': !!message.quote.context }">{{
               item.type === 'image' ? '🖼️' : item.content
@@ -124,7 +124,7 @@
     <!-- 输入区（复用 .comment-composer 规范） -->
     <div class="chat-composer">
       <div class="chat-composer-quote" v-if="quoteInfo && quoteInfo.data.length > 0">
-        <div class="chat-composer-quote-text">
+        <div class="chat-composer-quote-text" :class="{ 'is-text-only': isTextOnlyQuote(quoteInfo) }">
             <span v-if="quoteInfo.context">{{ quoteInfo.context.before }}</span>
             <span v-for="(item, index) in quoteInfo.data" :key="index" :class="{ 'quote-selected': !!quoteInfo.context }">{{
               item.type === 'image' ? '🖼️' : item.content
@@ -993,6 +993,9 @@ const getParsedText = (markdownText: string) => {
   return html
 }
 
+const isTextOnlyQuote = ({ source, data }: QuoteData) =>
+  !source.id && !source.selection && !source.paths && data.every(item => item.type === 'text')
+
 const addQuoteData = (data: QuoteData) => {
   quoteInfo.value = data
   // 侧栏已开时 watch 不触发，自己聚焦
@@ -1161,6 +1164,11 @@ defineExpose({ addQuoteData, focusTextarea })
       background: color-mix(in srgb, var(--slax-accent) 18%, transparent);
       border-radius: 3px;
       padding: 0 2px;
+    }
+
+    &.is-text-only {
+      overflow-wrap: anywhere;
+      white-space: pre-wrap;
     }
   }
 
@@ -1600,6 +1608,15 @@ defineExpose({ addQuoteData, focusTextarea })
           background: color-mix(in srgb, var(--slax-accent) 18%, transparent);
           border-radius: 3px;
           padding: 0 2px;
+        }
+
+        &.is-text-only {
+          display: block;
+          min-width: 0;
+          max-block-size: 7.75em;
+          overflow: auto;
+          overflow-wrap: anywhere;
+          white-space: pre-wrap;
         }
       }
 

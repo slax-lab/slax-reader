@@ -7,6 +7,7 @@ import { createError, getCookie, getHeader, getResponseHeader, type H3Event, isE
 export interface ContentResult {
   metadata: ContentMeta
   body: string | null
+  bodyVersion?: string
 }
 
 type ContentMeta = { content_key?: string | null; [key: string]: unknown }
@@ -30,7 +31,7 @@ export async function loadContent(event: H3Event, uuid: string, metadataOnly = f
   const diagnostic = getArticleRequestTiming(event)
   // 窄化取 OSS/BACKEND，绕开 cloudflare.env 递归类型
   const { OSS, BACKEND } = event.context.cloudflare.env as unknown as {
-    OSS: { get: (key: string) => Promise<{ text: () => Promise<string> } | null> }
+    OSS: { get: (key: string) => Promise<{ text: () => Promise<string>; version: string } | null> }
     BACKEND: { fetch: (input: string, init?: RequestInit) => Promise<Response> }
   }
   const config = useRuntimeConfig(event)
@@ -78,10 +79,14 @@ export async function loadContent(event: H3Event, uuid: string, metadataOnly = f
     if (metadataOnly || isPdfContentKey(metadata.content_key)) return { metadata, body: null }
 
     let body: string | null = null
+    let bodyVersion: string | undefined
     const contentKey = metadata.content_key || `html/body/${uuid}.html`
     try {
       const contentBody = await measureArticlePhase(timings, diagnostic, 'r2-get', () => OSS.get(contentKey))
-      if (contentBody) body = await measureArticlePhase(timings, diagnostic, 'r2-body', () => contentBody.text())
+      if (contentBody) {
+        body = await measureArticlePhase(timings, diagnostic, 'r2-body', () => contentBody.text())
+        if (metadata.role === 'owner' && contentBody.version) bodyVersion = contentBody.version
+      }
     } catch (error) {
       console.error(`[content] get ${uuid} failed to load its authorized body:`, error)
     }
@@ -92,7 +97,7 @@ export async function loadContent(event: H3Event, uuid: string, metadataOnly = f
       timings['body-projection'] = elapsedMs(startedAt)
     }
 
-    return { metadata, body }
+    return { metadata, body, ...(bodyVersion ? { bodyVersion } : {}) }
   } finally {
     if (timingEnabled) {
       timings.total = elapsedMs(totalStartedAt)

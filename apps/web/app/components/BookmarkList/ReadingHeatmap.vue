@@ -329,7 +329,7 @@ watch([pickerOpen, pickerYear, yearAttempt], async ([open, year], _, onCleanup) 
 .heatmap-period-label {
   color: var(--slax-text);
   overflow: hidden;
-  font-size: var(--slax-fs-body);
+  font-size: var(--slax-fs-meta);
   font-weight: 600;
   font-variant-numeric: tabular-nums;
   line-height: 1.25;
@@ -407,7 +407,6 @@ watch([pickerOpen, pickerYear, yearAttempt], async ([open, year], _, onCleanup) 
 
 .reading-heatmap :deep(.heatmap-cell[data-level='0']) { color: var(--slax-text-light); }
 .reading-heatmap :deep(.heatmap-cell[data-level='0'][aria-current='date']) {
-  box-shadow: inset 0 0 0 1.5px var(--slax-accent);
   color: var(--slax-accent);
 }
 .reading-heatmap :deep(.heatmap-cell[data-level='1']) { background: var(--slax-heatmap-fill-1); }

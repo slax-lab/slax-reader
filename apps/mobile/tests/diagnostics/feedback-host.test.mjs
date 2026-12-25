@@ -40,7 +40,7 @@ async function fixture(host, screen = 'Feedback', locale = 'en', platform = 'ios
   });
   const components = {...host.components, ScreenSurface, SourceDialog: props => {dialog = props; return props.visible ? React.createElement(host.native.View, null, props.children, props.actions) : null;}};
   const module = await loadComponent(`../../src/screens/${screen}Screen.tsx`, {react: React, 'react-native': native, '../components': components, '../runtime': {useMobile: () => mobile}, '../telemetry': {useTelemetry: () => telemetry}, '../theme': {mobileColors, mobileTypography}}, {TextEncoder, Blob});
-  const route = {key: 'feedback', params: {bookmarkId: 'bookmark', entryPoint: 'reader', targetUrl: 'https://example.org/article'}};
+  const route = {key: 'feedback', params: {bookmarkId: 'bookmark', entryPoint: 'bookmark_detail', targetUrl: 'https://example.org/article'}};
   function MountedScreen() {
     const [options, setOptions] = React.useState({});
     const navigation = React.useMemo(() => ({addListener(name, callback) {navigationListeners.set(name, callback); return () => navigationListeners.delete(name);}, setOptions(value) {navigationOptions = value; setOptions(value);}, goBack() {back++;}, navigate(...args) {navigations.push(args);}}), []);
@@ -99,6 +99,7 @@ for (const locale of ['en', 'zh']) for (const platform of ['ios', 'android']) te
   await f.press('feedback_submit'); assert.equal(f.requests.length, 1); assert.equal(f.stats().staged, 0); assert.equal(f.stats().flushed, 0);
   assert.equal(host.dismisses(), 2);
   const body = JSON.parse(f.requests[0].body); assert.equal(body.content, 'first\nsecond'); assert.equal(body.bookmark_uuid, 'bookmark'); assert.equal(body.allow_follow_up, false);
+  assert.equal(body.entry_point, 'bookmark_detail'); assert.equal(body.target_url, 'https://example.org/article');
   assert.equal(f.dialog().title, f.t('feedback_success_title')); assert.equal(host.props.get('feedback_input').value, '');
 }));
 
@@ -133,7 +134,9 @@ test('mounted checked feedback retries fresh files, retains consent and draft on
   f.setMode('success'); await f.press('feedback_submit');
   assert.equal(f.stats().staged, 4); assert.equal(f.requests.length, 3); assert.ok(f.requests.every(request => request.body instanceof FormData));
   const form = await new Request('https://api.example.org', f.requests.at(-1)).formData();
-  assert.equal(JSON.parse(form.get('report')).attach_diagnostic_log, true);
+  const report = JSON.parse(form.get('report'));
+  assert.equal(report.attach_diagnostic_log, true);
+  assert.equal(report.entry_point, 'bookmark_detail'); assert.equal(report.bookmark_uuid, 'bookmark'); assert.equal(report.target_url, 'https://example.org/article');
   const rows = (await form.get('diagnostic_log').text()).trim().split('\n').map(JSON.parse);
   assert.equal(rows.length, 1); assert.equal(rows[0].event, 'app.launch'); assert.equal(rows[0].sync, undefined);
   assert.equal(f.stats().released, 3); assert.equal(host.props.get('feedback_input').value, ''); assert.equal(host.props.get('feedback-attach-logs').accessibilityState.checked, false);

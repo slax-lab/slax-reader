@@ -4,6 +4,7 @@ import CollectPopup from '@/components/Collect.vue'
 import SidePanel from '@/components/SidePanel.vue'
 
 import { MessageTypeAction } from '@/config/message'
+import { readerPageMatches } from '@/config/pageMatches'
 
 import { initializeLocaleClient } from '@/utils/localeClient'
 import { startLocaleRelay } from '@/utils/localeRelay'
@@ -24,7 +25,7 @@ const styleReset = () => {
 }
 
 export default defineContentScript({
-  matches: ['<all_urls>'],
+  matches: [...readerPageMatches],
   runAt: 'document_idle',
   cssInjectionMode: 'ui',
   async main(ctx) {

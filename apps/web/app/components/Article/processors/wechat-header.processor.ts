@@ -1,47 +1,29 @@
-import type { DOMProcessor, WebProcessorContext } from './types'
+import { isWechatArticle, WECHAT_HEADER_IDS } from '~/utils/wechatHeader'
+
+import { ArticleStyle, type DOMProcessor, type WebProcessorContext } from './types'
 
 export class WechatHeaderProcessor implements DOMProcessor {
   readonly name = 'WechatHeaderProcessor'
 
   match(context: WebProcessorContext): boolean {
-    return context.url.host.includes('mp.weixin.qq.com')
+    return context.articleStyle !== ArticleStyle.PhotoSwipeTopic && isWechatArticle(context.url)
   }
 
   process(context: WebProcessorContext): void {
-    const isFirstElementChain = (el: Element): boolean => {
-      let current: Element | null = el
-      while (current) {
-        const parent: Element | null = current.parentElement
-        if (!parent) return false
-
-        const isContainer = parent.tagName.toLowerCase() === 'body' || (parent.tagName.toLowerCase() === 'div' && parent.classList.contains('html-text'))
-
-        if (isContainer) {
-          return parent.firstElementChild === current
-        }
-
-        if (parent.firstElementChild !== current) return false
+    const root = context.container.querySelector(':scope > .html-text') ?? context.container
+    for (const id of WECHAT_HEADER_IDS) {
+      const marker = root.querySelector(`span#${id}`)
+      if (!marker) continue
+      const paragraph = marker.closest('p')
+      if (!paragraph || Array.from(paragraph.childNodes).some(node => node.nodeType === Node.TEXT_NODE && node.textContent?.trim())) return
+      let current: Element = paragraph
+      while (current !== root) {
+        const parent = current.parentElement
+        if (!parent || parent.firstElementChild !== current) return
         current = parent
       }
-      return false
-    }
-
-    const hideP = (anchor: Element): void => {
-      const p = anchor.closest('p')
-      if (p && isFirstElementChain(p)) {
-        ;(p as HTMLElement).style.display = 'none'
-      }
-    }
-
-    const metaSpan = context.container.querySelector('span#meta_content_hide_info')
-    if (metaSpan) {
-      hideP(metaSpan)
+      paragraph.style.display = 'none'
       return
-    }
-
-    const fallback = context.container.querySelector('span#profileBt') || context.container.querySelector('span#copyright_logo')
-    if (fallback) {
-      hideP(fallback)
     }
   }
 }

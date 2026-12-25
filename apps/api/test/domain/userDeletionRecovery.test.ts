@@ -58,7 +58,7 @@ describe('best-effort account cleanup', () => {
     try {
       const service = new UserDeletionService(
         () => prisma,
-        { deleteNewsletterBatch: vi.fn().mockResolvedValue([]) } as any,
+        { deleteNewsletterBatch: vi.fn().mockResolvedValue([]), deleteBookmarkRelations: deletes } as any,
         {} as any,
         vectorRepo as any,
         { deleteByUserId: async () => {} } as any,
@@ -83,6 +83,8 @@ describe('best-effort account cleanup', () => {
       {
         sr_user_report: { findMany: vi.fn().mockResolvedValue([]) },
         sr_user_collection: { findMany: vi.fn().mockResolvedValue([{ id: 3 }]), deleteMany: deletes },
+        sr_user_bookmark: { findMany: vi.fn().mockResolvedValue([{ id: 1 }]), deleteMany: deletes },
+        $transaction: (work: (tx: unknown) => Promise<unknown>): Promise<unknown> => work(prisma),
         $executeRaw: vi.fn().mockResolvedValue(1),
         $queryRaw: vi.fn().mockResolvedValue([])
       } as any,
@@ -96,7 +98,7 @@ describe('best-effort account cleanup', () => {
     const createBatch = vi.fn().mockResolvedValue([])
     const service = new UserDeletionService(
       () => prisma,
-      { deleteNewsletterBatch: vi.fn().mockResolvedValue([]) } as any,
+      { deleteNewsletterBatch: vi.fn().mockResolvedValue([]), deleteBookmarkRelations: deletes } as any,
       {} as any,
       vectorRepo as any,
       { deleteByUserId: async () => {} } as any,

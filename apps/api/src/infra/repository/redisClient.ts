@@ -121,6 +121,10 @@ export class RedisClient {
     return this.key<Record<string, any>>(`user_profile:${userId}`)
   }
 
+  bookmarkTranslationLock(userBookmarkId: number, version: string, language: string, format: number) {
+    return this.key<{ runId: string }>(`bookmark_translation:${userBookmarkId}:${version}:${language}:${format}`)
+  }
+
   /** Per-user daily count of YouTube article starts, kind = auto | manual. */
   youtubeArticleDaily(userId: number, day: string, kind: 'auto' | 'manual') {
     return this.key<number>(`yt_article:${userId}:${day}:${kind}`)

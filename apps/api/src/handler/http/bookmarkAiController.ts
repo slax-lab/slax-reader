@@ -1,3 +1,5 @@
+import { parseBookmarkTranslationRequest, type BookmarkTranslationEvent } from '@slax-reader/contracts/bookmark-translation'
+import { BookmarkTranslationOrchestrator } from '@/domain/orchestrator/bookmarkTranslation'
 import { parseBookmarkSearchRequest } from '@slax-reader/contracts'
 import { Failed, Successed } from '../../utils/responseUtils'
 import { ContextManager } from '@/utils/context'
@@ -14,11 +16,14 @@ import { requireVectorRefreshSecret } from '@/utils/vectorRefreshAuth'
 import { enqueueVectorMaintenance } from '@/domain/vectorMaintenanceHooks'
 import { articleVectorId } from '@/utils/vectorMaintenanceTypes'
 
+const MAX_TRANSLATION_REQUEST_BYTES = 128 * 1024
+
 // Bookmark routes served by the AI Worker (see AI_ROUTES). They depend only on search, AI and vector services.
 @Controller('/v1/bookmark')
 export class BookmarkAiController {
   constructor(
     @inject(BookmarkAiOrchestrator) private bookmarkAiOrchestrator: BookmarkAiOrchestrator,
+    @inject(BookmarkTranslationOrchestrator) private bookmarkTranslation: BookmarkTranslationOrchestrator,
     @inject(SearchService) private searchService: SearchService,
     @inject(VectorMaintenanceService) private vectorMaintenanceService: VectorMaintenanceService
   ) {}
@@ -106,6 +111,44 @@ export class BookmarkAiController {
     )
     return new Response(readable, {
       headers: { 'Content-Type': 'text/event-stream; charset=utf-8', ...corsHeader }
+    })
+  }
+
+  @Post('/translation')
+  public async handleUserBookmarkTranslationRequest(ctx: ContextManager, request: Request): Promise<Response> {
+    if (Number(request.headers.get('Content-Length')) > MAX_TRANSLATION_REQUEST_BYTES) return Failed(ErrorParam())
+    const input = parseBookmarkTranslationRequest(await RequestUtils.json<unknown>(request, MAX_TRANSLATION_REQUEST_BYTES).catch(() => null))
+    if (!input) return Failed(ErrorParam())
+
+    const controller = new AbortController()
+    const cleanup = new AbortController()
+    const signal = AbortSignal.any([controller.signal, request.signal, AbortSignal.timeout(110_000)])
+    const { readable, writable } = new TransformStream<Uint8Array>({
+      start(stream) {
+        if (signal.aborted) stream.error(signal.reason)
+        else signal.addEventListener('abort', () => stream.error(signal.reason), { once: true, signal: cleanup.signal })
+      }
+    })
+    const writer = writable.getWriter()
+    const encoder = new TextEncoder()
+    void writer.closed.catch(() => controller.abort())
+    const publish = async (event: BookmarkTranslationEvent) => {
+      if (signal.aborted) return
+      await writer.write(encoder.encode(JSON.stringify(event) + '\n')).catch(() => controller.abort())
+    }
+    const work = this.bookmarkTranslation
+      .translate(ctx, input, publish, signal)
+      .catch(async () => {
+        console.error('bookmark_translation_stream_failed')
+        await publish({ type: 'done', status: 'failed' }).catch(() => {})
+      })
+      .finally(async () => {
+        await writer.close().catch(() => {})
+        cleanup.abort()
+      })
+    ctx.deferCleanupUntil(work)
+    return new Response(readable, {
+      headers: { ...corsHeader, 'Content-Type': 'application/x-ndjson; charset=utf-8', 'Cache-Control': 'private, no-store' }
     })
   }
 

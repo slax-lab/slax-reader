@@ -133,13 +133,13 @@ describe('pages/onboarding.vue', () => {
     expect(mockNavigateTo).toHaveBeenCalledWith({ path: '/', query: {} }, { replace: true })
   })
 
-  it('OnboardingTopBar emit feedback → showFeedbackModal 调用', async () => {
+  it('opens general inbox feedback without a bookmark from the onboarding top bar', async () => {
     localStorage.setItem(`slax_onboarding_pending_${baseUser.userId}`, 'true')
     const wrapper = mountOnboardingPage()
     await flushPromises()
     const topBar = wrapper.findComponent({ name: 'OnboardingTopBar' })
     await topBar.vm.$emit('feedback')
     await flushPromises()
-    expect(mockShowFeedbackModal).toHaveBeenCalled()
+    expect(mockShowFeedbackModal).toHaveBeenCalledWith(expect.objectContaining({ params: { entry_point: 'inbox' } }))
   })
 })
