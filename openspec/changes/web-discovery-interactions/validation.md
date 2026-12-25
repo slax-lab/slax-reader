@@ -25,3 +25,5 @@ Chromium loaded local sample articles and an isolated Vue preview using Web temp
 ## Requester review
 
 On 2026-12-25 the requester shared local preview screenshots of the carousel, collection cards, filter alignment, clear icon and subscription button. They requested the existing Web icons and the original pill shape on the collection wall, followed by a new pull request. The updated preview uses sample data.
+
+On 2026-12-25 the requester confirmed hands-on acceptance in Chrome and asked to submit the PR. The review covered four-second rotation, whole-card hover, the pill-shaped subscription action and search clearing. The implementer also rechecked touch hit targets after fixing the narrow layout.
