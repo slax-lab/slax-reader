@@ -106,7 +106,7 @@ import { preparePdfRuntime } from './Pdf/runtime'
 import { ArticleStyle } from './processors'
 import { ArticleSelectionAdaptersKey } from './Selection/injection'
 import type { ReaderSelection } from './Selection/ReaderSelection'
-import { groupSnapshotImages } from './snapshotTranslationBlocks'
+import { fitsSnapshotTranslationUnit, groupSnapshotImages, snapshotTranslationBlankLineRanges, snapshotTranslationRunOffsets, snapshotTranslationSourceRange } from './snapshotTranslationBlocks'
 import type { MarkDetail } from '@commons/frontend-types/models'
 import { type BookmarkTranslationUnit, snapshotTranslationTargets } from '@slax-reader/contracts/bookmark-translation'
 import type { QuoteData } from '~/components/Chat/type'
@@ -392,13 +392,34 @@ function imageReadingAnchor(paragraph: Element, boundary: number) {
   }
 }
 
+function paragraphRunAnchor(paragraph: Element, boundary: number) {
+  const anchor = (start: number, end: number, bounds: DOMRect) => {
+    const offset = bounds.top - boundary
+    const progress = bounds.bottom > boundary ? Math.max(0, -offset / bounds.height) : 0
+    return { start, end, offset: Math.max(0, offset), progress }
+  }
+  if (translationVisible.value) {
+    const run = translationBody.value?.paragraphRuns(paragraph)?.find(({ node }) => isAtReadingPosition(node, boundary))
+    if (!run) return
+    const bounds = run.source.getBoundingClientRect()
+    if (bounds.height > 0) return anchor(run.start, run.end, bounds)
+    return
+  }
+  if (!paragraph.matches('p') || fitsSnapshotTranslationUnit(paragraph.textContent ?? '', paragraph.querySelectorAll('br').length)) return
+  for (const { start, end } of snapshotTranslationRunOffsets(paragraph, snapshotTranslationBlankLineRanges(paragraph))) {
+    const bounds = snapshotTranslationSourceRange(paragraph, start, end)?.getBoundingClientRect()
+    if (bounds && bounds.height > 0 && bounds.bottom > boundary && bounds.top < window.innerHeight) return anchor(start, end, bounds)
+  }
+}
+
 const translationAnchor = () => {
   const boundary = translationBoundary()
   for (const { node, key, occurrence } of translationReadingBlocks()) {
     const { top, bottom, height } = node.getBoundingClientRect()
     if (bottom <= boundary || top >= window.innerHeight || height === 0) continue
     const offset = top - boundary
-    return { key, occurrence, offset, progress: Math.max(0, -offset / height), image: imageReadingAnchor(node, boundary) }
+    const image = imageReadingAnchor(node, boundary)
+    return { key, occurrence, offset, progress: Math.max(0, -offset / height), image, run: image ? undefined : paragraphRunAnchor(node, boundary) }
   }
   const prose = outlineProse()
   return prose ? topLevelViewportAnchor(prose, boundary) : null
@@ -422,6 +443,17 @@ const restoreTranslationAnchor = (anchor: ReturnType<typeof translationAnchor>) 
         window.scrollBy({ top: top + height * progress - boundary, behavior: 'instant' })
         return
       }
+    }
+  }
+  if ('run' in anchor && anchor.run) {
+    const { start, end, progress, offset } = anchor.run
+    const source = translationVisible.value
+      ? translationBody.value?.paragraphRuns(target)?.find(run => run.start === start && run.end === end)?.source
+      : snapshotTranslationSourceRange(target, start, end)
+    const bounds = source?.getBoundingClientRect()
+    if (bounds && bounds.height > 0) {
+      window.scrollBy({ top: bounds.top + bounds.height * progress - boundary - offset, behavior: 'instant' })
+      return
     }
   }
   const { top, height } = target.getBoundingClientRect()

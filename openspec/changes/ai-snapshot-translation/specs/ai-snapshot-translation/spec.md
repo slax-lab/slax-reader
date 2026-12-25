@@ -121,6 +121,13 @@ The browser SHALL keep source annotations independent of translated display node
 - **THEN** the reader SHALL restore its relative position within the matching image
 - **AND** the reader SHALL use the source paragraph as the fallback anchor if the image cannot be matched
 
+#### Scenario: An oversized source paragraph contains authored blank lines
+
+- **WHEN** an ordinary paragraph or its image-adjacent text run exceeds a translation unit limit and has safe blank-line separators
+- **THEN** the reader SHALL translate eligible visible subparagraphs once each through the existing viewport scheduler
+- **AND** keep authored blank-line separators in the source and retain single breaks within source runs
+- **AND** preserve source highlight projection, comment jumps and the reading position when returning to the original view
+
 #### Scenario: Select text in a source paragraph containing an inline image
 
 - **WHEN** the reader selects text in an original paragraph that remains untranslated in bilingual mode

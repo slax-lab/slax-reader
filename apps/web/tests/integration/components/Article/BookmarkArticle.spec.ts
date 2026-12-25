@@ -465,6 +465,48 @@ describe('Article/BookmarkArticle', () => {
     }
   })
 
+  it('restores the matching blank-line segment rather than the height ratio of the whole paragraph', async () => {
+    const first = 'First passage. '.repeat(100).trim()
+    const second = 'Second passage. '.repeat(100).trim()
+    const wrapper = mountWithApp(BookmarkArticle, {
+      props: {
+        detail: buildDetail({ content: `<p><span>${first}<br><br>${second}</span></p>` }),
+        translationMode: 'bilingual',
+        translationLanguage: 'zh-Hans',
+        translationUnits: new Map()
+      },
+      global: { stubs }
+    })
+    const rect = (top: number, bottom: number) => ({ top, bottom, height: bottom - top, width: 390 }) as DOMRect
+    const scroll = vi.spyOn(window, 'scrollBy').mockImplementation(() => {})
+    const viewport = vi.spyOn(window, 'innerHeight', 'get').mockReturnValue(600)
+    let measured: string | undefined
+    const rangeBounds = vi.spyOn(Range.prototype, 'getBoundingClientRect').mockImplementation(function (this: Range) {
+      measured = this.toString()
+      return rect(-45, 105)
+    })
+    try {
+      await flushPromises()
+      const bilingual = wrapper.get('.bookmark-translation-body p')
+      const [firstRun, secondRun] = bilingual.findAll('.translation-source')
+      vi.spyOn(bilingual.element, 'getBoundingClientRect').mockReturnValue(rect(-1000, 160))
+      vi.spyOn(firstRun!.element.parentElement!, 'getBoundingClientRect').mockReturnValue(rect(-980, -80))
+      vi.spyOn(secondRun!.element.parentElement!, 'getBoundingClientRect').mockReturnValue(rect(-20, 160))
+      vi.spyOn(secondRun!.element, 'getBoundingClientRect').mockReturnValue(rect(-20, 80))
+      const anchor = wrapper.vm.translationAnchor()
+      expect(anchor).toMatchObject({ run: { start: first.length, end: first.length + second.length, progress: 0.2 } })
+      await wrapper.setProps({ translationMode: 'original' })
+      wrapper.vm.restoreTranslationAnchor(anchor)
+      expect(measured).toBe(second)
+      expect(scroll).toHaveBeenLastCalledWith({ top: -15, behavior: 'instant' })
+    } finally {
+      wrapper.unmount()
+      rangeBounds.mockRestore()
+      viewport.mockRestore()
+      scroll.mockRestore()
+    }
+  })
+
   describe('交互', () => {
     it('websiteClick：article-url 已移至 SnapshotArticleSource，BookmarkArticle 内不含 .article-url 按钮', async () => {
       const wrapper = mountWithApp(BookmarkArticle, { props: { detail: buildDetail() }, global: { stubs } })

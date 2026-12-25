@@ -121,3 +121,8 @@
 - [x] Keep the breaks separating text from an image out of the translation and retain authored line breaks within prose.
 - [x] Restore the position within a visible image on mode and language switches. Verify both reported regressions and record the quick review.
 - [x] Record the model boundary review outcome and the requester-approved independent Codex review for the spacing and image-anchor fixes.
+
+## 19. Oversized paragraphs with authored blank lines
+
+- [x] Split oversized ordinary source paragraphs at authored blank lines while retaining the original annotation paragraph, viewport limits and unaffected units.
+- [x] Verify paragraph-level requests, source comment jumps and mode-switch position in a running preview at narrow and desktop widths.

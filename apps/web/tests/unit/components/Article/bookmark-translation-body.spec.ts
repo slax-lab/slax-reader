@@ -2,7 +2,7 @@ import { nextTick } from 'vue'
 
 import BookmarkTranslationBody from '~/components/Article/BookmarkTranslationBody.vue'
 
-import { type BookmarkTranslationSourceUnit, type BookmarkTranslationUnit, SNAPSHOT_TRANSLATION_MAX_MARKERS } from '@slax-reader/contracts/bookmark-translation'
+import { type BookmarkTranslationSourceUnit, type BookmarkTranslationUnit, parseBookmarkTranslationRequest, SNAPSHOT_TRANSLATION_MAX_MARKERS } from '@slax-reader/contracts/bookmark-translation'
 import { mount } from '@vue/test-utils'
 import { registerComponents } from '~/components/Article/CEComponents'
 import { ArticleStyle } from '~/components/Article/processors/types'
@@ -178,6 +178,63 @@ it('translates text runs around standalone images without copying images or line
     expect(article.get('p').findAll('.translation-source').map(row => row.text())).toEqual([
       '开头。前言。', '摄像头支持RTSP。', '推流：发送画面。拉流：播放画面。'
     ])
+  } finally {
+    article.unmount()
+    bounds.mockRestore()
+    vi.unstubAllGlobals()
+  }
+})
+
+it('observes natural paragraphs separately inside one over-limit image paragraph and keeps comments on the original text', async () => {
+  const passages = Array.from({ length: 13 }, (_, index) => {
+    const heading = `Section ${index + 1} begins here.`
+    return `${heading} ${'A small detail changes how this passage reads. '.repeat(5).trim()}`
+  })
+  const lead = 'March 2021'
+  const inline = [lead, ...passages].map((passage, index) =>
+    index === 6 ? `<a id="local-section" href="/section">${passage}</a><br>One continuation.` : passage
+  )
+  const html = `<p><img src="/title.jpg" alt="Title"><br><br><span>${inline.join('<br> \n<!-- blank --><br>')}<br><br></span></p>`
+  const original = document.createElement('div')
+  original.innerHTML = html.replace('Section 9 begins here.', '<slax-mark data-uuid="note" class="slax-mk-comment">Section 9 begins here.</slax-mark>')
+  let notify: (() => void) | undefined
+  const observed: Element[] = []
+  let visible = lead
+  vi.stubGlobal('IntersectionObserver', class {
+    constructor(callback: () => void) { notify = callback }
+    observe(node: Element) { observed.push(node) }
+    disconnect() {}
+  })
+  const bounds = vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
+    const top = this.classList.contains('translation-source') && this.textContent?.startsWith(visible) ? 50 : 5000
+    return { top, bottom: top + 60, height: 60, width: 240 } as DOMRect
+  })
+  const article = mount(BookmarkTranslationBody, { attachTo: document.body, props: {
+    html, visible: true, originalProse: original, highlightLabel: 'Open comment', targetUrl: 'https://example.test/story', language: 'zh-Hans', units: new Map()
+  } })
+  try {
+    await nextTick()
+    const latest = () => article.emitted('visibleTargets')!.at(-1)![0] as { unit: BookmarkTranslationSourceUnit }[]
+    expect(observed).toHaveLength(14)
+    expect(latest().map(target => target.unit.source.replace(/⟦\/?F\d+⟧/g, ''))).toEqual([lead])
+    visible = 'Section 9 begins here.'
+    notify?.()
+    const [selected] = latest()
+    expect(selected?.unit.source).toBe(passages[8])
+    expect(parseBookmarkTranslationRequest({
+      bookmark_uid: '5259dcba-eac5-4e8d-bc16-4a4ede7dd4fd', body_version: 'fixture', target_language: 'zh-Hans', units: [selected!.unit]
+    })).not.toBeNull()
+    const mark = article.get('[data-translation-mark="note"]')
+    expect(mark.text()).toBe(visible)
+    await mark.trigger('click')
+    expect(article.emitted('openMark')?.at(-1)).toEqual(['note'])
+
+    const unit = selected!.unit
+    await article.setProps({ units: new Map([[unit.id, { ...unit, text: '第九段。' }]]) })
+    expect(article.get('[data-translation-text]').text()).toBe('第九段。')
+    expect(article.findAll('[id$="-local-section"]')).toHaveLength(1)
+    expect(article.findAll('img')).toHaveLength(1)
+    expect(article.findAll('br')).toHaveLength(31)
   } finally {
     article.unmount()
     bounds.mockRestore()

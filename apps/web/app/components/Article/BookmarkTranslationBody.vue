@@ -20,13 +20,11 @@ import { ArticleStyle, type WebProcessorContext } from './processors/types'
 import { WechatHeaderProcessor } from './processors/wechat-header.processor'
 import { WechatVideoProcessor } from './processors/wechat-video.processor'
 import { projectTranslationHighlights, sourceAnnotationBlocks, translationAnnotationBlocks, translationHighlightNodes } from './Selection/translationHighlights'
-import { snapshotTranslationInlineRanges, snapshotTranslationLeafBlocks, snapshotTranslationSourceText, snapshotTranslationTextWalker } from './snapshotTranslationBlocks'
+import { fitsSnapshotTranslationUnit, snapshotTranslationBlankLineRanges, snapshotTranslationInlineRanges, snapshotTranslationLeafBlocks, snapshotTranslationRunOffsets, snapshotTranslationSourceText, snapshotTranslationTextWalker } from './snapshotTranslationBlocks'
 import {
   type BookmarkTranslationUnit,
   parseSnapshotTranslation,
-  SNAPSHOT_TRANSLATION_MAX_CHARS,
   SNAPSHOT_TRANSLATION_MAX_CONTEXT,
-  SNAPSHOT_TRANSLATION_MAX_MARKERS,
   snapshotTranslationMarkers,
   type SnapshotTranslationSource,
   snapshotTranslationSource} from '@slax-reader/contracts/bookmark-translation'
@@ -59,6 +57,8 @@ type Target = BookmarkTranslationTarget & { source: SnapshotTranslationSource<El
 const targets: Target[] = []
 const inlineBlocks: HTMLElement[] = []
 const sourceText = new WeakMap<Element, string>()
+type ParagraphRun = { start: number; end: number; node: HTMLElement; source: HTMLElement }
+const paragraphRuns = new WeakMap<Element, ParagraphRun[]>()
 const highlightProjection = { rows: new WeakMap<Element, string>(), marks: new WeakMap<Element, string>() }
 let held: DocumentFragment | undefined
 const layoutCleanups: (() => void)[] = []
@@ -160,14 +160,18 @@ watch([body, () => props.html], ([root, html]) => {
   const imageParents = new Set<Element>()
   const imageRuns: HTMLElement[] = []
   const imageSourceBreaks = new Map<Element, Set<Element>>()
-  // A range can cross formatting ancestors. Wrap the later ranges first.
-  for (const { range, imageParent, sourceBreaks } of snapshotTranslationInlineRanges(prose, leafBlocks, { splitImages: true }).reverse()) {
+  const wrapRange = (range: Range) => {
     const block = inertDocument.createElement('span')
     block.appendChild(range.extractContents())
     for (const node of block.querySelectorAll('[id]')) {
       if (!idOwners.has(node)) splitIds.add(node.id)
     }
     range.insertNode(block)
+    return block
+  }
+  // A range can cross formatting ancestors. Wrap the later ranges first.
+  for (const { range, imageParent, sourceBreaks } of snapshotTranslationInlineRanges(prose, leafBlocks, { splitImages: true }).reverse()) {
+    const block = wrapRange(range)
     if (imageParent) {
       imageParents.add(imageParent)
       imageRuns.push(block)
@@ -178,22 +182,11 @@ watch([body, () => props.html], ([root, html]) => {
   }
   inlineBlocks.reverse()
   imageRuns.reverse()
-  // Keep the first fragment of a split wrapper and place all destinations below the reader toolbar.
-  const firstIds = new Set<string>()
-  for (const node of prose.querySelectorAll('[id]')) {
-    if (splitIds.has(node.id) && firstIds.has(node.id)) {
-      node.removeAttribute('id')
-      continue
-    }
-    if (splitIds.has(node.id)) firstIds.add(node.id)
-    node.classList.add('translation-fragment-anchor')
-  }
   const wholeBlocks = leafBlocks.filter(block => !imageParents.has(block))
   const nodes = [...wholeBlocks, ...inlineBlocks, ...imageRuns]
   for (const block of translationAnnotationBlocks(prose, inlineBlocks)) sourceText.set(block, snapshotTranslationSourceText(block))
-  const extracted = nodes.map(node => {
+  const encode = (node: Element, breaks?: Set<Element>) => {
     const source = snapshotTranslationSource(node)
-    const breaks = imageSourceBreaks.get(node)
     if (!source || !breaks) return source
     // The breaks belong to the visible source line even when its translation has no break.
     for (const [id, marker] of source.markers) {
@@ -204,11 +197,47 @@ watch([body, () => props.html], ([root, html]) => {
     }
     source.source = source.source.trimEnd()
     return source
-  })
+  }
+  const extracted = nodes.map(node => encode(node, imageSourceBreaks.get(node)))
+  const pieces = new Map<Element, { paragraph: Element; start: number; end: number }>()
+  const split = new Set<Element>()
+  for (const [index, node] of [...nodes].entries()) {
+    const source = extracted[index]
+    if (!source || fitsSnapshotTranslationUnit(source.source, source.markers.size)) continue
+    const paragraph = node.matches('p') ? node : imageRuns.some(run => run === node) ? node.closest('p') : null
+    if (!paragraph) continue
+    const ranges = snapshotTranslationBlankLineRanges(node)
+    // Keep the parent annotation and its text offsets. The wrappers are only translation targets.
+    const candidateRuns = snapshotTranslationRunOffsets(paragraph, ranges)
+    if (!candidateRuns.some(({ range }) => {
+      const block = inertDocument.createElement('span')
+      block.appendChild(range.cloneContents())
+      const unit = snapshotTranslationSource(block)
+      return unit && fitsSnapshotTranslationUnit(unit.source, unit.markers.size)
+    })) continue
+    split.add(node)
+    const added = candidateRuns.reverse().map(({ range, start, end }) => {
+      const piece = wrapRange(range)
+      pieces.set(piece, { paragraph, start, end })
+      return piece
+    }).reverse()
+    nodes.push(...added)
+    extracted.push(...added.map(piece => encode(piece, imageSourceBreaks.get(node))))
+  }
+  // Keep the first fragment of a split wrapper and place all destinations below the reader toolbar.
+  const firstIds = new Set<string>()
+  for (const node of prose.querySelectorAll('[id]')) {
+    if (splitIds.has(node.id) && firstIds.has(node.id)) {
+      node.removeAttribute('id')
+      continue
+    }
+    if (splitIds.has(node.id)) firstIds.add(node.id)
+    node.classList.add('translation-fragment-anchor')
+  }
   new BlankMarkProcessor().process({ container })
   for (const [index, node] of nodes.entries()) {
     const source = extracted[index]
-    if (!source) continue
+    if (!source || split.has(node)) continue
     const occurrence = occurrences.get(source.source) ?? 0
     occurrences.set(source.source, occurrence + 1)
     const sourceCopy = document.createElement('span')
@@ -226,6 +255,13 @@ watch([body, () => props.html], ([root, html]) => {
     }
     node.appendChild(sourceCopy)
     node.appendChild(output)
+    const piece = pieces.get(node)
+    if (piece) {
+      const run = { start: piece.start, end: piece.end, node: node as HTMLElement, source: sourceCopy }
+      const runs = paragraphRuns.get(piece.paragraph)
+      if (runs) runs.push(run)
+      else paragraphRuns.set(piece.paragraph, [run])
+    }
     targets.push({
       node, source, sourceCopy, output, hints,
       unit: {
@@ -236,7 +272,7 @@ watch([body, () => props.html], ([root, html]) => {
       }
     })
   }
-  if (inlineBlocks.length || imageRuns.length) {
+  if (inlineBlocks.length || imageRuns.length || pieces.size) {
     targets.sort((first, second) => {
       const position = first.node.compareDocumentPosition(second.node)
       if (!position) return 0
@@ -265,7 +301,7 @@ function observeTargets() {
   viewportObserver?.disconnect()
   if (!props.visible) return
   const eligible = targets.filter(({ unit }) =>
-    unit.source.length <= SNAPSHOT_TRANSLATION_MAX_CHARS && unit.markers.length <= SNAPSHOT_TRANSLATION_MAX_MARKERS
+    fitsSnapshotTranslationUnit(unit.source, unit.markers.length)
   )
   if (!eligible.length) {
     emit('visibleTargets', [], false)
@@ -372,7 +408,7 @@ function resolveSourceRange(range: Range) {
   }
 }
 
-defineExpose({ sourceText: (node: Element) => sourceText.get(node), revealMark, resolveSourceRange })
+defineExpose({ sourceText: (node: Element) => sourceText.get(node), paragraphRuns: (node: Element) => paragraphRuns.get(node), revealMark, resolveSourceRange })
 
 function clearLayout() {
   for (const cleanup of layoutCleanups.splice(0)) cleanup()
