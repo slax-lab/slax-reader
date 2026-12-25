@@ -2,10 +2,16 @@
 
 Verified in Chrome with an offline Vue fixture, compiled Web styles, a synthetic long collection name and the sample source newsletter.pragmaticengineer.com. The fixture substitutes articles, account state, routing and subscription updates. No live services were used.
 
-- Checked Chinese and English at 320, 390, 768, 769, 1024 and 1440 CSS pixels in light, dark and e-ink modes. The collection and action shared a row, the collection name and source used ellipses, the recommendation and three-day update were visible and the rows aligned across cards. English uses a wider minimum card width to accommodate longer labels.
+- Checked Chinese and English at 320, 390, 768, 769, 1024 and 1440 CSS pixels in light, dark and e-ink modes. The collection and action shared a row, the collection name and source used ellipses, the recommendation and three-day update were visible and the rows aligned across cards. Only desktop English cards use a wider minimum.
 - Toggled the inline subscription at 320px in each language and checked that the collection name retained space.
-- The Discover page, discovery utilities and subscription button Vitest suites passed all 47 tests. These include the hostname fallback, a missing date and a missing source.
+- The Discover page, discovery utilities and subscription button Vitest suites passed all 48 tests. These include the hostname fallback, a missing date and a missing source.
 - Web type checking passed. Changed-file ESLint reported no errors and one existing warning for the truncated headline focus selector.
+
+## Narrow strip review follow-up
+
+Compared compiled styles before and after the fix in the same offline Chrome fixture. In English at 320px, cards previously filled the 264px strip. They now measure about 190px, leaving about 60px of the second card visible after the 14px gap. At 390px and 768px, card width dropped from 270px to 240px. English and Chinese widths matched at 320, 375, 390 and 768px. Desktop widths stayed unchanged at 769, 1080 and 1440px. Checked light, dark and e-ink modes.
+
+The long source truncates first. The English recommendation also truncates when both labels cannot fit, preserving the full update date on one line. The previous English subscribed control reserved both labels and left zero width for the name at 320px with the new column width. Reusing the single-label layout left about 63px for the name. Verified subscribe and unsubscribe with pointer, hover, keyboard and simulated touch at 320, 360, 390 and 768px. The 48 focused tests passed again after this CSS change.
 
 ## Featured stories
 

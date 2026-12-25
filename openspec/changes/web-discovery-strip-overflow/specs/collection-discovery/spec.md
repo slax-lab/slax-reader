@@ -4,6 +4,13 @@
 
 Discover SHALL reserve space for the subscription action and update date in each recent article card.
 
+#### Scenario: Narrow article strip
+
+- **WHEN** the viewport is at most 768 CSS pixels wide and there are more cards to scroll to
+- **THEN** English and Chinese use the same column width, the smaller of 240 CSS pixels and 72% of the strip
+- **AND** at 320 CSS pixels the start of the next card remains visible
+- **AND** subscribing leaves room for the collection name on the same row
+
 #### Scenario: Long collection name
 
 - **WHEN** the collection name cannot fit beside the subscription control

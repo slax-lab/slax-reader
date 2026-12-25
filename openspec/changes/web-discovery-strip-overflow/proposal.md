@@ -6,6 +6,8 @@ Long featured headlines and summaries can push the date below the cover. Long co
 
 Limit each featured headline and summary to two lines with an ellipsis on overflow. Shorten the carousel indicators from 30px to 24px and retain their 8px spacing. Keep the subscription control beside the collection name. Use an ellipsis on long names and sources, preserve the update label, and change the Chinese interest label to “与你收藏相似”.
 
+Use the same narrow-screen card widths in English and Chinese to keep the next article visible. Reserve wider English cards for desktop.
+
 On the collection wall, allow up to two lines for the name and use the remaining space in a three-line limit for the latest article preview.
 
 ## Capabilities

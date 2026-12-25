@@ -3,6 +3,7 @@
 - [x] 1.1 Reserve the subscription action and truncate long collection names.
 - [x] 1.2 Separate the source and date and update the Chinese label.
 - [x] 1.3 Exercise long, short and incomplete metadata at desktop and narrow widths.
+- [x] 1.4 Verify matching narrow card widths, the next card preview and subscribed labels in both languages.
 
 ## 2. Featured carousel
 

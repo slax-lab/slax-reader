@@ -752,15 +752,21 @@ onMounted(() => {
     }
   }
 
-  // English recommendation and date labels need more room alongside a shortened source.
-  &[lang='en'] {
-    grid-auto-columns: minmax(min(270px, 100%), calc((100% - 3 * 20px) / 4));
+  // Only widen English cards on desktop so narrow screens still hint at horizontal scrolling.
+  @media (min-width: 769px) {
+    &[lang='en'] {
+      grid-auto-columns: minmax(min(270px, 100%), calc((100% - 3 * 20px) / 4));
+    }
   }
 
   // Narrow screens keep cards at a readable size and show the start of the next one
   @media (max-width: 768px) {
     grid-auto-columns: min(240px, 72%);
     gap: 14px;
+
+    &[lang='en'] .dp-strip-item {
+      container: article-strip-card / inline-size;
+    }
   }
 }
 
