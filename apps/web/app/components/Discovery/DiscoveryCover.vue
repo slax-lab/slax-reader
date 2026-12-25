@@ -71,12 +71,22 @@ const badge = computed(() => {
   background: var(--slax-surface-solid);
   color: var(--slax-text);
   box-shadow: var(--slax-shadow-sm);
-  transition: box-shadow var(--slax-dur-normal) ease;
 
   @media (hover: hover) {
-    &:has(.dc-open:hover) {
+    &:hover {
       border-color: var(--slax-border-strong);
-      box-shadow: var(--slax-shadow-warm);
+      box-shadow: var(--slax-discovery-cover-shadow);
+    }
+
+    @media (prefers-reduced-motion: no-preference) {
+      transition:
+        transform var(--slax-dur-normal) var(--slax-ease-spring),
+        box-shadow var(--slax-dur-normal) ease,
+        border-color var(--slax-dur-fast) ease;
+
+      html:not([data-slax-theme='eink']) &:hover {
+        transform: translateY(-2px) scale(1.02);
+      }
     }
   }
 
@@ -195,6 +205,10 @@ const badge = computed(() => {
   gap: 8px;
   margin-top: auto;
   padding-top: 4px;
+
+  :deep(.collection-action-btn) {
+    border-radius: 999px;
+  }
 }
 
 .dc-meta {
