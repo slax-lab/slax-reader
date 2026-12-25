@@ -239,6 +239,49 @@ describe('Discover page', () => {
     expect(eventLog).toHaveBeenCalledWith({ event_name: 'discovery_panel_closed', properties: { screen_name: 'discovery', collection_id: 'B', duration_ms: expect.any(Number) } })
   })
 
+  it('reduces the wall preview to one line only while the collection name wraps', async () => {
+    const resize = new Map<Element, (height: number) => void>()
+    vi.stubGlobal('ResizeObserver', class {
+      constructor(private callback: (entries: { target: Element, contentRect: { height: number } }[]) => void) {}
+      observe(target: Element) {
+        resize.set(target, height => this.callback([{ target, contentRect: { height } }]))
+      }
+      disconnect() {}
+    })
+    try {
+      const wrapper = await open()
+      const heading = wrapper.get<HTMLElement>('.dc-name').element
+      heading.style.lineHeight = '21.25px'
+      const preview = wrapper.get('.dc-latest')
+      for (const lines of [1, 2, 1]) {
+        resize.get(heading)!(21.25 * lines)
+        await flushPromises()
+        expect(preview.classes('is-single-line')).toBe(lines === 2)
+      }
+    } finally {
+      vi.unstubAllGlobals()
+    }
+  })
+
+  it('keeps the strip source separate from the date and omits orphan separators', async () => {
+    const host = 'newsletter.pragmaticengineer.com'
+    data.value = fixture({
+      articles: [
+        article('lead', 'A'),
+        { ...article('long', 'A'), reason: 'interest', site_name: '', url: `https://${host}/post` },
+        { ...article('undated', 'A'), published_at: '' },
+        { ...article('no-source', 'A'), site_name: '', url: '' }
+      ]
+    })
+    const wrapper = await open()
+    const rows = wrapper.findAll('.dp-strip-item .dp-story-meta')
+    expect(rows[0]!.get('.dp-match').text()).toBe('Similar to your saves')
+    expect(rows[0]!.get('.dp-source').text()).toBe(host)
+    expect(rows[0]!.get('.dp-updated').text()).toMatch(/^· Updated/)
+    expect(rows[1]!.text()).toBe('Source')
+    expect(rows[2]!.text()).toMatch(/^Updated/)
+  })
+
   it('labels a personalized front page and recommended covers', async () => {
     data.value = fixture({
       signed_in: true,

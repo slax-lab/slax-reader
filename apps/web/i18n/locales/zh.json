@@ -1557,7 +1557,7 @@
       "dateline_week": "本周新收录 {count} 篇",
       "front_label": "头条",
       "slide_label": "第 {index} 篇，共 {total} 篇，{title}",
-      "match": "和你的收藏相近",
+      "match": "与你收藏相似",
       "more_articles": "更多新收录",
       "more_hint": "各合集最近收录的文章，每个合集最多两篇",
       "wall_title": "全部合集",
