@@ -199,7 +199,7 @@ watch([body, () => props.html], ([root, html]) => {
     return source
   }
   const extracted = nodes.map(node => encode(node, imageSourceBreaks.get(node)))
-  const pieces = new Map<Element, { paragraph: Element; start: number; end: number }>()
+  const pieces = new Map<HTMLElement, { paragraph: Element; start: number; end: number }>()
   const split = new Set<Element>()
   const splitParagraphs = new Set<Element>()
   for (const [index, node] of [...nodes].entries()) {
@@ -269,13 +269,6 @@ watch([body, () => props.html], ([root, html]) => {
     }
     node.appendChild(sourceCopy)
     node.appendChild(output)
-    const piece = pieces.get(node)
-    if (piece) {
-      const run = { start: piece.start, end: piece.end, node: node as HTMLElement, source: sourceCopy }
-      const runs = paragraphRuns.get(piece.paragraph)
-      if (runs) runs.push(run)
-      else paragraphRuns.set(piece.paragraph, [run])
-    }
     targets.push({
       node, source, sourceCopy, output, hints,
       unit: {
@@ -285,6 +278,14 @@ watch([body, () => props.html], ([root, html]) => {
         after: index + 1 < wholeBlocks.length ? extracted[index + 1]?.source.slice(0, SNAPSHOT_TRANSLATION_MAX_CONTEXT) : undefined
       }
     })
+  }
+  // Keep a reading anchor even when a visible source run cannot be translated.
+  for (const [node, { paragraph, start, end }] of pieces) {
+    const source = node.querySelector<HTMLElement>(':scope > .translation-source') ?? node
+    const run = { start, end, node, source }
+    const runs = paragraphRuns.get(paragraph)
+    if (runs) runs.push(run)
+    else paragraphRuns.set(paragraph, [run])
   }
   for (const paragraph of splitParagraphs) {
     paragraphRuns.get(paragraph)?.sort((first, second) => first.start - second.start)

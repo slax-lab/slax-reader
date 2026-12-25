@@ -507,11 +507,14 @@ describe('Article/BookmarkArticle', () => {
     }
   })
 
-  it('keeps the reading line in the short run when blank-line runs after an image are also visible', async () => {
-    const intro = 'Short passage.'
+  it.each([
+    { tag: 'span', intro: 'Short passage.' },
+    { tag: 'q', intro: 'Short quotation.' },
+    { tag: 'code', intro: 'pnpm build' }
+  ])('keeps the reading line in a short $tag run when blank-line runs after an image are also visible', async ({ tag, intro }) => {
     const first = 'First passage. '.repeat(100).trim()
     const second = 'Second passage. '.repeat(100).trim()
-    const content = `<p>${intro}<br><img src="/diagram.jpg"><br>${first}<br><br>${second}<br><img src="/next.jpg"><br>Last passage.</p>`
+    const content = `<p><${tag} data-reading-intro>${intro}</${tag}><br><img src="/diagram.jpg"><br>${first}<br><br>${second}<br><img src="/next.jpg"><br>Last passage.</p>`
     const wrapper = mountWithApp(BookmarkArticle, {
       props: {
         detail: buildDetail({ content }),
@@ -532,10 +535,14 @@ describe('Article/BookmarkArticle', () => {
     try {
       await flushPromises()
       const bilingual = wrapper.get('.bookmark-translation-body p')
-      const [introRun, firstRun, secondRun, lastRun] = bilingual.findAll('.translation-source')
+      const introRow = bilingual.get('[data-reading-intro]').element.parentElement!
+      const eligible = introRow.classList.contains('translation-source')
+      expect(eligible).toBe(tag === 'span')
+      const introRun = eligible ? introRow.parentElement! : introRow
+      const [firstRun, secondRun, lastRun] = bilingual.findAll('.translation-source').filter(row => row.element !== introRow)
       vi.spyOn(bilingual.element, 'getBoundingClientRect').mockReturnValue(rect(-20, 580))
-      const introBounds = vi.spyOn(introRun!.element.parentElement!, 'getBoundingClientRect').mockReturnValue(rect(-20, 140))
-      vi.spyOn(introRun!.element, 'getBoundingClientRect').mockReturnValue(rect(-20, 40))
+      const introBounds = vi.spyOn(introRun, 'getBoundingClientRect').mockReturnValue(rect(-20, eligible ? 140 : 40))
+      if (eligible) vi.spyOn(introRow, 'getBoundingClientRect').mockReturnValue(rect(-20, 40))
       const firstBounds = vi.spyOn(firstRun!.element.parentElement!, 'getBoundingClientRect').mockReturnValue(rect(250, 360))
       vi.spyOn(firstRun!.element, 'getBoundingClientRect').mockReturnValue(rect(250, 350))
       vi.spyOn(secondRun!.element.parentElement!, 'getBoundingClientRect').mockReturnValue(rect(370, 420))
