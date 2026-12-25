@@ -6,7 +6,7 @@ import {
 } from '@slax-reader/contracts/bookmark-translation'
 import { BookmarkTranslationOrchestrator } from '@/domain/orchestrator/bookmarkTranslation'
 import { BookmarkAiController } from '@/handler/http/bookmarkAiController'
-import { DeepSeekError, type ArticleModelReply } from '@/infra/external/deepseekClient'
+import { DeepSeekError, type ArticleModel, type ArticleModelReply } from '@/infra/external/deepseekClient'
 import { ContextManager } from '@/utils/context'
 
 const uuid = '12121212-1212-1212-1212-121212121212'
@@ -32,7 +32,7 @@ function fixture({ pro = true, expired = false, owner = true, media = false } = 
   }
   const head = vi.fn(async () => ({ size: 100, version: 'version-1' }))
   const lock = { setIfAbsent: vi.fn(async () => true), deleteIfUnchanged: vi.fn(async () => true) }
-  const model = { chat: vi.fn(async (messages: { parts: { text: string }[] }[]): Promise<ArticleModelReply> => {
+  const model = { chat: vi.fn(async (...[messages]: Parameters<ArticleModel['chat']>): Promise<ArticleModelReply> => {
     const payload = JSON.parse(messages[0]!.parts[0]!.text)
     expect(JSON.stringify(payload)).not.toContain('private-path')
     return { finishReason: 'STOP', text: JSON.stringify({ units: payload.units.map((unit: { id: string }) => ({
@@ -60,6 +60,8 @@ describe('viewport bookmark translation', () => {
   it('validates rich-text topology and the bounded request', () => {
     expect(parseSnapshotTranslation(source, richText)).not.toBeNull()
     expect(parseBookmarkTranslationRequest(input)).toEqual(input)
+    expect(parseBookmarkTranslationRequest({ ...input, source_language: 'ja' })).toEqual({ ...input, source_language: 'ja' })
+    expect(parseBookmarkTranslationRequest({ ...input, source_language: 'fr' })).toBeNull()
     expect(parseBookmarkTranslationRequest({ ...input, target_language: 'fr' })).toBeNull()
     expect(parseBookmarkTranslationRequest({ ...input, units: [rich, { ...plain, id: rich.id }] })).toBeNull()
     expect(parseBookmarkTranslationRequest({ ...input, units: [{ ...rich, markers: rich.markers.slice(1) }] })).toBeNull()
@@ -72,6 +74,47 @@ describe('viewport bookmark translation', () => {
     expect(reused[0]).toEqual({ type: 'start', language: 'zh-Hans' })
     expect(reused[1]).toMatchObject({ type: 'batch', units: [{ id: 'p6', text: richText, origin: 'cache' }] })
     expect(f.model.chat).toHaveBeenCalledTimes(1)
+  })
+
+  it('uses scoped Chinese prompts and keeps separate fingerprints for the unchanged general prompt', async () => {
+    const f = fixture()
+    await f.run()
+    const general = f.model.chat.mock.calls[0]![2].systemInstruction
+    const englishSource = { ...input, source_language: 'en' } as const
+    const japaneseSource = { ...input, source_language: 'ja' } as const
+    expect((await f.run(englishSource))[1]).toMatchObject({ type: 'batch', units: [{ origin: 'generated' }, { origin: 'generated' }] })
+    const english = f.model.chat.mock.calls[1]![2].systemInstruction
+    expect(english.startsWith(general)).toBe(true)
+    expect(english).toContain('put the embedded event in a short opening clause')
+    expect(english).toContain('Preserve the exact scope of any')
+    expect(english).toContain('many, few, several, barely, almost')
+
+    await f.run(japaneseSource)
+    const japanese = f.model.chat.mock.calls[2]![2].systemInstruction
+    expect(japanese).toContain('First decide the function silently')
+    expect(japanese).toContain('hesitating, or expressing surprise')
+    expect(japanese).toContain('Copy every ⟦…⟧ marker')
+    expect(japanese).not.toContain('put the embedded event')
+
+    for (const request of [input, englishSource, japaneseSource]) {
+      expect((await f.run(request))[1]).toMatchObject({ type: 'batch', units: [{ origin: 'cache' }, { origin: 'cache' }] })
+    }
+    expect(f.model.chat).toHaveBeenCalledTimes(3)
+    const cacheKeys = f.repo.mergeParagraphs.mock.calls.map(([, , units]) => [...units.keys()])
+    expect(new Set(cacheKeys.flat()).size).toBe(6)
+    expect(new Set(f.repo.mergeParagraphs.mock.calls.map(([key]) => JSON.stringify(key))).size).toBe(1)
+  })
+
+  it('keeps both the general prompt and cache path for English output', async () => {
+    const f = fixture()
+    const request = { ...input, target_language: 'en' } as const
+    await f.run(request)
+    const instruction = f.model.chat.mock.calls[0]![2].systemInstruction
+    expect(instruction).toContain('Translate the given units into English with publication-quality prose.')
+    expect(instruction).not.toContain('First decide the function silently')
+    const cached = await f.run({ ...request, source_language: 'ja' })
+    expect(cached[1]).toMatchObject({ type: 'batch', units: [{ origin: 'cache' }, { origin: 'cache' }] })
+    expect(f.model.chat).toHaveBeenCalledOnce()
   })
 
   it('generates each missing fingerprint once and returns the result for every source occurrence', async () => {

@@ -1,6 +1,7 @@
 /// <reference lib="es2022.intl" />
 
 import { simplifiedOnly, traditionalOnly } from './snapshotTranslationScriptData'
+import type { BookmarkTranslationSourceLanguage } from '@slax-reader/contracts/bookmark-translation'
 import { eld } from 'eld/extrasmall'
 
 const sentences = new Intl.Segmenter('en', { granularity: 'sentence' })
@@ -110,6 +111,21 @@ function isChinese(text: string, script: string | undefined) {
     const result = eld.detect(run)
     return !!result.language && result.language !== 'zh' && result.isReliable()
   })
+}
+
+export function detectSnapshotTranslationSourceLanguage(source: string, hints: readonly string[]): BookmarkTranslationSourceLanguage | undefined {
+  const text = detectionText(source)
+  if (!text) return
+  const result = eld.detect(text)
+  const { language } = result
+  if ((language !== 'en' && language !== 'ja') || !result.isReliable()) return
+  if (hints.some(hint => {
+    const base = hint.trim().split(/[-_]/u, 1)[0]?.toLowerCase()
+    return base && base !== language
+  })) return
+  if (language === 'en' && (text.match(letters) ?? []).some(letter => !/\p{Script_Extensions=Latin}/u.test(letter))) return
+  if (language === 'ja' && !/[\p{Script=Hiragana}\p{Script=Katakana}]/u.test(text)) return
+  return language
 }
 
 export function isAlreadyInTranslationLanguage(source: string, hints: readonly string[], locale: Intl.Locale) {

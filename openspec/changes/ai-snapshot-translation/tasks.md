@@ -126,3 +126,10 @@
 
 - [x] Split oversized ordinary source paragraphs at authored blank lines while retaining the original annotation paragraph, viewport limits and unaffected units.
 - [x] Verify paragraph-level requests, source comment jumps and mode-switch position in a running preview at narrow and desktop widths.
+
+## 20. Source-specific Simplified Chinese phrasing
+
+- [x] 20.1 Reuse the browser detector and scheduler to route English and Japanese paragraphs without changing the existing general translation path.
+- [x] 20.2 Apply the accepted single-pass prompts and isolate their cached paragraphs from general-prompt results without changing the cache format or storage schema.
+- [x] 20.3 Run API and Web regressions and record a running reader preview with the two English snapshots and the Japanese guide.
+- [x] 20.4 Record requester acceptance of the integrated preview before opening the task pull request.
