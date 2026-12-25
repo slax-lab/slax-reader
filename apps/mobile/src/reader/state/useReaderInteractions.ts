@@ -27,7 +27,7 @@ interface InteractionPorts {
   document: ReturnType<typeof useReaderDocument>; annotations: ReturnType<typeof useReaderAnnotations>; bookmark: ReturnType<typeof useReaderBookmark>; ai: ReturnType<typeof useReaderAi>
   presentation: ReaderPresentationIdentity
   operationError: string | null; clearError(): void
-  feedback(entryPoint: 'detail_error' | 'bookmark_detail'): void
+  feedback(entryPoint: 'bookmark_detail'): void
   imageActions?: ImageActionPort
 }
 export function useReaderInteractions(scope: ReaderScope, ports: InteractionPorts) {
@@ -161,7 +161,7 @@ export function useReaderInteractions(scope: ReaderScope, ports: InteractionPort
       void clearSelection(); imageActions.open(event.src, 'document')
     } else if (event.type === 'tap' && !document.scrollInfo.current.nearBottom && document.scrollInfo.current.position > 10) setToolbarIsVisible(value => !value)
     else if (event.type === 'refreshContent') void document.load(true)
-    else if (event.type === 'feedback') ports.feedback('detail_error')
+    else if (event.type === 'feedback') ports.feedback('bookmark_detail')
   }
   const cancelPending = () => {pendingExternal.current = null; pendingToolbar.current = null}
   const scroll = (position: number, nearBottom: boolean) => {if (isAccountActive()) {document.scrollInfo.current = {position, nearBottom}; setToolbarIsVisible(toolbarVisible(position, nearBottom))}}

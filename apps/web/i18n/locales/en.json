@@ -267,14 +267,6 @@
     },
     "tips": {
       "interface_load_failed": "Unable to load this interface. Reload to try again; unsaved drafts will be lost.",
-      "update_notice": {
-        "available_title": "A new version is available",
-        "available_message": "Refresh to get the latest version of Slax Reader.",
-        "outdated_title": "This page is out of date",
-        "outdated_message": "Refresh to keep using Slax Reader.",
-        "refresh": "Refresh",
-        "close": "Dismiss update notice"
-      },
       "in_app_browser": {
         "title": "Open this page in your browser",
         "message_before": "For the best experience, tap",
@@ -667,6 +659,8 @@
       "cycle_oneoff": "One-time",
       "current_plan": "Current plan",
       "badge_popular": "Most popular",
+      "pro_plan_title": "Pro",
+      "ai_translation": "Translate saved articles with AI",
       "cta_subscribe": "Subscribe",
       "secure_payment": "Secure payment · Cancel anytime",
       "secure_payment_oneoff": "Secure payment · No auto-renewal"
@@ -1560,6 +1554,7 @@
       "masthead": "Daily Reader",
       "dateline_week": "{count} new articles this week",
       "front_label": "Front page",
+      "slide_label": "Story {index} of {total}, {title}",
       "match": "Similar to your saves",
       "more_articles": "More new articles",
       "more_hint": "Recently added, at most two per collection",
@@ -1584,7 +1579,6 @@
       "sign_in": "Sign in",
       "library": "My Inbox",
       "empty_title": "No collections to browse yet",
-      "empty_desc": "Check back soon.",
       "seo_title": "Discover collections",
       "seo_desc": "Browse topic collections and recent articles curated by Slax Reader. Subscribe and new articles arrive in your Inbox.",
       "suggest_title": "What should we collect next?",
@@ -1763,5 +1757,26 @@
     "confirm_cancel": "Go back",
     "confirm_create": "Confirm and create",
     "creating": "Creating…"
+  },
+  "snapshot_translation": {
+    "action": "Translate article",
+    "pro_required": "AI translation · Pro required",
+    "pro_description": "Get Pro to translate this article into Simplified Chinese or English and read the translation below each original paragraph.",
+    "open_highlight": "Open highlight discussion",
+    "resume_bilingual": "Resume bilingual reading",
+    "loading": "Translating…",
+    "target_language": "Translate into",
+    "stop": "Turn off translation",
+    "no_eligible_paragraphs": "This snapshot has no paragraphs to translate.",
+    "same_language": "The visible paragraphs are already in the selected language.",
+    "partial": "Some paragraphs are still in the original language.",
+    "failed": "Translation could not be loaded.",
+    "busy": "Translation is already running. Try again shortly.",
+    "unavailable": "Translation is unavailable for this snapshot.",
+    "article_limit": "This snapshot is too long to translate.",
+    "unsupported_prose": "This snapshot’s text format is not supported for translation.",
+    "stale": "This snapshot has changed.",
+    "retry": "Retry translation",
+    "refresh": "Reload snapshot"
   }
 }

@@ -45,32 +45,63 @@ const call = (method = 'GET', range?: string) =>
     context: context()
   })
 describe('same-origin PDF delivery', () => {
-  it.each([401, 403, 404])('checks current access before reading a file when metadata returns %s', async status => {
-    fetchMetadata.mockResolvedValue(new Response(null, { status }))
-    expect((await call()).status).toBe(status)
+  it.each([401, 403, 404, 416])('passes through backend status %s and headers', async status => {
+    fetchMetadata.mockResolvedValue(new Response(null, {
+      status, headers: { 'Cache-Control': 'private, no-store', 'Content-Range': 'bytes */10' }
+    }))
+    const response = await call()
+    expect(response.status).toBe(status)
+    expect(new Headers(response.headers as never).get('content-range')).toBe('bytes */10')
     expect(bucket.head).not.toHaveBeenCalled()
     expect(bucket.get).not.toHaveBeenCalled()
+    expect(fetchMetadata).toHaveBeenCalledWith('https://content.internal/content/pdf?uuid=saved', expect.objectContaining({ method: 'GET' }))
   })
-  it('forwards the cookie token and streams a private byte range', async () => {
+  it('forwards the cookie token and range and streams the backend response', async () => {
+    fetchMetadata.mockResolvedValue(new Response('%PDF', {
+      status: 206,
+      headers: { 'Content-Type': 'application/pdf', 'Content-Range': 'bytes 6-9/10', 'Cache-Control': 'private, no-store', ETag: '"' + 'a'.repeat(64) + '"' }
+    }))
     const response = await call('GET', 'bytes=-4')
     expect(response.status).toBe(206)
-    expect(fetchMetadata).toHaveBeenCalledWith('https://content.internal/content/meta?uuid=saved', { headers: { Authorization: 'Bearer fixture' } })
-    expect(bucket.get).toHaveBeenCalledWith('pdf/body/saved.pdf', { range: { offset: 6, length: 4 } })
+    const [url, init] = fetchMetadata.mock.calls[0]!
+    expect(url).toBe('https://content.internal/content/pdf?uuid=saved')
+    expect(init.method).toBe('GET')
+    const forwarded = new Headers(init.headers)
+    expect(forwarded.get('authorization')).toBe('Bearer fixture')
+    expect(forwarded.get('range')).toBe('bytes=-4')
     const headers = new Headers(response.headers as never)
     expect(headers.get('content-type')).toBe('application/pdf')
     expect(headers.get('content-range')).toBe('bytes 6-9/10')
+    expect(headers.get('etag')).toBe('"' + 'a'.repeat(64) + '"')
     expect(headers.get('cache-control')).toBe('private, no-store')
-  })
-  it('returns full HEAD headers without reading a body and rejects an unsatisfiable range', async () => {
-    expect((await call('HEAD')).status).toBe(200)
-    expect(bucket.get).not.toHaveBeenCalled()
-    expect((await call('GET', 'bytes=10-')).status).toBe(416)
-    expect(bucket.get).not.toHaveBeenCalled()
-  })
-  it('never serves an arbitrary non-PDF object from metadata', async () => {
-    fetchMetadata.mockResolvedValue(new Response(JSON.stringify({ content_key: 'html/body/saved.html' })))
-    expect((await call()).status).toBe(404)
     expect(bucket.head).not.toHaveBeenCalled()
+    expect(bucket.get).not.toHaveBeenCalled()
+  })
+  it('forwards anonymous reads without adding authorization and encodes the document id', async () => {
+    fetchMetadata.mockResolvedValue(new Response(null, { status: 403 }))
+    const response = await handler({
+      method: 'GET', path: '/', headers: {},
+      context: { ...context(), params: { uuid: 'id /?' } }
+    })
+    expect(response.status).toBe(403)
+    const [url, init] = fetchMetadata.mock.calls[0]!
+    expect(url).toBe('https://content.internal/content/pdf?uuid=id%20%2F%3F')
+    expect(new Headers(init.headers).has('authorization')).toBe(false)
+    expect(new Headers(init.headers).has('range')).toBe(false)
+    expect(bucket.head).not.toHaveBeenCalled()
+    expect(bucket.get).not.toHaveBeenCalled()
+  })
+  it('prefers explicit authorization over a stale session cookie', async () => {
+    fetchMetadata.mockResolvedValue(new Response(null, { status: 401 }))
+    await handler({ method: 'GET', path: '/', headers: { authorization: 'Bearer explicit', cookie: 'token=old' }, context: context() })
+    expect(new Headers(fetchMetadata.mock.calls[0]![1].headers).get('authorization')).toBe('Bearer explicit')
+  })
+  it('forwards HEAD without reading storage', async () => {
+    fetchMetadata.mockResolvedValue(new Response(null, { status: 200, headers: { 'Content-Length': '10' } }))
+    const response = await call('HEAD')
+    expect(response.status).toBe(200)
+    expect(fetchMetadata).toHaveBeenCalledWith('https://content.internal/content/pdf?uuid=saved', expect.objectContaining({ method: 'HEAD' }))
+    expect(bucket.get).not.toHaveBeenCalled()
   })
 })
 describe('SSR PDF content', () => {

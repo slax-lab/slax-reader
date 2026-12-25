@@ -4,11 +4,11 @@
     <div class="topbar-inner">
       <!-- 左侧：品牌名 + 主题切换 -->
       <div class="topbar-left">
-        <button class="topbar-logo" @click="navigateTo('/bookmarks')" type="button">
-          <img src="@images/icon-logo-bookmark.png" width="24" height="24" alt="Slax Reader" />
-          {{ $t('common.app.name') }}
+        <button class="topbar-logo" @click="navigateTo('/bookmarks')" type="button" :aria-label="$t('common.app.name')">
+          <img src="@images/icon-logo-bookmark.png" width="24" height="24" alt="" />
+          <span>{{ $t('common.app.name') }}</span>
         </button>
-        <ClientOnly><ThemeSwitcher /></ClientOnly>
+        <ThemeSwitcher />
 
         <!-- fork-only：PowerSync 状态指示（仅圆点 + 文案；同步完成后不再显示） -->
         <ClientOnly>
@@ -110,6 +110,12 @@ onMounted(() => {
   img {
     flex-shrink: 0;
     display: block;
+  }
+
+  @media (max-width: 420px) {
+    span {
+      display: none;
+    }
   }
 }
 

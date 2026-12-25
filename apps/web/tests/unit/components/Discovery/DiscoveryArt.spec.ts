@@ -18,6 +18,19 @@ describe('DiscoveryArt', () => {
     vi.restoreAllMocks()
   })
 
+  it('keeps the strip placeholder until a usable cover has loaded', async () => {
+    const wrapper = mountWithApp(DiscoveryArt, { props: { placeholder: true } })
+    expect(wrapper.find('.da-placeholder').exists()).toBe(true)
+    await wrapper.setProps({ src: 'https://img.test/loading.jpg' })
+    expect(wrapper.find('.da-placeholder').exists()).toBe(true)
+    await loadAs(wrapper.get('img').element, 800, 500)
+    await wrapper.vm.$nextTick()
+    expect(wrapper.find('.da-placeholder').exists()).toBe(false)
+    await wrapper.setProps({ src: 'https://img.test/broken.jpg' })
+    await wrapper.get('img').trigger('error')
+    expect(wrapper.find('.da-placeholder').exists()).toBe(true)
+  })
+
   it('reveals the cover only once it loads in a usable size and shape', async () => {
     const wrapper = mountWithApp(DiscoveryArt, { props: { src: 'https://img.test/a.jpg', color: 'var(--slax-discovery-cover-1)', mark: '县' } })
     expect(wrapper.get('img').classes()).not.toContain('is-ready')

@@ -7,7 +7,7 @@ export class DetailsProcessor implements DOMProcessor {
     return true
   }
 
-  process(context: WebProcessorContext): void {
+  process(context: Pick<WebProcessorContext, 'container'>): void {
     const details = Array.from(context.container.querySelectorAll('details')) as HTMLDetailsElement[]
 
     details.forEach(detail => {

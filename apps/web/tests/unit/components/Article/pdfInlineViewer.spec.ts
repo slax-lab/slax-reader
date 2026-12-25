@@ -1,18 +1,17 @@
 // @vitest-environment happy-dom
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { PDFDocumentProxy } from 'pdfjs-dist/types/src/display/api'
-import type { PDFPageView, PDFPageViewOptions } from 'pdfjs-dist/types/web/pdf_page_view'
-import type { EventBus } from 'pdfjs-dist/types/web/event_utils'
 import { InlinePdfViewer } from '../../../../app/components/Article/Pdf/InlinePdfViewer'
 import { placeSelectionMenu } from '../../../../app/components/Article/Pdf/selectionPosition'
+import type { PDFDocumentProxy } from 'pdfjs-dist/types/src/display/api'
+import type { EventBus } from 'pdfjs-dist/types/web/event_utils'
+import type { PDFPageView, PDFPageViewOptions } from 'pdfjs-dist/types/web/pdf_page_view'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 describe('inline PDF reading', () => {
   let scrollY = 0
-  let observerCallback: IntersectionObserverCallback
+  let pageCount = 30
   let element: HTMLDivElement
   let viewer: InlinePdfViewer
   let events: ReturnType<typeof vi.fn>
-  const observed: Element[] = []
 
   class PageView {
     id: number
@@ -23,14 +22,14 @@ describe('inline PDF reading', () => {
     renderingState = 0
     constructor(options: PDFPageViewOptions) {
       this.id = options.id
-      this.viewport = { width: 600, height: 900 }
+      this.viewport = { width: options.defaultViewport.width, height: options.defaultViewport.height }
       this.div.className = 'page'
+      this.div.dataset.pageNumber = String(this.id)
       this.div.getBoundingClientRect = () => {
-        const top = 200 + (this.id - 1) * (this.viewport.height + 20) - scrollY
+        const top = 200 + (this.id - 1) * this.viewport.height - scrollY
         return { left: 0, top, right: this.viewport.width, bottom: top + this.viewport.height, width: this.viewport.width, height: this.viewport.height } as DOMRect
       }
       options.container!.appendChild(this.div)
-      options.container!.scrollIntoView = () => { scrollY = 200 + (this.id - 1) * (this.viewport.height + 20) - 68 }
     }
     setPdfPage(page: unknown) { this.pdfPage = page }
     async draw() {
@@ -44,52 +43,109 @@ describe('inline PDF reading', () => {
     update({ scale }: { scale: number }) { this.scale = scale; this.viewport = { width: 600 * scale, height: 900 * scale } }
   }
 
-  const pdf = () => ({ numPages: 30, getPage: vi.fn(async () => ({ getViewport: () => ({ clone: () => ({}) }) })), getOptionalContentConfig: () => Promise.resolve({}) }) as unknown as PDFDocumentProxy
-  const observePages = (numbers: number[]) => {
-    observerCallback(observed.map(target => ({ target, isIntersecting: numbers.includes(Number((target as HTMLElement).dataset.pageNumber)) } as IntersectionObserverEntry)), {} as IntersectionObserver)
-  }
+  const pdf = (numPages = 30) => (pageCount = numPages, { numPages, getPage: vi.fn(async () => ({ getViewport: ({ scale }: { scale: number }) => ({ width: 450 * scale, height: 675 * scale, clone() { return { ...this } } }) })), getOptionalContentConfig: () => Promise.resolve({}) }) as unknown as PDFDocumentProxy
   const settle = async () => { await vi.advanceTimersByTimeAsync(32) }
 
   beforeEach(() => {
-    vi.useFakeTimers(); observed.length = 0; scrollY = 0
-    vi.stubGlobal('IntersectionObserver', class {
-      constructor(callback: IntersectionObserverCallback) { observerCallback = callback }
-      observe(target: Element) { observed.push(target) }
-      disconnect() {}
+    vi.useFakeTimers(); scrollY = 0; pageCount = 30
+    vi.spyOn(HTMLElement.prototype, 'scrollIntoView').mockImplementation(function (this: HTMLElement) {
+      const page = Number(this.dataset.pageNumber || this.querySelector<HTMLElement>('.page')?.dataset.pageNumber || 1)
+      scrollY = 200 + (page - 1) * 900 - 68
     })
     vi.spyOn(window, 'scrollBy').mockImplementation((_x, y) => { scrollY += Number(y) })
     Object.defineProperty(window, 'innerHeight', { configurable: true, value: 800 })
     Object.defineProperty(window, 'innerWidth', { configurable: true, value: 1440 })
     element = document.createElement('div'); document.body.appendChild(element)
     Object.defineProperty(element, 'clientWidth', { value: 600, configurable: true })
+    element.getBoundingClientRect = () => ({
+      left: 0, top: 200 - scrollY, right: 600, bottom: 200 + pageCount * 900 - scrollY,
+      width: 600, height: pageCount * 900
+    } as DOMRect)
     events = vi.fn()
     viewer = new InlinePdfViewer({ element, eventBus: { dispatch: events } as unknown as EventBus, PageView: PageView as unknown as new (options: PDFPageViewOptions) => PDFPageView, maxCanvasPixels: 2_000_000, pageColors: { background: '#faf8f2', foreground: '#1a1814' } })
   })
   afterEach(() => { viewer.destroy(); element.remove(); vi.restoreAllMocks(); vi.unstubAllGlobals(); vi.useRealTimers() })
 
-  it('releases distant canvas/text layers after a page jump and restores them on return', async () => {
-    await viewer.setDocument(pdf()); observePages([1, 2]); await settle()
+  it('bounds mounted views and restores the target after a 500-page jump', async () => {
+    const document = pdf(500)
+    await viewer.setDocument(document); await settle()
     expect(element.querySelector('.page canvas')).not.toBeNull()
-    expect(element.querySelectorAll('.pdf-page-slot')).toHaveLength(30)
-    viewer.currentPageNumber = 30; observePages([29, 30]); await settle()
-    expect(viewer.currentPageNumber).toBe(30)
-    expect(viewer.getPageView(0)!.div.querySelector('canvas')).toBeNull()
-    expect(viewer.getPageView(29)!.div.querySelector('.textLayer')?.textContent).toBe('Page 30')
-    viewer.currentPageNumber = 1; observePages([1, 2]); await settle()
-    expect(viewer.getPageView(0)!.div.querySelectorAll('canvas')).toHaveLength(1)
-    expect(viewer.getPageView(29)!.div.querySelector('canvas')).toBeNull()
+    expect(element.querySelectorAll('.page').length).toBeLessThanOrEqual(6)
+    viewer.currentPageNumber = 500; await settle()
+    expect(viewer.currentPageNumber).toBe(500)
+    expect(viewer.getPageView(0)).toBeUndefined()
+    expect(viewer.getPageView(499)?.div.querySelector('.textLayer')?.textContent).toBe('Page 500')
+    expect(element.querySelectorAll('.page').length).toBeLessThanOrEqual(6)
+    expect(vi.mocked(document.getPage).mock.calls.length).toBeLessThan(20)
+    viewer.currentPageNumber = 1; await settle()
+    expect(viewer.getPageView(0)?.div.querySelectorAll('canvas')).toHaveLength(1)
+    expect(viewer.getPageView(499)).toBeUndefined()
+  })
+
+  it('signals a visible paint only after the page has drawn', async () => {
+    let complete!: () => void
+    const draw = PageView.prototype.draw
+    vi.spyOn(PageView.prototype, 'draw').mockImplementationOnce(async function (this: PageView) {
+      await new Promise<void>(resolve => { complete = resolve })
+      await draw.call(this)
+    })
+    await viewer.setDocument(pdf()); await settle()
+    expect(events.mock.calls.some(([name]) => name === 'visiblepaint')).toBe(false)
+    complete(); await settle()
+    expect(events.mock.calls.some(([name]) => name === 'visiblepaint')).toBe(true)
+  })
+
+  it('ignores a paint outside the viewport until the page scrolls into view', async () => {
+    scrollY = -700
+    await viewer.setDocument(pdf()); await settle()
+    expect(element.querySelector('canvas')).not.toBeNull()
+    expect(events.mock.calls.some(([name]) => name === 'visiblepaint')).toBe(false)
+    scrollY = 0
+    window.dispatchEvent(new Event('scroll')); await settle()
+    expect(events.mock.calls.filter(([name]) => name === 'visiblepaint')).toHaveLength(1)
+  })
+
+  it('reports a failed visible page and can retry with a fresh document', async () => {
+    vi.spyOn(PageView.prototype, 'draw').mockRejectedValueOnce(new Error('Render failed'))
+    await viewer.setDocument(pdf()); await settle()
+    expect(events.mock.calls.some(([name]) => name === 'pageerror')).toBe(true)
+    expect(events.mock.calls.some(([name]) => name === 'visiblepaint')).toBe(false)
+    await viewer.setDocument(pdf()); await settle()
+    expect(events.mock.calls.some(([name]) => name === 'visiblepaint')).toBe(true)
+    expect(element.querySelector('.page[data-page-number="1"] canvas')).not.toBeNull()
+    expect(element.querySelectorAll('.page canvas').length).toBeLessThanOrEqual(6)
+  })
+
+  it('reports the painted page number for the visible target', async () => {
+    await viewer.setDocument(pdf(500), [[450, 675, 0], [400, 700, 0]])
+    viewer.currentPageNumber = 500; await settle()
+    expect(events.mock.calls.some(([name, detail]) => name === 'visiblepaint' && detail.pageNumber === 500)).toBe(true)
   })
 
   it('bounds live canvases even when zoom exposes many nearby pages', async () => {
     await viewer.setDocument(pdf())
     Object.defineProperty(window, 'innerHeight', { configurable: true, value: 3200 })
-    viewer.currentScale = 0.25; observePages(Array.from({ length: 30 }, (_, i) => i + 1)); await settle()
+    viewer.currentScale = 0.25; await settle()
     expect(element.querySelectorAll('canvas').length).toBeGreaterThan(0)
     expect(element.querySelectorAll('canvas').length).toBeLessThanOrEqual(6)
   })
 
+  it('uses saved page heights and updates spacing without mounting the whole document', async () => {
+    await viewer.setDocument(pdf(500), [[450, 675, 0], [300, 300, 0]])
+    const slot = element.querySelector<HTMLElement>('.pdf-page-slot[data-page-number="2"]')!
+    expect(slot.style.height).toBe('400px')
+    viewer.setPageSizes([[1, 1, 0], [450, 375, 90]])
+    expect(slot.style.height).toBe('500px')
+    expect(element.querySelector<HTMLElement>('[data-page-number="1"]')!.style.height).toBe('900px')
+    viewer.setSpacing(true)
+    expect(slot.style.marginBottom).toBe('20px')
+    viewer.setSpacing(false)
+    expect(slot.style.marginBottom).toBe('0px')
+    expect(element.querySelectorAll('.page').length).toBeLessThanOrEqual(6)
+  })
+
   it('keeps the current passage position when fitting a changed content width', async () => {
-    await viewer.setDocument(pdf()); viewer.currentPageNumber = 5; observePages([4, 5, 6]); await settle()
+    await viewer.setDocument(pdf()); viewer.currentPageNumber = 5; await settle()
     scrollY += 200
     const before = viewer.getPageView(4)!.div.getBoundingClientRect()
     Object.defineProperty(element, 'clientWidth', { value: 420, configurable: true })
@@ -102,7 +158,7 @@ describe('inline PDF reading', () => {
   })
 
   it('redraws the themed paper without moving the passage and restores original colors', async () => {
-    await viewer.setDocument(pdf()); observePages([1, 2]); await settle()
+    await viewer.setDocument(pdf()); await settle()
     const position = viewer.getPageView(0)!.div.getBoundingClientRect().top
     viewer.setPageColors({ background: '#141210', foreground: '#e8e2d8' }); await settle()
     expect(viewer.getPageView(0)!.div.parentElement!.style.getPropertyValue('--page-bg-color')).toBe('#141210')
@@ -118,7 +174,7 @@ describe('inline PDF reading', () => {
     vi.mocked(document.getPage).mockImplementationOnce(() => new Promise(resolve => { resolvePage = resolve }) as never)
     const loading = viewer.setDocument(document)
     viewer.destroy()
-    resolvePage({ getViewport: () => ({ clone: () => ({}) }) })
+    resolvePage({ getViewport: ({ scale }: { scale: number }) => ({ width: 450 * scale, height: 675 * scale, clone() { return { ...this } } }) })
     await loading; await settle()
     expect(element.children).toHaveLength(0)
   })

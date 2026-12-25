@@ -40,6 +40,7 @@ export function environmentTypes(source: string): string {
     ['EMAIL_AUTH_WEB_CALLBACK', 'string'],
     ['RESEND_API_KEY', 'string'],
     ['DEEPSEEK_API_KEY', 'string'],
+    ['DEEPSEEK_TRANSLATE_API_KEY', 'string'],
     ['DIAGNOSTICS', 'R2Bucket'],
     ['DIAGNOSTIC_DOWNLOAD_SECRET', 'string'],
     ['VECTOR_SEARCH', 'Fetcher'],

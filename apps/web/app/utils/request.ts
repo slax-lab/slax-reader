@@ -14,7 +14,7 @@ let clientDeviceId = ''
 class ClientRequest extends FetchRequest {
   override async fetchRequest(options: FetchOptions): Promise<Response> {
     const response = (await super.fetchRequest(options)) as Response
-    if (!options.stream || options.url !== RESTMethodPath.BOOKMARK_OVERVIEW || response.ok) return response
+    if (!options.stream || response.ok || (options.url !== RESTMethodPath.BOOKMARK_OVERVIEW && options.url !== RESTMethodPath.BOOKMARK_TRANSLATION)) return response
 
     // Non-enumerable, so the failure observer can read the status and Ray ID without the response being serialized.
     const withResponse = (error: unknown) => {

@@ -48,7 +48,7 @@ export class ContentOrchestrator {
     const fork = await this.bookmarkService.getForkMetadata(ctx, ub)
     recordTiming?.('fork', performance.now() - forkStartedAt)
     const pdfStartedAt = performance.now()
-    const pdf = await this.bookmarkService.getPdfDescriptor(content_key, ub.uuid)
+    const pdf = await this.bookmarkService.getPdfDescriptor(content_key, ub.uuid, true)
     recordTiming?.('pdf', performance.now() - pdfStartedAt)
 
     const base = {

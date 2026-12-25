@@ -55,7 +55,7 @@ const feedbackClick = () => {
     title: '',
     email: userStore.userInfo?.email || '',
     params: {
-      entry_point: 'onboarding'
+      entry_point: 'inbox'
     }
   })
 }

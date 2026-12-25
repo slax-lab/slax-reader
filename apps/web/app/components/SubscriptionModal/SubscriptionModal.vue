@@ -13,7 +13,7 @@
         </div>
 
         <!-- 副标题 -->
-        <p class="sub-desc">{{ t('component.subscription.description') }}</p>
+        <p class="sub-desc">{{ description ?? t('component.subscription.description') }}</p>
 
         <!-- 计费周期 Tab -->
         <div class="sub-cycle-wrap">
@@ -52,7 +52,7 @@
           <!-- 专业版 -->
           <div class="sub-plan sub-plan-pro">
             <span class="sub-badge">{{ t('component.subscription.badge_popular') }}</span>
-            <div class="sub-plan-name">{{ t('component.plan_card.plans.2.title') }}</div>
+            <div class="sub-plan-name">{{ t('component.subscription.pro_plan_title') }}</div>
             <div class="sub-plan-price">
               <span class="sub-plan-price-num"> <span class="sub-plan-price-currency">$</span>{{ proPrice }} </span>
               <span class="sub-plan-price-unit">{{ t('component.plan_card.plans.2.period') }}</span>
@@ -66,6 +66,10 @@
               <li>
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="20 6 9 17 4 12" /></svg>
                 <strong>{{ t('component.plan_card.plans.2.free_features.1') }}</strong>
+              </li>
+              <li>
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><polyline points="20 6 9 17 4 12" /></svg>
+                {{ t('component.subscription.ai_translation') }}
               </li>
               <li v-for="i in 6" :key="i">
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="20 6 9 17 4 12" /></svg>
@@ -85,6 +89,7 @@
 <script lang="ts" setup>
 import { showPaymentModal } from '@/components/PaymentModal'
 
+defineProps<{ description?: string }>()
 const emits = defineEmits(['close', 'dismiss'])
 const isLocked = useScrollLock(window)
 
@@ -327,6 +332,10 @@ const t = (text: string) => useNuxtApp().$i18n.t(text)
   letter-spacing: 0.04em;
   text-transform: uppercase;
   margin-bottom: 12px;
+}
+
+.sub-plan-pro .sub-plan-name {
+  text-transform: none;
 }
 
 .sub-plan-price {

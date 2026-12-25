@@ -56,6 +56,24 @@ describe('SubscribeCollectionButton', () => {
     expect(wrapper.find('.collection-action-btn.is-subscriber').exists()).toBe(false)
   })
 
+  it('shows the decorative plus only on the inline subscribe action', async () => {
+    useUserStoreMock.mockReturnValue(makeStore())
+    const Btn = await importBtn()
+    const wrapper = mountWithApp(Btn, {
+      props: { collectionCode: 'test-code', subscribed: false, compact: true, inline: true, label: 'Subscribe to Science' }
+    })
+    const button = wrapper.get('.is-visitor')
+    expect(button.get('svg').attributes('aria-hidden')).toBe('true')
+    expect(button.text()).toBe('Subscribe')
+    expect(button.attributes('aria-label')).toBe('Subscribe to Science')
+    await wrapper.setProps({ subscribed: true })
+    expect(wrapper.get('.collection-action-slot').classes()).toContain('is-inline')
+    expect(wrapper.find('svg').exists()).toBe(false)
+    expect(wrapper.get('.is-subscriber:not(.cab-sizer) .secondary-text').text()).toBe('Unsubscribe')
+    await wrapper.setProps({ subscribed: false, inline: false })
+    expect(wrapper.get('.is-visitor').find('svg').exists()).toBe(false)
+  })
+
   it('renders the subscriber button (subscribed · unsubscribe) when subscribed', async () => {
     useUserStoreMock.mockReturnValue(makeStore())
     const Btn = await importBtn()

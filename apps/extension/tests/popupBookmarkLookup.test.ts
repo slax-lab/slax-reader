@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs'
 import { transformWithOxc } from 'vite'
 import { beforeAll, expect, it, vi } from 'vitest'
 
-let createLookup: (browser: unknown, bookmark: { value: { state: string } }, activeSource: () => Promise<unknown>) => (interactive?: boolean) => Promise<void>
+let createLookup: (browser: unknown, bookmark: { value: { state: string } }, activeSource: () => Promise<unknown>) => (options?: { interactive?: boolean }) => Promise<void>
 
 beforeAll(async () => {
   const source = readFileSync(new URL('../src/entrypoints/popup/ActionPopup.vue', import.meta.url), 'utf8')
@@ -10,7 +10,7 @@ beforeAll(async () => {
   const compiled = await transformWithOxc(lookup, 'popup-bookmark.ts')
   createLookup = new Function('browser', 'bookmark', 'activeSource', `
     const disposed = false, working = { value: false }, feedbackTimer = undefined
-    let bookmarkRead = 0
+    let bookmarkRead = 0, runningLookup = 0, lookupQueued = false
     ${compiled.code}
     return refreshBookmark
   `) as typeof createLookup
@@ -31,7 +31,7 @@ it.each([
 
   await lookup()
   expect(bookmark.value).toEqual({ state: 'lookup-failed' })
-  await lookup(true)
+  await lookup({ interactive: true })
   expect(bookmark.value).toEqual({ state: 'current-reader' })
   expect(request).toHaveBeenLastCalledWith({ target: 'action-popup', method: 'bookmark-state', interactive: true, ...tab })
 })

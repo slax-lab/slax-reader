@@ -95,7 +95,7 @@ for (const {platform, kind, initialRssError} of [
   const sessions = {getSnapshot: () => session}
   const repositories = {
     local: {read: async () => ({overview: 'Cached overview', outline: 'Cached outline', read_position: '240'}), update: async (...write) => {localWrites.push(write)}},
-    getBookmark: async () => ({id: 'fixture-bookmark', title: 'Fixture article', metadata: '{}'}),
+    getBookmark: async () => ({id: 'fixture-bookmark', title: 'Fixture article', url: 'https://fixture.test/article', metadata: '{}'}),
     watchUser: callback => {callback({}); return () => {}},
     watchSubscription: callback => {callback([]); return () => {}},
     watchTags: callback => {callback([]); return () => {}},
@@ -151,8 +151,8 @@ for (const {platform, kind, initialRssError} of [
     '../observe': readerObserve.module, '../observe/readiness': readiness,
   }
   const exported = await loadComponent('../../src/screens/ReaderScreen.tsx', boundaries)
-  const listeners = new Map(), optionKeys = []
-  const navigation = {isFocused: () => true, setOptions: value => {options = value; optionWrites++; optionKeys.push(...Object.keys(value))}, navigate() {}, goBack() {}, addListener: (name, callback) => {listeners.set(name, callback); return () => listeners.delete(name)}}
+  const listeners = new Map(), optionKeys = [], feedbackRoutes = []
+  const navigation = {isFocused: () => true, setOptions: value => {options = value; optionWrites++; optionKeys.push(...Object.keys(value))}, navigate(name, params) {if (name === 'Feedback') feedbackRoutes.push(params)}, goBack() {}, addListener: (name, callback) => {listeners.set(name, callback); return () => listeners.delete(name)}}
   function Harness() {
     const [settings, setSettings] = React.useState({user_id: 'fixture-user'})
     const [palette, setPalette] = React.useState(mobileColors)
@@ -315,6 +315,17 @@ for (const {platform, kind, initialRssError} of [
     assert.equal(toolbarVisible, true)
     assert.deepEqual(nativeEvents, [['detail_toolbar_open', 'detail'], ['bookmark', 'use_toolbar_menu']])
     await act(async () => {toolbarProps.onDismiss()})
+    await act(async () => readerProps.onEvent({type: 'feedback'}, 'fixture-page'))
+    assert.equal(feedbackRoutes.length, 1)
+    await act(async () => button.props.onPress())
+    await act(async () => toolbarProps.onAction('feedback'))
+    await act(async () => toolbarProps.onDidDismiss())
+    assert.equal(feedbackRoutes.length, 2)
+    for (const route of feedbackRoutes) {
+      assert.equal(route.entryPoint, 'bookmark_detail')
+      assert.equal(route.bookmarkId, 'fixture-bookmark')
+      assert.equal(route.targetUrl, 'https://fixture.test/article')
+    }
     await act(async () => {listeners.get('state')({data: {state: {routes: [{key: 'fixture-reader-route'}]}}})})
     assert.equal(committedExits, 0, 'A retained route after cancellation keeps its reader attached')
     await act(async () => {

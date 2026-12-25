@@ -1,13 +1,16 @@
-import { getElementFullSelector } from '@commons/frontend-utils/dom'
 import { listenStartOf, seekTo } from '~/utils/podcastMedia'
 
+import { isSnapshotVideoFallback } from '../snapshotTranslationBlocks'
 import type { MarkModal } from './modal'
 import { caretPointAt, hasMultipleWords, isMacPlatform, sentenceContextOf, sentenceRangeAt, unionRange } from './sentence'
 import { retireSentenceHint, takeSentenceHint } from './sentenceHint'
 import { getUUID } from './tools'
+import { getElementFullSelector } from '@commons/frontend-utils/dom'
+import type { FetchOptions } from '@commons/frontend-utils/request'
+import { RESTMethodPath } from '@slax-reader/contracts/const'
 import { ArticleSelection as BaseArticleSelection, type IMarkModal } from '@slax-reader/selection'
 import type { IUserProvider, SelectionDependencies } from '@slax-reader/selection/adapters'
-import type { MarkItemInfo, MarkPathItem, MarkSelectContent, MenuType, QuoteData, SelectionConfig, SelectTextInfo } from '@slax-reader/selection/types'
+import type { MarkItemInfo, MarkPathApprox, MarkPathItem, MarkSelectContent, MenuType, QuoteData, SelectionConfig, SelectTextInfo } from '@slax-reader/selection/types'
 
 /**
  * Dweb端ArticleSelection扩展
@@ -32,11 +35,35 @@ export class DwebArticleSelection extends BaseArticleSelection {
   private altHeld = false
 
   constructor(config: SelectionConfig, dependencies: SelectionDependencies, modal: IMarkModal) {
-    super(config, dependencies, modal)
+    const client = dependencies.httpClient
+    super(config, {
+      ...dependencies,
+      httpClient: {
+        get: options => client.get(options),
+        post: options => client.post(this.withCommentExcerpt(options)),
+        put: options => client.put(options),
+        delete: options => client.delete(options)
+      }
+    }, modal)
     this.modal = modal as MarkModal
     this.userProvider = dependencies.userProvider
     // 点击已有划线时弹出选区菜单
     this.renderer.setMarkClickHandler(this.handleExistingMarkClick.bind(this))
+  }
+
+  private withCommentExcerpt(options: FetchOptions): FetchOptions {
+    if (options.url !== RESTMethodPath.ADD_MARK) return options
+    const body = options.body as { comment?: string; source: MarkPathItem[]; approx_source?: MarkPathApprox }
+    // Image excerpts already contain their URL. Drawing a mark can change the selector that found it.
+    if (!body.comment || !body.source.length || !body.source.every(item => item.type === 'text')) return options
+
+    const exact = body.approx_source?.exact
+    const excerpt: MarkSelectContent[] = exact
+      ? [{ type: 'text', text: exact, src: '' }]
+      : this.createQuote(body.source, body.approx_source).filter(({ content }) => content.length > 0).map(({ content }) => ({
+        type: 'text', text: content, src: ''
+      }))
+    return { ...options, body: { ...body, 'select_content': excerpt } }
   }
 
   override startMonitor() {
@@ -340,22 +367,7 @@ export class DwebArticleSelection extends BaseArticleSelection {
       const currentMark = this.currentMarkItemInfo.value
       if (currentMark?.id === '' && this.manager.checkMarkSourceIsSame(currentMark.source, source)) return
       this.manager.updateCurrentMarkItemInfo({ id: '', source, comments: [], stroke: [], approx })
-      this.manager.clearSelectContent()
-
-      list.forEach((item: SelectTextInfo) => {
-        const lastContent = this.selectContent.value[this.selectContent.value.length - 1]
-        const newContent: MarkSelectContent = {
-          type: item.type,
-          text: item.type === 'text' ? item.text : '',
-          src: item.type === 'image' ? item.src : ''
-        }
-        newContent.text = newContent.text.replace(/\n/g, '')
-        if (lastContent?.type === 'text' && item.type === 'text') {
-          lastContent.text += item.text
-        } else {
-          this.manager.pushSelectContent(newContent)
-        }
-      })
+      this.setSelectedContent(list)
 
       let menusY = 0
       this.rememberMenuSelection(range)
@@ -531,6 +543,50 @@ export class DwebArticleSelection extends BaseArticleSelection {
         this.clearSelection()
       }
     })
+  }
+
+  private setSelectedContent(list: SelectTextInfo[]) {
+    this.manager.clearSelectContent()
+
+    list.forEach((item: SelectTextInfo) => {
+      const lastContent = this.selectContent.value[this.selectContent.value.length - 1]
+      const newContent: MarkSelectContent = {
+        type: item.type,
+        text: item.type === 'text' ? item.text : '',
+        src: item.type === 'image' ? item.src : ''
+      }
+      newContent.text = newContent.text.replace(/\n/g, '')
+      if (lastContent?.type === 'text' && item.type === 'text') {
+        lastContent.text += item.text
+      } else {
+        this.manager.pushSelectContent(newContent)
+      }
+    })
+  }
+
+  describeTranslationSelection(range: Range) {
+    const { list, approx } = this.manager.getElementInfo(range)
+    const visible = list.filter(item => item.type !== 'image' || !isSnapshotVideoFallback(item.ele))
+    if (!visible.length || !approx) return
+    const source = this.getMarkPathItems(visible)
+    if (!source) return
+    const existing = this.markItemInfos.value.find(info => this.manager.checkMarkSourceIsSame(info.source, source))
+    return {
+      isStroked: !!existing?.stroke.some(stroke => stroke.userId === this.userProvider.getUserId()),
+      hideComment: existing ? this.hasOwnComment(existing) : false,
+      run: (type: 'stroke' | 'stroke_delete' | 'comment') => {
+        const info = existing ?? { id: getUUID(), source, approx, comments: [], stroke: [] }
+        this.setSelectedContent(visible)
+        if (type === 'stroke') void this.manager.strokeSelection({ info })
+        else if (type === 'stroke_delete' && existing) void this.manager.deleteStroke(existing)
+        else if (type === 'comment') {
+          const detail = existing
+            ? { kind: 'existing', infoId: info.id, info, compose: true }
+            : { kind: 'new', info, quote: { source: { paths: source }, data: this.createQuote(source, approx) } }
+          window.dispatchEvent(new CustomEvent('slax:open-comment-panel', { detail }))
+        }
+      }
+    }
   }
 
   /** 本人是否已对该划线发过根评论 */

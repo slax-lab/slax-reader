@@ -5,6 +5,7 @@
  * 来源: src/domain/bookmark.ts deleteBookmark
  */
 import { describe, expect, test, vi } from 'vitest'
+import { DeleteBookmarkFailError } from '@/const/err'
 import { BookmarkService } from '@/domain/bookmark'
 import { createMockCtx } from '@test/helpers/mockFactory'
 
@@ -34,6 +35,18 @@ async function deleteAndSettle(svc: any) {
 }
 
 describe('deleteBookmark and the YouTube article reference', () => {
+  test('keeps the snapshot, comments and search entry when relation deletion fails', async () => {
+    const svc = wire(true)
+    const error = DeleteBookmarkFailError()
+    svc.bookmarkRepo.deleteUserBookmark.mockResolvedValue(error)
+    const ctx = createMockCtx({ userId: 1 })
+    await expect(svc.deleteBookmark(ctx, 1, 42)).rejects.toBe(error)
+    expect(svc.bookmarkRepo.deleteBookmarkTry).not.toHaveBeenCalled()
+    expect(svc.markRepo.deleteByBookmarkId).not.toHaveBeenCalled()
+    expect(svc.bookmarkSearchRepo.deleteUserBookmark).not.toHaveBeenCalled()
+    expect(ctx.execution.waitUntil).not.toHaveBeenCalled()
+  })
+
   test('bookmark row deleted (private to this user) → reference removed', async () => {
     const svc = wire(true)
     await deleteAndSettle(svc)

@@ -41,6 +41,19 @@ export function findPdfTextRange(layer: HTMLElement, quote: string): Range | und
   return range
 }
 
+/** Range rectangles include fallback font leading even when CSS clips native selection. */
+function clipToTextRun(node: Text, rect: DOMRect): DOMRect {
+  const span = node.parentElement
+  if (!span?.matches('span[role="presentation"]')) return rect
+  const bounds = span.getBoundingClientRect()
+  const left = Math.max(bounds.left, rect.left)
+  const top = Math.max(bounds.top, rect.top)
+  const right = Math.min(bounds.right, rect.right)
+  const bottom = Math.min(bounds.bottom, rect.bottom)
+  if (right <= left || bottom <= top) return rect
+  return new DOMRect(left, top, right - left, bottom - top)
+}
+
 /** Clip to text nodes per page; never wrap or mutate PDF.js text-layer spans. */
 export function capturePdfSelection(range: Range, root: HTMLElement, documentId: string, getViewport: (page: number) => PdfViewport | undefined): PdfMarkSource[] {
   const sources: PdfMarkSource[] = []
@@ -55,7 +68,7 @@ export function capturePdfSelection(range: Range, root: HTMLElement, documentId:
     const scaleY = viewport.height / page.clientHeight
     const walker = document.createTreeWalker(layer, NodeFilter.SHOW_TEXT)
     const quads: PdfMarkSource['quads'] = []
-    const texts: string[] = []
+    const texts: TextFragment[] = []
     while (walker.nextNode()) {
       const node = walker.currentNode as Text
       if (!range.intersectsNode(node) || !node.length) continue
@@ -64,8 +77,10 @@ export function capturePdfSelection(range: Range, root: HTMLElement, documentId:
       clipped.setEnd(node, range.endContainer === node ? range.endOffset : node.length)
       const text = clipped.toString()
       if (!text.trim()) continue
-      texts.push(text)
-      for (const rect of clipped.getClientRects()) {
+      const rects = Array.from(clipped.getClientRects(), rect => clipToTextRun(node, rect))
+      const first = rects[0]
+      if (first) texts.push({ text, left: first.left, top: first.top, right: first.right, height: first.height })
+      for (const rect of rects) {
         if (rect.width < 0.5 || rect.height < 0.5) continue
         quads.push(rectToPdfQuad({
           left: (rect.left - origin.left - page.clientLeft) * scaleX,
@@ -75,7 +90,28 @@ export function capturePdfSelection(range: Range, root: HTMLElement, documentId:
         }, viewport))
       }
     }
-    if (quads.length) sources.push({ type: 'pdf', version: 1, page: number, document_id: documentId, text: texts.join(' '), quads })
+    if (quads.length) sources.push({ type: 'pdf', version: 1, page: number, document_id: documentId, text: joinPdfText(texts), quads })
   }
   return sources
+}
+
+export type TextFragment = { text: string; left: number; right: number; top: number; height: number }
+
+const eastAsian = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}]/u
+
+export function joinPdfText(parts: TextFragment[]) {
+  let text = ''
+  let previous: TextFragment | undefined
+  for (const part of parts) {
+    if (previous) {
+      const gap = Math.max(part.left - previous.right, previous.left - part.right)
+      const separate = Math.abs(part.top - previous.top) > part.height * 0.45 || gap > part.height * 0.15
+      const tight = /[\s-]$/.test(text) || /^[\s,.;:!?，。！？、]/.test(part.text) ||
+        (eastAsian.test(text.slice(-1)) && eastAsian.test(part.text.charAt(0)))
+      if (separate && !tight) text += ' '
+    }
+    text += part.text
+    previous = part
+  }
+  return text.trim()
 }

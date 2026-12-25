@@ -267,14 +267,6 @@
     },
     "tips": {
       "interface_load_failed": "界面加载失败。可刷新页面后重试；未保存的草稿将丢失。",
-      "update_notice": {
-        "available_title": "有新版本可用",
-        "available_message": "刷新页面即可使用最新版 Slax Reader。",
-        "outdated_title": "当前页面版本已过期",
-        "outdated_message": "请刷新页面后继续使用 Slax Reader。",
-        "refresh": "刷新",
-        "close": "关闭更新提示"
-      },
       "in_app_browser": {
         "title": "建议在浏览器中打开",
         "message_before": "为获得更好的使用体验，请点击右上角的",
@@ -668,6 +660,8 @@
       "cycle_oneoff": "单月购买",
       "current_plan": "当前计划",
       "badge_popular": "最受欢迎",
+      "pro_plan_title": "Pro",
+      "ai_translation": "用 AI 翻译已保存的文章",
       "cta_subscribe": "订阅",
       "secure_payment": "安全支付 · 随时取消",
       "secure_payment_oneoff": "安全支付 · 无自动续费"
@@ -1562,6 +1556,7 @@
       "masthead": "Daily Reader",
       "dateline_week": "本周新收录 {count} 篇",
       "front_label": "头条",
+      "slide_label": "第 {index} 篇，共 {total} 篇，{title}",
       "match": "和你的收藏相近",
       "more_articles": "更多新收录",
       "more_hint": "各合集最近收录的文章，每个合集最多两篇",
@@ -1586,7 +1581,6 @@
       "sign_in": "登录",
       "library": "My Inbox",
       "empty_title": "暂时没有可以浏览的合集",
-      "empty_desc": "稍后再来看看。",
       "seo_title": "发现合集",
       "seo_desc": "浏览 Slax Reader 编辑持续更新的主题合集和最新文章，订阅后新文章会自动进入你的 Inbox。",
       "suggest_title": "想看什么主题的合集？",
@@ -1765,5 +1759,26 @@
     "confirm_cancel": "返回修改",
     "confirm_create": "确认创建",
     "creating": "正在创建…"
+  },
+  "snapshot_translation": {
+    "action": "翻译文章",
+    "pro_required": "AI 翻译 · 需要 Pro",
+    "pro_description": "开通 Pro，即可选择简体中文或英文翻译这篇文章，在原文下方逐段查看译文。",
+    "open_highlight": "查看划线评论",
+    "resume_bilingual": "继续双语阅读",
+    "loading": "正在翻译…",
+    "target_language": "翻译成",
+    "stop": "关闭翻译",
+    "no_eligible_paragraphs": "这篇快照没有可翻译的段落。",
+    "same_language": "当前可见段落已是所选语言。",
+    "partial": "部分段落仍显示原文。",
+    "failed": "暂时无法加载译文。",
+    "busy": "已有翻译正在进行，请稍后重试。",
+    "unavailable": "当前快照暂不可翻译。",
+    "article_limit": "这篇快照太长，超出了翻译上限。",
+    "unsupported_prose": "暂不支持翻译这篇快照的正文格式。",
+    "stale": "快照内容已更新。",
+    "retry": "重试翻译",
+    "refresh": "重新加载快照"
   }
 }

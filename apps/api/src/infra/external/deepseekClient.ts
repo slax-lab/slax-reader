@@ -1,4 +1,3 @@
-/** Text-only JSON generation for media articles. No provider SDK or fallback is needed. */
 export const DEEPSEEK_ARTICLE_MODEL = 'deepseek-flash'
 
 export type ArticleModelConfig = {
@@ -29,7 +28,7 @@ export class DeepSeekError extends Error {
 }
 
 export class DeepSeekClient implements ArticleModel {
-  constructor(private readonly env: { DEEPSEEK_API_KEY?: string }) {}
+  constructor(private readonly env: Pick<Env, 'DEEPSEEK_API_KEY'>) {}
 
   async chat(contents: Parameters<ArticleModel['chat']>[0], config: ArticleModelConfig, options: { systemInstruction: string }): Promise<ArticleModelReply> {
     const key = this.env.DEEPSEEK_API_KEY?.trim()

@@ -1,5 +1,5 @@
 import { pdfMetadataAuthor, pdfMetadataTitle } from '@slax-reader/contracts/pdf'
-import { pdfFirstPageTitle } from './pdfTitle'
+import { pdfFirstPageTitle, reliablePdfTitle } from './pdfTitle'
 
 export { hasPdfSignature, readPdfBody } from './pdfBody'
 
@@ -20,16 +20,16 @@ export async function pdfHash(bytes: Uint8Array): Promise<string> {
 }
 
 type PdfMetadata = { title?: string; author?: string }
-function documentMetadata(value: { metadata?: { get(name: string): unknown } | null; info: unknown }): PdfMetadata {
+function documentMetadata(value: { metadata?: { get(name: string): unknown } | null; info: unknown }, filename?: string): PdfMetadata {
   const info = value.info as { Title?: unknown; Author?: unknown } | undefined
   return {
-    title: pdfMetadataTitle(value.metadata?.get('dc:title'), info?.Title),
+    title: filename ? reliablePdfTitle(value.metadata?.get('dc:title'), info?.Title, filename) : pdfMetadataTitle(value.metadata?.get('dc:title'), info?.Title),
     author: pdfMetadataAuthor(value.metadata?.get('dc:creator'), info?.Author)
   }
 }
 
 /** Resolve metadata/title before acknowledgement, leaving remaining text to the workflow. */
-export async function extractPdfMetadata(bytes: Uint8Array): Promise<PdfMetadata> {
+export async function extractPdfMetadata(bytes: Uint8Array, filename?: string): Promise<PdfMetadata> {
   let timer: ReturnType<typeof setTimeout> | undefined
   let cleanup = async () => {}
   try {
@@ -41,12 +41,12 @@ export async function extractPdfMetadata(bytes: Uint8Array): Promise<PdfMetadata
     return await Promise.race([
       task.promise.then(async pdf => {
         const value = await pdf.getMetadata().catch(() => undefined)
-        const metadata: PdfMetadata = value ? documentMetadata(value) : {}
+        const metadata: PdfMetadata = value ? documentMetadata(value, filename) : {}
         if (!metadata.title) {
           try {
             const page = await pdf.getPage(1)
             try {
-              metadata.title = pdfFirstPageTitle((await page.getTextContent()).items, page.getViewport({ scale: 1 }))
+              metadata.title = pdfFirstPageTitle((await page.getTextContent()).items, page.getViewport({ scale: 1 }), !!filename)
             } finally {
               page.cleanup()
             }
@@ -67,7 +67,10 @@ export async function extractPdfMetadata(bytes: Uint8Array): Promise<PdfMetadata
 }
 
 /** Extract one page at a time. PDF.js consumes/detaches the input buffer. */
-export async function extractPdfText(bytes: Uint8Array): Promise<{ text: string; pages: number; status: 'ready' | 'empty' | 'failed'; title?: string; author?: string }> {
+export async function extractPdfText(
+  bytes: Uint8Array,
+  filename?: string
+): Promise<{ page_sizes?: [number, number, number][]; text: string; pages: number; status: 'ready' | 'empty' | 'failed'; title?: string; author?: string }> {
   const { getDocumentProxy } = await import('unpdf')
   let pdf: Awaited<ReturnType<typeof getDocumentProxy>> | undefined
   let title: string | undefined
@@ -76,17 +79,20 @@ export async function extractPdfText(bytes: Uint8Array): Promise<{ text: string;
     const options = { isEvalSupported: false, useSystemFonts: false }
     pdf = await getDocumentProxy(bytes, options)
     const metadata = await pdf.getMetadata().catch(() => undefined)
-    const documentInfo = metadata ? documentMetadata(metadata) : {}
+    const documentInfo = metadata ? documentMetadata(metadata, filename) : {}
     title = documentInfo.title
     author = documentInfo.author
     if (pdf.numPages > 5000) throw new Error('PDF text extraction page limit exceeded')
+    const pageSizes: [number, number, number][] = []
     const texts: string[] = []
     let length = 0
     let hasText = false
     for (let number = 1; number <= pdf.numPages; number++) {
       const page = await pdf.getPage(number)
       const content = await page.getTextContent()
-      if (number === 1 && !title) title = pdfFirstPageTitle(content.items, page.getViewport({ scale: 1 }))
+      const viewport = page.getViewport({ scale: 1 })
+      if (number === 1 && !title) title = pdfFirstPageTitle(content.items, viewport, !!filename)
+      if (filename) pageSizes.push([viewport.width, viewport.height, viewport.rotation])
       const text = content.items
         .map(item => ('str' in item ? item.str + (item.hasEOL ? '\n' : ' ') : ''))
         .join('')
@@ -97,7 +103,7 @@ export async function extractPdfText(bytes: Uint8Array): Promise<{ text: string;
       texts.push(`## Page ${number}\n\n${text}`)
       page.cleanup()
     }
-    return { text: hasText ? texts.join('\n\n') : '', pages: pdf.numPages, status: hasText ? 'ready' : 'empty', title, author }
+    return { text: hasText ? texts.join('\n\n') : '', pages: pdf.numPages, status: hasText ? 'ready' : 'empty', title, author, ...(filename ? { page_sizes: pageSizes } : {}) }
   } catch (error) {
     console.warn('PDF text extraction unavailable:', error instanceof Error ? error.name : 'unknown')
     return { text: '', pages: pdf?.numPages ?? 0, status: 'failed', title, author }

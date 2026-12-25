@@ -152,8 +152,10 @@
   --slax-discovery-cover-6: #73513f;
   --slax-discovery-cover-7: #4c5570;
   --slax-discovery-cover-text: #fffbf4;
-  --slax-discovery-cover-action-text: #1a1814;
   --slax-discovery-cover-border: transparent;
+  --slax-discovery-article-border: rgba(0, 0, 0, 0.03);
+  /* Dark navy holds the frame while the strip waits for a usable photo. */
+  --slax-discovery-placeholder: #0e1b30;
   /* Labels laid over cover photos */
   --slax-discovery-badge-bg: rgba(20, 16, 12, 0.6);
   --slax-discovery-badge-text: #fffbf4;
@@ -179,8 +181,9 @@
   --slax-discovery-cover-6: var(--slax-surface-solid);
   --slax-discovery-cover-7: var(--slax-surface-solid);
   --slax-discovery-cover-text: var(--slax-text);
-  --slax-discovery-cover-action-text: var(--slax-bg);
   --slax-discovery-cover-border: var(--slax-text);
+  --slax-discovery-article-border: var(--slax-text);
+  --slax-discovery-placeholder: var(--slax-surface-solid);
   --slax-discovery-badge-bg: var(--slax-bg);
   --slax-discovery-badge-text: var(--slax-text);
 }

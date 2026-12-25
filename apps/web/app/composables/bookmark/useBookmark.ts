@@ -170,6 +170,7 @@ export const useBookmark = (options: BookmarkOptions) => {
   return {
     user,
     isSubscriptionExpired,
+    checkSubscriptionExpired,
     subscriptionStatus,
     refreshSubscription,
     redirectHref,
