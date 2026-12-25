@@ -246,6 +246,19 @@ defineExpose({ subscribe })
 </script>
 
 <style lang="scss" scoped>
+@mixin reveal-unsubscribe {
+  &:focus-visible,
+  &.is-expanded {
+    @content;
+  }
+
+  @media (hover: hover) {
+    &:hover {
+      @content;
+    }
+  }
+}
+
 .collection-action-slot {
   display: inline-grid;
   flex-shrink: 0;
@@ -380,9 +393,11 @@ defineExpose({ subscribe })
         transform var(--slax-dur-fast) ease;
     }
 
-    &:hover,
-    &:focus-visible,
-    &.is-expanded {
+    &:active {
+      background: var(--slax-accent-bg);
+    }
+
+    @include reveal-unsubscribe {
       background: var(--slax-accent-bg);
       border-color: var(--slax-accent-soft);
       color: var(--slax-accent);
@@ -417,14 +432,31 @@ defineExpose({ subscribe })
     @container collection-panel (max-width: 196px) {
       padding-inline: 8px;
 
-      &.is-subscriber:is(:hover, :focus-visible, .is-expanded) {
+      // Keep the longer label's width so a tap cannot move the button to another row.
+      &.is-subscriber {
+        .cab-content {
+          display: grid;
+          justify-items: center;
+        }
+
         .primary-text,
+        .secondary-text {
+          grid-area: 1 / 1;
+        }
+
         .action-divider {
           display: none;
         }
 
         .secondary-text {
+          max-width: none;
           transition: none;
+        }
+
+        @include reveal-unsubscribe {
+          .primary-text {
+            visibility: hidden;
+          }
         }
       }
     }

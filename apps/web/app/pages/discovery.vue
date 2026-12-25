@@ -95,10 +95,13 @@
               <h2 id="dp-wall-heading">{{ $t('page.discovery.wall_title') }}</h2>
               <p>{{ personalized ? $t('page.discovery.wall_hint_personalized', { count: collections.length }) : $t('page.discovery.wall_hint', { count: collections.length }) }}</p>
             </div>
-            <label class="dp-filter">
-              <span class="dp-visually-hidden">{{ $t('page.discovery.filter_label') }}</span>
-              <input v-model="query" type="search" :placeholder="$t('page.discovery.filter_placeholder')" autocomplete="off" />
-            </label>
+            <SearchField
+              v-model="query"
+              class="dp-filter"
+              :label="$t('page.discovery.filter_label')"
+              :placeholder="$t('page.discovery.filter_placeholder')"
+              :clear-label="$t('page.discovery.clear_filter')"
+            />
           </div>
           <div v-if="wall.length" class="dp-wall">
             <DiscoveryCover
@@ -149,6 +152,7 @@ import DiscoveryCover from '@/components/Discovery/DiscoveryCover.vue'
 import DiscoveryDrawer from '@/components/Discovery/DiscoveryDrawer.vue'
 import ThemeSwitcher from '~/components/global/ThemeSwitcher.vue'
 import PublicLanguageSwitch from '~/components/PublicLanguageSwitch.vue'
+import SearchField from '~/components/SearchField.vue'
 
 import {
   discoveryArticleSource,
@@ -803,47 +807,15 @@ onMounted(() => {
 .dp-wall-head {
   display: flex;
   flex-wrap: wrap;
-  align-items: flex-end;
+  align-items: center;
   justify-content: space-between;
   gap: 16px;
 }
 
-.dp-filter {
-  flex: 0 1 320px;
-  min-width: 0;
-
-  input {
-    width: 100%;
-    height: 40px;
-    padding: 0 14px;
-    border: 1px solid var(--slax-border-strong);
-    border-radius: var(--slax-radius-sm);
-    background: var(--slax-surface-solid);
-    color: var(--slax-text);
-    font-size: var(--slax-fs-meta);
-
-    &::placeholder {
-      color: var(--slax-text-light);
-    }
-
-    &:focus-visible {
-      border-color: var(--slax-accent);
-      outline: 2px solid var(--slax-accent-soft);
-    }
-  }
-
-  @media (max-width: 768px) {
+@media (max-width: 768px) {
+  .dp-filter {
     flex-basis: 100%;
   }
-}
-
-.dp-visually-hidden {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  overflow: hidden;
-  clip: rect(0 0 0 0);
-  white-space: nowrap;
 }
 
 .dp-wall {

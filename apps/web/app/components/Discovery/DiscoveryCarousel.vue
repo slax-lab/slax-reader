@@ -40,7 +40,7 @@ import type { DiscoveryArticle } from '@slax-reader/contracts/collections'
 const props = defineProps<{ articles: DiscoveryArticle[]; suspended: boolean }>()
 const emit = defineEmits<{ view: [section: 'lead' | 'secondary'] }>()
 const colorMode = useColorMode()
-const intervalMs = 6000
+const intervalMs = 4000
 const carousel = ref<HTMLElement>()
 const current = ref(0)
 const hovered = ref(false)
