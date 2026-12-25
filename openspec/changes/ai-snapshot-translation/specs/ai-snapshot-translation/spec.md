@@ -19,6 +19,14 @@ The Web reader SHALL offer Simplified Chinese and English translation to current
 - **AND** pending paragraphs SHALL show local progress while their source is visible, followed by validated translations beneath their original text
 - **AND** offscreen paragraphs SHALL remain original until they enter the reading area
 
+#### Scenario: Translate known English or Japanese paragraphs into Simplified Chinese
+
+- **WHEN** a visible eligible paragraph is confidently identified as English or Japanese and the reader selects Simplified Chinese
+- **THEN** the service SHALL apply the source-specific phrasing instructions in one model pass
+- **AND** English translations SHALL prefer natural Chinese word order and preserve scope and degree
+- **AND** Japanese translations SHALL preserve the function and tone of openings, such as a shift in topic, hesitation, or surprise
+- **AND** other source languages, uncertain source text, and English output SHALL use the existing general instructions
+
 #### Scenario: The snapshot has no eligible paragraphs
 
 - **WHEN** the reader selects a target and the entire snapshot has zero eligible translation units
