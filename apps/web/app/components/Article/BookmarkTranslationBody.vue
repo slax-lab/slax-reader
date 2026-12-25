@@ -201,6 +201,7 @@ watch([body, () => props.html], ([root, html]) => {
   const extracted = nodes.map(node => encode(node, imageSourceBreaks.get(node)))
   const pieces = new Map<Element, { paragraph: Element; start: number; end: number }>()
   const split = new Set<Element>()
+  const splitParagraphs = new Set<Element>()
   for (const [index, node] of [...nodes].entries()) {
     const source = extracted[index]
     if (!source || fitsSnapshotTranslationUnit(source.source, source.markers.size)) continue
@@ -216,6 +217,7 @@ watch([body, () => props.html], ([root, html]) => {
       return unit && fitsSnapshotTranslationUnit(unit.source, unit.markers.size)
     })) continue
     split.add(node)
+    splitParagraphs.add(paragraph)
     const added = candidateRuns.reverse().map(({ range, start, end }) => {
       const piece = wrapRange(range)
       pieces.set(piece, { paragraph, start, end })
@@ -223,6 +225,18 @@ watch([body, () => props.html], ([root, html]) => {
     }).reverse()
     nodes.push(...added)
     extracted.push(...added.map(piece => encode(piece, imageSourceBreaks.get(node))))
+  }
+  // Rows around the same image can compete for the reading anchor even when only one needed splitting.
+  for (const paragraph of splitParagraphs) {
+    const intactRuns = imageRuns.filter(run => !split.has(run) && paragraph.contains(run))
+    const ranges = intactRuns.map(node => {
+      const range = inertDocument.createRange()
+      range.selectNodeContents(node)
+      return range
+    })
+    for (const [index, { start, end }] of snapshotTranslationRunOffsets(paragraph, ranges).entries()) {
+      pieces.set(intactRuns[index]!, { paragraph, start, end })
+    }
   }
   // Keep the first fragment of a split wrapper and place all destinations below the reader toolbar.
   const firstIds = new Set<string>()
@@ -271,6 +285,9 @@ watch([body, () => props.html], ([root, html]) => {
         after: index + 1 < wholeBlocks.length ? extracted[index + 1]?.source.slice(0, SNAPSHOT_TRANSLATION_MAX_CONTEXT) : undefined
       }
     })
+  }
+  for (const paragraph of splitParagraphs) {
+    paragraphRuns.get(paragraph)?.sort((first, second) => first.start - second.start)
   }
   if (inlineBlocks.length || imageRuns.length || pieces.size) {
     targets.sort((first, second) => {

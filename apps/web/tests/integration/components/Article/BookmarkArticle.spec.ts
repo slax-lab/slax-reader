@@ -507,6 +507,58 @@ describe('Article/BookmarkArticle', () => {
     }
   })
 
+  it('keeps the reading line in the short run when blank-line runs after an image are also visible', async () => {
+    const intro = 'Short passage.'
+    const first = 'First passage. '.repeat(100).trim()
+    const second = 'Second passage. '.repeat(100).trim()
+    const content = `<p>${intro}<br><img src="/diagram.jpg"><br>${first}<br><br>${second}<br><img src="/next.jpg"><br>Last passage.</p>`
+    const wrapper = mountWithApp(BookmarkArticle, {
+      props: {
+        detail: buildDetail({ content }),
+        translationMode: 'bilingual',
+        translationLanguage: 'zh-Hans',
+        translationUnits: new Map()
+      },
+      global: { stubs }
+    })
+    const rect = (top: number, bottom: number) => ({ top, bottom, height: bottom - top, width: 390 }) as DOMRect
+    const scroll = vi.spyOn(window, 'scrollBy').mockImplementation(() => {})
+    const viewport = vi.spyOn(window, 'innerHeight', 'get').mockReturnValue(600)
+    let measured: string | undefined
+    const rangeBounds = vi.spyOn(Range.prototype, 'getBoundingClientRect').mockImplementation(function (this: Range) {
+      measured = this.toString()
+      return measured === intro ? rect(-20, 40) : rect(150, 250)
+    })
+    try {
+      await flushPromises()
+      const bilingual = wrapper.get('.bookmark-translation-body p')
+      const [introRun, firstRun, secondRun, lastRun] = bilingual.findAll('.translation-source')
+      vi.spyOn(bilingual.element, 'getBoundingClientRect').mockReturnValue(rect(-20, 580))
+      const introBounds = vi.spyOn(introRun!.element.parentElement!, 'getBoundingClientRect').mockReturnValue(rect(-20, 140))
+      vi.spyOn(introRun!.element, 'getBoundingClientRect').mockReturnValue(rect(-20, 40))
+      const firstBounds = vi.spyOn(firstRun!.element.parentElement!, 'getBoundingClientRect').mockReturnValue(rect(250, 360))
+      vi.spyOn(firstRun!.element, 'getBoundingClientRect').mockReturnValue(rect(250, 350))
+      vi.spyOn(secondRun!.element.parentElement!, 'getBoundingClientRect').mockReturnValue(rect(370, 420))
+      vi.spyOn(lastRun!.element.parentElement!, 'getBoundingClientRect').mockReturnValue(rect(540, 580))
+
+      const anchor = wrapper.vm.translationAnchor()
+      await wrapper.setProps({ translationMode: 'original' })
+      wrapper.vm.restoreTranslationAnchor(anchor)
+      expect(measured).toBe(intro)
+      expect(scroll).toHaveBeenLastCalledWith({ top: 0, behavior: 'instant' })
+
+      await wrapper.setProps({ translationMode: 'bilingual' })
+      introBounds.mockReturnValue(rect(-240, -120))
+      firstBounds.mockReturnValue(rect(-10, 120))
+      expect(wrapper.vm.translationAnchor()).toMatchObject({ run: { start: intro.length, end: intro.length + first.length } })
+    } finally {
+      wrapper.unmount()
+      rangeBounds.mockRestore()
+      viewport.mockRestore()
+      scroll.mockRestore()
+    }
+  })
+
   describe('交互', () => {
     it('websiteClick：article-url 已移至 SnapshotArticleSource，BookmarkArticle 内不含 .article-url 按钮', async () => {
       const wrapper = mountWithApp(BookmarkArticle, { props: { detail: buildDetail() }, global: { stubs } })
