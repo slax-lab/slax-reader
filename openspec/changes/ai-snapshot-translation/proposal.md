@@ -83,3 +83,7 @@ The requester delegated the decision to address the follow-up review findings. T
 ## Prose around standalone images
 
 The change requester approved translating prose on either side of standalone images after reporting missing Chinese-to-English translations in a WeChat snapshot. The snapshot places multiple lines and images inside single paragraphs. The requester accepted regeneration on reopening the affected article and approved implementation after a boundary review. Keep this repair in the Web reader and reuse the existing viewport, translation and cache flow.
+
+## Oversized paragraphs with authored blank lines
+
+On 2026-12-25, the change requester approved fixing the reported blank-line snapshot after the design and Claude Opus 5.5 review. Preserve the existing bilingual interaction and prepare a local preview before requesting acceptance.
