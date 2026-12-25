@@ -426,7 +426,13 @@ function resolveSourceRange(range: Range) {
   }
 }
 
-defineExpose({ sourceText: (node: Element) => sourceText.get(node), paragraphRuns: (node: Element) => paragraphRuns.get(node), revealMark, resolveSourceRange })
+defineExpose({
+  readingRoot: () => props.visible ? body.value : held,
+  sourceText: (node: Element) => sourceText.get(node),
+  paragraphRuns: (node: Element) => paragraphRuns.get(node),
+  revealMark,
+  resolveSourceRange
+})
 
 function clearLayout() {
   for (const cleanup of layoutCleanups.splice(0)) cleanup()
