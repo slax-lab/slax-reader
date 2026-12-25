@@ -783,8 +783,10 @@ onMounted(() => {
 }
 
 .dp-strip-item .dp-story-meta {
-  flex-wrap: nowrap;
-  gap: 0;
+  // The date and its separator wrap together beyond the single visible line.
+  max-height: 1lh;
+  overflow: clip;
+  column-gap: 0;
   white-space: nowrap;
 
   .dp-attribution {

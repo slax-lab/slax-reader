@@ -2,7 +2,7 @@
 
 ### Requirement: Compact article strip labels
 
-Discover SHALL reserve space for the subscription action and update date in each recent article card.
+Discover SHALL reserve space for the subscription action and prioritize the source over the update date in each recent article card.
 
 #### Scenario: Narrow article strip
 
@@ -16,10 +16,12 @@ Discover SHALL reserve space for the subscription action and update date in each
 - **WHEN** the collection name cannot fit beside the subscription control
 - **THEN** the name ends with an ellipsis and the control remains to its right on the same line
 
-#### Scenario: Long article source
+#### Scenario: Limited space for metadata
 
-- **WHEN** a source is too long for the metadata row
-- **THEN** the row stays on one line and the source is ellipsized before the update label
+- **WHEN** there is not enough space for the source and update label on the same line
+- **THEN** the update label and its separator are omitted together
+- **AND** the source is ellipsized only if it still exceeds the space beside the recommendation
+- **AND** the full update label returns when there is enough space
 - **AND** interest recommendations use “与你收藏相似” in Chinese
 
 #### Scenario: Missing source or date
