@@ -100,6 +100,13 @@ describe('morning topic trial run', () => {
     expect(page.match(/评价：好 \/ 一般 \/ 差/g)).toHaveLength(2)
   })
 
+  test('keeps the reports private to the operator', async () => {
+    out = path.join(out, 'reports')
+    await run('2026-12-27', sender())
+    const mode = (file: string) => fs.statSync(file).mode & 0o777
+    expect([mode(out), mode(path.join(out, '2026-12-27.md')), mode(path.join(out, '2026-12-27.json'))]).toEqual([0o700, 0o600, 0o600])
+  })
+
   test('sends each account only its own articles from earlier dates', async () => {
     await run(
       '2026-12-26',

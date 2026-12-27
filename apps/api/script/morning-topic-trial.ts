@@ -155,10 +155,11 @@ export async function runTrial({ users, out, date }: TrialOptions, { send, log }
     }
   }
   const day: TrialDay = { date, build, accounts }
-  fs.mkdirSync(out, { recursive: true })
+  // Reports hold titles that accounts saved, so only the operator can read them
+  fs.mkdirSync(out, { recursive: true, mode: 0o700 })
   // The JSON file marks the date as finished, so it is written last
-  fs.writeFileSync(path.join(out, `${date}.md`), dayReport(day))
-  fs.writeFileSync(result, JSON.stringify(day, null, 2))
+  fs.writeFileSync(path.join(out, `${date}.md`), dayReport(day), { mode: 0o600 })
+  fs.writeFileSync(result, JSON.stringify(day, null, 2), { mode: 0o600 })
   log(`${date}: ${build.topics.length} topics, ${build.counts.failed} failed topics, ${accounts.filter(account => 'error' in account).length} failed accounts`)
 }
 
