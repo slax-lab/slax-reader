@@ -1,4 +1,4 @@
-import { defineEventHandler, getCookie, getQuery, setCookie, setResponseStatus } from 'h3'
+import { defineEventHandler, getCookie, getQuery, readBody, setCookie, setResponseStatus } from 'h3'
 
 // Only loaded by the explicit regression layer. No production account is involved.
 export default defineEventHandler(async event => {
@@ -16,6 +16,22 @@ export default defineEventHandler(async event => {
     // The daily token rotation: a new token for the same synthetic account.
     const claims = Buffer.from(JSON.stringify({ id: 1, iat: Date.now() })).toString('base64url')
     return { code: 200, message: 'ok', data: { token: `eyJhbGciOiJub25lIn0.${claims}.synthetic` } }
+  }
+  if (event.path.split('?')[0] === '/v1/mark/create') {
+    const { bookmark_uid: bookmarkUid } = await readBody(event)
+    if (bookmarkUid !== 'reader-bilingual') return { code: 200, message: 'ok', data: {} }
+    const id = crypto.randomUUID()
+    return { code: 200, message: 'ok', data: { mark_uid: id, root_uid: id } }
+  }
+  if (event.path.split('?')[0] === '/v1/bookmark/translation') {
+    const { target_language: language, units } = await readBody(event)
+    const lines = ['河水穿过古镇。我们沿岸散步。', '桥边停着三艘船。水面很平静。', '我们穿过广场，在市场停下脚步。']
+    return [
+      { type: 'batch', language, units: units.map((unit: { id: string; source: string }) => ({
+        ...unit, text: language === 'zh-Hans' ? lines[Number(unit.id.slice(1)) - 1] : unit.source
+      })) },
+      { type: 'done', status: 'complete' }
+    ].map(row => JSON.stringify(row)).join('\n') + '\n'
   }
   if (event.path.includes('/sync/')) {
     setResponseStatus(event, 503)

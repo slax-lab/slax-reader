@@ -303,6 +303,11 @@ onMounted(() => {
 
 onUnmounted(cleanup)
 
+// The bilingual container survives a language change, but its prose is replaced.
+watch([articleSelectionRef, translationVisible, translationDetail, () => props.translationLanguage], ([selection, visible, target]) => {
+  selection?.setTranslationSurface(visible ? target : undefined)
+}, { flush: 'post' })
+
 const activeSelection = computed<ReaderSelection | null>(() => (props.detail.pdf ? pdfSelection.value : articleSelectionRef.value))
 const findQuote = (quote: QuoteData) => (props.detail.pdf ? pdfSelection.value?.findQuote(quote) : findHtmlQuote(quote))
 const translationBody = ref<InstanceType<typeof BookmarkTranslationBody>>()
