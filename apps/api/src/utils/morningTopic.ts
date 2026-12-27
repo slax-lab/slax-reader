@@ -197,7 +197,7 @@ export function matchTopic(topics: MorningTopic[], vectors: Map<string, number[]
   }
 
   const ranked = offered
-    .flatMap(topic => {
+    .flatMap((topic): { topic: MorningTopic; score: number; save: ReaderSave | null }[] => {
       const vector = topicVector(topic, vectors)
       if (!vector) return []
       if (!saves.length) return [{ topic, score: cosineSimilarity(reader.average!, vector), save: null }]
@@ -212,4 +212,33 @@ export function matchTopic(topics: MorningTopic[], vectors: Map<string, number[]
   const best = ranked[0]
   if (!best || best.score < MATCH_MINIMUM) return { ...none, scores }
   return { topic_id: best.topic.id, reason: best.save ? 'saves' : 'average', related_save: best.save && { title: best.save.title, url: best.save.url }, scores }
+}
+
+export interface MatchRequest {
+  user_id: number
+  topics: MorningTopic[]
+  delivered: string[]
+}
+
+const isRecord = (value: unknown): value is Record<string, unknown> => !!value && typeof value === 'object' && !Array.isArray(value)
+const isId = (value: unknown) => Number.isSafeInteger(value) && (value as number) > 0
+
+/** An operator's match request, or null. It checks the fields that matching reads; the rest of a topic is display text. */
+export function parseMatchRequest(value: unknown): MatchRequest | null {
+  if (!isRecord(value) || Object.keys(value).sort().join() !== 'delivered,topics,user_id') return null
+  const { user_id, topics, delivered } = value
+  if (!isId(user_id) || !Array.isArray(topics) || topics.length > TOPIC_LIMIT || !Array.isArray(delivered) || delivered.length > 1000) return null
+  if (!delivered.every(uuid => typeof uuid === 'string')) return null
+  const isArticle = (article: unknown) =>
+    isRecord(article) &&
+    isId(article.userId) &&
+    isId(article.bookmarkId) &&
+    typeof article.uuid === 'string' &&
+    typeof article.url === 'string' &&
+    URL.canParse(article.url) &&
+    typeof article.source === 'string' &&
+    (article.language === 'zh' || article.language === 'en')
+  const isTopic = (topic: unknown) =>
+    isRecord(topic) && typeof topic.id === 'string' && Array.isArray(topic.articles) && topic.articles.length > 0 && topic.articles.length <= TOPIC_MAX_ARTICLES && topic.articles.every(isArticle)
+  return topics.every(isTopic) ? (value as unknown as MatchRequest) : null
 }

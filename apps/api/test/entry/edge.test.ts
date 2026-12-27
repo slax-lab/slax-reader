@@ -119,7 +119,9 @@ describe('edge routing', () => {
       ['/v1/bookmark/vector/refresh', { user_id: 7, bookmark_id: 12 }],
       ['/v1/bookmark/preference/refresh', { user_id: 7 }],
       ['/v1/collection/vector/refresh', { collection_id: 30 }],
-      ['/v1/collection/preference/refresh', { user_id: 7 }]
+      ['/v1/collection/preference/refresh', { user_id: 7 }],
+      ['/v1/recommendations/morning-topics/build', {}],
+      ['/v1/recommendations/morning-topics/match', { user_id: 7, topics: [], delivered: [] }]
     ] as const
 
     const buildEnv = (aiFetch: (request: Request) => Promise<Response>) =>

@@ -12,6 +12,8 @@ export const AI_ROUTES: readonly string[] = [
   '/v1/recommendations/collections',
   '/v1/recommendations/feedback',
   '/v1/recommendations/discovery',
+  '/v1/recommendations/morning-topics/build',
+  '/v1/recommendations/morning-topics/match',
   '/v1/bookmark/vector/refresh',
   '/v1/bookmark/preference/refresh',
   '/v1/collection/vector/refresh',

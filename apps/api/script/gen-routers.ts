@@ -52,6 +52,7 @@ const routeConfigurations: RouteConfig[] = [
       'src/handler/http/youtubeArticleAdminController.ts',
       'src/handler/http/podcastController.ts',
       'src/handler/http/contentRecommendationController.ts',
+      'src/handler/http/morningTopicController.ts',
       'src/handler/http/searchController.ts'
     ],
     tiers: { core: 'src/di/generated/core/readerRouter.ts', ai: 'src/di/generated/ai/aiRouter.ts' }
