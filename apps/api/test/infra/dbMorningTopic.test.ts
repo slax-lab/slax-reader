@@ -4,7 +4,7 @@ import { PrismaPg } from '@prisma/adapter-pg'
 import { Pool } from 'pg'
 import { MorningTopicRepo } from '@/infra/repository/dbMorningTopic'
 
-const url = process.env.MORNING_TOPIC_TEST_DATABASE_URL
+const url = process.env.FORK_TEST_DATABASE_URL
 // Runs against a disposable database with the repository migrations applied; every change is rolled back
 const describeSql = url ? describe : describe.skip
 
@@ -13,7 +13,7 @@ describe('MorningTopicRepo without publishers', () => {
     const repo = new MorningTopicRepo(() => {
       throw new Error('queried')
     })
-    expect(await repo.getCandidates([], new Date(), 10)).toEqual([])
+    expect(await repo.getCandidates([], new Date(), new Date(), 10)).toEqual([])
   })
 })
 
@@ -101,11 +101,12 @@ describeSql('MorningTopicRepo on PostgreSQL', () => {
       await seed(sql, { id: 920007, privateUser: READER })
       await seed(sql, { id: 920008, moderation: 1 })
       await seed(sql, { id: 920009, userId: READER })
-      const rows = await repo.getCandidates([PUBLISHER], ago(72), 10)
+      const rows = await repo.getCandidates([PUBLISHER], ago(72), ago(0), 10)
       expect(rows.map(row => row.bookmarkId)).toEqual([920002, 920001])
       expect(rows[1]).toMatchObject({ userId: PUBLISHER, title: 'Renamed', url: 'https://example.test/920001', byline: 'Author', textKey: 'text/body/920001.txt' })
       expect(Date.now() - Date.parse(rows[0].publishedAt)).toBeLessThan(3 * HOUR)
-      expect((await repo.getCandidates([PUBLISHER], ago(72), 1)).map(row => row.bookmarkId)).toEqual([920002])
+      expect((await repo.getCandidates([PUBLISHER], ago(72), ago(3), 10)).map(row => row.bookmarkId)).toEqual([920001])
+      expect((await repo.getCandidates([PUBLISHER], ago(72), ago(0), 1)).map(row => row.bookmarkId)).toEqual([920002])
     })
   })
 

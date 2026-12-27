@@ -13,8 +13,8 @@ const MEMBERS_PER_COLLECTION = 60
 export class MorningTopicRepo {
   constructor(@inject(PRISIMA_HYPERDRIVE_CLIENT) private prismaPg: LazyInstance<HyperdrivePrismaClient>) {}
 
-  /** Readable publisher Collection members published since `since`, newest first. */
-  async getCandidates(ownerIds: number[], since: Date, limit: number): Promise<TopicArticle[]> {
+  /** Readable publisher Collection members published from `since` to `until`, newest first. */
+  async getCandidates(ownerIds: number[], since: Date, until: Date, limit: number): Promise<TopicArticle[]> {
     if (!ownerIds.length) return []
     const rows = await this.prismaPg().$queryRaw<(Omit<TopicArticle, 'publishedAt'> & { publishedAt: Date })[]>(Prisma.sql`
       SELECT ub.user_id AS "userId", b.id AS "bookmarkId", ub.uuid, COALESCE(NULLIF(ub.alias_title, ''), b.title) AS title,
@@ -30,7 +30,7 @@ export class MorningTopicRepo {
       JOIN sr_bookmark b ON b.id = ub.bookmark_id
       LEFT JOIN sr_bookmark_share share ON share.user_id = ub.user_id AND share.bookmark_id = b.id
       WHERE c.owner_id IN (${Prisma.join(ownerIds)}) AND ${PUBLIC_MEMBER}
-        AND b.published_at >= ${since} AND b.published_at <= ${new Date()}
+        AND b.published_at >= ${since} AND b.published_at <= ${until}
       ORDER BY b.published_at DESC, ub.user_id, b.id LIMIT ${limit}
     `)
     return rows.map(row => ({ ...row, publishedAt: new Date(row.publishedAt).toISOString() }))

@@ -23,7 +23,7 @@ interface TrialDay {
 }
 
 const DATE = /^\d{4}-\d{2}-\d{2}$/
-// The build writes up to 20 topics, 4 at a time
+// Above the build's model bound (5 batches of 50 seconds) and below fetch's own 300-second limit
 const REQUEST_TIMEOUT_MS = 290_000
 
 /** The path with links resolved, for a directory that may not exist yet. */

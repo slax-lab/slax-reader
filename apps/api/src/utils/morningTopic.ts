@@ -239,8 +239,9 @@ export function parseMatchRequest(value: unknown): MatchRequest | null {
     isRecord(topic) &&
     typeof topic.id === 'string' &&
     Array.isArray(topic.articles) &&
-    topic.articles.length > 0 &&
+    topic.articles.length >= TOPIC_MIN_ARTICLES &&
     topic.articles.length <= TOPIC_MAX_ARTICLES &&
-    topic.articles.every(isArticle)
+    topic.articles.every(isArticle) &&
+    new Set(topic.articles.map(article => article.source)).size >= TOPIC_MIN_SOURCES
   return topics.every(isTopic) ? (value as unknown as MatchRequest) : null
 }

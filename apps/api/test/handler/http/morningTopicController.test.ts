@@ -94,6 +94,8 @@ describe('MorningTopicController', () => {
     ['a delivered value that is not text', body({ delivered: [1] })],
     ['a delivered value that is not a URL', body({ delivered: ['uuid-9'] })],
     ['a topic without articles', body({ topics: [{ ...topic(), articles: [] }] })],
+    ['a topic with one article', body({ topics: [{ ...topic(), articles: [article(1)] }] })],
+    ['a topic with one source', body({ topics: [{ ...topic(), articles: [article(1), { ...article(2), source: 'site1.com' }] }] })],
     ['an article with an invalid identity', body({ topics: [{ ...topic(), articles: [{ ...article(1), bookmarkId: -1 }, article(2)] }] })],
     ['an article with an invalid URL', body({ topics: [{ ...topic(), articles: [{ ...article(1), url: 'x' }, article(2)] }] })],
     ['text that is not JSON', '{'],

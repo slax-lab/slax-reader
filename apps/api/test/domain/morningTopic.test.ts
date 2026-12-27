@@ -18,6 +18,7 @@ let texts: Map<string, string>
 /** The model's answer to one prompt; tests replace it. */
 let answer: (prompt: string) => unknown
 let prompts: string[]
+let period: Date[]
 
 /** Topic `group` holds articles whose vectors are identical, so groups never mix. */
 function add(id: number, group: number, overrides: Partial<TopicArticle> = {}) {
@@ -47,7 +48,12 @@ const reply = (numbers: number[]) => ({ same_topic: true, title: both('Title'), 
 
 const service = () =>
   new MorningTopicService(
-    { getCandidates: async (_owners: number[], _since: Date, limit: number) => candidates.slice(0, limit) } as never,
+    {
+      getCandidates: async (_owners: number[], since: Date, until: Date, limit: number) => {
+        period = [since, until]
+        return candidates.slice(0, limit)
+      }
+    } as never,
     { readArticles: async () => vectors } as never,
     {
       getBookmarkContent: async (key: string) => {
@@ -90,6 +96,7 @@ describe('MorningTopicService.build', () => {
       ['https://site2.com/a', 'site2.com', 'About 2']
     ])
     expect(JSON.stringify(build)).not.toContain('text/1')
+    expect(period).toEqual([new Date(now - 72 * HOUR), new Date(now)])
   })
 
   test('gives one set of articles the same id in any order', async () => {

@@ -30,7 +30,8 @@ const TEXT_CHARS = 6000
 const SAVE_DAYS = 90
 const SAVE_LIMIT = 100
 const MODEL_CONCURRENCY = 4
-const MODEL_TIMEOUT_MS = 60_000
+// 5 batches of a full build must finish inside the trial script's request timeout
+const MODEL_TIMEOUT_MS = 50_000
 
 const LOCALIZED = { type: 'OBJECT', properties: { zh: { type: 'STRING' }, en: { type: 'STRING' } }, required: ['zh', 'en'] }
 const TOPIC_SCHEMA = {
@@ -60,7 +61,7 @@ export class MorningTopicService {
   ) {}
 
   async build(publisherIds: number[], now = Date.now()): Promise<TopicBuild> {
-    const rows = await this.repo.getCandidates(publisherIds, new Date(now - TOPIC_WINDOW_HOURS * 3_600_000), CANDIDATE_LIMIT)
+    const rows = await this.repo.getCandidates(publisherIds, new Date(now - TOPIC_WINDOW_HOURS * 3_600_000), new Date(now), CANDIDATE_LIMIT)
     const candidates = usableCandidates(rows, now)
     const vectors = await this.vectors.readArticles(candidates.map(article => ({ userId: article.userId, id: article.bookmarkId })))
     const groups = groupCandidates(candidates, vectors)

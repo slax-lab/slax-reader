@@ -13,8 +13,8 @@ Scope so far: steps 1 to 6 of the implementation plan. The 7-day trial has not s
 
 | Command | Result |
 | --- | --- |
-| `pnpm --dir apps/api test --shard=N/3` for the 3 shards, after the review corrections | 5069 passed, 194 skipped. An earlier run under load failed once in `devPortGuard.test.ts`, which this change does not touch |
-| `MORNING_TOPIC_TEST_DATABASE_URL=… pnpm --dir apps/api test test/infra/dbMorningTopic.test.ts` | 4 passed on a temporary PostgreSQL server with all repository migrations. The three database tests are skipped without the variable |
+| `pnpm --dir apps/api test --shard=N/3` for the 3 shards, after the review corrections | 5071 passed, 194 skipped. An earlier run under load failed once in `devPortGuard.test.ts`, which this change does not touch |
+| `FORK_TEST_DATABASE_URL=… pnpm --dir apps/api test test/infra/dbMorningTopic.test.ts` | 4 passed on a temporary PostgreSQL server with all repository migrations. The three database tests are skipped without the variable |
 | `pnpm --dir apps/api typecheck` | passed |
 | `pnpm --dir apps/api lint` | 0 errors |
 | `pnpm exec openspec validate --all --strict` | 226 passed |
@@ -48,6 +48,8 @@ A fresh review of the branch found two matching defects. Each correction has a t
 - One strong new interest did not match beside many other saves, because the score was the mean of the 3 closest saves. The score is now the closest save.
 - An article was offered again when another Collection supplied it. Delivered articles are now compared by URL, not by the UUID of one Collection's copy.
 - A build in which every topic fails no longer closes the date.
+
+The pull request review added four small corrections: the candidate query uses the build's clock, `match` rejects a topic with fewer than 2 articles or sources, the model timeout keeps a full build inside the script timeout, and the database tests use the existing `FORK_TEST_DATABASE_URL`.
 
 Known limits that stay for the trial: an article is lost when the copy that is kept has no vector and another copy has one, one story with more than 8 articles can become two topics, and a mobile host counts as a different source.
 
