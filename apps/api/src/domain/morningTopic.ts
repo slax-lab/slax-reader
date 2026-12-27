@@ -7,9 +7,11 @@ import type { VertexAIClient, VertexAIConfig } from '@/infra/external/vertexAICl
 import { BookmarkReadService } from './bookmarkRead'
 import { VectorMaintenanceService } from './vectorMaintenance'
 import { hashSHA256 } from '@/utils/strings'
+import { articleVectorId } from '@/utils/vectorMaintenanceTypes'
 import {
   articleLanguage,
   groupCandidates,
+  matchTopic,
   parseTopicDraft,
   sourceCount,
   TOPIC_MIN_ARTICLES,
@@ -19,11 +21,14 @@ import {
   usableCandidates,
   type MorningTopic,
   type TopicArticle,
-  type TopicBuild
+  type TopicBuild,
+  type TopicMatch
 } from '@/utils/morningTopic'
 
 const CANDIDATE_LIMIT = 800
 const TEXT_CHARS = 6000
+const SAVE_DAYS = 90
+const SAVE_LIMIT = 100
 const MODEL_CONCURRENCY = 4
 const MODEL_TIMEOUT_MS = 60_000
 
@@ -44,7 +49,7 @@ const TOPIC_SCHEMA = {
 
 const isTopic = (articles: Pick<TopicArticle, 'url' | 'byline'>[]) => articles.length >= TOPIC_MIN_ARTICLES && sourceCount(articles) >= TOPIC_MIN_SOURCES
 
-/** Builds the day's topics from publisher Collections. It reads only; callers keep the result. */
+/** Builds the day's topics from publisher Collections and matches readers to them. It reads only; callers keep the result. */
 @injectable()
 export class MorningTopicService {
   constructor(
@@ -72,6 +77,19 @@ export class MorningTopicService {
       }
     }
     return { generated_at: new Date(now).toISOString(), counts, topics }
+  }
+
+  /** Matches one reader without a model. `delivered` holds the article UUIDs of the pieces they already received. */
+  async match(userId: number, lang: string, topics: MorningTopic[], delivered: string[], now = Date.now()): Promise<TopicMatch> {
+    const saves = await this.repo.getRecentSaves(userId, new Date(now - SAVE_DAYS * 24 * 3_600_000), SAVE_LIMIT)
+    const saveIdentity = (save: { bookmarkId: number }) => ({ userId, id: save.bookmarkId })
+    const vectors = await this.vectors.readArticles([
+      ...saves.map(saveIdentity),
+      ...topics.flatMap(topic => topic.articles.map(article => ({ userId: article.userId, id: article.bookmarkId })))
+    ])
+    const withVectors = saves.map(save => ({ title: save.title, url: save.url, vector: vectors.get(articleVectorId(saveIdentity(save))) }))
+    const average = withVectors.some(save => save.vector) ? null : ((await this.vectors.readArticleProfile(userId))?.centered ?? null)
+    return matchTopic(topics, vectors, { lang, delivered, saves: withVectors, average })
   }
 
   /** One grounded topic, or null when the group does not hold one. */

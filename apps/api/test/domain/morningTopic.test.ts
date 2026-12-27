@@ -7,7 +7,7 @@ vi.mock('@/utils/recommendationAlgorithms', async importOriginal => ({
 }))
 
 import { MorningTopicService } from '@/domain/morningTopic'
-import type { TopicArticle } from '@/utils/morningTopic'
+import type { MorningTopic, TopicArticle } from '@/utils/morningTopic'
 
 const now = Date.parse('2026-12-27T00:00:00Z')
 const HOUR = 3_600_000
@@ -187,5 +187,142 @@ describe('MorningTopicService.build', () => {
     add(2, 0)
     texts.set('text/1', '存储芯片的价格在 2026 年底分化，DRAM 仍在涨。')
     expect((await service().build([1], now)).topics[0].articles.map(item => item.language)).toEqual(['zh', 'en'])
+  })
+})
+
+describe('MorningTopicService.match', () => {
+  const READER = 7
+  let saves: { bookmarkId: number; title: string; url: string }[]
+  let profile: { centered: number[] } | null
+  let readVectors: () => Promise<Map<string, number[]>>
+  let savesSince: Date | undefined
+
+  const axis = (index: number) => Array.from({ length: 4 }, (_, position) => (position === index ? 1 : 0))
+
+  /** A topic on one axis; article ids are `first`, `first + 1` and so on. */
+  function topic(id: string, first: number, group: number, size = 2, language: 'zh' | 'en' = 'en'): MorningTopic {
+    const articles = Array.from({ length: size }, (_, offset) => {
+      const number = first + offset
+      vectors.set(`a:1:${number}`, axis(group))
+      return {
+        userId: 1,
+        bookmarkId: number,
+        uuid: `uuid-${number}`,
+        title: `Title ${number}`,
+        url: `https://site${number}.com/a`,
+        siteName: '',
+        byline: '',
+        publishedAt: new Date(now).toISOString(),
+        source: `site${number}.com`,
+        language,
+        description: both('x')
+      }
+    })
+    return { id, title: both(id), summary: both(id), articles }
+  }
+
+  function save(bookmarkId: number, vector: number[], url = `https://saved.com/${bookmarkId}`) {
+    saves.push({ bookmarkId, title: `Save ${bookmarkId}`, url })
+    vectors.set(`a:${READER}:${bookmarkId}`, vector)
+  }
+
+  const matcher = () =>
+    new MorningTopicService(
+      {
+        getRecentSaves: async (_user: number, since: Date, limit: number) => {
+          savesSince = since
+          return saves.slice(0, limit)
+        }
+      } as never,
+      { readArticles: () => readVectors(), readArticleProfile: async () => profile } as never,
+      {} as never,
+      (() => {
+        throw new Error('matching must not use a model')
+      }) as never
+    )
+
+  beforeEach(() => {
+    saves = []
+    profile = null
+    savesSince = undefined
+    readVectors = async () => vectors
+  })
+
+  test('chooses the topic closest to the recent saves and names the closest save', async () => {
+    save(50, axis(1))
+    save(51, [0, 0.8, 0.6, 0])
+    const match = await matcher().match(READER, 'zh', [topic('far', 1, 0), topic('near', 11, 1)], [], now)
+    expect(match).toMatchObject({ topic_id: 'near', reason: 'saves', related_save: { title: 'Save 50', url: 'https://saved.com/50' } })
+    expect(match.scores.map(score => score.topic_id)).toEqual(['near', 'far'])
+    expect(match.scores[0].score).toBeCloseTo(0.9)
+    expect(savesSince).toEqual(new Date(now - 90 * 24 * HOUR))
+  })
+
+  test('scores by the 3 closest saves, so other interests do not dilute it', async () => {
+    for (const id of [50, 51, 52]) save(id, axis(1))
+    for (let id = 60; id < 80; id++) save(id, axis(2))
+    expect((await matcher().match(READER, 'zh', [topic('near', 11, 1)], [], now)).scores[0].score).toBeCloseTo(1)
+  })
+
+  test('gives no topic when nothing fits, and still reports the scores', async () => {
+    save(50, axis(3))
+    expect(await matcher().match(READER, 'zh', [topic('far', 1, 0)], [], now)).toEqual({
+      topic_id: null,
+      reason: 'no_match',
+      related_save: null,
+      scores: [{ topic_id: 'far', score: 0 }]
+    })
+  })
+
+  test('uses the average preference without a recent save', async () => {
+    profile = { centered: axis(1) }
+    expect(await matcher().match(READER, 'zh', [topic('far', 1, 0), topic('near', 11, 1)], [], now)).toMatchObject({ topic_id: 'near', reason: 'average', related_save: null })
+  })
+
+  test('gives a reader without any history the topic with the most sources', async () => {
+    const wide = topic('wide', 11, 1, 3)
+    const oneSiteMore = topic('repeated', 21, 2, 4)
+    for (const article of oneSiteMore.articles.slice(1)) article.source = 'site22.com'
+    expect(await matcher().match(READER, 'zh', [topic('small', 1, 0), oneSiteMore, wide], [], now)).toMatchObject({ topic_id: 'wide', reason: 'cold_start', related_save: null })
+  })
+
+  test('skips a topic when half of its articles were delivered', async () => {
+    save(50, axis(1))
+    const near = topic('near', 11, 1, 4)
+    expect((await matcher().match(READER, 'zh', [near], ['uuid-11', 'uuid-12'], now)).topic_id).toBeNull()
+    expect((await matcher().match(READER, 'zh', [near], ['uuid-11'], now)).topic_id).toBe('near')
+  })
+
+  test('skips a topic when half of its articles were delivered or saved', async () => {
+    save(50, axis(1), 'https://site11.com/a?utm_source=x')
+    const near = topic('near', 11, 1, 4)
+    expect((await matcher().match(READER, 'zh', [near], [], now)).topic_id).toBe('near')
+    expect((await matcher().match(READER, 'zh', [near], ['uuid-12'], now)).topic_id).toBeNull()
+  })
+
+  test('needs 2 English articles for a reader with an English interface', async () => {
+    save(50, axis(1))
+    const mixed = topic('mixed', 11, 1, 3)
+    mixed.articles[0].language = 'zh'
+    mixed.articles[1].language = 'zh'
+    expect((await matcher().match(READER, 'en', [mixed], [], now)).topic_id).toBeNull()
+    mixed.articles[1].language = 'en'
+    expect((await matcher().match(READER, 'en', [mixed], [], now)).topic_id).toBe('mixed')
+  })
+
+  test('fails when vectors cannot be read instead of treating the reader as new', async () => {
+    save(50, axis(1))
+    readVectors = async () => {
+      throw new Error('index unavailable')
+    }
+    await expect(matcher().match(READER, 'zh', [topic('near', 11, 1)], [], now)).rejects.toThrow('index unavailable')
+  })
+
+  test('ignores a topic whose articles have no vector', async () => {
+    save(50, axis(1))
+    const lost = topic('lost', 11, 1)
+    vectors.delete('a:1:11')
+    vectors.delete('a:1:12')
+    expect(await matcher().match(READER, 'zh', [lost], [], now)).toMatchObject({ topic_id: null, reason: 'no_match', scores: [] })
   })
 })

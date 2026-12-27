@@ -11,6 +11,9 @@ export const TOPIC_LIMIT = 20
 const GROUP_MAX_ARTICLES = 8
 // debt: a starting guess, not a measurement; the 7-day trial calibrates it
 const GROUP_SIMILARITY = 0.55
+// debt: as above
+const MATCH_MINIMUM = 0.35
+const CLOSEST_SAVES = 3
 
 // One host, many independent accounts
 const SHARED_HOSTS = new Set(['mp.weixin.qq.com', 'weixin.sogou.com', 'x.com', 'twitter.com'])
@@ -138,4 +141,75 @@ export function parseTopicDraft(raw: string, size: number): TopicDraft | null {
     return { index: n - 1, description: localized(entry) }
   })
   return { title: localized(reply.title), summary: localized(reply.summary), articles }
+}
+
+export interface ReaderSave {
+  title: string
+  url: string
+}
+
+export interface TopicMatch {
+  topic_id: string | null
+  reason: 'saves' | 'average' | 'cold_start' | 'no_match'
+  /** The reader's own save closest to the topic. */
+  related_save: ReaderSave | null
+  scores: { topic_id: string; score: number }[]
+}
+
+export interface TopicReader {
+  lang: string
+  /** Article UUIDs from pieces the reader already received. */
+  delivered: string[]
+  saves: (ReaderSave & { vector?: number[] })[]
+  /** The stored average preference, already centered. */
+  average: number[] | null
+}
+
+function isOffered(topic: MorningTopic, reader: TopicReader): boolean {
+  const known = new Set(reader.delivered)
+  const saved = new Set(reader.saves.filter(save => URL.canParse(save.url)).map(save => articleIdentity(save.url)))
+  const repeated = topic.articles.filter(article => known.has(article.uuid) || saved.has(articleIdentity(article.url))).length
+  if (repeated * 2 >= topic.articles.length) return false
+  // An account without a stored language is not restricted
+  const chinese = !reader.lang || reader.lang.toLowerCase().startsWith('zh')
+  return chinese || topic.articles.filter(article => article.language === 'en').length >= TOPIC_MIN_ARTICLES
+}
+
+/** The direction of the topic's mean article; only cosine reads it, so its length does not matter. */
+function topicVector(topic: MorningTopic, vectors: Map<string, number[]>): number[] | null {
+  const members = topic.articles.flatMap(article => {
+    const vector = vectors.get(articleVectorId({ userId: article.userId, id: article.bookmarkId }))
+    return vector ? [center(vector)] : []
+  })
+  return members.length ? members[0].map((_, axis) => members.reduce((sum, member) => sum + member[axis], 0)) : null
+}
+
+/** At most one topic for a reader, from vectors alone. `vectors` holds the topics' article vectors. */
+export function matchTopic(topics: MorningTopic[], vectors: Map<string, number[]>, reader: TopicReader): TopicMatch {
+  const none: TopicMatch = { topic_id: null, reason: 'no_match', related_save: null, scores: [] }
+  const offered = topics.filter(topic => isOffered(topic, reader))
+  const saves = reader.saves.flatMap(save => (save.vector ? [{ save, vector: center(save.vector) }] : []))
+
+  if (!saves.length && !reader.average) {
+    const sources = (topic: MorningTopic) => new Set(topic.articles.map(article => article.source)).size
+    const strongest = [...offered].sort((a, b) => sources(b) - sources(a) || b.articles.length - a.articles.length)[0]
+    return strongest ? { ...none, topic_id: strongest.id, reason: 'cold_start' } : none
+  }
+
+  const ranked = offered
+    .flatMap(topic => {
+      const vector = topicVector(topic, vectors)
+      if (!vector) return []
+      if (!saves.length) return [{ topic, score: cosineSimilarity(reader.average!, vector), save: null }]
+      const closest = saves
+        .map(({ save, vector: saved }) => ({ save, similarity: cosineSimilarity(saved, vector) }))
+        .sort((a, b) => b.similarity - a.similarity)
+        .slice(0, CLOSEST_SAVES)
+      return [{ topic, score: closest.reduce((sum, { similarity }) => sum + similarity, 0) / closest.length, save: closest[0].save }]
+    })
+    .sort((a, b) => b.score - a.score)
+  const scores = ranked.map(({ topic, score }) => ({ topic_id: topic.id, score }))
+  const best = ranked[0]
+  if (!best || best.score < MATCH_MINIMUM) return { ...none, scores }
+  return { topic_id: best.topic.id, reason: best.save ? 'saves' : 'average', related_save: best.save && { title: best.save.title, url: best.save.url }, scores }
 }
