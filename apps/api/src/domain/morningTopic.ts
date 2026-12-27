@@ -83,7 +83,7 @@ export class MorningTopicService {
     return this.repo.getReader(userId)
   }
 
-  /** Matches one reader without a model. `delivered` holds the article UUIDs of the pieces they already received. */
+  /** Matches one reader without a model. `delivered` holds the article URLs of the pieces they already received. */
   async match(userId: number, lang: string, topics: MorningTopic[], delivered: string[], now = Date.now()): Promise<TopicMatch> {
     const saves = await this.repo.getRecentSaves(userId, new Date(now - SAVE_DAYS * 24 * 3_600_000), SAVE_LIMIT)
     const saveIdentity = (save: { bookmarkId: number }) => ({ userId, id: save.bookmarkId })

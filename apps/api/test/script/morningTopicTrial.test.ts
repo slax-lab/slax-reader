@@ -112,8 +112,8 @@ describe('morning topic trial run', () => {
     const send = sender()
     await run('2026-12-27', send)
     expect(matchBodies(send).map(body => [body.user_id, body.delivered])).toEqual([
-      [7, ['a-1', 'a-2']],
-      [8, ['b-1', 'b-2']]
+      [7, ['https://site1.com/a', 'https://site2.com/a']],
+      [8, ['https://site1.com/b', 'https://site2.com/b']]
     ])
   })
 
@@ -138,6 +138,14 @@ describe('morning topic trial run', () => {
     const page = report('2026-12-27')
     expect(page).toContain('request_failed_503')
     expect(page).toContain('我的收藏')
+  })
+
+  test('leaves the date open when every topic fails', async () => {
+    const outage = { ...build(), topics: [], counts: { candidates: 30, without_vector: 0, groups: 5, declined: 0, failed: 5 } }
+    const send = vi.fn(async () => outage)
+    await expect(run('2026-12-27', send as never)).rejects.toThrow('all_topics_failed')
+    expect(send).toHaveBeenCalledOnce()
+    expect(fs.readdirSync(out)).toEqual([])
   })
 
   test('writes nothing when the topics cannot be built', async () => {

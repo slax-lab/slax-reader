@@ -13,7 +13,6 @@ const GROUP_MAX_ARTICLES = 8
 const GROUP_SIMILARITY = 0.55
 // debt: as above
 const MATCH_MINIMUM = 0.35
-const CLOSEST_SAVES = 3
 
 // One host, many independent accounts
 const SHARED_HOSTS = new Set(['mp.weixin.qq.com', 'weixin.sogou.com', 'x.com', 'twitter.com'])
@@ -158,7 +157,7 @@ export interface TopicMatch {
 
 export interface TopicReader {
   lang: string
-  /** Article UUIDs from pieces the reader already received. */
+  /** Article URLs from pieces the reader already received. A UUID names one Collection's copy, so it cannot identify an article. */
   delivered: string[]
   saves: (ReaderSave & { vector?: number[] })[]
   /** The stored average preference, already centered. */
@@ -166,9 +165,8 @@ export interface TopicReader {
 }
 
 function isOffered(topic: MorningTopic, reader: TopicReader): boolean {
-  const known = new Set(reader.delivered)
-  const saved = new Set(reader.saves.filter(save => URL.canParse(save.url)).map(save => articleIdentity(save.url)))
-  const repeated = topic.articles.filter(article => known.has(article.uuid) || saved.has(articleIdentity(article.url))).length
+  const known = new Set([...reader.delivered, ...reader.saves.map(save => save.url)].filter(url => URL.canParse(url)).map(url => articleIdentity(url)))
+  const repeated = topic.articles.filter(article => known.has(articleIdentity(article.url))).length
   if (repeated * 2 >= topic.articles.length) return false
   // An account without a stored language is not restricted
   const chinese = !reader.lang || reader.lang.toLowerCase().startsWith('zh')
@@ -203,9 +201,8 @@ export function matchTopic(topics: MorningTopic[], vectors: Map<string, number[]
       if (!saves.length) return [{ topic, score: cosineSimilarity(reader.average!, vector), save: null }]
       const closest = saves
         .map(({ save, vector: saved }) => ({ save, similarity: cosineSimilarity(saved, vector) }))
-        .sort((a, b) => b.similarity - a.similarity)
-        .slice(0, CLOSEST_SAVES)
-      return [{ topic, score: closest.reduce((sum, { similarity }) => sum + similarity, 0) / closest.length, save: closest[0].save }]
+        .reduce((best, item) => (item.similarity > best.similarity ? item : best))
+      return [{ topic, score: closest.similarity, save: closest.save }]
     })
     .sort((a, b) => b.score - a.score)
   const scores = ranked.map(({ topic, score }) => ({ topic_id: topic.id, score }))
@@ -228,7 +225,7 @@ export function parseMatchRequest(value: unknown): MatchRequest | null {
   if (!isRecord(value) || Object.keys(value).sort().join() !== 'delivered,topics,user_id') return null
   const { user_id, topics, delivered } = value
   if (!isId(user_id) || !Array.isArray(topics) || topics.length > TOPIC_LIMIT || !Array.isArray(delivered) || delivered.length > 1000) return null
-  if (!delivered.every(uuid => typeof uuid === 'string')) return null
+  if (!delivered.every(url => typeof url === 'string' && URL.canParse(url))) return null
   const isArticle = (article: unknown) =>
     isRecord(article) &&
     isId(article.userId) &&

@@ -266,12 +266,12 @@ describe('MorningTopicService.match', () => {
     const match = await matcher().match(READER, 'zh', [topic('far', 1, 0), topic('near', 11, 1)], [], now)
     expect(match).toMatchObject({ topic_id: 'near', reason: 'saves', related_save: { title: 'Save 50', url: 'https://saved.com/50' } })
     expect(match.scores.map(score => score.topic_id)).toEqual(['near', 'far'])
-    expect(match.scores[0].score).toBeCloseTo(0.9)
+    expect(match.scores[0].score).toBeCloseTo(1)
     expect(savesSince).toEqual(new Date(now - 90 * 24 * HOUR))
   })
 
-  test('scores by the 3 closest saves, so other interests do not dilute it', async () => {
-    for (const id of [50, 51, 52]) save(id, axis(1))
+  test('scores by the closest save, so one new interest is enough beside many others', async () => {
+    save(50, axis(1))
     for (let id = 60; id < 80; id++) save(id, axis(2))
     expect((await matcher().match(READER, 'zh', [topic('near', 11, 1)], [], now)).scores[0].score).toBeCloseTo(1)
   })
@@ -301,15 +301,22 @@ describe('MorningTopicService.match', () => {
   test('skips a topic when half of its articles were delivered', async () => {
     save(50, axis(1))
     const near = topic('near', 11, 1, 4)
-    expect((await matcher().match(READER, 'zh', [near], ['uuid-11', 'uuid-12'], now)).topic_id).toBeNull()
-    expect((await matcher().match(READER, 'zh', [near], ['uuid-11'], now)).topic_id).toBe('near')
+    expect((await matcher().match(READER, 'zh', [near], ['https://site11.com/a', 'https://site12.com/a?utm_source=x'], now)).topic_id).toBeNull()
+    expect((await matcher().match(READER, 'zh', [near], ['https://site11.com/a'], now)).topic_id).toBe('near')
+  })
+
+  test('recognizes a delivered article that another Collection now supplies', async () => {
+    save(50, axis(1))
+    const near = topic('near', 11, 1)
+    for (const article of near.articles) article.uuid = `other-${article.uuid}`
+    expect((await matcher().match(READER, 'zh', [near], ['https://site11.com/a'], now)).topic_id).toBeNull()
   })
 
   test('skips a topic when half of its articles were delivered or saved', async () => {
     save(50, axis(1), 'https://site11.com/a?utm_source=x')
     const near = topic('near', 11, 1, 4)
     expect((await matcher().match(READER, 'zh', [near], [], now)).topic_id).toBe('near')
-    expect((await matcher().match(READER, 'zh', [near], ['uuid-12'], now)).topic_id).toBeNull()
+    expect((await matcher().match(READER, 'zh', [near], ['https://site12.com/a'], now)).topic_id).toBeNull()
   })
 
   test('needs 2 English articles for a reader with an English interface', async () => {

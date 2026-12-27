@@ -36,7 +36,7 @@ const article = (id: number) => ({
   description: both
 })
 const topic = (id = 'topic'): MorningTopic => ({ id, title: both, summary: both, articles: [article(1), article(2)] })
-const body = (overrides: Record<string, unknown> = {}) => ({ user_id: 7, topics: [topic()], delivered: ['uuid-9'], ...overrides })
+const body = (overrides: Record<string, unknown> = {}) => ({ user_id: 7, topics: [topic()], delivered: ['https://site9.com/a'], ...overrides })
 const read = async (response: Response) => (await response.json()) as { code: number; data: unknown }
 
 beforeEach(() => {
@@ -73,7 +73,7 @@ describe('MorningTopicController', () => {
     const response = await controller.match(context(), request(MATCH, body()))
     expect(await read(response)).toMatchObject({ code: 200, data: { topic_id: 'topic' } })
     expect(response.headers.get('Cache-Control')).toBe('private, no-store')
-    expect(service.match).toHaveBeenCalledWith(7, 'zh', [topic()], ['uuid-9'])
+    expect(service.match).toHaveBeenCalledWith(7, 'zh', [topic()], ['https://site9.com/a'])
   })
 
   test.each([
@@ -90,8 +90,9 @@ describe('MorningTopicController', () => {
     ['a zero account', body({ user_id: 0 })],
     ['a text account', body({ user_id: '7' })],
     ['more than 20 topics', body({ topics: Array.from({ length: 21 }, (_, index) => topic(`t${index}`)) })],
-    ['more than 1,000 delivered articles', body({ delivered: Array.from({ length: 1001 }, (_, index) => `u${index}`) })],
+    ['more than 1,000 delivered articles', body({ delivered: Array.from({ length: 1001 }, (_, index) => `https://s.com/${index}`) })],
     ['a delivered value that is not text', body({ delivered: [1] })],
+    ['a delivered value that is not a URL', body({ delivered: ['uuid-9'] })],
     ['a topic without articles', body({ topics: [{ ...topic(), articles: [] }] })],
     ['an article with an invalid identity', body({ topics: [{ ...topic(), articles: [{ ...article(1), bookmarkId: -1 }, article(2)] }] })],
     ['an article with an invalid URL', body({ topics: [{ ...topic(), articles: [{ ...article(1), url: 'x' }, article(2)] }] })],

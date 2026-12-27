@@ -13,8 +13,7 @@ Scope so far: steps 1 to 6 of the implementation plan. The 7-day trial has not s
 
 | Command | Result |
 | --- | --- |
-| `pnpm --dir apps/api test` | 5065 passed, 194 skipped, 1 failed: `devPortGuard.test.ts`, "classifies a workerd listener as another dev session" |
-| `pnpm --dir apps/api test test/script/devPortGuard.test.ts` | 6 passed. The change does not touch this test. It waits 5 seconds for a process, and it failed only while other checks ran at the same time |
+| `pnpm --dir apps/api test --shard=N/3` for the 3 shards, after the review corrections | 5069 passed, 194 skipped. An earlier run under load failed once in `devPortGuard.test.ts`, which this change does not touch |
 | `MORNING_TOPIC_TEST_DATABASE_URL=… pnpm --dir apps/api test test/infra/dbMorningTopic.test.ts` | 4 passed on a temporary PostgreSQL server with all repository migrations. The three database tests are skipped without the variable |
 | `pnpm --dir apps/api typecheck` | passed |
 | `pnpm --dir apps/api lint` | 0 errors |
@@ -26,7 +25,7 @@ Scope so far: steps 1 to 6 of the implementation plan. The 7-day trial has not s
 
 The real Edge and AI Workers ran in `wrangler dev --local`, with real PostgreSQL and local R2. The fixtures held the text of 4 public articles about memory chips, 2 unrelated articles, 1 future article, 1 article older than 72 hours and 1 article without a vector.
 
-Substituted: Vectorize (fixture directions) and Gemini (a reply that quotes the article text it received). Core was a stub, because neither request uses it.
+Substituted: Vectorize (fixture directions) and Gemini (a reply that quotes the article text it received). Core was a stub, because neither request uses it. The exercise ran again after the review corrections with the same results.
 
 | Exercise | Result |
 | --- | --- |
@@ -41,6 +40,16 @@ Substituted: Vectorize (fixture directions) and Gemini (a reply that quotes the 
 | The script on the next date | The delivered topic was not offered again |
 | Database before and after all requests | Same row checksum of accounts, articles and saves; same insert, update and delete counters |
 | Operator secret in the report files | Not found |
+
+## Review corrections (2026-12-27)
+
+A fresh review of the branch found two matching defects. Each correction has a test that failed first.
+
+- One strong new interest did not match beside many other saves, because the score was the mean of the 3 closest saves. The score is now the closest save.
+- An article was offered again when another Collection supplied it. Delivered articles are now compared by URL, not by the UUID of one Collection's copy.
+- A build in which every topic fails no longer closes the date.
+
+Known limits that stay for the trial: an article is lost when the copy that is kept has no vector and another copy has one, one story with more than 8 articles can become two topics, and a mobile host counts as a different source.
 
 ## Not verified
 

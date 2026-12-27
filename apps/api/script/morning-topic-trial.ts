@@ -85,7 +85,7 @@ function deliveredTo(userId: number, days: TrialDay[]): string[] {
   return days.flatMap(day => {
     const account = day.accounts.find(item => item.user_id === userId)
     if (!account || !('match' in account)) return []
-    return day.build.topics.find(topic => topic.id === account.match.topic_id)?.articles.map(article => article.uuid) ?? []
+    return day.build.topics.find(topic => topic.id === account.match.topic_id)?.articles.map(article => article.url) ?? []
   })
 }
 
@@ -144,6 +144,8 @@ export async function runTrial({ users, out, date }: TrialOptions, { send, log }
   }
   const days = earlierDays(out, date)
   const build = (await send('build', {})) as TopicBuild
+  // A model outage must not use up the date
+  if (build.counts.failed && build.counts.failed === build.counts.groups) throw new Error('all_topics_failed')
   const accounts: AccountResult[] = []
   for (const userId of users) {
     try {
@@ -157,7 +159,7 @@ export async function runTrial({ users, out, date }: TrialOptions, { send, log }
   // The JSON file marks the date as finished, so it is written last
   fs.writeFileSync(path.join(out, `${date}.md`), dayReport(day))
   fs.writeFileSync(result, JSON.stringify(day, null, 2))
-  log(`${date}: ${build.topics.length} topics, ${accounts.filter(account => 'error' in account).length} failed accounts`)
+  log(`${date}: ${build.topics.length} topics, ${build.counts.failed} failed topics, ${accounts.filter(account => 'error' in account).length} failed accounts`)
 }
 
 async function main(): Promise<void> {

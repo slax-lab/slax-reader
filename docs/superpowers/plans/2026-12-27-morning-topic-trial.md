@@ -173,7 +173,7 @@ export interface TopicMatch {
 }
 ```
 
-and `MorningTopicService.match(userId: number, lang: string, topics: MorningTopic[], delivered: string[], now?: number): Promise<TopicMatch>`. `delivered` holds article UUIDs.
+and `MorningTopicService.match(userId: number, lang: string, topics: MorningTopic[], delivered: string[], now?: number): Promise<TopicMatch>`. `delivered` holds article URLs.
 
 - [ ] **Step 1: Write failing tests:**
 - a topic close to one recent save beats a topic close to none, and `related_save` is that save;
@@ -185,7 +185,7 @@ and `MorningTopicService.match(userId: number, lang: string, topics: MorningTopi
 - `lang: 'en'` skips a topic with 1 English article;
 - a rejected vector read rejects `match`.
 - [ ] **Step 2: Run both tests.** Expected: FAIL.
-- [ ] **Step 3: Implement.** The topic vector is the normalized mean of its centered article vectors. Its score is the mean cosine of its 3 closest saves, or of all saves when there are fewer than 3. `related_save` is the closest save. With no usable save, the score is the cosine with `centered`.
+- [ ] **Step 3: Implement.** The topic vector is the sum of its centered article vectors. Its score is the cosine of its closest save, which is also `related_save`. With no usable save, the score is the cosine with `centered`.
 - [ ] **Step 4: Run both tests.** Expected: PASS.
 - [ ] **Step 5: Commit** `feat(api): match morning topics to a reader`
 
@@ -205,7 +205,7 @@ and `MorningTopicService.match(userId: number, lang: string, topics: MorningTopi
 - [ ] **Step 1: Write failing tests:**
 - each request without the secret is unauthorized, and the service is not called;
 - an account not on the internal list gets `ErrorParam`, and `match` is not called;
-- extra keys, `user_id: 0`, more than 20 topics, more than 1,000 delivered UUIDs, or a body above 1 MB get `ErrorParam`;
+- extra keys, `user_id: 0`, more than 20 topics, more than 1,000 delivered URLs, or a body above 1 MB get `ErrorParam`;
 - valid requests return code 200 and `Cache-Control: private, no-store`;
 - the edge forwards both paths to the AI Worker.
 - [ ] **Step 2: Run both tests.** Expected: FAIL.
@@ -227,7 +227,7 @@ and `MorningTopicService.match(userId: number, lang: string, topics: MorningTopi
 - [ ] **Step 1: Write failing tests** with an injected `send` and a temporary directory:
 - an `--out` path inside the repository, or a relative path, fails before any request;
 - a run writes `<date>.json` and `<date>.md`;
-- the next day's request for a user sends the UUIDs delivered to that user on earlier dates only;
+- the next day's request for a user sends the URLs delivered to that user on earlier dates only;
 - a second run for a date with an existing JSON file makes no request and changes no file;
 - one user's failed match appears in the report, and the other users' results are still written;
 - the secret is in no file and no log.
