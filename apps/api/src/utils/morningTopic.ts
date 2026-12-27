@@ -84,3 +84,58 @@ export function groupCandidates(articles: TopicArticle[], vectors: Map<string, n
   }
   return groups
 }
+
+export type Localized = { zh: string; en: string }
+
+export interface MorningTopicArticle extends Omit<TopicArticle, 'textKey'> {
+  source: string
+  language: 'zh' | 'en'
+  description: Localized
+}
+
+export interface MorningTopic {
+  id: string
+  title: Localized
+  summary: Localized
+  articles: MorningTopicArticle[]
+}
+
+export interface TopicBuild {
+  generated_at: string
+  counts: { candidates: number; without_vector: number; groups: number; declined: number; failed: number }
+  topics: MorningTopic[]
+}
+
+export interface TopicDraft {
+  title: Localized
+  summary: Localized
+  /** `index` is the article's position in the group that the model received. */
+  articles: { index: number; description: Localized }[]
+}
+
+export function articleLanguage(text: string): 'zh' | 'en' {
+  const letters = text.match(/\p{L}/gu)?.length ?? 0
+  const han = text.match(/\p{Script=Han}/gu)?.length ?? 0
+  return letters && han / letters >= 0.2 ? 'zh' : 'en'
+}
+
+function localized(value: unknown): Localized {
+  const { zh, en } = (value ?? {}) as Partial<Record<'zh' | 'en', unknown>>
+  if (typeof zh !== 'string' || typeof en !== 'string' || !zh.trim() || !en.trim()) throw new Error('invalid_topic_text')
+  return { zh: zh.trim(), en: en.trim() }
+}
+
+/** The model's reply for a group of `size` articles; null when it does not see one topic. Throws on an unusable reply. */
+export function parseTopicDraft(raw: string, size: number): TopicDraft | null {
+  const reply = JSON.parse(raw) as { same_topic?: unknown; title?: unknown; summary?: unknown; articles?: unknown } | null
+  if (reply?.same_topic === false) return null
+  if (reply?.same_topic !== true || !Array.isArray(reply.articles) || reply.articles.length > TOPIC_MAX_ARTICLES) throw new Error('invalid_topic_reply')
+  const seen = new Set<number>()
+  const articles = reply.articles.map((entry: { n?: unknown } | null) => {
+    const n = entry?.n
+    if (typeof n !== 'number' || !Number.isInteger(n) || n < 1 || n > size || seen.has(n)) throw new Error('invalid_topic_article')
+    seen.add(n)
+    return { index: n - 1, description: localized(entry) }
+  })
+  return { title: localized(reply.title), summary: localized(reply.summary), articles }
+}
