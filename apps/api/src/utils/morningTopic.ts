@@ -239,6 +239,11 @@ export function parseMatchRequest(value: unknown): MatchRequest | null {
     typeof article.source === 'string' &&
     (article.language === 'zh' || article.language === 'en')
   const isTopic = (topic: unknown) =>
-    isRecord(topic) && typeof topic.id === 'string' && Array.isArray(topic.articles) && topic.articles.length > 0 && topic.articles.length <= TOPIC_MAX_ARTICLES && topic.articles.every(isArticle)
+    isRecord(topic) &&
+    typeof topic.id === 'string' &&
+    Array.isArray(topic.articles) &&
+    topic.articles.length > 0 &&
+    topic.articles.length <= TOPIC_MAX_ARTICLES &&
+    topic.articles.every(isArticle)
   return topics.every(isTopic) ? (value as unknown as MatchRequest) : null
 }

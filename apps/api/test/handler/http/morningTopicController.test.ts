@@ -11,7 +11,8 @@ const MATCH = '/v1/recommendations/morning-topics/match'
 
 const service = { build: vi.fn(), match: vi.fn(), getReader: vi.fn() }
 const controller = new MorningTopicController(service as unknown as MorningTopicService)
-const context = () => new ContextManager({} as ExecutionContext, { VECTOR_REFRESH_SECRET: SECRET, WHITE_EMAILS: 'tester@example.test', PUBLISHER_USER_IDS: '3,4' } as unknown as Env)
+const context = () =>
+  new ContextManager({} as ExecutionContext, { VECTOR_REFRESH_SECRET: SECRET, WHITE_EMAILS: 'tester@example.test', PUBLISHER_USER_IDS: '3,4' } as unknown as Env)
 
 const request = (path: string, body: unknown, secret: string | null = SECRET) =>
   new Request(`https://api.example.test${path}`, {

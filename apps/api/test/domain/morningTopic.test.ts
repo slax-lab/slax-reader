@@ -34,7 +34,10 @@ function add(id: number, group: number, overrides: Partial<TopicArticle> = {}) {
     ...overrides
   }
   candidates.push(article)
-  vectors.set(`a:1:${id}`, Array.from({ length: 4 }, (_, axis) => (axis === group ? 1 : 0)))
+  vectors.set(
+    `a:1:${id}`,
+    Array.from({ length: 4 }, (_, axis) => (axis === group ? 1 : 0))
+  )
   texts.set(`text/${id}`, `Body of article ${id}.`)
   return article
 }
@@ -102,7 +105,16 @@ describe('MorningTopicService.build', () => {
   test.each([
     ['an unknown article', reply([1, 3])],
     ['a repeated article', reply([1, 1])],
-    ['an article without an English description', { ...reply([1, 2]), articles: [{ n: 1, ...both('x') }, { n: 2, zh: '中' }] }],
+    [
+      'an article without an English description',
+      {
+        ...reply([1, 2]),
+        articles: [
+          { n: 1, ...both('x') },
+          { n: 2, zh: '中' }
+        ]
+      }
+    ],
     ['a blank title', { ...reply([1, 2]), title: { zh: ' ', en: 'Title' } }],
     ['text that is not JSON', 'Sorry'],
     ['null', 'null']

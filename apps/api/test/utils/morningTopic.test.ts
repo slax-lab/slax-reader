@@ -101,13 +101,27 @@ describe('groupCandidates', () => {
 
   test('keeps the 8 closest articles of a crowded group', () => {
     const articles = hosts(Array.from({ length: 12 }, (_, index) => `s${index}.com`))
-    const groups = groupCandidates(articles, vectorsFor(articles, articles.map(() => [1, 0])))
+    const groups = groupCandidates(
+      articles,
+      vectorsFor(
+        articles,
+        articles.map(() => [1, 0])
+      )
+    )
     expect(groups[0]).toHaveLength(8)
   })
 
   test('returns at most 20 groups', () => {
     const articles = hosts(Array.from({ length: 50 }, (_, index) => `s${index}.com`))
     const basis = (index: number) => Array.from({ length: 25 }, (_, axis) => (axis === Math.floor(index / 2) ? 1 : 0))
-    expect(groupCandidates(articles, vectorsFor(articles, articles.map((_, index) => basis(index))))).toHaveLength(20)
+    expect(
+      groupCandidates(
+        articles,
+        vectorsFor(
+          articles,
+          articles.map((_, index) => basis(index))
+        )
+      )
+    ).toHaveLength(20)
   })
 })

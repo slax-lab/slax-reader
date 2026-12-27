@@ -108,7 +108,9 @@ export class MorningTopicService {
     ).flat()
     if (!isTopic(readable.map(({ article }) => article))) return null
 
-    const prompt = readable.map(({ article, text }, index) => `Article ${index + 1}\nTitle: ${article.title}\nSource: ${topicSource(article)}\nText:\n${text.slice(0, TEXT_CHARS)}`).join('\n\n---\n\n')
+    const prompt = readable
+      .map(({ article, text }, index) => `Article ${index + 1}\nTitle: ${article.title}\nSource: ${topicSource(article)}\nText:\n${text.slice(0, TEXT_CHARS)}`)
+      .join('\n\n---\n\n')
     const reply = await this.gemini().chat(
       [{ role: 'user', parts: [{ text: prompt }] }],
       {
