@@ -124,6 +124,7 @@ vi.mock('~~/app/components/Article/Selection/modal', () => {
 
 vi.mock('~~/app/components/Article/Selection/DwebArticleSelection', () => {
   class DwebArticleSelection {
+    setTranslationSurface = vi.fn()
     closeMonitor = articleSelectionInstanceMock.closeMonitor
     drawMark = articleSelectionInstanceMock.drawMark
     startMonitor = articleSelectionInstanceMock.startMonitor
