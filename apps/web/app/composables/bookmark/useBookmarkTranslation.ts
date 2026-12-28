@@ -7,6 +7,7 @@ import {
   type BookmarkTranslationInput,
   type BookmarkTranslationLanguage,
   type BookmarkTranslationRequest,
+  type BookmarkTranslationSourceLanguage,
   type BookmarkTranslationSourceUnit,
   type BookmarkTranslationUnit,
   SNAPSHOT_TRANSLATION_MAX_CHARS,
@@ -17,6 +18,7 @@ export type BookmarkTranslationMode = 'original' | 'bilingual'
 export type BookmarkTranslationTarget = { node: Element; unit: BookmarkTranslationSourceUnit; hints: string[] }
 export type BookmarkTranslationParagraphStatus = 'loading' | 'offscreen' | 'failed'
 
+type Detection = { skipped: string[]; sourceLanguages?: Partial<Record<string, BookmarkTranslationSourceLanguage>> }
 type Done = Extract<BookmarkTranslationEvent, { type: 'done' }>
 type Status = 'idle' | 'loading' | Done['status']
 type PageTranslation = {
@@ -58,12 +60,12 @@ export function useBookmarkTranslation(input: ComputedRef<BookmarkTranslationInp
   let detector: Worker | undefined
   let timer: ReturnType<typeof setTimeout> | undefined
   let detectionId = 0
-  let pendingDetection: { request: number; resolve: (skipped: string[]) => void } | undefined
+  let pendingDetection: { request: number; resolve: (result: Detection) => void } | undefined
 
   function stopDetection() {
     detector?.terminate()
     detector = undefined
-    pendingDetection?.resolve([])
+    pendingDetection?.resolve({ skipped: [] })
     pendingDetection = undefined
   }
 
@@ -75,7 +77,7 @@ export function useBookmarkTranslation(input: ComputedRef<BookmarkTranslationInp
         if (data.ready) ready.value = true
         const pending = pendingDetection
         if (pending && pending.request === data.request) {
-          pending.resolve(data.skipped)
+          pending.resolve(data)
           pendingDetection = undefined
         }
       }
@@ -89,9 +91,9 @@ export function useBookmarkTranslation(input: ComputedRef<BookmarkTranslationInp
   }
 
   function detect(targets: BookmarkTranslationTarget[], targetLanguage: BookmarkTranslationLanguage) {
-    if (!detector || !ready.value) return Promise.resolve<string[]>([])
-    pendingDetection?.resolve([])
-    return new Promise<string[]>(resolve => {
+    if (!detector || !ready.value) return Promise.resolve<Detection>({ skipped: [] })
+    pendingDetection?.resolve({ skipped: [] })
+    return new Promise<Detection>(resolve => {
       const request = ++detectionId
       pendingDetection = { request, resolve }
       detector!.postMessage({
@@ -210,16 +212,20 @@ export function useBookmarkTranslation(input: ComputedRef<BookmarkTranslationInp
     page.active = active
     try {
       const options = candidates.slice(0, SNAPSHOT_TRANSLATION_MAX_UNITS)
-      const skipped = await detect(options, targetLanguage)
+      const { skipped, sourceLanguages } = await detect(options, targetLanguage)
       if (page.active !== active || page !== selectedPage()) return
       for (const id of skipped) {
         page.skipped.add(id)
         page.busy.delete(id)
       }
       let length = 0
+      let sourceLanguage: BookmarkTranslationSourceLanguage | undefined
       for (const target of options) {
         if (page.skipped.has(target.unit.id) || !isVisibleTranslationTarget(target.node)) continue
+        const detected = sourceLanguages?.[target.unit.id]
+        if (batch.length && detected !== sourceLanguage) continue
         if (length + target.unit.source.length > SNAPSHOT_TRANSLATION_MAX_CHARS) break
+        sourceLanguage = detected
         batch.push(target)
         length += target.unit.source.length
       }
@@ -227,7 +233,12 @@ export function useBookmarkTranslation(input: ComputedRef<BookmarkTranslationInp
       page.status = 'loading'
       page.completion = undefined
       show(page)
-      const body: BookmarkTranslationRequest = { ...snapshot, target_language: targetLanguage, units: batch.map(target => target.unit) }
+      const body: BookmarkTranslationRequest = {
+        ...snapshot,
+        target_language: targetLanguage,
+        ...(sourceLanguage && { source_language: sourceLanguage }),
+        units: batch.map(target => target.unit)
+      }
       const decoder = new LineDecoder()
       const receive = await request().stream({
         url: RESTMethodPath.BOOKMARK_TRANSLATION, method: RequestMethodType.post,

@@ -1,4 +1,5 @@
 export type BookmarkTranslationLanguage = 'zh-Hans' | 'en'
+export type BookmarkTranslationSourceLanguage = 'en' | 'ja'
 export type BookmarkTranslationInput = { bookmark_uid: string; body_version: string }
 type WireMarker = { id: string; parent: string | null; kind: Marker<unknown>['kind']; needsContent?: boolean }
 export type BookmarkTranslationSourceUnit = {
@@ -11,6 +12,7 @@ export type BookmarkTranslationSourceUnit = {
 }
 export type BookmarkTranslationRequest = BookmarkTranslationInput & {
   target_language: BookmarkTranslationLanguage
+  source_language?: BookmarkTranslationSourceLanguage
   units: BookmarkTranslationSourceUnit[]
 }
 export type BookmarkTranslationUnit = { id: string; source: string; occurrence: number; text: string; origin?: 'cache' | 'generated' }
@@ -57,15 +59,16 @@ function parseSourceUnit(value: unknown): BookmarkTranslationSourceUnit | null {
 
 export function parseBookmarkTranslationRequest(value: unknown): BookmarkTranslationRequest | null {
   if (!value || typeof value !== 'object') return null
-  const { bookmark_uid, body_version, target_language, units } = value as Partial<BookmarkTranslationRequest>
+  const { bookmark_uid, body_version, target_language, source_language, units } = value as Partial<BookmarkTranslationRequest>
   if (typeof bookmark_uid !== 'string' || !/^[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}$/i.test(bookmark_uid)) return null
   if (typeof body_version !== 'string' || !/^[\w-]{1,128}$/.test(body_version)) return null
   if ((target_language !== 'en' && target_language !== 'zh-Hans') || !Array.isArray(units) || !units.length || units.length > SNAPSHOT_TRANSLATION_MAX_UNITS) return null
+  if (source_language !== undefined && source_language !== 'en' && source_language !== 'ja') return null
   const parsed = units.map(parseSourceUnit)
   if (parsed.some(unit => !unit) || new Set(parsed.map(unit => unit!.id)).size !== units.length) return null
   const sourceUnits = parsed as BookmarkTranslationSourceUnit[]
   if (sourceUnits.reduce((length, unit) => length + unit.source.length, 0) > SNAPSHOT_TRANSLATION_MAX_CHARS) return null
-  return { bookmark_uid, body_version, target_language, units: sourceUnits }
+  return { bookmark_uid, body_version, target_language, units: sourceUnits, ...(source_language && { source_language }) }
 }
 
 const prose = 'h1,h2,h3,h4,h5,h6,p,li,figcaption,dt,dd'

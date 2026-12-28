@@ -87,3 +87,7 @@ The change requester approved translating prose on either side of standalone ima
 ## Oversized paragraphs with authored blank lines
 
 On 2026-12-25, the change requester approved fixing the reported blank-line snapshot after the design and Claude Opus 5.5 review. Preserve the existing bilingual interaction and prepare a local preview before requesting acceptance.
+
+## Source-specific Simplified Chinese phrasing
+
+On 2026-12-25 the change requester accepted a local DeepSeek Flash comparison of two English snapshots and a Japanese game guide and approved integrating the revised prompts. Use the English one-pass instructions for long subjects, natural phrasing, exact scope, and degree words. Use the accepted Japanese one-pass instructions for topic changes, stance, hesitation, and surprise. Retain the existing prompt for other sources and for English output. The integrated reader preview will be reviewed separately before its task pull request.
