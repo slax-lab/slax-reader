@@ -7,6 +7,7 @@ import { createServer } from 'node:http'
 import { createRequire } from 'node:module'
 import { resolve } from 'node:path'
 import { Readable } from 'node:stream'
+import { setTimeout } from 'node:timers/promises'
 import { fileURLToPath } from 'node:url'
 
 const web = fileURLToPath(new URL('../../..', import.meta.url))
@@ -55,22 +56,40 @@ store({ hooks: { hook } })
 
 const image = await readFile(resolve(web, 'app/assets/images/guide-banner-cover-1.png'))
 let requests = 0
+let revalidations = 0
 let script
 let readerOrigin
 const app = h3.createApp({ onRequest: hooks.get('request'), onBeforeResponse: hooks.get('beforeResponse') })
-app.use(h3.defineEventHandler(event => {
+app.use(h3.defineEventHandler(async event => {
   const path = h3.getRequestURL(event).pathname
-  h3.setResponseHeader(event, 'Cache-Control', path === '/b/restore' ? 'no-cache' : 'no-store')
+  h3.setResponseHeader(event, 'Cache-Control', ['/b/restore', '/b/revalidate'].includes(path) ? 'no-cache' : 'no-store')
   if (path === '/app.js') {
     h3.setResponseHeader(event, 'Content-Type', 'text/javascript')
     return script
   }
-  if (path === '/hero.png') {
+  if (path === '/fixture-sw.js') {
+    h3.setResponseHeader(event, 'Content-Type', 'text/javascript')
+    return `
+      self.addEventListener('activate', event => event.waitUntil(self.clients.claim()));
+      self.addEventListener('fetch', event => {
+        if (event.request.mode === 'navigate') event.respondWith(fetch(event.request));
+      });
+    `
+  }
+  if (path === '/hero.png' || path === '/pending-hero.png') {
+    if (path === '/pending-hero.png') await setTimeout(250)
     h3.setResponseHeader(event, 'Content-Type', 'image/png')
     return image
   }
   if (!path.startsWith('/b/')) return '<!doctype html><title>Other page</title>Other page'
   requests++
+  if (path === '/b/revalidate') {
+    h3.setResponseHeader(event, 'ETag', '"stored-document"')
+    if (h3.getRequestHeader(event, 'if-none-match') === '"stored-document"') {
+      revalidations++
+      return h3.sendNoContent(event, 304)
+    }
+  }
   event.context.cloudflare = { env: { BACKEND: { fetch: async () => revoked ? new Response(null, { status: 404 }) : Response.json(metadata) } } }
 }))
 app.use(lookup)
@@ -80,7 +99,9 @@ app.use(h3.defineEventHandler(async event => {
     h3.setResponseStatus(event, 404)
     return '<!doctype html><title>Refused</title><h1>Article unavailable</h1><script type="module" src="/app.js"></script>'
   }
-  const hero = h3.getRequestURL(event).pathname === '/b/image' ? '<img src="/hero.png" width="600" height="350" alt="Fixture image">' : ''
+  const path = h3.getRequestURL(event).pathname
+  const imageUrl = path === '/b/pending-lcp' ? '/pending-hero.png' : path === '/b/image' ? '/hero.png' : undefined
+  const hero = imageUrl ? '<img src="' + imageUrl + '" width="600" height="350" alt="Fixture image">' : ''
   const body = '<!doctype html><title>Article fixture</title><p style="font:28px system-ui">Readable fixture paragraph for Largest Contentful Paint.</p>' + hero +
     '<button id="finish">Finish</button><a href="/elsewhere">Leave</a><script type="module" src="/app.js"></script>'
   event.context.__snapshotCacheMetadata = metadata
@@ -144,13 +165,18 @@ try {
   browser = await chromium.launch({
     channel: 'chrome', headless: true, ignoreDefaultArgs: ['--disable-back-forward-cache']
   })
-  const context = await browser.newContext({ serviceWorkers: 'block' })
+  const context = await browser.newContext()
   await context.addInitScript(() => {
     Object.defineProperty(navigator, 'webdriver', { get: () => false })
     window.addEventListener('pageshow', event => { window.fixtureRestored = event.persisted })
     if (location.pathname === '/b/hidden') Object.defineProperty(document, 'visibilityState', { value: 'hidden' })
     new PerformanceObserver(list => {
       window.fixtureLcp = list.getEntries().at(-1)
+      if (location.pathname === '/b/pending-lcp' && window.fixtureLcp?.url) {
+        // This observer was registered ahead of the collector, so its image
+        // notification fires while the collector's own entry is still queued.
+        window.fixtureSoftNavigation?.('/b/another')
+      }
     }).observe({ type: 'largest-contentful-paint', buffered: true })
   })
   const page = await context.newPage()
@@ -228,7 +254,30 @@ try {
   assert.equal((await hiddenPost).status(), 204)
   assert.equal(records.at(-1).lcp_ms, null)
   assert.equal(records.at(-1).html_cache, 'miss')
-  console.log('Chrome fixture passed: text and image cold/hit, rejected, bypass, refused, cache reset, soft navigation, BFCache, simulated background load, duplicate events, and failed intake')
+  const pendingPost = page.waitForResponse(apiOrigin + '/rum/article-navigation')
+  const beforePending = posts.length
+  await page.goto(readerOrigin + '/b/pending-lcp')
+  assert.equal((await pendingPost).status(), 204)
+  await page.locator('#finish').click()
+  assert.equal(posts.length, beforePending + 1)
+  assert.equal(records.at(-1).candidate, 'image', 'the pending image must replace the earlier text candidate')
+  await check('/b/revalidate', 'miss', 'text')
+  await page.reload()
+  await page.waitForFunction(() => window.fixtureReady && window.fixtureLcp)
+  const revalidatedPost = page.waitForResponse(apiOrigin + '/rum/article-navigation')
+  await page.locator('#finish').click()
+  assert.equal((await revalidatedPost).status(), 204)
+  assert.equal(revalidations, 1)
+  assert.equal(records.at(-1).html_cache, 'unknown', 'an HTTP cache revalidation must not reuse the stored marker')
+  await page.goto(readerOrigin + '/elsewhere')
+  await page.evaluate(async () => {
+    await navigator.serviceWorker.register('/fixture-sw.js')
+    await navigator.serviceWorker.ready
+  })
+  await page.waitForFunction(() => !!navigator.serviceWorker.controller)
+  await check('/b/text', 'hit', 'text')
+  assert.ok(await page.evaluate(() => performance.getEntriesByType('navigation')[0].workerStart > 0))
+  console.log('Chrome fixture passed: text and image cold/hit, rejected, bypass, refused, cache reset, soft navigation, BFCache, simulated background load, duplicate events, pending image at soft navigation, HTTP revalidation, service-worker network pass-through, and failed intake')
   console.log('Minified client fixture bundle: ' + Buffer.byteLength(script) + ' bytes')
 } finally {
   console.info = info

@@ -34,16 +34,25 @@ the repository root with Chrome installed.
   restore and repeated input created no second event. A simulated initially hidden
   page reported TTFB only. A receiver returning HTTP 503 left the reading page
   interactive and produced no event.
-- The bundled fixture client measured 8,192 bytes minified, including the test
+- A fixture observer finalized a soft navigation as Chrome delivered a new,
+  larger image candidate. The original collector sent the preceding text
+  candidate. The corrected collector drained its queued record and sent the image
+  once. A real conditional reload served HTTP 304 with the old document marker
+  still accessible. The browser collector reported its cache result as unknown.
+  A network-only service worker claimed the page for a subsequent online load.
+  The real Navigation Timing entry showed worker participation and retained the
+  network response's fresh hit marker.
+- The bundled fixture client measured 4,161 bytes minified, including the test
   adapter. This is a local bundle measurement. Production timing impact was
   outside the fixture's scope.
 
 ## Automated checks
 
 - `pnpm web -- typecheck` and `pnpm api -- typecheck` passed.
-- Web Vitest passed 44 tests across `shareCacheIsolation.spec.ts`,
+- Web Vitest passed 45 tests across `shareCacheIsolation.spec.ts`,
   `discoveryCache.spec.ts` and `articleRum.spec.ts`. Cases include missing browser
-  labels and image timings, rejected entries and absent Ray, and cache isolation.
+  labels and image timings, ambiguous same-URL resource entries, rejected entries,
+  absent Ray, and cache isolation.
 - API Vitest passed 97 tests across `layerArchitecture.test.ts`,
   `articleRum.test.ts` and `edge.test.ts`. Cases include Edge routing without
   credentials or Core, allowlisted logs, and invalid origins and payloads.

@@ -1,7 +1,6 @@
 import { articleBrowserTimings, articleNavigationCache, articleRumAudience, articleRumCohort } from '~/utils/articleRum'
 
 import { describe, expect, it } from 'vitest'
-import type { LCPMetric } from 'web-vitals'
 
 const nav = (overrides: Partial<Parameters<typeof articleNavigationCache>[0]> = {}) => ({
   transferSize: 1000,
@@ -12,11 +11,7 @@ const nav = (overrides: Partial<Parameters<typeof articleNavigationCache>[0]> = 
 }) as PerformanceNavigationTiming
 
 function lcp(url: string) {
-  return {
-    value: 1400,
-    navigationType: 'navigate',
-    entries: [{ url, startTime: 1400 }]
-  } as LCPMetric
+  return { url, startTime: 1400, loadTime: 1300 } as LargestContentfulPaint
 }
 
 const timings = (resource?: Partial<PerformanceResourceTiming>) => () =>
@@ -26,6 +21,7 @@ describe('article-navigation rum', () => {
   it('uses only the document-specific cache decision', () => {
     expect(articleNavigationCache(nav())).toBe('hit')
     expect(articleNavigationCache(nav({ transferSize: 0 }))).toBe('unknown')
+    expect(articleNavigationCache(nav({ transferSize: 300, responseStatus: 200 }))).toBe('unknown')
     expect(articleNavigationCache(nav({ deliveryType: 'cache' }))).toBe('unknown')
     expect(articleNavigationCache(nav({ deliveryType: 'navigational-prefetch' }))).toBe('unknown')
     expect(articleNavigationCache(nav({ responseStatus: 304 }))).toBe('unknown')
@@ -50,8 +46,14 @@ describe('article-navigation rum', () => {
       expect(articleBrowserTimings(nav(), lcp('/hero'), timings(resource))?.phases).toBeNull()
     }
     expect(articleBrowserTimings(nav())?.lcp_ms).toBeNull()
-    expect(articleBrowserTimings(nav(), { ...lcp(''), navigationType: 'back-forward-cache' })?.lcp_ms).toBeNull()
-    expect(articleBrowserTimings(nav(), { ...lcp(''), navigationType: 'soft-navigation' })?.lcp_ms).toBeNull()
+  })
+
+  it('keeps LCP but withholds phases when same-URL requests cannot be attributed', () => {
+    const first = { name: '/hero', startTime: 320, requestStart: 500, responseEnd: 1050 } as PerformanceResourceTiming
+    const repeat = { ...first, requestStart: 1120, responseEnd: 1250 }
+    const result = articleBrowserTimings(nav(), lcp('/hero'), () => [first, repeat])
+    expect(result).toMatchObject({ lcp_ms: 1400, candidate: 'image', phases: null })
+    expect(articleBrowserTimings(nav(), lcp('/hero'), () => [first, { ...repeat, responseEnd: 1450 }])?.phases?.download_ms).toBe(550)
   })
 
   it('renders only bounded audience and approved public cohort values into analytics', () => {

@@ -1,5 +1,4 @@
 import { ARTICLE_CACHE_TIMING, type ArticleCacheResult, type ArticleRumObservation } from '@slax-reader/contracts/article-rum'
-import type { LCPMetric } from 'web-vitals'
 
 const canaries = new Map<string, ArticleRumObservation['cohort']>([
   ['/b/e7363c49-57bd-428d-8e6b-99ab7727e8d7', 'paragraph'],
@@ -24,10 +23,14 @@ export function articleRumAudience(ua: string): Pick<ArticleRumObservation, 'dev
   return { device, browser }
 }
 
-type NavigationDelivery = PerformanceNavigationTiming & { deliveryType?: string }
+export type ArticleNavigationTiming = PerformanceNavigationTiming & {
+  activationStart?: number
+  deliveryType?: string
+}
 
-export function articleNavigationCache(navigation: NavigationDelivery): ArticleCacheResult {
-  if (!(navigation.transferSize > 0) || navigation.deliveryType || navigation.responseStatus === 304 ||
+export function articleNavigationCache(navigation: ArticleNavigationTiming): ArticleCacheResult {
+  // Resource Timing reports 300 bytes for an HTTP-cache revalidation with a retained body.
+  if (!(navigation.transferSize > 300) || navigation.deliveryType || navigation.responseStatus === 304 ||
     (navigation.activationStart ?? 0) > 0) return 'unknown'
   const hints = navigation.serverTiming?.filter(timing => timing.name === ARTICLE_CACHE_TIMING)
   const cache = hints?.length === 1 ? hints[0]?.description : undefined
@@ -38,16 +41,15 @@ type BrowserTimings = Pick<ArticleRumObservation, 'ttfb_ms' | 'lcp_ms' | 'candid
 
 export function articleBrowserTimings(
   navigation: PerformanceNavigationTiming,
-  sample?: LCPMetric,
+  entry?: LargestContentfulPaint,
   resources?: (url: string) => PerformanceResourceTiming[]
 ): BrowserTimings | undefined {
   const max = 600_000
   const ttfb = Math.round(navigation.responseStart)
   if (!(ttfb > 0 && ttfb <= max)) return
   const empty = { ttfb_ms: ttfb, lcp_ms: null, candidate: null, phases: null }
-  const entry = sample?.entries.at(-1)
-  if (!sample || !entry || sample.navigationType === 'back-forward-cache' || sample.navigationType === 'soft-navigation') return empty
-  const lcp = Math.round(sample.value)
+  if (!entry) return empty
+  const lcp = Math.round(entry.startTime)
   if (!(lcp >= ttfb && lcp <= max)) return empty
 
   if (!entry.url) {
@@ -56,12 +58,13 @@ export function articleBrowserTimings(
 
   const candidate = entry.element?.tagName === 'VIDEO' ? 'other' : 'image'
   const result = { ttfb_ms: ttfb, lcp_ms: lcp, candidate, phases: null } as const
-  const resource = resources?.(entry.url).findLast(timing => timing.name === entry.url &&
-    (timing.requestStart || timing.startTime) <= entry.startTime)
+  const loadedAt = entry.loadTime || entry.startTime
+  const matches = resources?.(entry.url).filter(timing => timing.name === entry.url &&
+    timing.responseEnd > 0 && timing.responseEnd <= loadedAt &&
+    timing.responseEnd >= (timing.requestStart || timing.startTime))
+  const resource = matches?.length === 1 ? matches[0] : undefined
   if (!resource) return result
-  const starts = resource.requestStart || resource.startTime
-  if (!(resource.responseEnd > 0 && resource.responseEnd >= starts)) return result
-  const start = Math.min(lcp, Math.max(ttfb, Math.round(starts)))
+  const start = Math.min(lcp, Math.max(ttfb, Math.round(resource.requestStart || resource.startTime)))
   const end = Math.min(lcp, Math.max(start, Math.round(resource.responseEnd)))
   return {
     ...result,
