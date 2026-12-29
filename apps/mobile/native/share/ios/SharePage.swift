@@ -3,19 +3,35 @@ import UniformTypeIdentifiers
 
 struct SharePage {
     static let propertyListIdentifier = UTType.propertyList.identifier
+    static let plainTextIdentifiers = [UTType.utf8PlainText.identifier, UTType.plainText.identifier]
     let title: String?
     let url: String?
 
     init(results: [String: Any]) {
         title = results["title"] as? String
-        if let value = results["url"] as? String,
-           let parsed = URL(string: value),
-           ["http", "https"].contains(parsed.scheme?.lowercased() ?? ""),
-           let host = parsed.host, !host.isEmpty {
-            url = value
-        } else {
-            url = nil
+        url = (results["url"] as? String).flatMap(Self.webURL)
+    }
+
+    static func string(from item: NSSecureCoding?) -> String? {
+        if let url = item as? URL { return url.absoluteString }
+        if let data = item as? Data { return String(data: data, encoding: .utf8) }
+        return item as? String
+    }
+
+    static func webURL(_ value: String) -> String? {
+        guard !value.contains(where: \.isWhitespace),
+              let parsed = URL(string: value), let scheme = parsed.scheme?.lowercased(),
+              ["http", "https"].contains(scheme), let host = parsed.host, !host.isEmpty else { return nil }
+        return scheme + value.dropFirst(scheme.count)
+    }
+
+    static func firstLink(in text: String) -> String? {
+        var remaining = text[...]
+        while let range = remaining.range(of: #"(?i)(?<![a-z0-9+.-])https?://[^\s<>"“”]+"#, options: .regularExpression) {
+            if let url = webURL(String(remaining[range])) { return url }
+            remaining = remaining[range.upperBound...]
         }
+        return nil
     }
 
     static func preferredTitle(safari: String?, host: String?) -> String? {
