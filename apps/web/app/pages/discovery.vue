@@ -8,12 +8,14 @@
             <span class="dp-logo-text">{{ $t('common.app.name') }}</span>
           </NuxtLink>
           <ThemeSwitcher />
-          <PublicLanguageSwitch />
         </div>
-        <NuxtLink v-if="signedIn" class="dp-button is-inbox" to="/bookmarks" data-discovery-element="discovery_inbox_button">{{ $t('page.discovery.library') }}</NuxtLink>
-        <button v-else class="dp-button is-primary" type="button" data-discovery-element="discovery_sign_in_button" @click="signIn('discovery_sign_in_button')">
-          {{ $t('page.discovery.sign_in') }}
-        </button>
+        <div class="dp-topbar-right">
+          <PublicLanguageSwitch class="dp-language" with-icon />
+          <NuxtLink v-if="signedIn" class="dp-button is-inbox" to="/bookmarks" data-discovery-element="discovery_inbox_button">{{ $t('page.discovery.library') }}</NuxtLink>
+          <button v-else class="dp-button is-primary" type="button" data-discovery-element="discovery_sign_in_button" @click="signIn('discovery_sign_in_button')">
+            {{ $t('page.discovery.sign_in') }}
+          </button>
+        </div>
       </div>
     </header>
 
@@ -48,7 +50,7 @@
                 @open="openCollection(article.collection_code, $event, placement)"
                 @update="value => setFollowed(article.collection_code, value)"
               />
-              <h2 class="dp-lead-title">
+              <h2 v-resize-observer="checkLeadTitle" class="dp-lead-title">
                 <a v-bind="articleLink(article, placement, position)" target="_blank" rel="noopener noreferrer">{{ article.title || article.url }}</a>
               </h2>
               <p v-if="article.excerpt || collectionOf(article)?.description" class="dp-lead-excerpt">{{ article.excerpt || collectionOf(article)?.description }}</p>
@@ -171,6 +173,7 @@ import { languageLinks } from '~/utils/publicLanguage'
 
 import type { CollectionDiscovery, DiscoveryArticle, DiscoveryArticlePreview } from '@slax-reader/contracts/collections'
 import type { DiscoveryAuthAttribution } from '@slax-reader/contracts/events'
+import { vResizeObserver } from '@vueuse/components'
 import { useResizeObserver } from '@vueuse/core'
 import { showFeedbackModal, showLoginModal } from '~/components/Modal'
 import { useDiscoveryAnalytics } from '~/composables/useDiscoveryAnalytics'
@@ -272,6 +275,14 @@ function onStripScroll(event: Event) {
 }
 onBeforeUnmount(() => clearTimeout(hideScrollbar))
 
+// Each slide can use up to four lines across its headline and excerpt.
+function checkLeadTitle([entry]: ResizeObserverEntry[]) {
+  if (!entry) return
+  const lineHeight = Number.parseFloat(getComputedStyle(entry.target).lineHeight)
+  const height = entry.contentRect.height
+  entry.target.classList.toggle('is-single-line', height > 0 && height < lineHeight * 1.5)
+}
+
 // The heading reserves one line even while its link expands over the metadata.
 function checkStripTitle(event: Event) {
   const heading = event.currentTarget as HTMLElement
@@ -372,10 +383,42 @@ onMounted(() => {
   height: 100%;
 }
 
-.dp-topbar-left {
+.dp-topbar-left,
+.dp-topbar-right {
   display: flex;
   align-items: center;
   gap: 12px;
+}
+
+.dp-topbar-left {
+  flex-shrink: 0;
+}
+
+@media (max-width: 500px) {
+  .dp-topbar-inner,
+  .dp-topbar-right {
+    gap: 6px;
+  }
+
+  .dp-topbar-right {
+    flex: 1;
+    min-width: 0;
+    justify-content: flex-end;
+    container: header-actions / inline-size;
+  }
+
+  // Keep the switch available by its icon when the expanded theme picker needs the space.
+  @container header-actions (width < 177px) {
+    .dp-language :deep(span) {
+      display: none;
+    }
+  }
+}
+
+@media (max-width: 320px) {
+  .dp-topbar-right .dp-language {
+    display: none;
+  }
 }
 
 .dp-logo {
@@ -632,6 +675,11 @@ onMounted(() => {
   overflow-wrap: anywhere;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
+}
+
+// eslint-disable-next-line vue-scoped-css/no-unused-selector -- checkLeadTitle toggles the class after layout.
+.dp-lead-title.is-single-line + .dp-lead-excerpt {
+  -webkit-line-clamp: 3;
 }
 
 .dp-lead-excerpt {
