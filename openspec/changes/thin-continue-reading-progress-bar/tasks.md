@@ -7,5 +7,5 @@
 ## 2. Verification
 
 - [x] 2.1 Run `pnpm exec vitest run tests/unit/components/BookmarkList/ContinueReadingStrip.spec.ts` from `apps/web` and `pnpm exec openspec validate --all --strict` from the repository root, and record the results.
-- [x] 2.2 Exercise the strip in a running Web environment at light, dark, and e-ink, and at 1280px, 768px, and 375px. Record that the bar is 3px and the gap before the percentage is 16px, and that the percentage stays inside the card. Record evidence in `validation.md`.
-- [x] 2.3 Record the pre-PR human hands-on acceptance (`DESIGN.md` §10.2): who, when, and what was adjusted.
+- [ ] 2.2 Exercise the strip in the signed-in Web Inbox. Check the 3px bar, 16px gap, and label containment in light, dark, and e-ink at 1280px, 768px, and 375px. See `validation.md` for the partial browser evidence from the static card render.
+- [x] 2.3 Record the human hands-on acceptance (`DESIGN.md` §10.2): who accepted, when they accepted, and what was adjusted.
