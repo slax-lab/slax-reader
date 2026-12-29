@@ -101,6 +101,15 @@ describe('Discover page', () => {
     await wrapper.get('input[type=search]').setValue('')
   })
 
+  it.each([true, false])('places the language switch before the account action when signed in is %s', async signedIn => {
+    data.value = fixture({ signed_in: signedIn })
+    const wrapper = await open()
+    const language = wrapper.get('.dp-topbar-right .public-language')
+    expect(language.attributes('aria-label')).toBe('Switch to 简体中文')
+    expect(language.get('svg[aria-hidden="true"] + span').text()).toBe('简体中文')
+    expect(language.element.nextElementSibling).toBe(wrapper.get(signedIn ? '.dp-topbar .is-inbox' : '.dp-topbar .is-primary').element)
+  })
+
   it('shows the front page, the article strip and every Collection cover for an anonymous visitor', async () => {
     const wrapper = await open()
     expect(wrapper.get('.dp-title').text()).toBe('Daily Reader')
@@ -239,7 +248,10 @@ describe('Discover page', () => {
     expect(eventLog).toHaveBeenCalledWith({ event_name: 'discovery_panel_closed', properties: { screen_name: 'discovery', collection_id: 'B', duration_ms: expect.any(Number) } })
   })
 
-  it('reduces the wall preview to one line only while the collection name wraps', async () => {
+  it.each([
+    { headingSelector: '.dp-lead-title', targetSelector: '.dp-lead-title', singleLineWhen: 1 },
+    { headingSelector: '.dc-name', targetSelector: '.dc-latest', singleLineWhen: 2 }
+  ])('updates the single-line state for $targetSelector when $headingSelector wraps and unwraps', async ({ headingSelector, targetSelector, singleLineWhen }) => {
     const resize = new Map<Element, (height: number) => void>()
     vi.stubGlobal('ResizeObserver', class {
       constructor(private callback: (entries: { target: Element, contentRect: { height: number } }[]) => void) {}
@@ -250,13 +262,14 @@ describe('Discover page', () => {
     })
     try {
       const wrapper = await open()
-      const heading = wrapper.get<HTMLElement>('.dc-name').element
+      const heading = wrapper.get<HTMLElement>(headingSelector).element
       heading.style.lineHeight = '21.25px'
-      const preview = wrapper.get('.dc-latest')
+      const target = wrapper.get(targetSelector)
       for (const lines of [1, 2, 1]) {
         resize.get(heading)!(21.25 * lines)
         await flushPromises()
-        expect(preview.classes('is-single-line')).toBe(lines === 2)
+        expect(target.classes('is-single-line')).toBe(lines === singleLineWhen)
+        expect(wrapper.findAll(targetSelector)[1]!.classes('is-single-line')).toBe(false)
       }
     } finally {
       vi.unstubAllGlobals()
