@@ -27,8 +27,13 @@ for text in [exact, "Title\\n" + exact, "Title " + exact, "  " + exact + " capti
 for text in ["Read " + exact + ".", "Title (" + exact + ").", "Read '" + exact + "'", "Read \`" + exact + "\`", "标题 " + exact + "。正文", "Title [" + exact + "]"] {
   precondition(SharePage.firstLink(in: text) == exact)
 }
-for raw in ["https://example.test/story!", "https://example.test/path?q=a|b", "https://example.test/a?x=1#what?"] {
-  precondition(SharePage.firstLink(in: raw) == raw)
+for separator in ["。", "\u00a0", "\u2003", "\u3000", "\u200b"] {
+  precondition(SharePage.firstLink(in: exact + separator + "正文") == exact)
+}
+precondition(SharePage.firstLink(in: "Read " + exact + ".)") == exact)
+precondition(SharePage.firstLink(in: "https://example.test/story!") == "https://example.test/story!")
+for link in ["https://example.test/path?q=a|b", "https://example.test/a?x=1#what?", "https://example.test/a?q=中文，标点#frag"] {
+  for text in [link, "Title " + link, "Title\\n" + link] { precondition(SharePage.firstLink(in: text) == link) }
 }
 let withParens = "https://example.test/wiki/Book_(novel)"
 precondition(SharePage.firstLink(in: withParens) == withParens)

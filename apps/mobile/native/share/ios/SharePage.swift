@@ -27,8 +27,9 @@ struct SharePage {
     }
 
     private static func withoutProse(_ value: Substring) -> Substring {
-        var link = value.prefix { !"`‘’。，、；：！？）》」】".contains($0) }
-        while let last = link.last, ".,;:!?'…".contains(last) { link.removeLast() }
+        var link = value
+        let punctuation = link.contains("?") || link.contains("#") ? ".,'…" : ".,;:!?'…，、；：！？"
+        while let last = link.last, punctuation.contains(last) { link.removeLast() }
         let pairs: [Character: Character] = [")": "(", "]": "[", "}": "{"]
         if let close = link.last, let open = pairs[close] {
             var extra = link.filter { $0 == close }.count - link.filter { $0 == open }.count
@@ -36,6 +37,7 @@ struct SharePage {
                 link.removeLast()
                 extra -= 1
             }
+            while let last = link.last, punctuation.contains(last) { link.removeLast() }
         }
         return link
     }
@@ -43,7 +45,7 @@ struct SharePage {
     static func firstLink(in text: String) -> String? {
         let input = text.trimmingCharacters(in: .whitespacesAndNewlines)
         var remaining = input[...]
-        while let range = remaining.range(of: #"(?i)(?<![a-z0-9+.-])https?://[^\s<>"“”]+"#, options: .regularExpression) {
+        while let range = remaining.range(of: #"(?i)(?<![a-z0-9+.-])https?://[^\s\p{Z}\u200B<>"“”`‘’。）》」】]+"#, options: .regularExpression) {
             let candidate = remaining[range]
             let value = candidate == input ? input : String(withoutProse(candidate))
             if let url = webURL(value) { return url }

@@ -2,10 +2,11 @@ package com.slax.reader.extension
 
 import java.net.URL
 
-private val webLink = Regex("""(?i)(?<![a-z0-9+.-])https?://[^\s<>"“”]+""")
+private val webLink = Regex("""(?i)(?<![a-z0-9+.-])https?://[^\s\p{Z}\u200B<>"“”`‘’。）》」】]+""")
 
 private fun withoutProse(value: String): String {
-  val link = value.takeWhile { it !in "`‘’。，、；：！？）》」】" }.trimEnd { it in ".,;:!?'…" }
+  val punctuation = if ('?' in value || '#' in value) ".,'…" else ".,;:!?'…，、；：！？"
+  val link = value.trimEnd { it in punctuation }
   val close = link.last()
   val open = when (close) {
     ')' -> '('
@@ -14,7 +15,8 @@ private fun withoutProse(value: String): String {
     else -> return link
   }
   val extra = link.count { it == close } - link.count { it == open }
-  return link.dropLast(extra.coerceIn(0, link.takeLastWhile { it == close }.length))
+  val trailing = link.takeLastWhile { it == close }.length
+  return link.dropLast(extra.coerceIn(0, trailing)).trimEnd { it in punctuation }
 }
 
 internal fun firstSharedUrl(text: String): String? {
