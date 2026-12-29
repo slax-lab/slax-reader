@@ -118,6 +118,16 @@ fun main() {
   for (text in listOf(url, "Title\\n$url", "Title $url", "  $url caption", "https:/// $url https://other.test")) {
     check(firstSharedUrl(text) == url)
   }
+  for (text in listOf("Read $url.", "Title ($url).", "Read '$url'", "Read \`$url\`", "标题 $url。正文", "Title [$url]")) {
+    check(firstSharedUrl(text) == url)
+  }
+  for (raw in listOf("https://example.test/story!", "https://example.test/path?q=a|b", "https://example.test/a?x=1#what?")) {
+    check(firstSharedUrl(raw) == raw)
+  }
+  val withParens = "https://example.test/wiki/Book_(novel)"
+  check(firstSharedUrl(withParens) == withParens)
+  check(firstSharedUrl("[Title]($withParens)") == withParens)
+  check(firstSharedUrl("https://example.test:99999/bad $url") == url)
   check(firstSharedUrl("News HTTP://example.test/Story") == "http://example.test/Story")
   for (text in listOf("Title only", "file:///tmp/a", "://bad", "https:///", "myhttps://example.test")) {
     check(firstSharedUrl(text) == null)

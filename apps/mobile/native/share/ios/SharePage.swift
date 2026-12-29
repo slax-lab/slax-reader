@@ -21,14 +21,32 @@ struct SharePage {
     static func webURL(_ value: String) -> String? {
         guard !value.contains(where: \.isWhitespace),
               let parsed = URL(string: value), let scheme = parsed.scheme?.lowercased(),
-              ["http", "https"].contains(scheme), let host = parsed.host, !host.isEmpty else { return nil }
+              ["http", "https"].contains(scheme), let host = parsed.host, !host.isEmpty,
+              (parsed.port ?? 0) <= 65535 else { return nil }
         return scheme + value.dropFirst(scheme.count)
     }
 
+    private static func withoutProse(_ value: Substring) -> Substring {
+        var link = value.prefix { !"`‘’。，、；：！？）》」】".contains($0) }
+        while let last = link.last, ".,;:!?'…".contains(last) { link.removeLast() }
+        let pairs: [Character: Character] = [")": "(", "]": "[", "}": "{"]
+        if let close = link.last, let open = pairs[close] {
+            var extra = link.filter { $0 == close }.count - link.filter { $0 == open }.count
+            while extra > 0, link.last == close {
+                link.removeLast()
+                extra -= 1
+            }
+        }
+        return link
+    }
+
     static func firstLink(in text: String) -> String? {
-        var remaining = text[...]
+        let input = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        var remaining = input[...]
         while let range = remaining.range(of: #"(?i)(?<![a-z0-9+.-])https?://[^\s<>"“”]+"#, options: .regularExpression) {
-            if let url = webURL(String(remaining[range])) { return url }
+            let candidate = remaining[range]
+            let value = candidate == input ? input : String(withoutProse(candidate))
+            if let url = webURL(value) { return url }
             remaining = remaining[range.upperBound...]
         }
         return nil

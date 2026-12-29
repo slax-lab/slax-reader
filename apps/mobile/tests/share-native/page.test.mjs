@@ -24,6 +24,16 @@ precondition(SharePage.string(from: URL(string: exact)! as NSURL) == exact)
 for text in [exact, "Title\\n" + exact, "Title " + exact, "  " + exact + " caption", "https:/// " + exact + " https://other.test"] {
   precondition(SharePage.firstLink(in: text) == exact)
 }
+for text in ["Read " + exact + ".", "Title (" + exact + ").", "Read '" + exact + "'", "Read \`" + exact + "\`", "标题 " + exact + "。正文", "Title [" + exact + "]"] {
+  precondition(SharePage.firstLink(in: text) == exact)
+}
+for raw in ["https://example.test/story!", "https://example.test/path?q=a|b", "https://example.test/a?x=1#what?"] {
+  precondition(SharePage.firstLink(in: raw) == raw)
+}
+let withParens = "https://example.test/wiki/Book_(novel)"
+precondition(SharePage.firstLink(in: withParens) == withParens)
+precondition(SharePage.firstLink(in: "[Title](" + withParens + ")") == withParens)
+precondition(SharePage.firstLink(in: "https://example.test:99999/bad " + exact) == exact)
 precondition(SharePage.firstLink(in: "News HTTP://example.test/Story") == "http://example.test/Story")
 for text in ["Title only", "file:///tmp/a", "://bad", "https:///", "myhttps://example.test"] {
   precondition(SharePage.firstLink(in: text) == nil)

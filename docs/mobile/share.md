@@ -4,7 +4,7 @@
 
 The plugin requires the public `apiBaseUrl` and accepts `apiBetaUrl`, `versionName`, and `versionCode`. The standalone iOS extension has no Firebase configuration input. The extension selects the beta endpoint only when persisted `selected_env` is `BETA`, matching the original application. Production and beta settings are written to each native entry's configuration. Missing configuration stops generation. HTTP development endpoints add extension ATS permission and must be restricted to an authorized development build.
 
-Both targets accept the first HTTP(S) link with a host in shared text, including after an article title separated by a space or newline. They retain the query and fragment and use only separately supplied title metadata. Text without a usable link keeps the existing failure feedback. On iOS the extension tries plain text only after explicit URL attachments and Safari results. A link extracted from text has diagnostic source `text`. The surrounding text is discarded.
+Both targets accept the first HTTP(S) link with a host in shared text, including after an article title separated by a space or newline. They retain the query and fragment and use only separately supplied title metadata. In mixed text, the receivers discard trailing sentence punctuation, quotes and unmatched closing brackets. Balanced parentheses in paths and punctuation in standalone URLs are preserved. Text without a usable link keeps the existing failure feedback. On iOS the extension tries plain text only after explicit URL attachments and Safari results. A link extracted from text has diagnostic source `text`. The surrounding text is discarded.
 
 ## iOS
 
