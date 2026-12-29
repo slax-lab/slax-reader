@@ -4,11 +4,11 @@
 
 - From `apps/web`: `pnpm exec vitest run tests/unit/components/BookmarkList/ContinueReadingStrip.spec.ts` — 2 passed. The tests cover title, progress copy, tooltip, and accessible name. They do not assert bar height or the gap.
 - From the repository root: `pnpm exec openspec validate thin-continue-reading-progress-bar --type change --strict` — valid.
-- `pnpm exec openspec validate --all --strict` reports pre-existing failures in other changes (for example `youtube-article-concurrency` has no delta). This change is valid on its own.
+- From an isolated export of the PR's tracked `openspec/` tree: `pnpm exec openspec validate --all --strict` passed all 227 items. The export excludes unrelated local drafts.
 
-## Running-environment verification (2026-12-29)
+## Browser component check (2026-12-29)
 
-The change is scoped CSS. It was exercised by rendering the card markup with the same flex rules, padding, tokens, and breakpoints as `ContinueReadingStrip.vue`, once with the previous bar (4px, gap 10px) and once with the change (3px, `flex: 1`, gap 16px). Computed styles were read in headless Chrome.
+Headless Chrome rendered static card markup with the flex rules, padding, tokens, and breakpoints from `ContinueReadingStrip.vue`. The baseline used a 4px track and 10px gap. The updated CSS produced the following measurements.
 
 | Theme | Width | Bar height | Gap | Label inside card |
 | --- | --- | --- | --- | --- |
@@ -20,8 +20,8 @@ The bar still fills the width left after the 16px gap and the "读到 42%" label
 
 ## Requested outcome
 
-- Original request: pull latest `dev`, set the continue-reading progress bar to 3px, and increase the space before "读到 xx%" by making the bar shorter. Result: **partial**. Height is 3px. The extra space is a 16px flex gap (was 10px), so the bar is shorter by the extra 6px of gap and still fills the rest of the row. A `calc(100% - 18px)` width was tried first and rejected because it overflowed the label.
-- Substituted dependency: a static render of the card, not a signed-in Inbox. Qualification, the More menu, and reading-position restore were not re-exercised; this change does not touch them.
+- Original request: pull latest `dev`, set the continue-reading progress bar to 3px, and make the bar shorter to leave more space before "读到 xx%". **Partial.** In the static render, the track was 3px tall and the flexible bar gave up 6px to the gap, which grew from 10px to 16px. The label fit inside the card.
+- The browser check substitutes static card markup for the signed-in Web Inbox. The live Inbox layout, bookmark qualification, More menu, and reading-position restoration were outside that check. The local verification environment denied the browser probe's loopback bind, so the running-app check in task 2.2 remains open.
 
 ## Hands-on acceptance
 
