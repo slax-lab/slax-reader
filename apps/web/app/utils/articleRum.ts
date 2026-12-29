@@ -39,6 +39,13 @@ export function articleNavigationCache(navigation: ArticleNavigationTiming): Art
   return cache === 'hit' || cache === 'miss' || cache === 'rejected' || cache === 'bypass' ? cache : 'unknown'
 }
 
+export function articleFinalLcp(candidates: readonly LargestContentfulPaint[], stopAt: number): LargestContentfulPaint | undefined {
+  for (let index = candidates.length - 1; index >= 0; index--) {
+    const entry = candidates[index]
+    if (entry && entry.startTime < stopAt) return entry
+  }
+}
+
 type BrowserTimings = Pick<ArticleRumObservation, 'ttfb_ms' | 'lcp_ms' | 'candidate' | 'phases'>
 
 export function articleBrowserTimings(

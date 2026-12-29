@@ -53,6 +53,14 @@ the repository root with Chrome installed.
 - The bundled fixture client measured about 4.4 kB minified, including the test
   adapter. This is a local bundle measurement. Production timing impact was
   outside the fixture's scope.
+- The Web browserslist includes Chrome and Edge 94-96 and Firefox 93-103, which
+  lack `Array.prototype.findLast`. A temporary copy of the Chrome fixture deleted
+  that method before page scripts ran. With the original collector it timed out
+  without an observation, because finalization threw. vue-router runs after-hooks
+  in one synchronous loop, so the same throw during a route-hook finalization
+  would also skip later hooks; that path was read from the router source, not
+  exercised. The collector now selects the final candidate with a backward loop,
+  and the same copy passed every case.
 
 ## Independent boundary review
 
@@ -67,10 +75,10 @@ and records ambiguous iOS brand tokens in the coarse other browser group.
 ## Automated checks
 
 - `pnpm web -- typecheck` and `pnpm api -- typecheck` passed.
-- Web Vitest passed 45 tests across `shareCacheIsolation.spec.ts`,
+- Web Vitest passed 46 tests across `shareCacheIsolation.spec.ts`,
   `discoveryCache.spec.ts` and `articleRum.spec.ts`. Cases include missing browser
   labels and image timings, ambiguous same-URL resource entries, rejected entries,
-  absent Ray, and cache isolation.
+  absent Ray, cache isolation, and final LCP selection without `findLast`.
 - API Vitest passed 97 tests across `layerArchitecture.test.ts`,
   `articleRum.test.ts` and `edge.test.ts`. Cases include Edge routing without
   credentials or Core, allowlisted logs, and invalid origins and payloads.

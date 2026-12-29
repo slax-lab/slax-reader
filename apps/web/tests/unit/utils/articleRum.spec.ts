@@ -1,4 +1,4 @@
-import { articleBrowserTimings, articleNavigationCache, articleRumAudience, articleRumCohort } from '~/utils/articleRum'
+import { articleBrowserTimings, articleFinalLcp, articleNavigationCache, articleRumAudience, articleRumCohort } from '~/utils/articleRum'
 
 import { describe, expect, it } from 'vitest'
 
@@ -30,6 +30,19 @@ describe('article-navigation rum', () => {
     const markers = nav().serverTiming
     expect(articleNavigationCache(nav({ serverTiming: [...markers, ...markers] }))).toBe('unknown')
     expect(articleNavigationCache(nav({ serverTiming: [{ ...markers[0]!, description: 'miss' }] }))).toBe('miss')
+  })
+
+  it('selects the last candidate painted before the boundary on engines without findLast', () => {
+    const findLast = Object.getOwnPropertyDescriptor(Array.prototype, 'findLast')
+    delete (Array.prototype as { findLast?: unknown }).findLast
+    try {
+      const entries = [800, 1200, 1600].map(startTime => ({ startTime }) as LargestContentfulPaint)
+      expect(articleFinalLcp(entries, 1500)).toBe(entries[1])
+      expect(articleFinalLcp(entries, 800)).toBeUndefined()
+      expect(articleFinalLcp([], Infinity)).toBeUndefined()
+    } finally {
+      if (findLast) Object.defineProperty(Array.prototype, 'findLast', findLast)
+    }
   })
 
   it('derives additive text and image phases from one navigation', () => {

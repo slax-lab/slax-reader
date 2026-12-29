@@ -1,4 +1,4 @@
-import { articleBrowserTimings, articleNavigationCache, type ArticleNavigationTiming, articleRumAudience, articleRumCohort } from '~/utils/articleRum'
+import { articleBrowserTimings, articleFinalLcp, articleNavigationCache, type ArticleNavigationTiming, articleRumAudience, articleRumCohort } from '~/utils/articleRum'
 
 import { ARTICLE_RUM_PATH, type ArticleRumObservation } from '@slax-reader/contracts/article-rum'
 
@@ -55,7 +55,7 @@ export default defineNuxtPlugin({
       // Errors can be resolved by Nuxt after setup, including on browsers without a response status.
       if (error.value) return
       const stopAt = Math.min(boundary, hiddenAtSetup ?? Infinity, firstHiddenAt() ?? Infinity)
-      const lcp = candidates.findLast(entry => entry.startTime < stopAt)
+      const lcp = articleFinalLcp(candidates, stopAt)
       const timings = articleBrowserTimings(documentTiming, lcp, url =>
         performance.getEntriesByName(url, 'resource') as PerformanceResourceTiming[]
       )
