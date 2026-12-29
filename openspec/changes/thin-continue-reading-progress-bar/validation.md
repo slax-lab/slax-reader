@@ -25,4 +25,4 @@ The bar still fills the width left after the 16px gap and the "读到 42%" label
 
 ## Hands-on acceptance
 
-Not recorded. The pull request was opened before this acceptance, and the change requester has not accepted the implemented bar in a running environment.
+The change requester accepted the implemented bar on 2026-12-29. They looked at the continue-reading progress bar and said it was fine. Nothing was adjusted.

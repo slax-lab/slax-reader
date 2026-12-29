@@ -2,7 +2,7 @@
 
 ## Context
 
-See proposal.md for why. `ContinueReadingStrip.vue` lays the bar and the percentage out in `.cr-row` (`display: flex; align-items: center; gap: 10px`). `.cr-bar` is `flex: 1` and 4px tall; `.cr-progress` is `flex: none`.
+See proposal.md for why. Before this change, `ContinueReadingStrip.vue` laid the bar and the percentage out in `.cr-row` (`display: flex; align-items: center; gap: 10px`). `.cr-bar` was `flex: 1` and 4px tall; `.cr-progress` was `flex: none`.
 
 ## Goals / Non-Goals
 
