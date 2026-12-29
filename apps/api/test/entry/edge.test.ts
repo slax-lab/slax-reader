@@ -73,6 +73,28 @@ describe('edge routing', () => {
     expect(coreFetch).not.toHaveBeenCalled()
   })
 
+  test('routes the anonymous article timing event to Edge without auth or Core', async () => {
+    const coreFetch = vi.fn()
+    const env = { FRONT_END_URL: 'https://reader.example.test', CORE: { fetch: coreFetch } } as unknown as Env
+    const info = vi.spyOn(console, 'info').mockImplementation(() => {})
+    try {
+      const response = await edge.fetch(new Request('https://api.example.test/rum/article-navigation', {
+        method: 'POST',
+        headers: { Origin: env.FRONT_END_URL },
+        body: JSON.stringify({
+          version: 1, build: 'fixture', html_cache: 'hit', device: 'desktop', browser: 'chromium',
+          cohort: 'other', ttfb_ms: 300, lcp_ms: null, candidate: null, phases: null
+        })
+      }), env, {} as ExecutionContext)
+      expect(response.status).toBe(204)
+      expect(response.headers.get('Access-Control-Allow-Origin')).toBe(env.FRONT_END_URL)
+      expect(coreFetch).not.toHaveBeenCalled()
+      expect(info).toHaveBeenCalledWith(expect.objectContaining({ event: 'article.cache_rum', html_cache: 'hit' }))
+    } finally {
+      info.mockRestore()
+    }
+  })
+
   test('serves image proxy routes locally without invoking core', async () => {
     const coreFetch = vi.fn()
     const request = new Request('https://api-reader.slax.com/static/image?u=image&d=digest')

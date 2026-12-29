@@ -44,6 +44,10 @@
       "types": "./src/events.ts",
       "default": "./src/events.ts"
     },
+    "./article-rum": {
+      "types": "./src/articleRum.ts",
+      "default": "./src/articleRum.ts"
+    },
     "./analytics": {
       "types": "./src/analytics.ts",
       "default": "./src/analytics.ts"

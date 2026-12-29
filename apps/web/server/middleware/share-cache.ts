@@ -1,4 +1,4 @@
-import { getArticleRequestTiming, measureArticlePhase } from '../utils/articleRequestTiming'
+import { getArticleRequestTiming, measureArticlePhase, recordArticleCacheResult } from '../utils/articleRequestTiming'
 import { isServerTimingEnabled } from '../utils/serverTiming'
 import { getEdgeCache, hasSnapshotCredentials, matchesCurrentSnapshot, SHARE_PATH, visitorKey } from '../utils/shareCache'
 
@@ -9,6 +9,7 @@ export default defineEventHandler(async event => {
   const uuid = SHARE_PATH.exec(getRequestURL(event).pathname)?.[1]
   if (!uuid) return
   if (hasSnapshotCredentials(event, String(useRuntimeConfig(event).public.COOKIE_TOKEN_NAME))) {
+    recordArticleCacheResult(event, 'bypass')
     setResponseHeader(event, 'Cache-Control', 'private, no-store')
     return
   }
@@ -28,6 +29,7 @@ export default defineEventHandler(async event => {
 
   const cache = getEdgeCache()
   if (!cache) {
+    recordArticleCacheResult(event, 'bypass')
     setLookupTiming()
     return
   }
@@ -36,7 +38,7 @@ export default defineEventHandler(async event => {
 
   const visitorCached = await measureArticlePhase(timings, diagnostic, 'cache-match', () => cache.match(new Request(visitorKey(event))))
   if (!visitorCached) {
-    if (diagnostic) diagnostic.cachePath = 'miss'
+    recordArticleCacheResult(event, 'miss')
     setLookupTiming()
     return
   }
@@ -44,8 +46,8 @@ export default defineEventHandler(async event => {
   const valid = await measureArticlePhase(timings, diagnostic, 'cache-validation', () =>
     matchesCurrentSnapshot(visitorCached, backend, uuid, undefined, 'visitor', onServerTiming, diagnostic?.rayId)
   )
-  if (diagnostic) diagnostic.cachePath = valid ? 'hit' : 'rejected'
   if (!valid) {
+    recordArticleCacheResult(event, 'rejected')
     setLookupTiming()
     return
   }
@@ -55,6 +57,7 @@ export default defineEventHandler(async event => {
   setResponseHeader(event, 'x-bcache', 'hit')
   setResponseHeader(event, 'x-bcache-type', 'visitor')
   const body = await measureArticlePhase(timings, diagnostic, 'cache-body', () => visitorCached.text())
+  recordArticleCacheResult(event, 'hit')
   setLookupTiming()
   return body
 })
