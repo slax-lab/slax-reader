@@ -17,7 +17,12 @@ precondition(SharePage.propertyListIdentifier == "com.apple.property-list")
 let exact = "https://example.test/path?value=1#anchor"
 let caption = "Title\\n" + exact
 let provider = NSItemProvider(object: caption as NSString)
-precondition(SharePage.plainTextIdentifiers.contains(where: provider.hasItemConformingToTypeIdentifier))
+precondition(SharePage.textIdentifier(for: provider) != nil)
+let generic = NSItemProvider(item: caption as NSString, typeIdentifier: "public.text")
+let html = NSItemProvider(item: Data(caption.utf8) as NSData, typeIdentifier: "public.html")
+precondition(SharePage.textIdentifier(for: generic) == "public.text")
+precondition(SharePage.textIdentifier(for: html) == nil)
+precondition(SharePage.string(from: NSAttributedString(string: caption)) == caption)
 precondition(SharePage.string(from: Data(caption.utf8) as NSData) == caption)
 precondition(SharePage.string(from: caption as NSString) == caption)
 precondition(SharePage.string(from: URL(string: exact)! as NSURL) == exact)
@@ -31,8 +36,11 @@ for separator in ["。", "\u00a0", "\u2003", "\u3000", "\u200b"] {
   precondition(SharePage.firstLink(in: exact + separator + "正文") == exact)
 }
 precondition(SharePage.firstLink(in: "Read " + exact + ".)") == exact)
+precondition(SharePage.firstLink(in: "标题 https://example.test/a，后续正文") == "https://example.test/a")
+precondition(SharePage.firstLink(in: "看看 https://example.test/a?q=1！") == "https://example.test/a?q=1")
+precondition(SharePage.firstLink(in: exact + "，后续正文") == exact)
 precondition(SharePage.firstLink(in: "https://example.test/story!") == "https://example.test/story!")
-for link in ["https://example.test/path?q=a|b", "https://example.test/a?x=1#what?", "https://example.test/a?q=中文，标点#frag"] {
+for link in ["https://example.test/path?q=a|b", "https://example.test/a?x=1#what?", "https://example.test/a?q=中文，标点#frag", "https://example.test/?q=O’Reilly&edition=2#chap3"] {
   for text in [link, "Title " + link, "Title\\n" + link] { precondition(SharePage.firstLink(in: text) == link) }
 }
 let withParens = "https://example.test/wiki/Book_(novel)"

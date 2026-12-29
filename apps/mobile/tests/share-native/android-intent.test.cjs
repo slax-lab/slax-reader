@@ -125,8 +125,11 @@ fun main() {
     check(firstSharedUrl(url + separator + "正文") == url)
   }
   check(firstSharedUrl("Read $url.)") == url)
+  check(firstSharedUrl("标题 https://example.test/a，后续正文") == "https://example.test/a")
+  check(firstSharedUrl("看看 https://example.test/a?q=1！") == "https://example.test/a?q=1")
+  check(firstSharedUrl("$url，后续正文") == url)
   check(firstSharedUrl("https://example.test/story!") == "https://example.test/story!")
-  for (link in listOf("https://example.test/path?q=a|b", "https://example.test/a?x=1#what?", "https://example.test/a?q=中文，标点#frag")) {
+  for (link in listOf("https://example.test/path?q=a|b", "https://example.test/a?x=1#what?", "https://example.test/a?q=中文，标点#frag", "https://example.test/?q=O’Reilly&edition=2#chap3")) {
     for (text in listOf(link, "Title $link", "Title\\n$link")) check(firstSharedUrl(text) == link)
   }
   val withParens = "https://example.test/wiki/Book_(novel)"

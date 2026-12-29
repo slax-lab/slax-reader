@@ -228,7 +228,7 @@ final class ShareViewController: UIViewController {
 
     private func loadTextURL(from item: NSExtensionItem) async -> String? {
         for attachment in item.attachments ?? [] {
-            guard let type = SharePage.plainTextIdentifiers.first(where: attachment.hasItemConformingToTypeIdentifier) else { continue }
+            guard let type = SharePage.textIdentifier(for: attachment) else { continue }
             do {
                 let value = try await attachment.loadItem(forTypeIdentifier: type)
                 if let text = SharePage.string(from: value), let url = SharePage.firstLink(in: text) { return url }
