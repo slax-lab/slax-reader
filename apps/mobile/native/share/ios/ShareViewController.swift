@@ -181,13 +181,21 @@ final class ShareViewController: UIViewController {
 
                     if attachment.hasItemConformingToTypeIdentifier("public.url") {
                         do {
-                            if let url = try await attachment.loadItem(forTypeIdentifier: "public.url") as? URL {
-                                sharedContent = url.absoluteString
+                            let value = try await attachment.loadItem(forTypeIdentifier: "public.url")
+                            if let webURL = SharePage.string(from: value).flatMap(SharePage.webURL) {
+                                sharedContent = webURL
                                 hostTitle = item.attributedTitle?.string
                                 urlFrom = "url"
                             }
                         } catch { diagnostics.loadError(type: "public.url", error: error) }
                     }
+                }
+            }
+            for item in extensionItems where sharedContent == nil {
+                if let url = await loadTextURL(from: item) {
+                    sharedContent = url
+                    hostTitle = item.attributedTitle?.string
+                    urlFrom = "text"
                 }
             }
             let title = SharePage.preferredTitle(safari: safariTitle, host: hostTitle)
@@ -216,6 +224,17 @@ final class ShareViewController: UIViewController {
                 showError(message: "Collection failed, please try again.")
             }
         }
+    }
+
+    private func loadTextURL(from item: NSExtensionItem) async -> String? {
+        for attachment in item.attachments ?? [] {
+            guard let type = SharePage.textIdentifier(for: attachment) else { continue }
+            do {
+                let value = try await attachment.loadItem(forTypeIdentifier: type)
+                if let text = SharePage.string(from: value), let url = SharePage.firstLink(in: text) { return url }
+            } catch { diagnostics.loadError(type: type, error: error) }
+        }
+        return item.attributedContentText.flatMap { SharePage.firstLink(in: $0.string) }
     }
 
     private func loadJavaScriptPreprocessingResults(from attachment: NSItemProvider) async throws -> SharePage? {

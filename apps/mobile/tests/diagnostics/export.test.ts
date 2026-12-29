@@ -83,9 +83,12 @@ test('mobile export and upload limits match the shared backend feedback contract
   assert.equal(api.FEEDBACK_DIAGNOSTIC_MAX_BYTES, shared.DIAGNOSTIC_ATTACHMENT_MAX_BYTES);
   assert.equal(api.FEEDBACK_MULTIPART_OVERHEAD_BYTES, shared.DIAGNOSTIC_MULTIPART_OVERHEAD_MAX_BYTES);
   const f = fixture();
-  f.files.set('2026-10-29.share-ios.ndjson', JSON.stringify({...record('2026-10-29T00:00:00Z', 'share-ios'), event: 'share.end', outcome: 'failed', reason: 'network_timeout'}) + '\n');
+  const input = {urlFrom: 'text', url: {scheme: 'https', host: 'example.test', length: 28}};
+  f.files.set('2026-10-29.share-ios.ndjson', JSON.stringify({...record('2026-10-29T00:00:00Z', 'share-ios'), event: 'share.end', outcome: 'failed', reason: 'network_timeout', input: {...input, text: 'Title https://example.test/private'}}) + '\n');
   const file = await stageRecentDiagnostics(f.source);
-  for (const line of (await file.file.text()).trim().split('\n')) assert.ok(shared.sanitizeDiagnosticExportEntry(JSON.parse(line)));
+  const row = JSON.parse(await file.file.text());
+  assert.deepEqual(row.input, input);
+  assert.deepEqual(shared.sanitizeDiagnosticExportEntry(row)?.input, input);
   file.release();
 });
 test('invalid event shapes cannot poison an otherwise usable recent export', () => {

@@ -43,7 +43,7 @@ internal class ShareDiagnostics private constructor(private val activity: Activi
     try {
       val intent = activity.intent
       val referrer = runCatching {activity.referrer?.host}.getOrNull() ?: runCatching {intent.getStringExtra(Intent.EXTRA_REFERRER)}.getOrNull()
-      record.input = ShareDiagnosticRecord.input(intent.action, intent.type, intent.getStringExtra(Intent.EXTRA_TEXT), intent.getStringExtra(Intent.EXTRA_SUBJECT), referrer)
+      record.input = ShareDiagnosticRecord.input(intent.action, intent.type, intent.getCharSequenceExtra(Intent.EXTRA_TEXT)?.toString(), intent.getStringExtra(Intent.EXTRA_SUBJECT), referrer)
     } catch (_: Throwable) {}
   }
   fun url(value: String) = update {it.input.put("url", ShareDiagnosticRecord.url(value))}

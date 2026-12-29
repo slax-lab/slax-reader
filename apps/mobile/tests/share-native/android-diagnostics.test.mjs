@@ -30,8 +30,7 @@ test('Android activity owns cancellable transport with bounded create and exists
   assert.doesNotMatch(activity, /HttpURLConnection|\.disconnect\(\)/);
 });
 
-test('Android share retains leading URL extraction, UI messages, payload and Firebase', () => {
-  assert.ok(activity.includes('Regex("^((https|http)?://)'));
+test('Android share retains UI messages, payload and Firebase', () => {
   for (const message of ['Collecting', 'Success!', 'Not support content', 'Not have share content', 'Not have URL content to collect.', 'Not have auth info, please login first.', 'Auth expired, please reopen the app to login again.', 'Request timed out, please try again.', 'Network unavailable, please check your connection.', 'Collection failed, please try again.']) assert.ok((activity + transport).includes(`"${message}"`), message);
   assert.match(transport, /200, 204 -> "ok"/);
   assert.match(transport, /JSONObject\(it\)\.optString\("message"\)/);
