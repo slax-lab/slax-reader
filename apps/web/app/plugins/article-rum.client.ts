@@ -22,6 +22,8 @@ export default defineNuxtPlugin({
 
     const error = useError()
     const router = useRouter()
+    // Nuxt can settle an initial client redirect before this plugin runs.
+    if (router.currentRoute.value.path.replace(/\/$/, '') !== pathname) return
     const firstHiddenAt = () => performance.getEntriesByName('hidden', 'visibility-state')[0]?.startTime
     const hiddenAtSetup = firstHiddenAt()
     const initiallyHidden = hiddenAtSetup === 0 || (hiddenAtSetup === undefined && document.visibilityState === 'hidden')

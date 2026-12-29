@@ -41,10 +41,23 @@ the repository root with Chrome installed.
   still accessible. The browser collector reported its cache result as unknown.
   A network-only service worker claimed the page for a subsequent online load.
   The real Navigation Timing entry showed worker participation and retained the
-  network response's fresh hit marker.
-- The bundled fixture client measured 4,161 bytes minified, including the test
+  network response's fresh hit marker. A separate history traversal with BFCache
+  disabled reused browser-cached HTML through that worker and reported unknown
+  despite the retained miss marker. A simulated Nuxt redirect completed before
+  collector setup produced no observation for the departed article.
+- The bundled fixture client measured about 4.4 kB minified, including the test
   adapter. This is a local bundle measurement. Production timing impact was
   outside the fixture's scope.
+
+## Independent boundary review
+
+Claude Opus 5.5 reviewed the cache classifications, document boundaries, final
+observer drain, incomplete phase behavior and receiver. Its initial review of
+the repaired collector identified a history traversal through a service worker
+as a case needing real browser evidence. The targeted Chrome test reused the
+cached marker and classified that navigation as unknown. The follow-up uses the
+current Nuxt route at setup to exclude an article already left by a redirect
+and records ambiguous iOS brand tokens in the coarse other browser group.
 
 ## Automated checks
 

@@ -62,7 +62,9 @@ let readerOrigin
 const app = h3.createApp({ onRequest: hooks.get('request'), onBeforeResponse: hooks.get('beforeResponse') })
 app.use(h3.defineEventHandler(async event => {
   const path = h3.getRequestURL(event).pathname
-  h3.setResponseHeader(event, 'Cache-Control', ['/b/restore', '/b/revalidate'].includes(path) ? 'no-cache' : 'no-store')
+  const cacheControl = path === '/b/history-cache' ? 'public, max-age=300' :
+    ['/b/restore', '/b/revalidate'].includes(path) ? 'no-cache' : 'no-store'
+  h3.setResponseHeader(event, 'Cache-Control', cacheControl)
   if (path === '/app.js') {
     h3.setResponseHeader(event, 'Content-Type', 'text/javascript')
     return script
@@ -152,6 +154,7 @@ try {
         export const useRuntimeConfig = () => (${JSON.stringify(options)});
         export const useError = () => ({ value: null });
         export const useRouter = () => ({
+          currentRoute: { value: { path: location.pathname === '/b/redirected-before-start' ? '/elsewhere' : location.pathname } },
           afterEach(callback) {
             window.fixtureSoftNavigation = (path, failure) => callback({ path }, { path: location.pathname, matched: [{}] }, failure);
             return () => { delete window.fixtureSoftNavigation; };
@@ -166,7 +169,7 @@ try {
     channel: 'chrome', headless: true, ignoreDefaultArgs: ['--disable-back-forward-cache']
   })
   const context = await browser.newContext()
-  await context.addInitScript(() => {
+  const observePaint = () => {
     Object.defineProperty(navigator, 'webdriver', { get: () => false })
     window.addEventListener('pageshow', event => { window.fixtureRestored = event.persisted })
     if (location.pathname === '/b/hidden') Object.defineProperty(document, 'visibilityState', { value: 'hidden' })
@@ -178,7 +181,8 @@ try {
         window.fixtureSoftNavigation?.('/b/another')
       }
     }).observe({ type: 'largest-contentful-paint', buffered: true })
-  })
+  }
+  await context.addInitScript(observePaint)
   const page = await context.newPage()
   page.setDefaultTimeout(5000)
   const check = async (path, state, candidate, soft = false) => {
@@ -269,15 +273,51 @@ try {
   assert.equal((await revalidatedPost).status(), 204)
   assert.equal(revalidations, 1)
   assert.equal(records.at(-1).html_cache, 'unknown', 'an HTTP cache revalidation must not reuse the stored marker')
-  await page.goto(readerOrigin + '/elsewhere')
-  await page.evaluate(async () => {
-    await navigator.serviceWorker.register('/fixture-sw.js')
-    await navigator.serviceWorker.ready
-  })
-  await page.waitForFunction(() => !!navigator.serviceWorker.controller)
+  const beforeRedirect = posts.length
+  await page.goto(readerOrigin + '/b/redirected-before-start')
+  await page.waitForFunction(() => window.fixtureReady && window.fixtureLcp)
+  assert.equal(await page.evaluate(() => window.fixtureSoftNavigation), undefined)
+  await page.locator('#finish').click()
+  assert.equal(posts.length, beforeRedirect, 'the current Nuxt route no longer describes the initial document')
+  const registerWorker = async page => {
+    await page.goto(readerOrigin + '/elsewhere')
+    await page.evaluate(async () => {
+      await navigator.serviceWorker.register('/fixture-sw.js')
+      await navigator.serviceWorker.ready
+    })
+    await page.waitForFunction(() => !!navigator.serviceWorker.controller)
+  }
+  await registerWorker(page)
   await check('/b/text', 'hit', 'text')
   assert.ok(await page.evaluate(() => performance.getEntriesByType('navigation')[0].workerStart > 0))
-  console.log('Chrome fixture passed: text and image cold/hit, rejected, bypass, refused, cache reset, soft navigation, BFCache, simulated background load, duplicate events, pending image at soft navigation, HTTP revalidation, service-worker network pass-through, and failed intake')
+  await browser.close()
+  browser = await chromium.launch({ channel: 'chrome', headless: true })
+  const historyPage = await browser.newPage()
+  await historyPage.addInitScript(observePaint)
+  await registerWorker(historyPage)
+  await historyPage.goto(readerOrigin + '/b/history-cache')
+  await historyPage.waitForFunction(() => window.fixtureReady && window.fixtureLcp)
+  const initialHistoryPost = historyPage.waitForResponse(apiOrigin + '/rum/article-navigation')
+  await historyPage.locator('#finish').click()
+  assert.equal((await initialHistoryPost).status(), 204)
+  assert.equal(records.at(-1).html_cache, 'miss')
+  const beforeBack = requests
+  await Promise.all([historyPage.waitForURL('**/elsewhere'), historyPage.getByRole('link', { name: 'Leave' }).click()])
+  await historyPage.goBack()
+  await historyPage.waitForFunction(() => window.fixtureReady && window.fixtureLcp)
+  const historyTiming = await historyPage.evaluate(() => {
+    const navigation = performance.getEntriesByType('navigation')[0]
+    return { type: navigation.type, workerStart: navigation.workerStart, marker: navigation.serverTiming[0]?.description }
+  })
+  assert.equal(historyTiming.type, 'back_forward')
+  assert.ok(historyTiming.workerStart > 0)
+  assert.equal(historyTiming.marker, 'miss')
+  assert.equal(requests, beforeBack, 'the history navigation must use the browser HTTP cache')
+  const backPost = historyPage.waitForResponse(apiOrigin + '/rum/article-navigation')
+  await historyPage.locator('#finish').click()
+  assert.equal((await backPost).status(), 204)
+  assert.equal(records.at(-1).html_cache, 'unknown')
+  console.log('Chrome fixture passed: text and image cold/hit, rejected, bypass, refused, cache reset, soft navigation, BFCache, simulated background load, duplicate events, pending image at soft navigation, HTTP revalidation, service-worker network and HTTP-cache history delivery, pre-setup route redirect, and failed intake')
   console.log('Minified client fixture bundle: ' + Buffer.byteLength(script) + ' bytes')
 } finally {
   console.info = info

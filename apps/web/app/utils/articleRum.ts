@@ -17,8 +17,10 @@ export function articleRumAudience(ua: string): Pick<ArticleRumObservation, 'dev
   const device = /iPad|Tablet|Android(?!.*Mobile)/i.test(ua) ? 'tablet' : /Mobile|iPhone/i.test(ua) ? 'mobile' : 'desktop'
   let browser: ArticleRumObservation['browser'] = 'other'
   if (/MicroMessenger/i.test(ua)) browser = 'wechat'
-  else if (/Firefox|FxiOS/i.test(ua)) browser = 'firefox'
-  else if (/Chromium|Chrome|CriOS|Edg/i.test(ua)) browser = 'chromium'
+  // iOS brand tokens alone do not identify the rendering engine.
+  else if (/CriOS|FxiOS|EdgiOS/i.test(ua)) browser = 'other'
+  else if (/Firefox/i.test(ua)) browser = 'firefox'
+  else if (/Chromium|Chrome|Edg/i.test(ua)) browser = 'chromium'
   else if (/Safari/i.test(ua)) browser = 'safari'
   return { device, browser }
 }

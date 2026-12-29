@@ -44,7 +44,10 @@ varies, use exact per-event weights when available or report unweighted observed
 rows and the limitation. An aggregate average interval alone cannot reweight
 individual observations. Compare ingested counts with the closest article-only
 browser analytics aggregate using the same browser and time scope. Each tool has
-its own browser, delivery and sampling coverage.
+its own browser, delivery and sampling coverage. Early abandonment before the
+collector runs and cached HTML from a prior Web build can reduce ingestion.
+Record the coverage for each window. Treat browsers without pre-setup visibility
+history as having an additional background-navigation measurement limit.
 
 ## Read the result
 

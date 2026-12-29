@@ -61,5 +61,8 @@ describe('article-navigation rum', () => {
     expect(articleRumCohort('/b/private-looking-page')).toBe('other')
     expect(articleRumCohort('/bookmarks/private')).toBeUndefined()
     expect(articleRumAudience('Android Mobile Chrome/135.0 MicroMessenger')).toEqual({ device: 'mobile', browser: 'wechat' })
+    for (const brand of ['CriOS', 'EdgiOS', 'FxiOS']) {
+      expect(articleRumAudience('iPhone Safari/605.1.15 ' + brand)).toEqual({ device: 'mobile', browser: 'other' })
+    }
   })
 })
