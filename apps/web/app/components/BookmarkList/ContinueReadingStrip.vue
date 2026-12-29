@@ -240,8 +240,9 @@ const progressOf = (item: ContinueReadingItem) => t('page.bookmarks_index.contin
 
 .cr-bar {
   display: block;
-  flex: 1;
-  height: 4px;
+  flex: none;
+  width: calc(100% - 18px);
+  height: 3px;
   border-radius: 2px;
   background: var(--slax-border);
 
