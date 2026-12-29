@@ -8,12 +8,14 @@
             <span class="dp-logo-text">{{ $t('common.app.name') }}</span>
           </NuxtLink>
           <ThemeSwitcher />
-          <PublicLanguageSwitch />
         </div>
-        <NuxtLink v-if="signedIn" class="dp-button is-inbox" to="/bookmarks" data-discovery-element="discovery_inbox_button">{{ $t('page.discovery.library') }}</NuxtLink>
-        <button v-else class="dp-button is-primary" type="button" data-discovery-element="discovery_sign_in_button" @click="signIn('discovery_sign_in_button')">
-          {{ $t('page.discovery.sign_in') }}
-        </button>
+        <div class="dp-topbar-right">
+          <PublicLanguageSwitch class="dp-language" with-icon />
+          <NuxtLink v-if="signedIn" class="dp-button is-inbox" to="/bookmarks" data-discovery-element="discovery_inbox_button">{{ $t('page.discovery.library') }}</NuxtLink>
+          <button v-else class="dp-button is-primary" type="button" data-discovery-element="discovery_sign_in_button" @click="signIn('discovery_sign_in_button')">
+            {{ $t('page.discovery.sign_in') }}
+          </button>
+        </div>
       </div>
     </header>
 
@@ -48,7 +50,7 @@
                 @open="openCollection(article.collection_code, $event, placement)"
                 @update="value => setFollowed(article.collection_code, value)"
               />
-              <h2 class="dp-lead-title">
+              <h2 v-resize-observer="checkLeadTitle" class="dp-lead-title">
                 <a v-bind="articleLink(article, placement, position)" target="_blank" rel="noopener noreferrer">{{ article.title || article.url }}</a>
               </h2>
               <p v-if="article.excerpt || collectionOf(article)?.description" class="dp-lead-excerpt">{{ article.excerpt || collectionOf(article)?.description }}</p>
@@ -65,8 +67,8 @@
             <h2 id="dp-more-heading">{{ $t('page.discovery.more_articles') }}</h2>
             <p>{{ $t('page.discovery.more_hint') }}</p>
           </div>
-          <ul ref="strip" class="dp-strip" :class="[stripEdges, { 'is-scrolling': stripScrolling }]" @scroll.passive="onStripScroll">
-            <li v-for="(article, position) in front.rest" :key="article.bookmark_uuid" class="dp-strip-item">
+          <ul ref="strip" class="dp-strip" :lang="locale" :class="[stripEdges, { 'is-scrolling': stripScrolling }]" @scroll.passive="onStripScroll">
+            <li v-for="({ article, source, updated }, position) in stripArticles" :key="article.bookmark_uuid" class="dp-strip-item">
               <a class="dp-strip-art" v-bind="articleLink(article, 'strip', position)" target="_blank" rel="noopener noreferrer" tabindex="-1" aria-hidden="true">
                 <DiscoveryArt :src="hasCover(article) ? article.cover : undefined" placeholder @unusable="failCover(article.cover)" />
               </a>
@@ -82,8 +84,11 @@
                 <a v-bind="articleLink(article, 'strip', position)" target="_blank" rel="noopener noreferrer">{{ article.title || article.url }}</a>
               </h3>
               <p class="dp-story-meta">
-                <span v-if="article.reason === 'interest'" class="dp-match">{{ $t('page.discovery.match') }}</span>
-                <span>{{ articleMeta(article) }}</span>
+                <span class="dp-attribution">
+                  <span v-if="article.reason === 'interest'" class="dp-match">{{ $t('page.discovery.match') }}</span>
+                  <span v-if="source" class="dp-source" :title="source">{{ source }}</span>
+                </span>
+                <span v-if="updated" class="dp-updated">{{ source ? ' · ' : '' }}{{ updated }}</span>
               </p>
             </li>
           </ul>
@@ -95,10 +100,13 @@
               <h2 id="dp-wall-heading">{{ $t('page.discovery.wall_title') }}</h2>
               <p>{{ personalized ? $t('page.discovery.wall_hint_personalized', { count: collections.length }) : $t('page.discovery.wall_hint', { count: collections.length }) }}</p>
             </div>
-            <label class="dp-filter">
-              <span class="dp-visually-hidden">{{ $t('page.discovery.filter_label') }}</span>
-              <input v-model="query" type="search" :placeholder="$t('page.discovery.filter_placeholder')" autocomplete="off" />
-            </label>
+            <SearchField
+              v-model="query"
+              class="dp-filter"
+              :label="$t('page.discovery.filter_label')"
+              :placeholder="$t('page.discovery.filter_placeholder')"
+              :clear-label="$t('page.discovery.clear_filter')"
+            />
           </div>
           <div v-if="wall.length" class="dp-wall">
             <DiscoveryCover
@@ -149,6 +157,7 @@ import DiscoveryCover from '@/components/Discovery/DiscoveryCover.vue'
 import DiscoveryDrawer from '@/components/Discovery/DiscoveryDrawer.vue'
 import ThemeSwitcher from '~/components/global/ThemeSwitcher.vue'
 import PublicLanguageSwitch from '~/components/PublicLanguageSwitch.vue'
+import SearchField from '~/components/SearchField.vue'
 
 import {
   discoveryArticleSource,
@@ -164,6 +173,7 @@ import { languageLinks } from '~/utils/publicLanguage'
 
 import type { CollectionDiscovery, DiscoveryArticle, DiscoveryArticlePreview } from '@slax-reader/contracts/collections'
 import type { DiscoveryAuthAttribution } from '@slax-reader/contracts/events'
+import { vResizeObserver } from '@vueuse/components'
 import { useResizeObserver } from '@vueuse/core'
 import { showFeedbackModal, showLoginModal } from '~/components/Modal'
 import { useDiscoveryAnalytics } from '~/composables/useDiscoveryAnalytics'
@@ -214,6 +224,11 @@ const weekTotal = computed(() => collections.value.reduce((sum, collection) => s
 const dateline = computed(() => new Intl.DateTimeFormat(locale.value === 'zh' ? 'zh-CN' : 'en-US', { dateStyle: 'full', timeZone: 'Asia/Shanghai' }).format(new Date(now.value)))
 // Relative day labels use the reader's time zone, so they appear once the page runs in the browser
 const clientNow = ref(0)
+const stripArticles = computed(() => front.value.rest.map(article => ({
+  article,
+  source: discoveryArticleSource(article),
+  updated: discoveryUpdatedLabel(t, article.published_at, clientNow.value)
+})))
 
 const query = useState('discovery-filter', () => '')
 const wall = computed(() => collections.value.filter(item => matchesDiscoveryQuery(item.original, query.value)))
@@ -259,6 +274,14 @@ function onStripScroll(event: Event) {
   }, 800)
 }
 onBeforeUnmount(() => clearTimeout(hideScrollbar))
+
+// Each slide can use up to four lines across its headline and excerpt.
+function checkLeadTitle([entry]: ResizeObserverEntry[]) {
+  if (!entry) return
+  const lineHeight = Number.parseFloat(getComputedStyle(entry.target).lineHeight)
+  const height = entry.contentRect.height
+  entry.target.classList.toggle('is-single-line', height > 0 && height < lineHeight * 1.5)
+}
 
 // The heading reserves one line even while its link expands over the metadata.
 function checkStripTitle(event: Event) {
@@ -360,10 +383,42 @@ onMounted(() => {
   height: 100%;
 }
 
-.dp-topbar-left {
+.dp-topbar-left,
+.dp-topbar-right {
   display: flex;
   align-items: center;
   gap: 12px;
+}
+
+.dp-topbar-left {
+  flex-shrink: 0;
+}
+
+@media (max-width: 500px) {
+  .dp-topbar-inner,
+  .dp-topbar-right {
+    gap: 6px;
+  }
+
+  .dp-topbar-right {
+    flex: 1;
+    min-width: 0;
+    justify-content: flex-end;
+    container: header-actions / inline-size;
+  }
+
+  // Keep the switch available by its icon when the expanded theme picker needs the space.
+  @container header-actions (width < 177px) {
+    .dp-language :deep(span) {
+      display: none;
+    }
+  }
+}
+
+@media (max-width: 320px) {
+  .dp-topbar-right .dp-language {
+    display: none;
+  }
 }
 
 .dp-logo {
@@ -607,22 +662,31 @@ onMounted(() => {
   font-size: 32px;
   font-weight: 700;
   line-height: 1.28;
-  overflow-wrap: anywhere;
 
   @media (max-width: 768px) {
     font-size: 24px;
   }
 }
 
+.dp-lead-title a,
 .dp-lead-excerpt {
   display: -webkit-box;
-  margin: 0;
   overflow: hidden;
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+// eslint-disable-next-line vue-scoped-css/no-unused-selector -- checkLeadTitle toggles the class after layout.
+.dp-lead-title.is-single-line + .dp-lead-excerpt {
+  -webkit-line-clamp: 3;
+}
+
+.dp-lead-excerpt {
+  margin: 0;
   color: var(--slax-text-muted);
   font-size: var(--slax-fs-body);
   line-height: 1.8;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 4;
 }
 
 .dp-lead-title a,
@@ -736,10 +800,21 @@ onMounted(() => {
     }
   }
 
+  // Only widen English cards on desktop so narrow screens still hint at horizontal scrolling.
+  @media (min-width: 769px) {
+    &[lang='en'] {
+      grid-auto-columns: minmax(min(270px, 100%), calc((100% - 3 * 20px) / 4));
+    }
+  }
+
   // Narrow screens keep cards at a readable size and show the start of the next one
   @media (max-width: 768px) {
     grid-auto-columns: min(240px, 72%);
     gap: 14px;
+
+    &[lang='en'] .dp-strip-item {
+      container: article-strip-card / inline-size;
+    }
   }
 }
 
@@ -752,6 +827,36 @@ onMounted(() => {
 
   &:nth-child(even) {
     --discovery-pulse-delay: -0.6s;
+  }
+}
+
+.dp-strip-item .dp-story-meta {
+  // The date and its separator wrap together beyond the single visible line.
+  max-height: 1lh;
+  overflow: clip;
+  column-gap: 0;
+  white-space: nowrap;
+
+  .dp-attribution {
+    display: flex;
+    min-width: 0;
+  }
+
+  .dp-match,
+  .dp-source {
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .dp-match {
+    flex: none;
+    max-width: calc(100% - 10px - 1em);
+    margin-inline-end: 10px;
+  }
+
+  .dp-updated {
+    flex: none;
+    white-space: pre;
   }
 }
 
@@ -803,47 +908,15 @@ onMounted(() => {
 .dp-wall-head {
   display: flex;
   flex-wrap: wrap;
-  align-items: flex-end;
+  align-items: center;
   justify-content: space-between;
   gap: 16px;
 }
 
-.dp-filter {
-  flex: 0 1 320px;
-  min-width: 0;
-
-  input {
-    width: 100%;
-    height: 40px;
-    padding: 0 14px;
-    border: 1px solid var(--slax-border-strong);
-    border-radius: var(--slax-radius-sm);
-    background: var(--slax-surface-solid);
-    color: var(--slax-text);
-    font-size: var(--slax-fs-meta);
-
-    &::placeholder {
-      color: var(--slax-text-light);
-    }
-
-    &:focus-visible {
-      border-color: var(--slax-accent);
-      outline: 2px solid var(--slax-accent-soft);
-    }
-  }
-
-  @media (max-width: 768px) {
+@media (max-width: 768px) {
+  .dp-filter {
     flex-basis: 100%;
   }
-}
-
-.dp-visually-hidden {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  overflow: hidden;
-  clip: rect(0 0 0 0);
-  white-space: nowrap;
 }
 
 .dp-wall {

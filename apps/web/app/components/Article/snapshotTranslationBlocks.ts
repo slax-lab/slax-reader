@@ -1,4 +1,4 @@
-import { snapshotTranslationTargets } from '@slax-reader/contracts/bookmark-translation'
+import { SNAPSHOT_TRANSLATION_MAX_CHARS, SNAPSHOT_TRANSLATION_MAX_MARKERS, snapshotTranslationTargets } from '@slax-reader/contracts/bookmark-translation'
 
 const proseContainer = 'article,aside,blockquote,dd,div,dt,figcaption,li,main,section'
 const paragraphOrHeading = 'p,h1,h2,h3,h4,h5,h6'
@@ -60,6 +60,100 @@ export function snapshotTranslationLeafBlocks(root: HTMLElement) {
   return snapshotTranslationTargets(root).filter(block =>
     !block.querySelector(block.matches(proseContainer) ? blockBoundary : videoBoundary)
   )
+}
+
+export function fitsSnapshotTranslationUnit(source: string, markerCount: number) {
+  return source.length <= SNAPSHOT_TRANSLATION_MAX_CHARS && markerCount <= SNAPSHOT_TRANSLATION_MAX_MARKERS
+}
+
+export function snapshotTranslationBlankLineRanges(block: Element) {
+  const breaks: { first: Element; last: Element }[] = []
+  const continued = new Set<Element>()
+  const space = /^[\t\n\f\r ]*$/
+  const ignorable = (node: Node) => node.nodeType === Node.COMMENT_NODE ||
+    (node.nodeType === Node.TEXT_NODE && space.test(node.textContent ?? ''))
+  const visibleBreak = (node: Element) => node.matches('br:not([hidden],[aria-hidden="true"])') &&
+    (!(node instanceof HTMLElement) || node.style.display !== 'none')
+  for (const first of block.querySelectorAll('br')) {
+    if (continued.has(first) || !visibleBreak(first)) continue
+    let allowed = true
+    for (let parent = first.parentElement; parent; parent = parent.parentElement) {
+      if (parent.matches(`a,code,kbd,samp,${nonProse}`) ||
+        (parent instanceof HTMLElement && (parent.style.display === 'none' || /^(?:pre|break-spaces)/.test(parent.style.whiteSpace)))) {
+        allowed = false
+        break
+      }
+      if (parent === block) break
+    }
+    if (!allowed) continue
+    let last: Element = first
+    for (let next = first.nextSibling; next; next = next.nextSibling) {
+      if (ignorable(next)) continue
+      if (!(next instanceof Element) || !visibleBreak(next)) break
+      last = next
+      continued.add(next)
+    }
+    if (last !== first) breaks.push({ first, last })
+  }
+  if (!breaks.length) return []
+
+  const ranges: Range[] = []
+  for (let index = 0; index <= breaks.length; index++) {
+    const range = block.ownerDocument.createRange()
+    range.selectNodeContents(block)
+    const previous = breaks[index - 1]
+    const next = breaks[index]
+    if (previous) range.setStartAfter(previous.last)
+    if (next) range.setEndBefore(next.first)
+    if (!previous) {
+      // An image line may leave one break at the start of the adjacent run.
+      for (let child = block.firstChild; child && child !== next?.first; child = child.nextSibling) {
+        if (!ignorable(child) && (!(child instanceof Element) || !visibleBreak(child))) break
+        range.setStartAfter(child)
+      }
+    }
+    if (!next) {
+      for (let child = block.lastChild; child && child !== previous?.last; child = child.previousSibling) {
+        if (!ignorable(child) && (!(child instanceof Element) || !visibleBreak(child))) break
+        range.setEndBefore(child)
+      }
+    }
+    if (range.toString().trim()) ranges.push(range)
+  }
+  return ranges
+}
+
+export function snapshotTranslationRunOffsets(paragraph: Element, ranges: Range[]) {
+  let previousEnd = 0
+  return ranges.map((range, index) => {
+    const previous = ranges[index - 1]
+    const gap = range.cloneRange()
+    gap.setStart(previous?.endContainer ?? paragraph, previous?.endOffset ?? 0)
+    gap.setEnd(range.startContainer, range.startOffset)
+    const start = previousEnd + snapshotTranslationSourceText(gap, true).length
+    const end = start + snapshotTranslationSourceText(range, true).length
+    previousEnd = end
+    return { range, start, end }
+  })
+}
+
+export function snapshotTranslationSourceRange(paragraph: Element, start: number, end: number) {
+  const walker = snapshotTranslationTextWalker(paragraph, true)
+  const range = paragraph.ownerDocument.createRange()
+  let offset = 0
+  let started = false
+  for (let child = walker.nextNode(); child; child = walker.nextNode()) {
+    const next = offset + (child as Text).length
+    if (!started && start < next) {
+      range.setStart(child, start - offset)
+      started = true
+    }
+    if (started && end <= next) {
+      range.setEnd(child, end - offset)
+      return range
+    }
+    offset = next
+  }
 }
 
 function standaloneImageBoundaries(paragraph: Element) {

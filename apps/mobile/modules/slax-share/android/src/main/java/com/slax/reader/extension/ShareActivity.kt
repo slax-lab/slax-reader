@@ -133,8 +133,8 @@ class ShareActivity : Activity() {
   private fun processShare(): String {
     if (intent.action != Intent.ACTION_SEND || intent.type?.startsWith("text/") != true) return result("unsupported_intent", "Not support content")
     diagnostics?.stage("extract")
-    val content = intent.getStringExtra(Intent.EXTRA_TEXT)?.takeIf {it.isNotEmpty()} ?: return result("empty_text", "Not have share content")
-    val url = Regex("^((https|http)?://)[^\\s]+").find(content)?.value ?: return result("no_url_found", "Not have URL content to collect.")
+    val content = intent.getCharSequenceExtra(Intent.EXTRA_TEXT)?.toString()?.takeIf {it.isNotEmpty()} ?: return result("empty_text", "Not have share content")
+    val url = firstSharedUrl(content) ?: return result("no_url_found", "Not have URL content to collect.")
     diagnostics?.url(url); diagnostics?.stage("prefs")
     val values = readPreferences()
     diagnostics?.preferences(values); diagnostics?.stage("auth")

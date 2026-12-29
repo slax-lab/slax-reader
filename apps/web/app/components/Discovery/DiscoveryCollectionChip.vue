@@ -2,7 +2,7 @@
   <div class="discovery-chip">
     <button type="button" class="dch-open" :aria-label="$t('page.discovery.open_collection', { name: collection.name })" @click="emit('open', $event)">
       <DiscoveryAvatar class="dch-mark" :collection="collection" />
-      <span class="dch-name">{{ collection.name }}</span>
+      <span class="dch-name" :title="collection.name">{{ collection.name }}</span>
     </button>
     <SubscribeCollectionButton
       class="dch-follow"
@@ -37,7 +37,6 @@ const emit = defineEmits<{ open: [event: MouseEvent]; update: [subscribed: boole
 <style lang="scss" scoped>
 .discovery-chip {
   display: flex;
-  flex-wrap: wrap;
   align-items: center;
   column-gap: 3px;
   min-width: 0;

@@ -40,7 +40,7 @@ import type { DiscoveryArticle } from '@slax-reader/contracts/collections'
 const props = defineProps<{ articles: DiscoveryArticle[]; suspended: boolean }>()
 const emit = defineEmits<{ view: [section: 'lead' | 'secondary'] }>()
 const colorMode = useColorMode()
-const intervalMs = 6000
+const intervalMs = 4000
 const carousel = ref<HTMLElement>()
 const current = ref(0)
 const hovered = ref(false)
@@ -141,7 +141,7 @@ watchEffect(onCleanup => {
 .featured-position {
   display: grid;
   place-items: center start;
-  width: 38px;
+  width: 32px;
   height: 32px;
   padding: 0;
   border: 0;
@@ -158,7 +158,7 @@ watchEffect(onCleanup => {
 
   &::before {
     content: '';
-    width: 30px;
+    width: 24px;
     height: 3px;
     border-radius: 2px;
     background: var(--slax-border-strong);

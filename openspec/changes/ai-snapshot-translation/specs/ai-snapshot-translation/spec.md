@@ -19,6 +19,14 @@ The Web reader SHALL offer Simplified Chinese and English translation to current
 - **AND** pending paragraphs SHALL show local progress while their source is visible, followed by validated translations beneath their original text
 - **AND** offscreen paragraphs SHALL remain original until they enter the reading area
 
+#### Scenario: Translate known English or Japanese paragraphs into Simplified Chinese
+
+- **WHEN** a visible eligible paragraph is confidently identified as English or Japanese and the reader selects Simplified Chinese
+- **THEN** the service SHALL apply the source-specific phrasing instructions in one model pass
+- **AND** English translations SHALL prefer natural Chinese word order and preserve scope and degree
+- **AND** Japanese translations SHALL preserve the function and tone of openings, such as a shift in topic, hesitation, or surprise
+- **AND** other source languages, uncertain source text, and English output SHALL use the existing general instructions
+
 #### Scenario: The snapshot has no eligible paragraphs
 
 - **WHEN** the reader selects a target and the entire snapshot has zero eligible translation units
@@ -120,6 +128,13 @@ The browser SHALL keep source annotations independent of translated display node
 - **WHEN** the reader changes the translation language or switches between Original and bilingual while the reading line intersects a standalone image in a source paragraph
 - **THEN** the reader SHALL restore its relative position within the matching image
 - **AND** the reader SHALL use the source paragraph as the fallback anchor if the image cannot be matched
+
+#### Scenario: An oversized source paragraph contains authored blank lines
+
+- **WHEN** an ordinary paragraph or its image-adjacent text run exceeds a translation unit limit and has safe blank-line separators
+- **THEN** the reader SHALL translate eligible visible subparagraphs once each through the existing viewport scheduler
+- **AND** keep authored blank-line separators in the source and retain single breaks within source runs
+- **AND** preserve source highlight projection, comment jumps and the reading position when returning to the original view
 
 #### Scenario: Select text in a source paragraph containing an inline image
 

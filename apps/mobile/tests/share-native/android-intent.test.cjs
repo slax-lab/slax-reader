@@ -5,7 +5,8 @@ const {execFileSync} = require('node:child_process');
 const {tmpdir} = require('node:os');
 const path = require('node:path');
 
-const source = readFileSync(path.resolve(__dirname, '../../modules/slax-share/android/src/main/java/com/slax/reader/extension/ShareActivity.kt'), 'utf8');
+const extension = path.resolve(__dirname, '../../modules/slax-share/android/src/main/java/com/slax/reader/extension');
+const source = readFileSync(path.join(extension, 'ShareActivity.kt'), 'utf8');
 function method(signature) {
   const start = source.indexOf(signature);
   assert.ok(start >= 0, `Missing production method: ${signature}`);
@@ -19,13 +20,14 @@ function method(signature) {
   return source.slice(start, end);
 }
 
-test('production Android share completion closes without animation and preserves replacement ownership', () => {
+test('Android shares extract web links and preserve completion and replacement ownership', () => {
   const output = mkdtempSync(path.join(tmpdir(), 'slax-share-intent-'));
   try {
     const schedule = source.match(/if \(success\) main\.postDelayed\(closeSuccessfulShare, (\d+)\)/);
     assert.ok(schedule, 'Success must schedule direct finish, not an animation end callback');
     const host = `
 import java.util.concurrent.Executors
+import com.slax.reader.extension.firstSharedUrl
 class Intent(val action: String, val type: String, val extras: MutableMap<String, String>, var flags: Int) {
   var target: Class<*>? = null
   constructor(other: Intent): this(other.action, other.type, other.extras.toMutableMap(), other.flags) {target = other.target}
@@ -112,6 +114,32 @@ fun verifySuccess(activity: ShareActivity) {
   check(activity.executor.isShutdown)
 }
 fun main() {
+  val url = "https://example.test/Article?x=1&y=%2F#part"
+  for (text in listOf(url, "Title\\n$url", "Title $url", "  $url caption", "https:/// $url https://other.test")) {
+    check(firstSharedUrl(text) == url)
+  }
+  for (text in listOf("Read $url.", "Title ($url).", "Read '$url'", "Read \`$url\`", "标题 $url。正文", "Title [$url]")) {
+    check(firstSharedUrl(text) == url)
+  }
+  for (separator in listOf("。", "\u00a0", "\u2003", "\u3000", "\u200b")) {
+    check(firstSharedUrl(url + separator + "正文") == url)
+  }
+  check(firstSharedUrl("Read $url.)") == url)
+  check(firstSharedUrl("标题 https://example.test/a，后续正文") == "https://example.test/a")
+  check(firstSharedUrl("看看 https://example.test/a?q=1！") == "https://example.test/a?q=1")
+  check(firstSharedUrl("$url，后续正文") == url)
+  check(firstSharedUrl("https://example.test/story!") == "https://example.test/story!")
+  for (link in listOf("https://example.test/path?q=a|b", "https://example.test/a?x=1#what?", "https://example.test/a?q=中文，标点#frag", "https://example.test/?q=O’Reilly&edition=2#chap3")) {
+    for (text in listOf(link, "Title $link", "Title\\n$link")) check(firstSharedUrl(text) == link)
+  }
+  val withParens = "https://example.test/wiki/Book_(novel)"
+  check(firstSharedUrl(withParens) == withParens)
+  check(firstSharedUrl("[Title]($withParens)") == withParens)
+  check(firstSharedUrl("https://example.test:99999/bad $url") == url)
+  check(firstSharedUrl("News HTTP://example.test/Story") == "http://example.test/Story")
+  for (text in listOf("Title only", "file:///tmp/a", "://bad", "https:///", "myhttps://example.test")) {
+    check(firstSharedUrl(text) == null)
+  }
   for (state in listOf("collecting", "success", "failed", "dismissing")) {
     for (index in 1..3) {
       val old = ShareActivity()
@@ -166,7 +194,7 @@ fun main() {
 `;
     const file = path.join(output, 'Host.kt'), jar = path.join(output, 'host.jar');
     writeFileSync(file, host);
-    execFileSync(process.env.SLAX_KOTLINC ?? 'kotlinc', ['-include-runtime', '-d', jar, file], {encoding: 'utf8', timeout: 120000});
+    execFileSync(process.env.SLAX_KOTLINC ?? 'kotlinc', ['-include-runtime', '-d', jar, file, path.join(extension, 'SharedUrl.kt')], {encoding: 'utf8', timeout: 120000});
     const java = process.env.JAVA_HOME ? path.join(process.env.JAVA_HOME, 'bin/java') : 'java';
     const result = execFileSync(java, ['-jar', jar], {encoding: 'utf8', timeout: 30000});
     assert.match(result, /Production share lifecycle passed: 12 replacements and 7 completion scenarios/);

@@ -106,3 +106,17 @@ ordinary bookmarks, with Node and the repository's `playwright-core`:
 NODE_PATH=node_modules/.pnpm/playwright-core@1.62.1/node_modules \
   node apps/web/tests/fixtures/reader-startup/browser_initial_panel_check.mjs http://127.0.0.1:3218 <chromium-executable>
 ```
+
+## Bilingual sentence selection
+
+Open [the English snapshot](http://127.0.0.1:3218/reader-fixture?case=bilingual) in a fresh browser profile.
+Choose Simplified Chinese, then English, then Turn off translation. Hold Alt (Option on macOS) over
+each visible language and click or drag. The translation service and mark writes are synthetic. Marks
+last only for the current page. The automated check captures clipboard writes without replacing the system clipboard.
+
+With the layer running and the Playwright Chromium and WebKit binaries installed, run from the repository root:
+
+```sh
+NODE_PATH=node_modules/.pnpm/playwright-core@1.62.1/node_modules \
+  node apps/web/tests/fixtures/reader-startup/browser_sentence_selection_check.mjs http://127.0.0.1:3218
+```

@@ -1,3 +1,5 @@
+import { ARTICLE_RUM_PATH } from '@slax-reader/contracts/article-rum'
+
 import { ContextManager } from '@/utils/context'
 import { authToken, isWhitelisted } from '@/middleware/auth'
 import { rateLimit } from '@/middleware/rateLimit'
@@ -9,6 +11,7 @@ import { EDGE_SECRET_HEADER, EDGE_IDENTITY_HEADER, EDGE_RAY_ID_HEADER, encodeEdg
 import { matchCacheableRequest } from '@/middleware/cacheableRoutes'
 import { applyCacheHeaders } from '@/middleware/cacheHeaders'
 import { ContentEntry } from './contentEntry'
+import { handleArticleRum } from '@/handler/http/articleRum'
 import { handleImageProxy } from '@/handler/http/imageProxy'
 import { isAiRoute } from '@/const/routes'
 import { forwardEmail, forwardQueue, forwardScheduled } from './jobs'
@@ -21,13 +24,15 @@ const worker = {
     request.headers.delete(EDGE_SECRET_HEADER)
     request.headers.delete(EDGE_IDENTITY_HEADER)
     request.headers.delete(EDGE_RAY_ID_HEADER)
+    const pathname = new URL(request.url).pathname
+    if (pathname === ARTICLE_RUM_PATH) return handleArticleRum(request, env.FRONT_END_URL)
+
     const ctxManager = new ContextManager(ctx, env)
     ctxManager.set('rayId', request.headers.get('CF-Ray') ?? '')
 
     const preflight = await cors(request, ctxManager)
     if (preflight) return preflight
 
-    const pathname = new URL(request.url).pathname
     const authorization = request.headers.get('Authorization') ?? ''
     const apiKey = request.headers.get('X-API-Key') ?? ''
 

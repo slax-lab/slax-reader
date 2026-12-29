@@ -4,33 +4,23 @@
   <button ref="opener" class="compact-search-open" type="button" :aria-label="$t('common.operate.search')" :aria-expanded="compactOpen" @click="openCompact">
     <AppIcon name="empty.search" :size="22" />
   </button>
-  <form class="topbar-search" :class="{ focused: isFocused, 'compact-open': compactOpen }" role="search" v-on-click-outside="onClickOutside" @submit.prevent="doSearch" @keydown.esc="dismissSearch">
+  <form class="topbar-search" :class="{ 'compact-open': compactOpen }" role="search" v-on-click-outside="onClickOutside" @submit.prevent="doSearch" @keydown.esc="dismissSearch">
     <button class="compact-search-cancel" type="button" :aria-label="$t('common.operate.cancel')" @click="dismissSearch">
       <AppIcon name="tags.back" :size="22" />
     </button>
 
-    <div class="search-field">
-      <svg class="search-icon" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-        <circle cx="11" cy="11" r="8" />
-        <path d="M21 21l-4.35-4.35" />
-      </svg>
-      <input
-        v-ime-guard
-        ref="input"
-        class="search-input"
-        enterkeyhint="search"
-        :aria-label="$t('page.bookmarks_index.search_placeholder')"
-        :placeholder="$t('page.bookmarks_index.search_placeholder')"
-        v-model="keyword"
-        @focus="onFocus"
-        @keydown.enter.prevent="doSearch"
-      />
-      <button class="search-clear" v-show="keyword" :aria-label="$t('page.bookmarks_index.search_history_clear')" @mousedown.prevent @click="clearKeyword(); input?.focus()" type="button">
-        <svg aria-hidden="true" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-          <path d="M18 6L6 18M6 6l12 12" />
-        </svg>
-      </button>
-    </div>
+    <SearchField
+      ref="input"
+      class="library-search-field"
+      v-model="keyword"
+      type="text"
+      :label="$t('page.bookmarks_index.search_placeholder')"
+      :placeholder="$t('page.bookmarks_index.search_placeholder')"
+      :clear-label="$t('page.bookmarks_index.search_history_clear')"
+      @focus="onFocus"
+      @submit="doSearch"
+      @clear="emit('search', '')"
+    />
     <button class="compact-search-submit" type="submit">{{ $t('common.operate.search') }}</button>
 
     <!-- 历史记录下拉 -->
@@ -58,6 +48,7 @@
 
 <script lang="ts" setup>
 import AppIcon from '~/components/AppIcon.vue'
+import SearchField from '~/components/SearchField.vue'
 
 import { vOnClickOutside } from '@vueuse/components'
 
@@ -72,7 +63,7 @@ const emit = defineEmits<{
 
 const compactOpen = ref(false)
 const opener = ref<HTMLButtonElement>()
-const input = ref<HTMLInputElement>()
+const input = ref<InstanceType<typeof SearchField>>()
 const isCompact = useMediaQuery('(max-width: 860px)')
 watch(isCompact, compact => { if (!compact) compactOpen.value = false })
 
@@ -93,8 +84,6 @@ const dismissSearch = async () => {
 
 // 搜索关键词
 const keyword = ref('')
-// 输入框聚焦状态（控制边框高亮）
-const isFocused = ref(false)
 // 历史下拉显示状态
 const showHistory = ref(false)
 // 历史记录列表（最多 5 条）
@@ -152,7 +141,6 @@ const clearHistory = () => {
 
 // 聚焦时：若无输入且有历史则展开下拉
 const onFocus = () => {
-  isFocused.value = true
   account.sync()
   loadHistory()
   if (!keyword.value && historyList.value.length > 0) {
@@ -162,7 +150,6 @@ const onFocus = () => {
 
 // 收起搜索（Esc 或点击外部）
 const closeSearch = () => {
-  isFocused.value = false
   showHistory.value = false
 }
 
@@ -214,85 +201,13 @@ onMounted(() => {
   display: none;
 }
 
-.search-field {
-  display: contents;
-}
-
 .topbar-search {
   position: relative;
   display: flex;
   align-items: center;
-  gap: 8px;
-  width: 280px;
-  padding: 7px 14px;
-  border: 1px solid var(--slax-border);
-  border-radius: 10px;
-  background: var(--slax-surface);
-  -webkit-backdrop-filter: blur(12px);
-  backdrop-filter: blur(12px);
-  cursor: text;
-  transition: all 0.2s;
-
-  &:hover {
-    border-color: color-mix(in srgb, var(--slax-accent) 30%, var(--slax-border));
-  }
-
-  &.focused {
-    border-color: var(--slax-accent);
-    box-shadow: 0 0 0 3px var(--slax-accent-bg);
-  }
 
   @media (max-width: 860px) {
     display: none;
-  }
-}
-
-.search-icon {
-  color: var(--slax-text-light);
-  flex-shrink: 0;
-}
-
-.search-input {
-  flex: 1;
-  min-width: 0;
-  background: transparent;
-  border: none;
-  outline: none;
-  font-size: 14px;
-  color: var(--slax-text);
-  font-family: inherit;
-  padding: 0;
-
-  &::placeholder {
-    color: var(--slax-text-light);
-    font-weight: 400;
-  }
-}
-
-.search-clear {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 18px;
-  height: 18px;
-  padding: 0;
-  border: none;
-  background: transparent;
-  color: var(--slax-text-light);
-  cursor: pointer;
-  border-radius: 50%;
-  flex-shrink: 0;
-  transition:
-    color 0.15s,
-    background 0.15s;
-
-  svg {
-    display: block;
-  }
-
-  &:hover {
-    background: var(--slax-accent-bg);
-    color: var(--slax-text);
   }
 }
 
@@ -424,47 +339,10 @@ onMounted(() => {
     display: flex;
     width: 100%;
     gap: 4px;
-    padding: 0;
-    border: 0;
-    background: transparent;
-    backdrop-filter: none;
-    box-shadow: none;
-    cursor: auto;
   }
 
-  .search-field {
-    display: flex;
-    align-items: center;
+  .library-search-field {
     flex: 1;
-    min-width: 0;
-    height: 36px;
-    box-sizing: border-box;
-    gap: 8px;
-    padding-inline: 10px 4px;
-    border: 1px solid var(--slax-border-strong);
-    border-radius: var(--slax-radius-sm);
-    background: var(--slax-surface-solid);
-
-    &:focus-within {
-      border-color: var(--slax-accent);
-    }
-  }
-
-  .search-input {
-    height: 100%;
-    font-size: var(--slax-fs-body);
-    caret-color: var(--slax-accent);
-  }
-
-  .search-input::placeholder,
-  .search-icon,
-  .search-clear {
-    color: var(--slax-text-muted);
-  }
-
-  .search-clear {
-    width: 32px;
-    height: 32px;
   }
 
   .search-history {
