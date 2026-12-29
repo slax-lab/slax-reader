@@ -276,7 +276,7 @@ try {
   const beforeRedirect = posts.length
   await page.goto(readerOrigin + '/b/redirected-before-start')
   await page.waitForFunction(() => window.fixtureReady && window.fixtureLcp)
-  assert.equal(await page.evaluate(() => window.fixtureSoftNavigation), undefined)
+  assert.equal(await page.evaluate(() => typeof window.fixtureSoftNavigation), 'undefined')
   await page.locator('#finish').click()
   assert.equal(posts.length, beforeRedirect, 'the current Nuxt route no longer describes the initial document')
   const registerWorker = async page => {

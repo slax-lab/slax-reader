@@ -44,7 +44,12 @@ the repository root with Chrome installed.
   network response's fresh hit marker. A separate history traversal with BFCache
   disabled reused browser-cached HTML through that worker and reported unknown
   despite the retained miss marker. A simulated Nuxt redirect completed before
-  collector setup produced no observation for the departed article.
+  collector setup produced no observation for the departed article. The route-hook
+  assertion fails when the guard is removed.
+- A separate Nuxt 4.5.2 development fixture used the default page router with
+  the production collector. A real Chrome article load emitted its miss marker,
+  text LCP and additive timings. The Nuxt fixture used a synthetic HTML page,
+  document header and intake route.
 - The bundled fixture client measured about 4.4 kB minified, including the test
   adapter. This is a local bundle measurement. Production timing impact was
   outside the fixture's scope.
