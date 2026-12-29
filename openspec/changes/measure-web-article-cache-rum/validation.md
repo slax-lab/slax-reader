@@ -1,0 +1,55 @@
+# Validation
+
+## Requested outcome
+
+- **Verified locally:** An eligible article navigation can report its own HTML
+  cache result, browser TTFB, final LCP and available phases. The report computes
+  the cache group comparison and discloses coverage and sampling.
+- **Unverified in production:** The change has not been released. A public article
+  request on December 29 returned the existing `x-bcache` value without a RUM
+  marker. Production hit/miss distributions, denominator coverage, effective
+  sampling and the optimization ranking require post-release events.
+- **Verification boundary:** Chrome, Navigation Timing, LCP and the cross-origin
+  HTTP requests were real. The running local H3 fixture used the production Web
+  cache middleware and response hooks, the client collector and the API intake
+  handler. Its HTML, content metadata, Cache API storage and Nuxt lifecycle
+  adapter were synthetic. The full deployed Pages/Worker runtime, Web Analytics
+  coverage and production LCP overhead remain release checks.
+
+## Running exercise
+
+Run `node apps/web/tests/fixtures/article-loading/article-rum-browser.mjs` from
+the repository root with Chrome installed.
+
+- Cold then warm visits to the same text and image fixture returned `store` then
+  `hit`. Chrome read `miss` then `hit` from each response and emitted complete,
+  additive metrics with the expected LCP candidate. Each visit made a single
+  document request. The stored cache response contained no timing marker.
+- Changing the fixture metadata yielded `rejected`, an existing cookie yielded
+  `bypass`, revocation returned 404 without a marker or event, and clearing
+  the local cache yielded another cold miss. These requests had no platform Ray
+  ID. The intake received no cookie, authorization or referrer.
+- A cancelled soft route transition kept collection active. A successful soft
+  transition finalized the original document. A real Chrome back-forward cache
+  restore and repeated input created no second event. A simulated initially hidden
+  page reported TTFB only. A receiver returning HTTP 503 left the reading page
+  interactive and produced no event.
+- The bundled fixture client measured 8,192 bytes minified, including the test
+  adapter. This is a local bundle measurement. Production timing impact was
+  outside the fixture's scope.
+
+## Automated checks
+
+- `pnpm web -- typecheck` and `pnpm api -- typecheck` passed.
+- Web Vitest passed 44 tests across `shareCacheIsolation.spec.ts`,
+  `discoveryCache.spec.ts` and `articleRum.spec.ts`. Cases include missing browser
+  labels and image timings, rejected entries and absent Ray, and cache isolation.
+- API Vitest passed 97 tests across `layerArchitecture.test.ts`,
+  `articleRum.test.ts` and `edge.test.ts`. Cases include Edge routing without
+  credentials or Core, allowlisted logs, and invalid origins and payloads.
+- `node --test tooling/article-cache-rum-report.test.mjs` passed 2 tests covering
+  averages, percentiles, slow rates, phase completeness, sampling weights and
+  matched strata.
+- Targeted Web and API ESLint passed with zero errors. Web retains one pre-existing
+  explicit-any warning in the share-cache test adapter.
+- `openspec validate --all --strict` passed 227 items.

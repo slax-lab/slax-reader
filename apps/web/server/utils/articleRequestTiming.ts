@@ -1,13 +1,16 @@
+import type { ArticleCacheResult } from '@slax-reader/contracts/article-rum'
 import type { H3Event } from 'h3'
 
 export const ARTICLE_RAY_ID_HEADER = 'x-slax-ray-id'
 
 type ArticlePhase = 'cache-match' | 'cache-validation' | 'cache-body' | 'backend-fetch' | 'r2-get' | 'r2-body'
 
+type ObservedArticleCacheResult = Exclude<ArticleCacheResult, 'unknown'>
+
 interface ArticleRequestTiming {
   rayId: string
   startedAt: number
-  cachePath: 'hit' | 'miss' | 'rejected' | 'bypass'
+  cachePath: ObservedArticleCacheResult
   phases: Partial<Record<ArticlePhase, number>>
 }
 
@@ -26,6 +29,12 @@ export function getArticleRequestTiming(event: H3Event): ArticleRequestTiming | 
   // Nitro carries the original Cloudflare Request into its local SSR content fetch.
   const request = event.context.cloudflare?.request
   return request ? articleTimings.get(request) : undefined
+}
+
+export function recordArticleCacheResult(event: H3Event, result: ObservedArticleCacheResult): void {
+  event.context.articleHtmlCache = result
+  const diagnostic = getArticleRequestTiming(event)
+  if (diagnostic) diagnostic.cachePath = result
 }
 
 export async function measureArticlePhase<T>(
