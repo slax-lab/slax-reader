@@ -245,7 +245,7 @@ export function sanitizeDiagnosticExportEntry(value: unknown): DiagnosticExportE
       scalar(input, value.input, ['title', 'subject'], v => typeof v === 'boolean')
       scalar(input, value.input, ['action', 'referrer'], label)
       scalar(input, value.input, ['mime'], v => typeof v === 'string' && /^[a-z0-9.+*-]+\/[a-z0-9.+*-]+$/i.test(v))
-      choice(input, value.input, 'urlFrom', ['js', 'url'])
+      choice(input, value.input, 'urlFrom', ['js', 'url', 'text'])
       if (Array.isArray(value.input.types)) input.types = value.input.types.filter(label).slice(0, 10)
       if (Array.isArray(value.input.loadErrors))
         input.loadErrors = value.input.loadErrors

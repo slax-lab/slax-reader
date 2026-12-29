@@ -27,14 +27,14 @@ function response(events: BookmarkTranslationEvent[], wait?: Promise<void>) {
   }
 }
 
-function fixture() {
+function fixture(sourceUnits = [first, later]) {
   let translation!: ReturnType<typeof useBookmarkTranslation>
   const app = createApp({ setup() {
     translation = useBookmarkTranslation(computed(() => ({ bookmark_uid: 'test-bookmark', body_version: 'v1' })))
     return () => null
   } })
   app.mount(document.createElement('div'))
-  const nodes = [first, later].map((unit, index) => {
+  const nodes = sourceUnits.map((unit, index) => {
     const node = document.createElement('p')
     document.body.appendChild(node)
     const bounds = vi.spyOn(node, 'getBoundingClientRect').mockReturnValue({ top: 100 + index * 100, bottom: 150 + index * 100, height: 50, width: 150 } as DOMRect)
@@ -65,6 +65,30 @@ it('sends visible missing units and keeps earlier results on scroll back', async
     view.setVisible([view.nodes[0]!])
     await vi.advanceTimersByTimeAsync(65)
     expect(stream).toHaveBeenCalledTimes(2)
+  } finally { view.stop() }
+})
+
+it('keeps English, Japanese and general-prompt work in separate Simplified Chinese batches', async () => {
+  const unknown = { ...later, id: 'p3' }
+  vi.stubGlobal('Worker', class {
+    onmessage?: (event: { data: unknown }) => void
+    constructor() { queueMicrotask(() => this.onmessage?.({ data: { ready: true } })) }
+    postMessage({ request }: { request: number }) {
+      queueMicrotask(() => this.onmessage?.({ data: { request, skipped: [], sourceLanguages: { p1: 'en', p2: 'ja' } } }))
+    }
+    terminate() {}
+  })
+  const view = fixture([first, later, unknown])
+  try {
+    reply(start, echo(first, '英文译文。'), complete)
+    reply(start, echo(later, '日文译文。'), complete)
+    reply(start, echo(unknown, '其他译文。'), complete)
+    view.setVisible(view.nodes)
+    await vi.advanceTimersByTimeAsync(260)
+    expect(stream.mock.calls.map(([{ body }]) => [body.source_language, body.units.map(({ id }: { id: string }) => id)])).toEqual([
+      ['en', ['p1']], ['ja', ['p2']], [undefined, ['p3']]
+    ])
+    expect([...view.units.value.keys()]).toEqual(['p1', 'p2', 'p3'])
   } finally { view.stop() }
 })
 

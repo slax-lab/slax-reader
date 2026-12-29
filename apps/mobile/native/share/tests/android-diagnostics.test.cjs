@@ -27,6 +27,7 @@ open class Context(val filesDir: File) {
 class Intent(val action: String? = "android.intent.action.SEND", val type: String? = "text/plain") {
   private val extras = mutableMapOf<String, String>()
   fun getStringExtra(key: String): String? = extras[key]
+  fun getCharSequenceExtra(key: String): CharSequence? = extras[key]
   fun putExtra(key: String, value: String): Intent = apply {extras[key] = value}
   companion object {const val EXTRA_REFERRER = "referrer"; const val EXTRA_TEXT = "text"; const val EXTRA_SUBJECT = "subject"}
 }

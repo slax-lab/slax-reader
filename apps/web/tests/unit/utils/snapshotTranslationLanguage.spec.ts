@@ -1,4 +1,4 @@
-import { isAlreadyInTranslationLanguage } from '~/utils/snapshotTranslationLanguage'
+import { detectSnapshotTranslationSourceLanguage, isAlreadyInTranslationLanguage } from '~/utils/snapshotTranslationLanguage'
 
 import { snapshotTranslationSource } from '@slax-reader/contracts/bookmark-translation'
 import { describe, expect, it } from 'vitest'
@@ -12,6 +12,18 @@ function shouldSkip(html: string, target: string) {
 }
 
 describe('snapshot translation language detection', () => {
+  it.each([
+    ['English prose with a technical name', 'The reader can search across the web, Google Workspace, and any integrations to finish a task.', [], 'en'],
+    ['English with protected code', 'The reader can open the same saved article on another device. ⟦C1⟧', ['en-US'], 'en'],
+    ['Japanese prose', 'このゲームでは、ゴブリンを相手に連続技を練習できます。攻略については別のページを見てください。', ['ja'], 'ja'],
+    ['a French paragraph', 'Les lecteurs peuvent retrouver cet article dans leur bibliothèque et continuer à le lire sur leur téléphone.', ['fr'], undefined],
+    ['a Chinese paragraph', '这篇文章讲解如何保存网页并在有需要的时候重新打开。读者还可以查看文章的最新内容。', [], undefined],
+    ['conflicting source hints', 'Readers can check the saved article and open it again at any time.', ['fr'], undefined],
+    ['an uncertain short title', 'QX7', [], undefined],
+  ] as const)('scopes the specialized prompt for %s', (_, source, hints, expected) => {
+    expect(detectSnapshotTranslationSourceLanguage(source, hints)).toBe(expected)
+  })
+
   it.each([
     ['already English with rich text', '<p>The <strong>reader</strong> can find the saved article and open it again at any time. <code>bonjour()</code></p>', 'en', true],
     ['short heading', '<p>Arrays</p>', 'en', false],

@@ -67,7 +67,7 @@ const events: Record<string, Rule> = {
   'share.lifecycle': shape({share: text(/^[a-f0-9]{8}$/i), phase: choice('finish_requested', 'destroyed'), success: bool, finishing: bool}),
   'share.end': shape({
     share: text(/^[a-f0-9]{8}$/i), outcome: choice('success', 'failed', 'dismissed'), stage: choice('context', 'extract', 'prefs', 'auth', 'request', 'response', 'done'), reason,
-    input: shape({items: count, attachments: count, types: array(identifier), urlFrom: nullable(choice('js', 'url')), loadErrors: array(shape({type: identifier, domain: identifier, code: number})),
+    input: shape({items: count, attachments: count, types: array(identifier), urlFrom: nullable(choice('js', 'url', 'text')), loadErrors: array(shape({type: identifier, domain: identifier, code: number})),
       action: choice('android.intent.action.SEND', 'android.intent.action.SEND_MULTIPLE'), mime: text(/^[A-Za-z0-9.+-]+\/[A-Za-z0-9.+*-]+$/), textLength: count, urlIndex: number, subject: bool, referrer: nullable(text(/^[A-Za-z][A-Za-z0-9_]*(?:\.[A-Za-z0-9_]+)+$/)),
       url: nullable(shape({scheme: choice('https', 'http'), host, length: count})), title: bool}),
     prefs: shape({store: choice('v1', 'legacy', 'none'), error: nullable(identifier), signOutPending: bool}), token, env, host, http, error,

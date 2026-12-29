@@ -1,11 +1,18 @@
 <template>
-  <button type="button" class="public-language" :aria-label="label" :title="label" @click="changeLanguage">
+  <button type="button" class="public-language" :class="{ 'with-icon': withIcon }" :aria-label="label" :title="label" @click="changeLanguage">
+    <svg v-if="withIcon" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6">
+      <circle cx="12" cy="12" r="9.25" />
+      <ellipse cx="12" cy="12" rx="3.75" ry="9.25" />
+      <path d="M2.75 12h18.5" />
+    </svg>
     <span :lang="target">{{ target === 'en' ? 'English' : '简体中文' }}</span>
   </button>
 </template>
 
 <script setup lang="ts">
 import { localizedPath, PUBLIC_LANGUAGE_COOKIE } from '~/utils/publicLanguage'
+
+defineProps<{ withIcon?: boolean }>()
 
 const route = useRoute()
 const { locale } = useI18n()
@@ -38,6 +45,28 @@ onMounted(() => {
   cursor: pointer;
   white-space: nowrap;
 }
-.public-language:hover, .public-language:active { color: var(--slax-accent); }
-.public-language:focus-visible { outline: 2px solid var(--slax-accent); }
+.with-icon {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--slax-text-muted);
+}
+.public-language:not(.with-icon):hover, .public-language:active { color: var(--slax-accent); }
+.public-language:not(.with-icon):focus-visible { outline: 2px solid var(--slax-accent); }
+@media (hover: hover) {
+  .public-language.with-icon:hover {
+    background: var(--slax-accent-bg);
+    color: var(--slax-accent);
+  }
+}
+.public-language.with-icon:active { background: var(--slax-border-strong); }
+.public-language.with-icon:focus-visible {
+  outline: none;
+  color: var(--slax-accent);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+@media (forced-colors: active) {
+  .public-language.with-icon:focus-visible { color: Highlight; }
+}
 </style>

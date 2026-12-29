@@ -101,6 +101,15 @@ describe('Discover page', () => {
     await wrapper.get('input[type=search]').setValue('')
   })
 
+  it.each([true, false])('places the language switch before the account action when signed in is %s', async signedIn => {
+    data.value = fixture({ signed_in: signedIn })
+    const wrapper = await open()
+    const language = wrapper.get('.dp-topbar-right .public-language')
+    expect(language.attributes('aria-label')).toBe('Switch to 简体中文')
+    expect(language.get('svg[aria-hidden="true"] + span').text()).toBe('简体中文')
+    expect(language.element.nextElementSibling).toBe(wrapper.get(signedIn ? '.dp-topbar .is-inbox' : '.dp-topbar .is-primary').element)
+  })
+
   it('shows the front page, the article strip and every Collection cover for an anonymous visitor', async () => {
     const wrapper = await open()
     expect(wrapper.get('.dp-title').text()).toBe('Daily Reader')
@@ -127,7 +136,7 @@ describe('Discover page', () => {
       const wrapper = await open()
       const carousel = wrapper.get('.featured')
       const title = () => carousel.get('.featured-slide.is-current .dp-lead-title').text()
-      await vi.advanceTimersByTimeAsync(6000)
+      await vi.advanceTimersByTimeAsync(4000)
       expect(title()).toBe('Story b1')
       await carousel.trigger('pointerenter')
       await carousel.findAll('.featured-position')[3]!.trigger('click')
@@ -137,7 +146,7 @@ describe('Discover page', () => {
       await vi.advanceTimersByTimeAsync(12000)
       expect(title()).toBe('Story e1')
       await carousel.trigger('pointerleave')
-      await vi.advanceTimersByTimeAsync(5999)
+      await vi.advanceTimersByTimeAsync(3999)
       expect(title()).toBe('Story e1')
       await vi.advanceTimersByTimeAsync(1)
       expect(title()).toBe('Story lead')
@@ -239,6 +248,53 @@ describe('Discover page', () => {
     expect(eventLog).toHaveBeenCalledWith({ event_name: 'discovery_panel_closed', properties: { screen_name: 'discovery', collection_id: 'B', duration_ms: expect.any(Number) } })
   })
 
+  it.each([
+    { headingSelector: '.dp-lead-title', targetSelector: '.dp-lead-title', singleLineWhen: 1 },
+    { headingSelector: '.dc-name', targetSelector: '.dc-latest', singleLineWhen: 2 }
+  ])('updates the single-line state for $targetSelector when $headingSelector wraps and unwraps', async ({ headingSelector, targetSelector, singleLineWhen }) => {
+    const resize = new Map<Element, (height: number) => void>()
+    vi.stubGlobal('ResizeObserver', class {
+      constructor(private callback: (entries: { target: Element, contentRect: { height: number } }[]) => void) {}
+      observe(target: Element) {
+        resize.set(target, height => this.callback([{ target, contentRect: { height } }]))
+      }
+      disconnect() {}
+    })
+    try {
+      const wrapper = await open()
+      const heading = wrapper.get<HTMLElement>(headingSelector).element
+      heading.style.lineHeight = '21.25px'
+      const target = wrapper.get(targetSelector)
+      for (const lines of [1, 2, 1]) {
+        resize.get(heading)!(21.25 * lines)
+        await flushPromises()
+        expect(target.classes('is-single-line')).toBe(lines === singleLineWhen)
+        expect(wrapper.findAll(targetSelector)[1]!.classes('is-single-line')).toBe(false)
+      }
+    } finally {
+      vi.unstubAllGlobals()
+    }
+  })
+
+  it('keeps the strip source separate from the date and omits orphan separators', async () => {
+    const host = 'newsletter.pragmaticengineer.com'
+    data.value = fixture({
+      articles: [
+        article('lead', 'A'),
+        { ...article('long', 'A'), reason: 'interest', site_name: '', url: `https://${host}/post` },
+        { ...article('undated', 'A'), published_at: '' },
+        { ...article('no-source', 'A'), site_name: '', url: '' }
+      ]
+    })
+    const wrapper = await open()
+    const rows = wrapper.findAll('.dp-strip-item .dp-story-meta')
+    expect(rows[0]!.get('.dp-match').text()).toBe('Similar to your saves')
+    expect(rows[0]!.get('.dp-source').text()).toBe(host)
+    expect(rows[0]!.get('.dp-updated').text()).toMatch(/^· Updated/)
+    expect(rows[1]!.text()).toBe('Source')
+    expect(rows[2]!.text()).toMatch(/^Updated/)
+  })
+
   it('labels a personalized front page and recommended covers', async () => {
     data.value = fixture({
       signed_in: true,
@@ -279,6 +335,12 @@ describe('Discover page', () => {
     const wrapper = await open()
     await wrapper.get('.dp-filter input').setValue('PREVIEW c')
     expect(wrapper.findAll('.dp-wall .dc-open').map(button => button.text())).toEqual(['Name C'])
+    const clear = wrapper.get('.dp-filter .search-clear')
+    expect(clear.attributes('aria-label')).toBe('Clear filter')
+    await clear.trigger('click')
+    expect(document.activeElement).toBe(wrapper.get('.dp-filter input').element)
+    expect(wrapper.find('.dp-filter .search-clear').exists()).toBe(false)
+    expect(wrapper.findAll('.dp-wall .discovery-cover')).toHaveLength(6)
     await wrapper.get('.dp-filter input').setValue('nothing here')
     expect(wrapper.find('.dp-no-match').exists()).toBe(true)
     await wrapper.get('.dp-no-match button').trigger('click')

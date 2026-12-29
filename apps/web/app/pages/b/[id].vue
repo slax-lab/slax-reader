@@ -921,11 +921,14 @@ const showTranslation = async (mode: BookmarkTranslationMode, anchor = bookmarkA
 
 async function requestTranslation(language: BookmarkTranslationLanguage) {
   if (!translationInput.value || (translationMode.value === 'bilingual' && language === translationLanguage.value)) return
-  const anchor = bookmarkArticle.value?.translationAnchor() ?? null
   if (translationMode.value === 'original') {
     selectLanguage(language)
-    return showTranslation('bilingual', anchor)
+    // Build the bilingual source ranges while Original still has measurable layout.
+    await nextTick()
+    if (translationLanguage.value === language) return showTranslation('bilingual')
+    return
   }
+  const anchor = bookmarkArticle.value?.translationAnchor() ?? null
   cancelReaderRestore()
   selectLanguage(language)
   await nextTick()
