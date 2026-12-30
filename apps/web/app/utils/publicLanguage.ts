@@ -1,6 +1,6 @@
 export type PublicLanguage = 'en' | 'zh'
 export const PUBLIC_LANGUAGE_COOKIE = 'slax_public_language'
-export const publicPath = /^\/(?:(en|zh)\/)?(?:discovery|c\/[^/]+(?:\/[^/]+)?|b\/[^/]+)\/?$/
+export const publicPath = /^\/(?:(en|zh)\/)?(?:discovery|c\/[^/]+(?:\/[^/]+)?|cp\/[^/]+\/[^/]+|b\/[^/]+)\/?$/
 export function explicitLanguage(path: string) {
   return publicPath.exec(path)?.[1] as PublicLanguage | undefined
 }

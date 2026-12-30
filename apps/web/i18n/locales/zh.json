@@ -1065,6 +1065,28 @@
     "c_detail": {
       "subscribe_text": "来自 {user} 的订阅收藏"
     },
+    "cp": {
+      "skip": "跳到正文",
+      "contents": "合集目录",
+      "open": "展开合集目录",
+      "close": "收起目录",
+      "followers": "{count} 人订阅",
+      "all": "全部文章",
+      "search": "查找标题或来源",
+      "no_results": "没有找到匹配的文章",
+      "clear": "清空搜索",
+      "previous": "上一篇",
+      "next": "下一篇",
+      "original": "查看原文",
+      "minutes": "阅读约 {count} 分钟",
+      "failed": "文章加载失败",
+      "unavailable": "暂时无法查看这篇文章",
+      "retry": "重新加载",
+      "back": "查看合集",
+      "share": "分享这篇文章",
+      "link": "文章链接",
+      "theme": "外观"
+    },
     "c_index": {
       "badge": "加星合集",
       "stat_articles": "星标",
