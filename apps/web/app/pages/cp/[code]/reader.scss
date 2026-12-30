@@ -63,6 +63,7 @@ aside {
   color: var(--muted);
 }
 .mast { padding-inline: var(--gutter) calc(var(--gutter) - 12px); }
+.mast .public-language { min-height: 44px; }
 .brand { color: var(--slax-text); gap: 9px; font: 700 var(--slax-fs-brand)/1 var(--slax-font-serif); letter-spacing: -.035em; min-height: 44px; }
 .summary {
   flex: none;
@@ -171,6 +172,7 @@ h1 { font: 700 clamp(28px, 2.58vw, 36px)/1.42 var(--slax-font-serif); overflow-w
   .collection-reader { --rail-width: min(380px, 100% - 32px); --gutter: 22px; --page-width: min(100% - 44px, 640px); }
   .pane { margin-left: 0; }
   aside { visibility: hidden; padding-left: env(safe-area-inset-left); }
+  .directory-only aside { visibility: visible; width: 100%; padding-right: env(safe-area-inset-right); border-right: 0; }
   .drawer aside { visibility: visible; box-shadow: var(--slax-shadow-modal); }
   :global(body:has(.collection-reader.drawer)) { overflow: hidden; }
   .shade { position: fixed; inset: 0; z-index: 3; background: color-mix(in srgb, var(--slax-text) 22%, transparent); }

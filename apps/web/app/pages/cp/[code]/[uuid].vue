@@ -1,12 +1,13 @@
 <template>
-  <div class="collection-reader" :class="{ folded, drawer }" @keydown.esc="dismissDrawer">
-    <a class="skip" href="#reading" :inert="drawer">{{ t('page.cp.skip') }}</a>
+  <div class="collection-reader" :class="{ folded, drawer, 'directory-only': directoryOnly }" @keydown.esc="dismissDrawer">
+    <a v-if="!directoryOnly" class="skip" href="#reading" :inert="drawer">{{ t('page.cp.skip') }}</a>
     <div v-if="drawer" class="shade" @click="dismissDrawer" />
     <aside id="directory" :role="drawer ? 'dialog' : undefined" :aria-modal="drawer || undefined"
       :aria-label="t('page.cp.contents')" @keydown="directoryKey">
       <div class="bar mast">
         <NuxtLink class="brand" to="/"><img src="@images/icon-logo-bookmark.png" width="24" height="24" alt="" />Slax Reader</NuxtLink>
-        <button ref="closeButton" class="tool" :aria-label="t('page.cp.close')" :title="t('page.cp.close')" @click="toggleDirectory">
+        <PublicLanguageSwitch v-if="directoryOnly" />
+        <button v-else ref="closeButton" class="tool" :aria-label="t('page.cp.close')" :title="t('page.cp.close')" @click="toggleDirectory">
           <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2.5"/><path d="M9 4v16"/></svg>
         </button>
       </div>
@@ -49,14 +50,14 @@
             </span>
           </NuxtLink>
           <div v-if="!results.length" class="message" role="status">
-            <p>{{ t('page.cp.no_results') }}</p>
-            <button @click="clearSearch">{{ t('page.cp.clear') }}</button>
+            <p>{{ t(items.length ? 'page.cp.no_results' : 'page.c_index.empty_title') }}</p>
+            <button v-if="items.length" @click="clearSearch">{{ t('page.cp.clear') }}</button>
           </div>
         </nav>
       </template>
     </aside>
 
-    <div class="pane" :inert="drawer">
+    <div v-if="!directoryOnly" class="pane" :inert="drawer">
       <header class="bar toolbar">
         <button ref="openButton" class="tool open" aria-controls="directory" :aria-expanded="drawer" :aria-label="t('page.cp.open')" :title="t('page.cp.open')" @click="toggleDirectory">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.5h13m-13 6.5h13M8 18.5h13M3 5.5h.4M3 12h.4M3 18.5h.4" stroke-width="2"/></svg>
@@ -113,6 +114,7 @@ import AppIcon from '~/components/AppIcon.vue'
 import BookmarkArticle from '~/components/Article/BookmarkArticle.vue'
 import ReaderActions from '~/components/Collection/ReaderActions.vue'
 import SubscribeCollectionButton from '~/components/Collection/SubscribeCollectionButton.vue'
+import PublicLanguageSwitch from '~/components/PublicLanguageSwitch.vue'
 
 import { httpOriginalUrl } from '~/utils/bookmarkSource'
 import { languageLinks } from '~/utils/publicLanguage'
@@ -125,28 +127,34 @@ import { NuxtLink } from '#components'
 import { runArticleSsrProcessors } from '~/components/Article/processors/ssr-runner'
 import { ArticleSelectionAdaptersKey } from '~/components/Article/Selection/injection'
 import { useUserStore } from '~/stores/user'
-import type { CollectionDocument } from '~~/server/api/collection/[code]/[uuid].get'
+import type { CollectionDocument, ReaderCollection } from '~~/server/api/collection/[code]/[uuid].get'
 
-definePageMeta({ path: '/:lang(en|zh)?/cp/:code/:uuid', key: route => [route.params.lang, 'cp', route.params.code].join('/') })
+definePageMeta({ path: '/:lang(en|zh)?/cp/:code/:uuid?', key: route => [route.params.lang, 'cp', route.params.code].join('/') })
 provide(ArticleSelectionAdaptersKey, { allowActionOverride: false, allowChatbot: false })
 
 const route = useRoute()
 const { locale, t } = useI18n()
 const { appearance, setAppearance } = useReaderAppearance()
 const code = String(route.params.code)
-const uuid = computed(() => String(route.params.uuid))
+const uuid = computed(() => String(route.params.uuid || ''))
 const prefix = route.params.lang ? '/' + route.params.lang : ''
 const listPath = prefix + '/c/' + encodeURIComponent(code)
-const pathFor = (id: string) => prefix + '/cp/' + encodeURIComponent(code) + '/' + encodeURIComponent(id)
+const pathFor = (id: string) => prefix + '/cp/' + encodeURIComponent(code) + (id ? '/' + encodeURIComponent(id) : '')
 const origin = useRequestURL().origin
 const fetchDocument = useRequestFetch()
+const collectionApi = '/api/collection/' + encodeURIComponent(code)
 const { data, error, pending, refresh } = await useAsyncData('cp-' + prefix + '-' + code, async () => {
-  const document = await fetchDocument<CollectionDocument>('/api/collection/' + encodeURIComponent(code) + '/' + encodeURIComponent(uuid.value), { retry: 0 })
+  if (!uuid.value) {
+    const collection = await fetchDocument<ReaderCollection>(collectionApi + '?reader=1', { retry: 0 })
+    return { collection, article: null }
+  }
+  const document = await fetchDocument<CollectionDocument>(collectionApi + '/' + encodeURIComponent(uuid.value), { retry: 0 })
   if (import.meta.server) document.article.content = await runArticleSsrProcessors(document.article.content)
   return document
 }, { watch: [uuid] })
 
 const collection = computed(() => data.value?.collection)
+const directoryOnly = computed(() => !uuid.value && !!collection.value)
 const name = computed(() => collection.value?.translations?.display_name?.[locale.value] || collection.value?.collection_name || t('page.cp.contents'))
 const description = computed(() => collection.value?.translations?.description?.[locale.value] || collection.value?.description)
 const items = computed(() => {
@@ -170,29 +178,40 @@ const original = computed(() => httpOriginalUrl(article.value?.target_url))
 const minutes = computed(() => Math.ceil((article.value?.content_word_count || 0) / 250))
 
 const temporary = computed(() => !!error.value && error.value.statusCode !== 404)
-const errorTitle = computed(() => t(temporary.value ? 'page.cp.failed' : 'page.cp.unavailable'))
+const errorTitle = computed(() => {
+  if (!uuid.value) return t(temporary.value ? 'common.tips.operate_failed' : 'page.c_index.not_found_title')
+  return t(temporary.value ? 'page.cp.failed' : 'page.cp.unavailable')
+})
 if (import.meta.server) {
   const event = useRequestEvent()!
   useResponseHeader('Cache-Control').value = 'private, no-store'
   if (!article.value) {
-    setResponseStatus(event, temporary.value ? 502 : 404)
+    if (!directoryOnly.value) setResponseStatus(event, temporary.value ? 502 : 404)
     useRobotsRule('noindex, follow')
   }
+} else if (useSiteConfig().indexable) {
+  // The same page instance can switch between a directory and an indexable article.
+  const { robotsEnabledValue } = useRuntimeConfig().public['nuxt-robots']
+  useSeoMeta({ robots: () => article.value ? robotsEnabledValue : 'noindex, follow' })
 }
 useHead(() => {
   const path = pathFor(uuid.value)
+  const title = current.value ? current.value.title + ' · ' + name.value : name.value
   return {
-    title: (current.value ? current.value.title + ' · ' + name.value : errorTitle.value) + ' - Slax Reader',
-    link: article.value ? [{ rel: 'canonical', href: origin + path }, ...languageLinks(origin, path)] : []
+    title: (collection.value ? title : errorTitle.value) + ' - Slax Reader',
+    link: collection.value ? [{ rel: 'canonical', href: origin + path }, ...languageLinks(origin, path)] : []
   }
 })
-const summary = computed(() => article.value && (article.value.description?.trim() || [current.value?.title, description.value || name.value].join(' · ')))
+const summary = computed(() => {
+  if (directoryOnly.value) return description.value || name.value
+  return article.value && (article.value.description?.trim() || [current.value?.title, description.value || name.value].join(' · '))
+})
 useSeoMeta({
   description: summary,
-  ogTitle: () => article.value && current.value?.title,
+  ogTitle: () => directoryOnly.value ? name.value : article.value && current.value?.title,
   ogDescription: summary,
-  ogUrl: () => article.value && origin + pathFor(uuid.value),
-  ogType: 'article',
+  ogUrl: () => collection.value && origin + pathFor(uuid.value),
+  ogType: () => article.value ? 'article' : 'website',
   ogSiteName: 'Slax Reader'
 })
 
@@ -287,9 +306,10 @@ function selectItem(event: MouseEvent, id: string) {
 }
 
 watch(small, () => { drawer.value = false })
-watch(uuid, async () => {
-  const restoreFocus = drawer.value
+watch(uuid, async (id, previous) => {
+  const restoreFocus = drawer.value || (!previous && small.value)
   drawer.value = false
+  if (!id) folded.value = false
   window.scrollTo(0, 0)
   await nextTick()
   if (restoreFocus) reading.value?.focus({ preventScroll: true })
