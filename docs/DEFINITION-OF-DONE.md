@@ -38,9 +38,38 @@ This document owns the operational evidence procedure. The normative requirement
 - Drive the exercise with an agent wherever an agent can operate the environment (browser-use,
   computer-use, API calls). Human verification is reserved for what an agent cannot judge,
   such as whether behavior matches design intent.
-- Declaring a gap — naming what was not verified and why — is acceptable evidence for
-  agent-executable verification. Silence is not. The UI hands-on acceptance described below
-  has no declared-gap path.
+- Silence is not evidence. Every part of the derived verification is either exercised or
+  recorded as a verification gap under the rules below. The UI hands-on acceptance described
+  below has no declared-gap path.
+
+## Verification gaps
+
+A gap is legitimate only for a **blocking obstacle**: the verification needs something the
+author cannot obtain in the session under current authorization. Examples:
+
+- a physical device or platform the author cannot operate;
+- an account, credential, or access the human has not provided;
+- a paid or production operation outside current authorization;
+- external state that cannot be produced in a local or test environment.
+
+These are never reasons for a gap:
+
+- time, effort, or an additional round of work;
+- setup the author can perform: starting services, seeding local or test data, switching
+  themes or locales, resizing viewports, capturing network requests or event payloads;
+- coverage by automated tests;
+- the human's hands-on acceptance. It judges design intent and does not replace the agent's
+  walk of the delta-spec scenarios, the `DESIGN.md` theme and width matrix, or emitted events.
+
+When the human can remove the obstacle (signing in, supplying an account, starting a device),
+ask first. Keep the gap only if the human declines or cannot help, and record that answer.
+
+Each gap states four things: what was not verified, the obstacle, what was attempted, and what
+would close it.
+
+Only the human narrows verification scope. When the human instructs the author to skip a
+verification, the record cites that instruction instead of declaring a gap. The author does not
+skip agent-executable verification on its own judgment.
 
 ## Requested outcome and completion claims
 
@@ -52,8 +81,8 @@ This document owns the operational evidence procedure. The normative requirement
   isolated stores).
 - Record a user instruction that narrows the immediate target. Keep the original outcome in the
   record as a separate line.
-- A declared agent-verification gap keeps the change reviewable under the rules above. It does
-  not prove success for that outcome.
+- A gap declared for a blocking obstacle keeps the change reviewable under the rules above. It
+  does not prove success for that outcome.
 
 Apply when relevant, not as a fixed form:
 
@@ -61,7 +90,8 @@ Apply when relevant, not as a fixed form:
   confirm that state through an independent read path, not only the process result.
 - When a screenshot or a read of shared content is the evidence, say whether the state shown is
   real or substituted, and which reader role made the read.
-- Do not expand authorization to obtain evidence. Declare the gap instead.
+- Do not expand authorization to obtain evidence. Ask the human; if they decline, declare the
+  gap with the missing authorization as its obstacle.
 
 Example: a visitor can read every saved transcript entry. That verifies transcript access. It
 does not verify AI article generation. A finished job without a readable saved article leaves
@@ -70,8 +100,8 @@ the readable-article outcome `partial`.
 ## Recording evidence
 
 - Record verification in `openspec/changes/<change-id>/validation.md`: commands run and their
-  results, what was exercised in the running environment, and what was not verified with the
-  reason.
+  results, what was exercised in the running environment, and each verification gap with the
+  four parts listed under Verification gaps.
 - Summarize it in the pull request's Test plan with a link to `validation.md` when the details
   live there. Pull request bodies follow `.github/PULL_REQUEST_TEMPLATE.md`, never free text.
   A change without an OpenSpec proposal has no change directory; its Test plan entry is the
@@ -110,4 +140,7 @@ the readable-article outcome `partial`.
 ## Review
 
 `REVIEW.md`'s compliance pass enforces this contract. A missing or boilerplate evidence trail
-is an Important finding; a declared agent-verification gap is not.
+is an Important finding. A gap whose reason is not a blocking obstacle, or that names
+verification the author could perform in the recorded environment, is also an Important finding.
+A gap declared for a blocking obstacle with its four parts is not; the human reviewer decides
+whether it blocks the merge.
