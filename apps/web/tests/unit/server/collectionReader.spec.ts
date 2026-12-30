@@ -1,4 +1,5 @@
 // @vitest-environment happy-dom
+import readCollection from '../../../server/api/collection/[code].get'
 import readArticle from '../../../server/api/collection/[code]/[uuid].get'
 import { createEvent, defineEventHandler } from 'h3'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -15,8 +16,8 @@ const storage = vi.fn()
 const metadata = { type: 'article', role: 'visitor', bookmark_uuid: 'id-11', content_key: 'article.html' }
 const articles = Array.from({ length: 12 }, (_, i) => ({ bookmark_uuid: 'id-' + (i + 1) }))
 
-function request(headers: Record<string, string> = {}) {
-  const event = createEvent({ headers } as never, { setHeader: vi.fn(), getHeader: vi.fn() } as never)
+function request(headers: Record<string, string> = {}, url = '/') {
+  const event = createEvent({ headers, url } as never, { setHeader: vi.fn(), getHeader: vi.fn() } as never)
   event.context.params = { code: 'book', uuid: 'id-11' }
   event.context.cloudflare = { env: { BACKEND: { fetch: backend }, OSS: { get: storage } } }
   return event
@@ -32,6 +33,31 @@ afterEach(() => {
 })
 
 describe('public collection reader', () => {
+  it('opens the complete directory without fetching article metadata or storage', async () => {
+    const collection = { status: 1, articles }
+    backend.mockResolvedValueOnce(Response.json(collection))
+    const event = request({}, '/api/collection/book?reader=1')
+    event.context.params = { code: 'book' }
+    expect(await readCollection(event)).toEqual(collection)
+    expect(backend).toHaveBeenCalledTimes(1)
+    expect(backend.mock.calls[0]?.[0]).toContain('collect_code=book&reader=1')
+    expect(event.node.res.setHeader).toHaveBeenCalledWith('Cache-Control', 'private, no-store')
+    expect(storage).not.toHaveBeenCalled()
+  })
+
+  it('rejects a closed directory even for the owner', async () => {
+    backend.mockResolvedValueOnce(Response.json({ status: 0, is_owner: true, articles }))
+    await expect(readCollection(request({ cookie: 'token=fixture' }, '/api/collection/book?reader=1'))).rejects.toMatchObject({ statusCode: 404 })
+    expect(storage).not.toHaveBeenCalled()
+  })
+
+  it('keeps the legacy list paginated without reader mode', async () => {
+    const page = { status: 1, list: articles.slice(10) }
+    backend.mockResolvedValueOnce(Response.json(page))
+    expect(await readCollection(request({}, '/api/collection/book?page=2'))).toEqual(page)
+    expect(backend.mock.calls[0]?.[0]).toContain('collect_code=book&page=2')
+  })
+
   it('keeps the three legacy list paths and adds only the unprefixed public entry to the sitemap', async () => {
     vi.stubGlobal('defineSitemapEventHandler', defineEventHandler)
     const { default: sitemap } = await import('../../../server/api/__sitemap__/collections')

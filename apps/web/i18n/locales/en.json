@@ -1066,6 +1066,7 @@
     },
     "cp": {
       "skip": "Skip to article",
+      "choose": "Choose an article on the left to start reading.",
       "contents": "Collection",
       "open": "Open collection",
       "close": "Close collection",
