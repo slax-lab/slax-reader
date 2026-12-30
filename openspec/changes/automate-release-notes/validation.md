@@ -40,10 +40,14 @@ At the change requester's request, the App Store and Google Play steps ran again
 
 Five site runs and three App runs on earlier code found and led to fixes for: documentation files placing a pull request on a platform, wording checks during selection exhausting attempts (selection is now structure-only), missing citation coverage, fix-only sections being published, and copy editing dropping a key fact.
 
+## `--what-to-test` removal (2026-12-30)
+
+- Mobile release runs `51525191191` (1.0.40 (815)) and `52463328140` (1.0.41 (816)) failed at "Scheduling iOS submission": "This submission specified the `changelog` parameter. Changelog submission is currently available for Enterprise plan only." Android submissions were scheduled. iOS build `55b765b1-8fc5-498a-99ac-2542bcc1b0b0` finished but never reached TestFlight, so the `main` run `52495912551` reported `proceed=false` for 816.
+- The trigger now passes no notes; the next build-number bump on `dev` exercises it.
+
 ## Not verified
 
 - DeepSeek HTTP calls from GitHub Actions (`DEEPSEEK_API_KEY`, `deepseek-flash`, JSON mode): first exercised by the first workflow run.
 - `open-site-pr` against slax-home: opening a slax-home pull request is an external action; the first `main` run with `SLAX_HOME_TOKEN` exercises it.
 - The `app-store` job with `EXPO_TOKEN` in GitHub Actions: the same App Store commands ran locally with the `eas login` session (see the live run).
-- `eas build --what-to-test` in the trigger: exercised by the next Mobile build-number bump.
 - Translation quality in locales other than zh-Hans, zh-Hant, en, and ja was not reviewed by native speakers.

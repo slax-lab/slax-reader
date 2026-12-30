@@ -12,7 +12,6 @@
 | Trigger | Workflow | Output |
 | --- | --- | --- |
 | Push to `main` (production promotion or hotfix), or manual run | `release-notes.yml`, `site` job | slax-home changelog files for 11 locales as an artifact; with `SLAX_HOME_TOKEN`, a commit on the single open slax-home pull request (branch `bot/reader-changelog`), created when none is open. A manual run publishes only with the `publish` input; by default it is a dry run |
-| Mobile build-number bump on `dev` | `mobile-eas-build.yml`, `notes` job | iOS and Android App texts; the iOS Simplified Chinese text becomes the TestFlight "What to Test"; Google Play texts appear in the job summary and artifact |
 | Push to `main` that changes the Mobile build number, or manual run with `app_store` (for example after TestFlight processing finished late) | `release-notes.yml`, `app-store` job | If the build is valid in TestFlight and newer than the live build: App notes for that build, the App Store version created or updated with `eas metadata:pull` / `eas metadata:push` and the release notes filled in every App Store localization that has a generated locale (others keep their text and are listed in the summary), and the build attached with the App Store Connect key stored in EAS; a Google Play draft production release for the same version code with release notes in each listing language, using the service account stored in EAS. Neither is submitted for review |
 
 Ranges are computed by `tooling/release-notes.mjs`, not by the model:
@@ -36,7 +35,7 @@ Selection, copy editing, and translation are validated by `tooling/release-notes
 - Features are named, not narrated: they start with 新增 or 支持. Polish merges into one experience item and fixes into one generic fix item per list (per platform for the App).
 - Terms: Slax Reader, Inbox, AI Chat, App, Passkey, 合集 / Collection, 收藏 / save, and the slax.com names for the browser extension (浏览器扩展, 瀏覽器擴充功能, ブラウザ拡張, 브라우저 확장 프로그램, Browser-Erweiterung, extension navigateur, extensión de navegador, extensão de navegador, ekstensi browser, tiện ích trình duyệt). Never call a location "Reader" or "阅读器".
 - Site entries are formal and name no platform inside an item; the section heading does.
-- Google Play texts open with `Ciallo～(∠・ω< )⌒☆`; App Store and TestFlight texts open with `Ciallo～(∠・ω＜ )⌒`, because App Store Connect rejects `☆`, `★`, `✧` ("can't contain the following character(s)") and treats `<` as markup. Both end with the fixed line in `tooling/release-notes/app-lines.json` (iOS 吃了碗南宁老友粉, Android 吃了碗柳州螺蛳粉).
+- Google Play texts open with `Ciallo～(∠・ω< )⌒☆`; App Store texts open with `Ciallo～(∠・ω＜ )⌒`, because App Store Connect rejects `☆`, `★`, `✧` ("can't contain the following character(s)") and treats `<` as markup. Both end with the fixed line in `tooling/release-notes/app-lines.json` (iOS 吃了碗南宁老友粉, Android 吃了碗柳州螺蛳粉).
 
 ## Configuration
 

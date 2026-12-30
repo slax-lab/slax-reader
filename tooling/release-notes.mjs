@@ -352,7 +352,6 @@ async function appCommand(dir, head, liveBuild) {
   const result = input.app.prs.length ? await generate(input) : { selection: { app: { items: [] } }, translation: {}, warnings: [] }
   const texts = Object.fromEntries(['iOS', 'Android'].map((p) => [p, Object.fromEntries(LOCALES.map((l) => [l, appText(result.selection, result.translation, l, p)]))]))
   finish(dir, result, { meta, input, texts })
-  write(dir, 'what-to-test.txt', `${texts.iOS['zh-Hans']}\n`)
   const block = (p) => LOCALES.map((l) => `<details><summary>${l} (${[...texts[p][l]].length} / ${STORE_LIMITS[p]})</summary>\n\n\`\`\`text\n${texts[p][l]}\n\`\`\`\n\n</details>`).join('\n')
   write(dir, 'summary.md', [`## App ${meta.version} (${meta.buildNumber}) release notes`, '', `Changes since the live App Store build ${liveBuild}: ${sourceList(result.selection.app.items) || 'none'}`, '', '### Google Play (copy into the release when promoting)', '', block('Android'), '', '### App Store', '', block('iOS'), ...(result.warnings.length ? ['', '### Needs human review', '', ...result.warnings.map((w) => `- ${w}`)] : []), ''].join('\n'))
 }

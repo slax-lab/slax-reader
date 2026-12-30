@@ -4,7 +4,8 @@
 
 - `main` receives production promotions; Web deploys from it, and the Extension and CLI release workflows publish stable versions from it. Mobile builds are triggered from `dev` by `mobile-eas-build.yml` when `apps/mobile/package.json` increases `buildNumber`.
 - slax-home stores the Reader changelog as `src/content/reader-changelog/<locale>/<date>-…md` with `version`, `date`, `platforms` frontmatter; entries with the same version and date render as one card with per-platform sub-sections. `platforms` allows `iOS`, `Android`, `Web`, `Extensions`; CLI is not supported.
-- EAS already holds an App Store Connect API key: `eas submit:status --json` reports the live App Store build (1.0.38 / 813 on 2026-12-18), `eas build --what-to-test` sets TestFlight notes, and `eas metadata:push` writes App Store version text. EAS cannot write Google Play release notes or submit for App Review.
+- EAS already holds an App Store Connect API key: `eas submit:status --json` reports the live App Store build (1.0.38 / 813 on 2026-12-18), `eas metadata:push` writes App Store version text. EAS cannot write Google Play release notes or submit for App Review.
+- `eas build --what-to-test` is sent as a submission changelog, which EAS accepts only on the Enterprise plan; builds 815 and 816 were rejected at iOS submission, so the `dev` trigger passes no notes.
 - The App Store listing has `zh-Hans` and `en-US` localizations.
 - Trials on 2026-12-18 showed that a single prompt mixes facts and wording, that answer-shaped examples leak results, and that validation rules can contradict each other.
 
