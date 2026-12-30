@@ -4,6 +4,17 @@ import { inject, injectable, singleton } from '../../decorators/di'
 import { PRISIMA_CLIENT, PRISIMA_HYPERDRIVE_CLIENT } from '../../const/symbol'
 import type { LazyInstance } from '../../decorators/lazy'
 import { PrismaClient as HyperdrivePrismaClient } from '@prisma/hyperdrive-client'
+import { readableCollectionBookmarks } from './dbBookmark'
+
+// Both discovery and the directory must use the anonymous view, even for the owner.
+function publicArticles(owner: number | Prisma.Sql) {
+  return Prisma.sql`
+    FROM sr_user_bookmark AS user_bookmark
+    JOIN sr_bookmark AS bookmark ON bookmark.id = user_bookmark.bookmark_id
+    WHERE ${readableCollectionBookmarks(owner, 0)}
+      AND user_bookmark.type = 0 AND bookmark.status = 'success'
+    ORDER BY bookmark.published_at DESC, user_bookmark.id DESC`
+}
 
 export enum collectionIntervalType {
   DAY = 'day',
@@ -71,20 +82,36 @@ export interface subscribedCollectionItem {
 export class CollectionRepo {
   constructor(@inject(PRISIMA_HYPERDRIVE_CLIENT) private prismaPg: LazyInstance<HyperdrivePrismaClient>) {}
 
+  public async listPublicArticles(ownerId: number) {
+    return this.prismaPg().$queryRaw<
+      Array<{
+        bookmark_uuid: string
+        title: string
+        alias_title: string
+        title_translations: unknown
+        source: string
+        published_at: Date
+      }>
+    >(Prisma.sql`
+      SELECT user_bookmark.uuid AS bookmark_uuid, user_bookmark.alias_title, user_bookmark.title_translations,
+             bookmark.title, COALESCE(NULLIF(TRIM(bookmark.site_name), ''), bookmark.host_url) AS source, bookmark.published_at
+      ${publicArticles(ownerId)}`)
+  }
+
   // sitemap：开启中且≥10 星标，lastmod 取触发器维护值
-  public async listActiveCollectionsWithLastModified(): Promise<Array<{ collection_code: string; lastmod: Date | null }>> {
+  public async listActiveCollectionsWithLastModified() {
     // 目前是属于collection全表查询，后续若大于10w条Collection后，需要添加索引进行优化
     const query = Prisma.sql`
       SELECT c.collection_code,
-             s.last_modified_at AS lastmod
+             s.last_modified_at AS lastmod,
+             (SELECT user_bookmark.uuid ${publicArticles(Prisma.sql`c.owner_id`)} LIMIT 1) AS reader_uuid
       FROM sr_user_collection c
       JOIN sr_user_collection_stats s ON s.collection_id = c.id
       JOIN sr_user owner ON owner.id = c.owner_id AND owner.deleted_at IS NULL
       WHERE c.status = 1
         AND c.collection_code <> ''
         AND s.starred_count >= 10`
-    const rows = await this.prismaPg().$queryRaw<Array<{ collection_code: string; lastmod: Date | null }>>(query)
-    return rows.map(r => ({ collection_code: r.collection_code, lastmod: r.lastmod }))
+    return this.prismaPg().$queryRaw<Array<{ collection_code: string; lastmod: Date | null; reader_uuid: string | null }>>(query)
   }
 
   // join 一次取归属合集

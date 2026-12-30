@@ -23,7 +23,7 @@ function appendServerTiming(event: H3Event, step: string, durationMs: number): v
   setResponseHeader(event, 'Server-Timing', current ? `${String(current)}, ${metric}` : metric)
 }
 
-export async function loadContent(event: H3Event, uuid: string, metadataOnly = false): Promise<ContentResult> {
+export async function loadContent(event: H3Event, uuid: string, options: { metadataOnly?: boolean; collection?: { is_owner: boolean } } = {}): Promise<ContentResult> {
   setResponseHeader(event, 'Cache-Control', 'private, no-store')
   const totalStartedAt = performance.now()
   const timingEnabled = isServerTimingEnabled(event)
@@ -38,9 +38,10 @@ export async function loadContent(event: H3Event, uuid: string, metadataOnly = f
   const token = getCookie(event, config.public.COOKIE_TOKEN_NAME as string)
 
   const backendHeaders: Record<string, string> = {}
-  const authorization = getHeader(event, 'authorization')
+  // A Collection uses the same cookie as its directory. Never request an owner's private snapshot.
+  const authorization = options.collection ? undefined : getHeader(event, 'authorization')
   if (authorization) backendHeaders.Authorization = authorization
-  else if (token) backendHeaders.Authorization = `Bearer ${token}`
+  else if (token && !options.collection?.is_owner) backendHeaders.Authorization = `Bearer ${token}`
   if (diagnostic) backendHeaders[ARTICLE_RAY_ID_HEADER] = diagnostic.rayId
 
   const backendPromise = (async (): Promise<ContentMeta | null> => {
@@ -76,7 +77,10 @@ export async function loadContent(event: H3Event, uuid: string, metadataOnly = f
       throw createError({ statusCode: 404, message: 'not found' })
     }
 
-    if (metadataOnly || isPdfContentKey(metadata.content_key)) return { metadata, body: null }
+    if (options.collection && (metadata.bookmark_uuid !== uuid || metadata.role !== 'visitor' || metadata.type !== 'article')) {
+      throw createError({ statusCode: 404, message: 'not found' })
+    }
+    if (options.metadataOnly || isPdfContentKey(metadata.content_key)) return { metadata, body: null }
 
     let body: string | null = null
     let bodyVersion: string | undefined
@@ -89,6 +93,7 @@ export async function loadContent(event: H3Event, uuid: string, metadataOnly = f
       }
     } catch (error) {
       console.error(`[content] get ${uuid} failed to load its authorized body:`, error)
+      if (options.collection) throw createError({ statusCode: 502, message: 'article storage error' })
     }
 
     if (body !== null) {

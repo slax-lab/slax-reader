@@ -4,6 +4,16 @@ import { readerBookmarkUuid } from '@slax-reader/contracts/bookmarks'
 import { describe, expect, it } from 'vitest'
 
 describe('public language paths', () => {
+  it('keeps both IDs and only accepts complete public collection reader paths', () => {
+    for (const prefix of ['', '/en', '/zh']) {
+      const path = prefix + '/cp/book/article'
+      expect(publicPath.test(path)).toBe(true)
+      expect(localizedPath(path, 'zh')).toBe('/zh/cp/book/article')
+      expect(explicitLanguage(path)).toBe(prefix.slice(1) || undefined)
+    }
+    for (const path of ['/cp', '/en/cp/book', '/cp/a/b/c', '/fr/cp/a/b']) expect(publicPath.test(path)).toBe(false)
+  })
+
   it('changes language without losing page, entry attribution or highlight', () => {
     expect(localizedPath('/zh/c/book?page=2#week', 'en')).toBe('/en/c/book?page=2#week')
     expect(localizedPath('/b/a?_slax_entry=discovery#here', 'zh')).toBe('/zh/b/a?_slax_entry=discovery#here')
