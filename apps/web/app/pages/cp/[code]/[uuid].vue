@@ -50,14 +50,26 @@
             </span>
           </NuxtLink>
           <div v-if="!results.length" class="message" role="status">
-            <p>{{ t(items.length ? 'page.cp.no_results' : 'page.c_index.empty_title') }}</p>
+            <p>{{ emptyMessage }}</p>
             <button v-if="items.length" @click="clearSearch">{{ t('page.cp.clear') }}</button>
           </div>
         </nav>
       </template>
     </aside>
 
-    <div v-if="!directoryOnly" class="pane" :inert="drawer">
+    <main v-if="directoryOnly" class="reading-prompt">
+      <svg viewBox="0 0 176 116" width="158" height="104" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <ellipse cx="88" cy="102" rx="68" ry="5" fill="currentColor" opacity=".08" stroke="none" />
+        <path d="M26 38Q57 33 88 49Q119 33 150 38L157 94Q122 89 94 102H82Q54 89 19 94Z" fill="var(--slax-accent-bg)" />
+        <path d="M32 30Q64 27 88 44Q112 27 144 30L151 87Q117 84 88 98Q59 84 25 87Z" fill="var(--slax-bg)" />
+        <path d="M88 44V98Q75 82 36 79L43 20Q73 23 88 44Z" fill="var(--slax-bg)" />
+        <path d="M53 38Q66 41 77 49M52 49Q65 52 76 59M51 60L65 65M101 66Q116 58 135 57M101 76Q113 70 125 69" opacity=".5" />
+        <path d="M113 33Q119 31 126 30L128 52L121 48L115 55Z" fill="var(--slax-accent)" stroke="none" />
+        <path d="M82 22L77 14M92 19L94 8M102 23L109 16" stroke="var(--slax-accent)" stroke-width="2.5" />
+      </svg>
+      <p>{{ results.length ? t('page.cp.choose') : emptyMessage }}</p>
+    </main>
+    <div v-else class="pane" :inert="drawer">
       <header class="bar toolbar">
         <button ref="openButton" class="tool open" aria-controls="directory" :aria-expanded="drawer" :aria-label="t('page.cp.open')" :title="t('page.cp.open')" @click="toggleDirectory">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.5h13m-13 6.5h13M8 18.5h13M3 5.5h.4M3 12h.4M3 18.5h.4" stroke-width="2"/></svg>
@@ -232,6 +244,7 @@ const results = computed(() => {
   const term = query.value.trim().toLowerCase()
   return term ? items.value.filter(item => (item.title + ' ' + item.source).toLowerCase().includes(term)) : items.value
 })
+const emptyMessage = computed(() => t(items.value.length ? 'page.cp.no_results' : 'page.c_index.empty_title'))
 const { y } = useWindowScroll()
 const scrolled = computed(() => y.value > 160)
 

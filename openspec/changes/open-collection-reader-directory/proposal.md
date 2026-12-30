@@ -2,12 +2,12 @@
 
 ## Why
 
-A visitor with just a Collection code cannot open the public reader without first finding a bookmark UUID. The change requester wants to choose an article from the directory while the reading pane stays blank.
+A visitor with just a Collection code cannot open the public reader without first finding a bookmark UUID. During hands-on review, the requester found a blank reading area unclear and asked for a small illustration and a prompt to choose an article on the left.
 
 ## What Changes
 
 - Accept `/cp/{code}` and its existing English and Simplified Chinese variants as public directory links. Show Collection details and public article links without loading or selecting an article.
-- On desktop, leave the right pane empty. On smaller screens, show the directory first. Follow the existing article links and restore the unselected directory on browser Back.
+- On desktop, show a small illustration and a localized prompt in the reading area until an article is selected. On smaller screens, show the directory first. Follow the existing article links and restore the unselected state on browser Back.
 - Keep the existing `/c` list, two-ID article links, visibility checks and sitemap scope unchanged. A missing or closed Collection remains unavailable.
 
 ## Capabilities
