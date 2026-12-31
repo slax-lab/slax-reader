@@ -261,6 +261,33 @@ describe('RSS service boundaries', () => {
     await expect(service.save(ctx, 'id')).rejects.toMatchObject({ code: 'article_url_missing' })
     expect(repo.save).not.toHaveBeenCalled()
   })
+  test('an explicit RSS save dispatches the Beta decision without forwarding the email', async () => {
+    const { service, ctx, repo } = wire()
+    ctx.env.WHITE_EMAILS = 'other@example.org, beta@example.org '
+    repo.entry.mockResolvedValue(article())
+    repo.saveJobs.mockResolvedValue([{ bookmark_id: 42, user_id: 7, private_user: 7, email: 'beta@example.org', target_url: article().article_url, status: 'pending' }])
+    await service.save(ctx, article().id)
+    await ctx.execution.waitUntil.mock.calls[0][0]
+    expect(repo.saveJobs).toHaveBeenCalledWith(7)
+    const [job] = ctx.env.CRAWL_WORKFLOW.create.mock.calls[0]
+    expect(job).toMatchObject({ id: 'rss-bookmark-42', params: { userId: 7, useWebxtract: true } })
+    expect(JSON.stringify(job)).not.toContain('beta@example.org')
+  })
+  test('deferred RSS dispatch checks each private owner independently', async () => {
+    const { service, ctx, repo } = wire()
+    ctx.env.WHITE_EMAILS = 'beta@example.org'
+    const job = { target_url: article().article_url, status: 'pending', email: 'beta@example.org' }
+    repo.saveJobs.mockResolvedValue([
+      { ...job, bookmark_id: 42, user_id: 7, private_user: 7 },
+      { ...job, bookmark_id: 43, user_id: 8, private_user: 8, email: 'reader@example.org' },
+      { ...job, bookmark_id: 44, user_id: 7, private_user: 0 }
+    ])
+    await service.dispatchSaves(ctx)
+    const create = ctx.env.CRAWL_WORKFLOW.create
+    for (const [bookmarkId, useWebxtract] of [[42, true], [43, false], [44, false]]) {
+      expect(create).toHaveBeenCalledWith(expect.objectContaining({ params: expect.objectContaining({ bookmarkId, useWebxtract }) }))
+    }
+  })
   test('retry after ambiguous workflow creation reuses its deterministic ID', async () => {
     const { service, ctx, repo, bookmarks } = wire()
     repo.saveJobs.mockResolvedValue([{ bookmark_id: 42, user_id: 7, target_url: 'https://example.com/article', lang: 'en', status: 'pending' }])

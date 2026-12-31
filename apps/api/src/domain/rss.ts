@@ -7,6 +7,7 @@ import { BookmarkRepo } from '@/infra/repository/dbBookmark'
 import { ContextManager } from '@/utils/context'
 import { errorDiagnostic } from '@/utils/errorDiagnostic'
 import { Hashid } from '@/utils/hashids'
+import { isWhiteEmail } from '@/utils/internalEmail'
 import { RssContent } from './rss/content'
 import { publicTarget } from '@/utils/publicTargetPolicy'
 import { URLPolicie } from '@/utils/urlPolicie'
@@ -278,6 +279,7 @@ export class RssService {
                     url: job.target_url,
                     bookmarkId: job.bookmark_id,
                     userId: job.user_id,
+                    useWebxtract: job.private_user === job.user_id && isWhiteEmail(ctx.env, job.email),
                     enUserId: hashIds.encodeId(job.user_id),
                     userLang: job.lang || 'en',
                     callbackChatId: 0,
