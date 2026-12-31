@@ -27,6 +27,8 @@ One task is one branch and one pull request: cut `<type>/<task-name>` from `orig
 
 A behavior change is done only when it has been exercised in a running environment and the evidence is recorded per `docs/DEFINITION-OF-DONE.md`. Automated checks must run but never substitute. A refactor records smoke-level verification derived from its diff's touched surface, any related living specs, and the affected app's documented smoke flows. A declared gap is acceptable evidence for agent-executable verification; UI hands-on acceptance is not. Documentation-, comment-, and typo-scale changes are exempt when the change states the exemption.
 
+A UI-visible pull request delivers its key visuals before review, published with `pnpm pr:visuals` (`docs/DEFINITION-OF-DONE.md`). You may change how you deliver; you may not lower what is delivered. A failed method is not an exemption: when every approved method fails, keep the draft and ask the human. Never post or draft a `/visuals waive` command yourself; only a maintainer other than the author may waive.
+
 ## Review
 
 Read and follow `REVIEW.md`. Run its local pre-push review before pushing any behavior-changing diff. Behavior-changing pull requests carry `OpenSpec: <change-id>`. Close the review loop without waiting for a reminder.

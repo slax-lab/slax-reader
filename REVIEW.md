@@ -68,6 +68,7 @@ Pull requests between two long-lived branches — promotion pull requests (`dev`
    - A completion claim supported only by component checks, substituted states, or a declared gap is an Important Compliance finding; an accurate partial result that declares its own gap keeps the treatment in the next bullet.
    - A declared gap ("X was not verified, because Y") is not a finding; whether the declared gap is acceptable is the human reviewer's decision. This clause covers agent-executable verification only — the human acceptance in the next bullet admits no declared gap.
    - For UI-visible changes, the trail must also record the human hands-on acceptance that preceded the pull request (who, when, what was adjusted); its absence is an Important Compliance finding.
+   - For UI-visible changes, missing key visuals are reported by the `PR visual evidence` check, not here. An explanation that an upload failed is not an exemption: when the body presents one in place of visuals, or claims a waiver that is not a maintainer's `/visuals waive` comment, that is an Important Compliance finding.
 
 ## Do not report
 
