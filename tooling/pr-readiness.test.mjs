@@ -141,3 +141,14 @@ test('a visual failure posted during evaluation stops a stale label write', asyn
   assert.equal(r.action, 'superseded')
   assert.ok(!g.calls.some(([m, p]) => m === 'POST' && p.endsWith('/issues/7/labels')))
 })
+
+test('visual labels a first-time fork whose PR Review run awaits approval', () => {
+  for (const gate of [undefined, 'stale']) {
+    const d = decideReadiness({ rule: 'visual', repository, pull: forkPull(), gate, visual: visual() })
+    assert.deepEqual([d.ready, d.fork], [true, true], String(gate))
+  }
+  for (const gate of ['failure', 'pending']) {
+    assert.equal(decideReadiness({ rule: 'visual', repository, pull: forkPull(), gate, visual: visual() }).ready, false, gate)
+  }
+  assert.equal(decideReadiness({ rule: 'visual', repository, pull: pull(), gate: undefined, visual: visual() }).ready, false)
+})

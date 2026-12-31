@@ -14,8 +14,7 @@ import {
   runFromEnv,
   runVisualEvidence,
   runWatchdog,
-  waiverReasonPlaceholder
-} from './pr-visual-evidence.mjs'
+  waiverReasonPlaceholder, renderedAssetIds } from './pr-visual-evidence.mjs'
 
 // js-yaml ships with rulesync; workflow-shape tests skip when it is absent.
 const require = createRequire(import.meta.url)
@@ -146,10 +145,10 @@ const videoAsset = { [ids[2]]: { type: 'video/mp4' } }
 // --- applicability (task 3.1) ---
 
 test('visible surface: presentation and locale files under the three apps only', () => {
-  for (const path of ['apps/web/app/components/A.vue', 'apps/extension/src/x.tsx', 'apps/mobile/src/y.jsx', 'apps/web/app/assets/a.scss', 'apps/web/public/logo.svg', 'apps/web/i18n/locales/en.json', 'apps/extension/src/locales/zh.ts', 'apps/mobile/lang/ja.yaml']) {
+  for (const path of ['apps/web/app/components/A.vue', 'apps/extension/src/x.tsx', 'apps/mobile/src/y.jsx', 'apps/web/app/assets/a.scss', 'apps/web/public/logo.svg', 'apps/web/i18n/locales/en.json', 'apps/extension/src/locales/zh.ts', 'apps/mobile/lang/ja.yaml', 'apps/web/open_docs/en/privacy.md', 'apps/web/docs/zh/guide.md']) {
     assert.equal(isVisibleSurface(path), true, path)
   }
-  for (const path of ['apps/web/app/utils/a.ts', 'apps/api/src/x.vue', 'packages/ui/a.vue', 'apps/web/tests/unit/A.spec.ts', 'apps/web/tests/fixtures/a.png', 'apps/web/app/components/A.spec.tsx', 'apps/web/nuxt.config.ts', 'apps/web/i18n/index.md', 'docs/a.png']) {
+  for (const path of ['apps/web/app/utils/a.ts', 'apps/api/src/x.vue', 'packages/ui/a.vue', 'apps/web/tests/unit/A.spec.ts', 'apps/web/tests/fixtures/a.png', 'apps/web/app/components/A.spec.tsx', 'apps/web/nuxt.config.ts', 'apps/web/i18n/index.md', 'docs/a.png', 'apps/web/README.md', 'apps/web/tests/README.md']) {
     assert.equal(isVisibleSurface(path), false, path)
   }
 })
@@ -765,4 +764,14 @@ test('a retarget during the assessment reports nothing', async () => {
   assert.equal(outcome.posted, false)
   assert.equal(outcome.reason, 'superseded')
   assert.equal(f.posts.length, 0)
+})
+
+test('rendered media counts only from GitHub attachment hosts', () => {
+  const A = '11111111-2222-4333-8444-555555555555'
+  const external = `<p><img src="https://camo.githubusercontent.com/x" data-canonical-src="https://evil.example/${A}.png"></p>`
+  assert.equal(renderedAssetIds(external).images.size, 0)
+  const lookalike = `<p><img src="https://github.com/evil/${A}.png"></p>`
+  assert.equal(renderedAssetIds(lookalike).images.size, 0)
+  const real = `<p><img src="https://private-user-images.githubusercontent.com/1/2-${A}.png?jwt=x&amp;y=1" data-canonical-src="https://github.com/user-attachments/assets/${A}"></p>`
+  assert.deepEqual([...renderedAssetIds(real).images], [A])
 })

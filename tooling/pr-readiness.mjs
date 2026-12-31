@@ -71,7 +71,11 @@ export function decideReadiness({ rule, repository, pull, gate, visual }) {
     return { label: LEGACY_LABEL, ready, fork, reason: ready ? 'gate passed' : !open ? 'not open or draft' : fork ? 'fork pull request' : `gate ${gate ?? 'missing'}` }
   }
   if (!open) return { label: READY_LABEL, ready: false, fork, reason: 'not open or draft' }
-  if (gate !== 'success') return { label: READY_LABEL, ready: false, fork, reason: `gate ${gate ?? 'missing'}` }
+  // A fork gets no AI review. A first-time contributor's PR Review run waits for
+  // "Approve workflows to run", so no gate status may exist yet; treat that like
+  // the gate's passing skip. A reported failure or pending gate still blocks.
+  const gatePassed = gate === 'success' || (fork && (gate === undefined || gate === 'stale'))
+  if (!gatePassed) return { label: READY_LABEL, ready: false, fork, reason: `gate ${gate ?? 'missing'}` }
   if (!visual) return { label: READY_LABEL, ready: false, fork, reason: 'visual evidence missing' }
   if (visual.conclusion !== 'success') return { label: READY_LABEL, ready: false, fork, reason: `visual evidence ${visual.conclusion}` }
   const expected = `fp:${sectionFingerprint(pull.body)}`

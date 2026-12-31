@@ -86,6 +86,16 @@ A user-visible task PR SHALL present one to three captioned groups under Key vis
 - **WHEN** a task only fixes a typo or wording in text a user can see
 - **THEN** it still carries a before and after group; the typo-scale verification exemption does not waive key visuals for user-visible text
 
+#### Scenario: Shipped content pages are a visible surface
+
+- **WHEN** a pull request changes only Markdown that the Web app renders as a page, such as the privacy policy or terms
+- **THEN** the check treats it as a visible surface and requires key visuals
+
+#### Scenario: Only GitHub-hosted media counts as rendered
+
+- **WHEN** Key visuals links an attachment URL in text but displays an external image whose URL contains the same attachment id
+- **THEN** the group is not verified, because readers do not see the uploaded attachment
+
 #### Scenario: No visible surface
 
 - **WHEN** an API-only task has a specific no-visual-effect reason consistent with its diff

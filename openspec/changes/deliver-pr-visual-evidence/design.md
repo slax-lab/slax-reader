@@ -53,7 +53,7 @@ Use a dedicated `PR visual evidence` result, separate from the AI gate. Follow t
 
 ### 6. Make readiness require visuals, for forks too
 
-Move the label decision into one tested module shared by the review gate and the visual check, both running default-branch code. After either result changes, re-read the live PR and both results for the current head, then add or remove the label. Both inputs are required: the gate's verdict (a passing skip for forks) and a passing visual result for the current head and body fingerprint. A result for an older head or body never changes the label.
+Move the label decision into one tested module shared by the review gate and the visual check, both running default-branch code. After either result changes, re-read the live PR and both results for the current head, then add or remove the label. Both inputs are required: the gate's verdict (a passing skip for forks; for a fork, no gate status yet also counts, because a first-time contributor's review run waits for workflow approval while this check does not) and a passing visual result for the current head and body fingerprint. A result for an older head or body never changes the label.
 
 The reset workflow moves to `pull_request_target` so it receives a write token on fork events. It never checks out PR code; it only removes the label. It does not run on `edited`: the visual check runs on every edit and its readiness evaluation owns the label for the new body, so a second writer on that event cannot race it. Every readiness evaluation also removes a stale label it finds, so a failed reset heals on the next event.
 

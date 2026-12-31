@@ -161,6 +161,8 @@ const appPath = /^apps\/(web|extension|mobile)\//
 const presentationFile = /\.(vue|tsx|jsx|css|scss|sass|less|svg|png|jpe?g|webp)$/i
 const localeFile = /\.(json|ts|ya?ml)$/i
 const localeDirectory = /(^|\/)(locales?|i18n|lang)\//i
+// Markdown rendered as user-facing pages (apps/web/content.config.ts collections).
+const contentPage = /^apps\/web\/(open_docs|docs)\/[a-z]{2}(-[a-z]+)?\/[^/]+\.md$/i
 // Tests, fixtures and stories never reach a user, so they do not count as a
 // visible surface even when they use a presentation extension.
 const nonShippedPath = /(^|\/)(tests?|__tests__|__mocks__|e2e|fixtures?)\/|\.(test|spec|stories)\.[a-z]+$/i
@@ -169,7 +171,7 @@ const nonShippedPath = /(^|\/)(tests?|__tests__|__mocks__|e2e|fixtures?)\/|\.(te
 export function isVisibleSurface(path) {
   const file = String(path ?? '')
   if (!appPath.test(file) || nonShippedPath.test(file)) return false
-  if (presentationFile.test(file)) return true
+  if (presentationFile.test(file) || contentPage.test(file)) return true
   return localeFile.test(file) && localeDirectory.test(file.slice('apps/'.length))
 }
 
@@ -203,13 +205,27 @@ export function keyVisualsHtml(bodyHtml) {
   return next ? rest.slice(0, next.index) : rest
 }
 
+// Only GitHub's own attachment URLs count as rendered media, as in the
+// publisher's read-back: an external image whose URL merely embeds an
+// attachment id must not pass for the upload.
+function attachmentRenderId(raw) {
+  let url
+  try { url = new URL(raw.replace(/&amp;/g, '&')) } catch { return undefined }
+  if (url.protocol !== 'https:' || url.username || url.password || url.port) return undefined
+  const host = url.hostname.toLowerCase()
+  const allowed = (host === 'github.com' && url.pathname.startsWith('/user-attachments/assets/'))
+    || host === 'private-user-images.githubusercontent.com'
+  return allowed ? url.pathname.match(new RegExp(uuid))?.[0] : undefined
+}
+
 export function renderedAssetIds(bodyHtml) {
   const html = String(bodyHtml ?? '')
   const idsOf = tagPattern => {
     const ids = new Set()
     for (const tag of html.matchAll(tagPattern)) {
       for (const attribute of tag[0].matchAll(/\b(?:src|data-canonical-src)="([^"]*)"/gi)) {
-        for (const id of attribute[1].match(new RegExp(uuid, 'g')) ?? []) ids.add(id)
+        const id = attachmentRenderId(attribute[1])
+        if (id) ids.add(id)
       }
     }
     return ids

@@ -15,7 +15,7 @@
 
 ## 3. Assess delivery separately from automated review
 
-- [x] 3.1 Implement applicability and group checks. Test complete and truncated diffs, renames, justified nonvisual changes, conflicting claims, hotfixes, real promotions and fork branches with promotion-like names.
+- [x] 3.1 Implement applicability and group checks. Test complete and truncated diffs, renames, shipped Markdown content pages, justified nonvisual changes, conflicting claims, hotfixes, real promotions and fork branches with promotion-like names.
 - [x] 3.2 Implement scoped maintainer decisions with an auditable link. Test wrong role, self-grant, bot, ordinary approval, different scope, changed head or body, edited/deleted comment, explicit revocation and a valid partial waiver.
 - [x] 3.3 Add the `PR visual evidence` workflow and tested reporting logic. Test that missing media reports `failure` titled "Not ready for review" with the missing groups and owner, and that a check error is labelled as such. Confirm trusted code only, minimal permissions, no PR code, no changes to AI verdicts, and a terminal result on every pull request into `dev`, including sync-back and nonvisual ones.
 - [x] 3.4 Exercise event ordering with same-head body edits, simultaneous updates, waiver events, draft transitions, closure, stale runs, fork skips and manual recovery. Verify an error never reports verified delivery.
@@ -23,7 +23,7 @@
 
 ## 4. Make readiness depend on visual evidence
 
-- [x] 4.1 Move the readiness decision into one tested module used by the review gate and the visual check. Test both completion orders, stale heads, stale bodies, a failing visual result, a fork passing skip with passing visuals, and a fork with failing visuals.
+- [x] 4.1 Move the readiness decision into one tested module used by the review gate and the visual check. Test both completion orders, stale heads, stale bodies, a failing visual result, a fork passing skip with passing visuals, a fork with no gate status yet, and a fork with failing visuals.
 - [x] 4.2 Move `pr-review-readiness-reset.yml` to `pull_request_target` so it can drop labels on forks; leave body edits to the visual check's readiness evaluation. Test that a fork event can remove the label, that no PR code is checked out, that the reset does not run on edits, and that a later evaluation removes a stale label.
 - [x] 4.3 Write `review-ready` instead of `ready-for-human-review` in `tooling/pr-review-gate.mjs`, `pr-review-gate.yml` and `pr-review-readiness-reset.yml`; the reset workflow removes both labels during migration. Verify tests show only `review-ready` is added and the old label definition is not deleted.
 - [x] 4.4 Qualify the fork skip in the specs and docs: automatic runs skip forks; an authorized `/review` runs one review of the current head. Test that a later fork push does not reuse the request.

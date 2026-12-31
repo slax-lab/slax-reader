@@ -83,6 +83,11 @@ A companion workflow MUST remove the label whenever the verified state no longer
 - **WHEN** a non-draft fork pull request passes the visual evidence check and the gate reports its passing skip
 - **THEN** the pull request carries `review-ready`, and the readiness facts say no AI review ran
 
+#### Scenario: A first-time fork awaiting workflow approval becomes ready
+
+- **WHEN** a non-draft fork pull request passes the visual evidence check while its review workflow waits for a maintainer to approve workflow runs, so the gate has reported nothing for the head
+- **THEN** the missing gate result counts as the fork's passing skip and the pull request carries `review-ready`; a failing or pending gate status still blocks it
+
 #### Scenario: A fork without required visuals stays unlabelled
 
 - **WHEN** a non-draft fork pull request fails the visual evidence check

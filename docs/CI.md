@@ -134,7 +134,7 @@ The repository variable `READINESS_RULE` selects the rule:
 | `READINESS_RULE` | Label | Condition |
 | --- | --- | --- |
 | unset or `legacy` (today) | `ready-for-human-review` | open, not a draft, head in this repository, `PR review gate` passing on the current head |
-| `visual` | `review-ready` | open, not a draft, `PR review gate` passing on the current head (a fork's passing skip counts), and the latest `PR visual evidence` check run passing for the current head and body fingerprint |
+| `visual` | `review-ready` | open, not a draft, `PR review gate` passing on the current head (for a fork, its passing skip or no gate status yet counts; a failing or pending gate blocks), and the latest `PR visual evidence` check run passing for the current head and body fingerprint |
 
 - Each rule removes the other rule's label, so switching the variable never leaves a stale label.
 - Under `visual`, forks can carry `review-ready`. Their AI review did not run by policy; the bridge reads the head repository from the webhook and says so on the card.
