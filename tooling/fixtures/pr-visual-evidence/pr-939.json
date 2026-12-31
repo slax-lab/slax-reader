@@ -1,0 +1,36 @@
+{
+  "source": "https://github.com/slax-lab/slax-reader/pull/939",
+  "note": "Sanitized: Key visuals section only, author replaced, rendered media reduced to asset ids (signed URLs dropped).",
+  "number": 939,
+  "fork": true,
+  "headRef": "codex/web-inbox-layout",
+  "baseRef": "dev",
+  "body": "## Key visuals\n\nMatched before and after screenshots were captured locally. GitHub CLI requires upstream write access for attachment uploads, which this fork contributor does not have.\n\n**Continue reading, two bookmarks.** Light theme, 884px strip in a 932px viewport. Each card grows from 287px to 436px and drops from 107px to 84px high. Long titles truncate at one line and progress text is lighter.\n\n\n**Reading calendar, empty December with the 22nd as today.** Light theme, 240px sidebar. The month label drops from 16px to 14px. The subtitle scales to 90% of the tag token. A short line below the 22nd replaces its outline.\n",
+  "renderedMedia": [],
+  "files": [
+    {
+      "filename": "apps/web/app/components/BookmarkList/ContinueReadingStrip.vue"
+    },
+    {
+      "filename": "apps/web/app/components/BookmarkList/ReadingHeatmap.vue"
+    },
+    {
+      "filename": "apps/web/app/components/BookmarkList/ReadingHeatmapDays.vue"
+    },
+    {
+      "filename": "openspec/changes/web-inbox-layout/proposal.md"
+    },
+    {
+      "filename": "openspec/changes/web-inbox-layout/specs/web-continue-reading/spec.md"
+    },
+    {
+      "filename": "openspec/changes/web-inbox-layout/specs/web-reading-heatmap/spec.md"
+    },
+    {
+      "filename": "openspec/changes/web-inbox-layout/tasks.md"
+    },
+    {
+      "filename": "openspec/changes/web-inbox-layout/validation.md"
+    }
+  ]
+}

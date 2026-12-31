@@ -1,0 +1,75 @@
+{
+  "source": "https://github.com/slax-lab/slax-reader/pull/934",
+  "note": "Sanitized: Key visuals section only, author replaced, rendered media reduced to asset ids (signed URLs dropped).",
+  "number": 934,
+  "fork": false,
+  "headRef": "fix/extension-markmap-local-assets",
+  "baseRef": "dev",
+  "body": "## Key visuals\n\nExtension AI summary mind map, fixed-dark profile, 1440 px browser viewport, identical test summary with renderer CDNs blocked.\n\n- Before, from `dev` at `38d954c97`. The browser blocked the renderer CDN scripts. The root showed plain formula text, the display formula was missing, and the code had no syntax highlighting.\n- After, from the 1.17.12 production ZIP. Inline math, the display fraction, and highlighted JavaScript render with bundled assets.\n\n![Before, target branch mind map with renderer CDNs blocked](https://github.com/user-attachments/assets/25f67b7f-424c-49e3-b6aa-82d0e057a46c)\n![After, 1.17.12 mind map with local formula rendering and highlighting](https://github.com/user-attachments/assets/f14a4f1a-4386-408f-87e6-82fa94c38eeb)\n",
+  "renderedMedia": [
+    {
+      "tag": "img",
+      "id": "25f67b7f-424c-49e3-b6aa-82d0e057a46c"
+    },
+    {
+      "tag": "img",
+      "id": "f14a4f1a-4386-408f-87e6-82fa94c38eeb"
+    }
+  ],
+  "files": [
+    {
+      "filename": "apps/extension/package.json"
+    },
+    {
+      "filename": "apps/extension/plugins/local-pdf-worker.plugin.ts"
+    },
+    {
+      "filename": "apps/extension/scripts/build-vendor.script.ts"
+    },
+    {
+      "filename": "apps/extension/src/components/Markdown/MarkMindMap.vue"
+    },
+    {
+      "filename": "apps/extension/src/components/Markdown/mindMapMarkdown.ts"
+    },
+    {
+      "filename": "apps/extension/tests/mindMapMarkdown.test.ts"
+    },
+    {
+      "filename": "apps/extension/tests/pdf-browser.mjs"
+    },
+    {
+      "filename": "apps/extension/vendor-shims/markmap-common.ts"
+    },
+    {
+      "filename": "apps/extension/vendor-shims/markmap-lib.ts"
+    },
+    {
+      "filename": "apps/extension/vendor.config.ts"
+    },
+    {
+      "filename": "apps/extension/wxt.config.ts"
+    },
+    {
+      "filename": "openspec/changes/extension-markmap-local-assets/.openspec.yaml"
+    },
+    {
+      "filename": "openspec/changes/extension-markmap-local-assets/design.md"
+    },
+    {
+      "filename": "openspec/changes/extension-markmap-local-assets/proposal.md"
+    },
+    {
+      "filename": "openspec/changes/extension-markmap-local-assets/specs/extension-mind-map-rendering/spec.md"
+    },
+    {
+      "filename": "openspec/changes/extension-markmap-local-assets/tasks.md"
+    },
+    {
+      "filename": "openspec/changes/extension-markmap-local-assets/validation.md"
+    },
+    {
+      "filename": "pnpm-lock.yaml"
+    }
+  ]
+}
