@@ -482,6 +482,30 @@
         "sourceCommit": "954ea26fc7e2d64dd0b01381459b04d691657df6"
       }
     },
+    "snapshot.dock": {
+      "kind": "inline",
+      "source": "snapshot-dock.svg",
+      "viewBox": "0 0 16 16",
+      "defaultSize": 16,
+      "paint": "currentColor",
+      "accessibility": "decorative",
+      "provenance": {
+        "sourcePath": "apps/web/app/assets/icons/snapshot-dock.svg",
+        "sourceCommit": "954ea26fc7e2d64dd0b01381459b04d691657df6"
+      }
+    },
+    "snapshot.overlay": {
+      "kind": "inline",
+      "source": "snapshot-overlay.svg",
+      "viewBox": "0 0 16 16",
+      "defaultSize": 16,
+      "paint": "currentColor",
+      "accessibility": "decorative",
+      "provenance": {
+        "sourcePath": "apps/web/app/assets/icons/snapshot-overlay.svg",
+        "sourceCommit": "954ea26fc7e2d64dd0b01381459b04d691657df6"
+      }
+    },
     "snapshot.back-to-top": {
       "kind": "inline",
       "source": "snapshot-back-to-top.svg",

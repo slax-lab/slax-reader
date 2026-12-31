@@ -13,6 +13,35 @@
  * enough (same pattern as useOwnerInfo.ts); no reactive storage needed.
  */
 export const SIDE_PANEL_AUTO_OPEN_KEY = 'slax:snapshot-panel-auto-open'
+const LAYOUT_KEY = 'slax:snapshot-panel-layout'
+export const PANEL_MIN_WIDTH = 380
+export const DOCKED_MAX_WIDTH = 680
+
+interface PanelLayout {
+  overlay: boolean
+  dockedWidth: number
+  overlayWidth?: number
+}
+
+export function readPanelLayout(): PanelLayout {
+  try {
+    const value = JSON.parse(localStorage.getItem(LAYOUT_KEY) || 'null')
+    const validWidth = (width: number) => Number.isFinite(width) && width >= PANEL_MIN_WIDTH
+    if (typeof value?.overlay === 'boolean' && validWidth(value.dockedWidth) && value.dockedWidth <= DOCKED_MAX_WIDTH &&
+      (validWidth(value.overlayWidth) || (!value.overlay && value.overlayWidth === undefined))) return value
+  } catch {
+    // Storage may be unavailable or malformed.
+  }
+  return { overlay: false, dockedWidth: 440 }
+}
+
+export function savePanelLayout(layout: PanelLayout) {
+  try {
+    localStorage.setItem(LAYOUT_KEY, JSON.stringify(layout))
+  } catch {
+    // The in-memory layout still works without storage.
+  }
+}
 
 /** Article column width; mirrors `contentW` in upstream useSnapshotLayout.ts. */
 export const SNAPSHOT_CONTENT_WIDTH = 820
@@ -20,7 +49,6 @@ export const SNAPSHOT_CONTENT_WIDTH = 820
 export type SidePanelAutoOpen = 'open' | 'closed' | ''
 
 const read = (): SidePanelAutoOpen => {
-  if (typeof localStorage === 'undefined') return ''
   try {
     const v = localStorage.getItem(SIDE_PANEL_AUTO_OPEN_KEY)
     return v === 'open' || v === 'closed' ? v : ''
@@ -30,7 +58,6 @@ const read = (): SidePanelAutoOpen => {
 }
 
 const write = (v: Exclude<SidePanelAutoOpen, ''>) => {
-  if (typeof localStorage === 'undefined') return
   try {
     localStorage.setItem(SIDE_PANEL_AUTO_OPEN_KEY, v)
   } catch {
@@ -39,11 +66,11 @@ const write = (v: Exclude<SidePanelAutoOpen, ''>) => {
 }
 
 export function useSidePanelPreference() {
-  const shouldAutoOpen = (windowWidth: number, panelWidth: number): boolean => {
+  const shouldAutoOpen = (windowWidth: number, panelWidth: number, overlay = false): boolean => {
     const pref = read()
     if (pref === 'closed') return false
     if (pref === 'open') return true
-    return windowWidth >= SNAPSHOT_CONTENT_WIDTH + panelWidth
+    return !overlay && windowWidth >= SNAPSHOT_CONTENT_WIDTH + panelWidth
   }
 
   const markOpened = () => write('open')

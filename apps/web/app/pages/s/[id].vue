@@ -227,6 +227,7 @@ watch(() => account.context.value.accountKey, () => { activePanel.value = null }
 
 // 同步 panelOpen 到 useSnapshotLayout，驱动三档布局挤压
 const { panelOpen, isH5 } = useSnapshotLayout()
+onMounted(() => { panelOpen.value = activePanel.value !== null })
 
 // 小屏底部栏点击面板：切换 activePanel（经下面的 watch 走登录/订阅校验）
 const onBottomPanel = (id: SnapshotPanelId) => {

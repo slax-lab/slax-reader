@@ -1,5 +1,5 @@
 // useSidePanelPreference 单测：详情页右侧面板是否自动展开的本地偏好
-import { SIDE_PANEL_AUTO_OPEN_KEY, SNAPSHOT_CONTENT_WIDTH, useSidePanelPreference } from '~/composables/useSidePanelPreference'
+import { readPanelLayout, savePanelLayout, SIDE_PANEL_AUTO_OPEN_KEY, SNAPSHOT_CONTENT_WIDTH, useSidePanelPreference } from '~/composables/useSidePanelPreference'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 const PANEL_W = 440
@@ -28,6 +28,26 @@ describe('useSidePanelPreference', () => {
   })
   afterEach(() => {
     vi.unstubAllGlobals()
+  })
+
+  it('requires explicit open intent for an overlay', () => {
+    const { shouldAutoOpen, markOpened, markClosed } = useSidePanelPreference()
+    expect(shouldAutoOpen(WIDE, PANEL_W, true)).toBe(false)
+    markOpened()
+    expect(shouldAutoOpen(NARROW, PANEL_W, true)).toBe(true)
+    markClosed()
+    expect(shouldAutoOpen(WIDE, PANEL_W, true)).toBe(false)
+  })
+
+  it('restores valid sizes and tolerates invalid or unavailable storage', () => {
+    const saved = { overlay: true, dockedWidth: 500, overlayWidth: 1200 }
+    savePanelLayout(saved)
+    expect(readPanelLayout()).toEqual(saved)
+    savePanelLayout({ ...saved, dockedWidth: 900 })
+    expect(readPanelLayout()).toEqual({ overlay: false, dockedWidth: 440 })
+    vi.stubGlobal('localStorage', undefined)
+    expect(() => savePanelLayout(saved)).not.toThrow()
+    expect(readPanelLayout().overlay).toBe(false)
   })
 
   describe('没有本地记录', () => {

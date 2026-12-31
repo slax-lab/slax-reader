@@ -2,9 +2,9 @@
   <!-- 遮罩：点击关闭，仅 H5 -->
   <div class="side-panel-overlay" :class="{ open: activeTab !== null }" @click="$emit('update:activeTab', null)" />
 
-  <aside class="side-panel" :class="{ open: activeTab !== null, 'is-resizing': isDragging || isSheetDragging }" :style="panelStyle" :data-active-tab="activeTab">
+  <aside class="side-panel" :class="{ open: activeTab !== null, 'is-overlay': isOverlay, 'is-resizing': isDragging || isSheetDragging }" :style="panelStyle" :data-active-tab="activeTab">
     <!-- 桌面：宽度拖拽手柄 -->
-    <div class="side-panel-resize" @mousedown="startDrag" @touchstart.prevent="startDrag" />
+    <div class="side-panel-resize" @pointerdown.prevent="startDrag" />
     <!-- 抓手：拖拽调高，仅 H5 -->
     <div class="side-panel-grab" @mousedown="startSheetDrag" @touchstart.prevent="startSheetDrag" />
 
@@ -40,6 +40,9 @@
           </div>
         </Transition>
       </div>
+      <button v-if="activeTab && !isH5" type="button" class="side-panel-mode" :title="modeLabel" :aria-label="modeLabel" @click="toggleOverlay">
+        <AppIcon :name="isOverlay ? 'snapshot.dock' : 'snapshot.overlay'" :size="16" />
+      </button>
       <div class="side-panel-tabs-group">
         <template v-for="(tab, idx) in tabs" :key="tab.id">
           <div v-if="idx > 0" class="panel-tab-sep" />
@@ -84,8 +87,9 @@ const emit = defineEmits<{
   'update:activeTab': [tab: SnapshotPanelId | null]
 }>()
 
-const { panelWidth, isDragging, startDrag, isH5 } = useSnapshotLayout()
+const { panelWidth, isDragging, startDrag, isH5, isOverlay, toggleOverlay } = useSnapshotLayout()
 const { t } = useI18n()
+const modeLabel = computed(() => isOverlay.value ? t('common.operate.dock_panel') : t('common.operate.overlay_panel'))
 
 const tabs = computed(() => resolveSnapshotPanels(props.panels, t))
 
@@ -217,12 +221,18 @@ watch(isH5, h5 => {
     transform: translateX(0);
   }
 
+  &.is-overlay {
+    max-width: none;
+    &.open { box-shadow: var(--slax-shadow-warm); }
+  }
+
   &.is-resizing {
     transition: none;
   }
 }
 
 .side-panel-resize {
+  touch-action: none;
   position: absolute;
   left: -4px;
   top: 0;
@@ -278,7 +288,8 @@ watch(isH5, h5 => {
   display: flex;
 }
 
-.side-panel-close {
+.side-panel-close,
+.side-panel-mode {
   display: flex;
   align-items: center;
   justify-content: center;
@@ -300,6 +311,11 @@ watch(isH5, h5 => {
 
   &:hover svg {
     opacity: 0.82;
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--slax-accent);
+    outline-offset: -4px;
   }
 }
 
@@ -345,6 +361,19 @@ watch(isH5, h5 => {
   display: flex;
   flex-direction: column;
   align-items: center;
+}
+
+@media (min-width: 769px) and (max-height: 440px) {
+  .side-panel-tabs {
+    overflow-y: auto;
+    > * { flex-shrink: 0; }
+  }
+
+  .side-panel-tabs-group {
+    position: static;
+    transform: none;
+    margin: auto 0;
+  }
 }
 
 .side-panel-tab {

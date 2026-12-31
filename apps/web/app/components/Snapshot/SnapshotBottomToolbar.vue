@@ -1,5 +1,5 @@
 <template>
-  <div class="bottom-toolbar" :class="{ 'h5-mode': isH5 }">
+  <div ref="toolbar" class="bottom-toolbar" :class="{ 'h5-mode': isH5 }" :style="overlayStyle">
     <template v-for="(action, idx) in visibleActions" :key="action.id">
       <div v-if="idx > 0" class="toolbar-sep" />
       <button class="toolbar-btn" :class="{ active: action.active }" :title="action.label" @click="$emit('action', action, $event)">
@@ -8,7 +8,7 @@
       </button>
     </template>
     <!-- 小屏：边缘侧栏隐藏，AI/Chat/评论 聚合到底部栏（对齐 snapshot demo 的 .bottom-tool.h5-only） -->
-    <template v-if="isH5Mobile && panelButtons.length > 0">
+    <template v-if="isH5 && panelButtons.length > 0">
       <template v-for="(panel, pIdx) in panelButtons" :key="panel.id">
         <div v-if="pIdx > 0 || visibleActions.length > 0" class="toolbar-sep" />
         <button class="toolbar-btn" :class="{ active: activePanel === panel.id }" :title="panel.label" :aria-label="panel.label" :aria-busy="loadingPanel === panel.id" :data-snapshot-panel="panel.id" @click="$emit('panel', panel.id)">
@@ -24,7 +24,9 @@
 import AppIcon from '~/components/AppIcon.vue'
 import SnapshotPanelIcon from '~/components/Snapshot/SnapshotPanelIcon.vue'
 
+import { useElementSize } from '@vueuse/core'
 import { resolveSnapshotPanels, type SnapshotPanelId } from '~/components/Snapshot/panels'
+import { useSnapshotLayout } from '~/composables/useSnapshotLayout'
 import type { IconKey } from '~/icons/registry'
 
 export interface BottomToolbarAction {
@@ -55,19 +57,15 @@ const visibleActions = computed(() => props.actions.filter(a => a.visible !== fa
 const panelButtons = computed(() => resolveSnapshotPanels(props.panels, t))
 
 // H5 断点：≤768px 显示「更多」按钮；≤600px 只显图标
-const windowWidth = ref(typeof window !== 'undefined' ? window.innerWidth : 1200)
-
-if (import.meta.client) {
-  const onResize = () => {
-    windowWidth.value = window.innerWidth
-  }
-  onMounted(() => window.addEventListener('resize', onResize))
-  onUnmounted(() => window.removeEventListener('resize', onResize))
-}
-
-const isH5 = computed(() => windowWidth.value <= 768)
-const isH5Mobile = computed(() => windowWidth.value <= 768)
-const isNarrow = computed(() => windowWidth.value <= 600)
+const { isH5, isOverlay, panelOpen, uncoveredWidth, isDragging } = useSnapshotLayout()
+const isNarrow = computed(() => isH5.value && uncoveredWidth.value <= 600)
+const toolbar = useTemplateRef('toolbar')
+const { width } = useElementSize(toolbar, undefined, { box: 'border-box' })
+const overlayStyle = computed(() => isOverlay.value && panelOpen.value ? {
+  left: `${uncoveredWidth.value / 2}px`,
+  visibility: uncoveredWidth.value < width.value ? 'hidden' as const : undefined,
+  transition: isDragging.value ? 'none' : undefined
+} : undefined)
 </script>
 
 <style lang="scss" scoped>

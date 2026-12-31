@@ -1,6 +1,6 @@
 <template>
   <section class="pdf-reader" :class="{ 'pdf-original-colors': !themePaper }" ref="root" :aria-label="t('pdf.reader')">
-    <div v-show="!isH5 || !panelOpen" class="pdf-control-rail" :class="{ expanded: controlsOpen }" :style="{ right: !isH5 && panelOpen ? `${panelWidth}px` : undefined }">
+    <div v-show="!panelOpen || (!isH5 && uncoveredWidth >= 284)" class="pdf-control-rail" :class="{ expanded: controlsOpen }" :style="{ right: !isH5 && panelOpen ? `${panelWidth}px` : undefined }">
       <button class="pdf-control-toggle" :aria-label="t('pdf.controls')" :title="t('pdf.controls')" :aria-expanded="controlsOpen" aria-controls="pdf-page-controls" @click="controlsOpen = !controlsOpen">
         <span class="pdf-current-page"><span class="pdf-page-now">{{ currentPage }}</span><span class="pdf-page-rule" aria-hidden="true" /><span class="pdf-handle-total">{{ pages || '—' }}</span></span>
         <svg class="pdf-toggle-icon" :class="{ open: controlsOpen }" width="12" height="12" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="m10 3.5-4.5 4.5 4.5 4.5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" /></svg>
@@ -104,7 +104,8 @@ const root = ref<HTMLDivElement>()
 const viewerElement = ref<HTMLDivElement>()
 const selectionMenu = ref<HTMLDivElement>()
 const selectionStyle = ref({ left: '0px', top: '0px', visibility: 'hidden' as 'hidden' | 'visible' })
-const { isH5, panelOpen, panelWidth } = useSnapshotLayout()
+// The expanded desktop controls need 232px plus their 52px offset.
+const { isH5, panelOpen, panelWidth, uncoveredWidth } = useSnapshotLayout()
 const controlsOpen = ref(false)
 const loading = ref(true)
 const error = ref('')

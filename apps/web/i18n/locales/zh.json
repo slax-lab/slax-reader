@@ -234,6 +234,8 @@
       "close": "关闭",
       "star": "加星",
       "collapse": "收起",
+      "dock_panel": "切换为并排模式",
+      "overlay_panel": "切换为悬浮模式",
       "confirm_delete": "确认删除",
       "copy_link": "复制链接",
       "more": "更多",

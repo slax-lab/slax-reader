@@ -234,6 +234,8 @@
       "close": "Close",
       "star": "Star",
       "collapse": "Collapse",
+      "dock_panel": "Dock side panel",
+      "overlay_panel": "Float side panel",
       "confirm_delete": "Confirm delete",
       "copy_link": "Copy Link",
       "more": "More",
