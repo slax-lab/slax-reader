@@ -490,6 +490,12 @@ export default defineNuxtConfig({
       // 合集页会在异步取数后决定 302/404/502，须保持 buffered renderer。
       '/c/:id': { ssr: true, prerender: false, streaming: false },
       '/c/:id/:cid': { ssr: true, prerender: false, streaming: false },
+      '/cp/:code': { ssr: true, prerender: false, streaming: false },
+      '/cp/:code/:uuid': { ssr: true, prerender: false, streaming: false },
+      '/zh/cp/:code': { ssr: true, prerender: false, streaming: false },
+      '/zh/cp/:code/:uuid': { ssr: true, prerender: false, streaming: false },
+      '/en/cp/:code': { ssr: true, prerender: false, streaming: false },
+      '/en/cp/:code/:uuid': { ssr: true, prerender: false, streaming: false },
       // Public Discover page: data in the first render; a failed load becomes 502.
       '/zh/discovery': { ssr: true, prerender: false, streaming: false },
       '/zh/c/:id': { ssr: true, prerender: false, streaming: false },
@@ -516,6 +522,9 @@ export default defineNuxtConfig({
             '/s/*',
             '/b/*',
             '/c/*',
+            '/cp/*',
+            '/zh/cp/*',
+            '/en/cp/*',
             '/zh/discovery',
             '/zh/c/*',
             '/zh/b/*',

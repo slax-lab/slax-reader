@@ -81,15 +81,10 @@ export class CollectionService {
     return this.bookmarkRepo.listUserStarBookmarksWithStatsByTargetUser(ownerId, offset, limit, viewerId)
   }
 
-  // 获取分享的信息
-  public async getShareCollectionInfo(ctx: ContextManager, shareCode: string, page = 1, pageSize = 10): Promise<userShareCollectInfo> {
+  private async collectionHeader(ctx: ContextManager, shareCode: string) {
     // 获取分享的collection
     const collection = await this.collectionRepo.getUserShareCollectByCode(shareCode)
     if (!collection) throw ShareCollectionNotFoundError()
-    // 关闭态跳过列表拉取
-    const isClosed = collection.status !== 1
-
-    const offset = (page - 1) * pageSize
     const [sharerResult, statsResult] = await Promise.allSettled([this.userRepo.getInfo({ id: collection.owner_id }), this.collectionRepo.getCollectionStats(collection.id)])
 
     if (sharerResult.status === 'rejected') throw sharerResult.reason
@@ -111,7 +106,29 @@ export class CollectionService {
       status: collection.status
     }
 
-    if (isClosed) {
+    return { collection, resp, stats, sharer }
+  }
+
+  public async getPublicReader(ctx: ContextManager, shareCode: string) {
+    const { collection, resp, stats } = await this.collectionHeader(ctx, shareCode)
+    if (collection.status !== 1) throw ShareCollectionNotFoundError()
+    const rows = await this.collectionRepo.listPublicArticles(collection.owner_id)
+    return {
+      ...resp,
+      subscrition_count: stats?.subscriber_count ?? 0,
+      articles: rows.map(row => ({
+        bookmark_uuid: row.bookmark_uuid,
+        title: headlineSource(row.alias_title, row.title),
+        ...headlineCopy(row),
+        source: row.source,
+        published_at: row.published_at.toISOString()
+      }))
+    }
+  }
+
+  public async getShareCollectionInfo(ctx: ContextManager, shareCode: string, page = 1, pageSize = 10): Promise<userShareCollectInfo> {
+    const { collection, resp, stats, sharer } = await this.collectionHeader(ctx, shareCode)
+    if (collection.status !== 1) {
       return {
         ...resp,
         subscrition_count: 0,
@@ -120,6 +137,8 @@ export class CollectionService {
       }
     }
 
+    const viewerId = ctx.getUserId()
+    const offset = (page - 1) * pageSize
     const [bookmarkList, bookmarkCount] = await Promise.all([
       this.listReadableBookmarks(viewerId, collection.owner_id, offset, pageSize),
       this.bookmarkRepo.countReadableCollectionBookmarks(collection.owner_id, viewerId)
@@ -296,9 +315,13 @@ export class CollectionService {
   }
 
   // lastmod 只来自 last_modified_at；缺失时不输出
-  public async listActiveCollectionsForSitemap(): Promise<Array<{ code: string; lastmod?: string }>> {
+  public async listActiveCollectionsForSitemap() {
     const rows = await this.collectionRepo.listActiveCollectionsWithLastModified()
-    return rows.map(r => (r.lastmod ? { code: r.collection_code, lastmod: r.lastmod.toISOString() } : { code: r.collection_code }))
+    return rows.map(r => ({
+      code: r.collection_code,
+      ...(r.lastmod ? { lastmod: r.lastmod.toISOString() } : {}),
+      ...(r.reader_uuid ? { reader_uuid: r.reader_uuid } : {})
+    }))
   }
 
   public async getMyShareCollectInfo(ctx: ContextManager): Promise<myShareCollectInfo> {

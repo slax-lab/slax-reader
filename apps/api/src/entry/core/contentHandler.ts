@@ -234,11 +234,14 @@ async function handleCollection(env: Env, ctx: ExecutionContext, url: URL, token
   return withContext(env, ctx, timings, async ({ currentContainer, ctxManager }) => {
     await authenticate(ctxManager, currentContainer, token)
 
+    const service = currentContainer.resolve(CollectionService)
+    if (url.searchParams.get('reader') === '1') return json(await service.getPublicReader(ctxManager, collectCode), 200, 'private, no-store')
+
     // page 上限兜底
     const safePage = Number.isFinite(page) ? Math.min(Math.max(1, Math.floor(page)), MAX_PAGE) : 1
     const size = 10
 
-    const info = await currentContainer.resolve(CollectionService).getShareCollectionInfo(ctxManager, collectCode, safePage, size)
+    const info = await service.getShareCollectionInfo(ctxManager, collectCode, safePage, size)
     return json(info, 200, 'private, no-store')
   })
 }
