@@ -1,42 +1,48 @@
 name: PR review readiness reset
 
-# Companion to the review gate. The `ready-for-human-review` label is the explicit
-# "automated checks finished with no blocker" state consumed by the Feishu
-# notification bridge, so the group is told about a human review only when one can
-# actually start.
+# Companion to the readiness decision (tooling/pr-readiness.mjs). The readiness
+# label is the explicit "a human review can start now" state consumed by the
+# Feishu notification bridge. The gate and the PR visual evidence check add it;
+# this workflow only drops it, whenever the verified state no longer applies.
 #
-# The gate adds the label, and only for an open, non-draft pull request whose head
-# lives in this repository. This workflow only drops it, whenever the verified
-# state no longer applies. A missing label is the normal path and must never fail
-# anything: most pushes happen while the pull request is not ready.
+# Trust model: pull_request_target runs this file from the default branch with a
+# write token, also for fork pull requests, which is why forks can now carry the
+# label. It never checks out or runs pull request code: it only deletes labels
+# through the API, using the event's number.
 #
-# Fork pull requests receive a read-only token here, so the delete fails silently.
-# That is harmless: the gate never labels a fork pull request, and the bridge
-# ignores non-team authors.
+# During the rename from ready-for-human-review to review-ready both labels are
+# dropped. A missing label is the normal path and never fails anything; a
+# failed delete is healed by the next readiness evaluation.
 
 on:
-  pull_request:
-    types: [synchronize, reopened, ready_for_review, converted_to_draft, closed]
+  pull_request_target:
+    types: [synchronize, reopened, ready_for_review, converted_to_draft, closed, edited]
 
 permissions:
   # Labels are written through the issues API, but on a pull request only
-  # `pull-requests: write` authorises the write; `issues: write` alone is
-  # rejected with "Resource not accessible by integration" (HTTP 403).
+  # `pull-requests: write` authorises the write.
   pull-requests: write
 
 jobs:
   drop:
     runs-on: ubuntu-latest
     steps:
-      - name: Drop the ready-for-human-review label
+      - name: Drop the readiness labels
         env:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
           PR: ${{ github.event.pull_request.number }}
-          LABEL: ready-for-human-review
+          ACTION: ${{ github.event.action }}
+          # An edit only matters when it touches the body; a title or base edit
+          # keeps the verified visuals. The visual check re-evaluates the body.
+          BODY_CHANGED: ${{ github.event.action != 'edited' || github.event.changes.body != null }}
         run: |
           set -euo pipefail
-          # 404 means the label is not on the pull request; that is expected on
-          # most events. Anything else is also ignored: the gate re-adds the label
-          # when the next verdict passes, and a stale label is never a gate.
-          gh api -X DELETE "repos/$REPO/issues/$PR/labels/$LABEL" > /dev/null 2>&1 || true
+          if [ "$BODY_CHANGED" != "true" ]; then
+            echo "#$PR edited without a body change; labels kept"
+            exit 0
+          fi
+          for LABEL in review-ready ready-for-human-review; do
+            gh api -X DELETE "repos/$REPO/issues/$PR/labels/$LABEL" > /dev/null 2>&1 || true
+          done
+          echo "#$PR $ACTION: readiness labels dropped"

@@ -71,6 +71,10 @@ function fixture({ run = automaticRun(), jobs = reviewJobs(), pull = openPull(),
       statuses.push(body)
       return response(body, 201)
     }
+    // Readiness re-reads the gate result it just posted, and the visual check runs.
+    if (method === 'GET' && path === `/repos/${repository}/commits/${headSha}/status`) return response({ statuses: statuses.slice(-1) })
+    if (method === 'GET' && path === `/repos/${repository}/commits/${headSha}/check-runs`) return response({ check_runs: [] })
+    if (method === 'DELETE' && path === `/repos/${repository}/issues/${pullNumber}/labels/review-ready`) return response(undefined, 404)
     if (method === 'POST' && path === `/repos/${repository}/labels`) {
       labelCreates.push(body)
       return response(body, 201)
@@ -261,3 +265,23 @@ test('the workflow is a thin default-branch caller of the tested module', () => 
   assert.match(source, /run: node tooling\/pr-review-gate\.mjs/)
   assert.doesNotMatch(source, /confirm_accepted_request\(\)/)
 })
+
+test('under the visual rule a passing gate alone does not label', async () => {
+  const fixtureData = fixture()
+  await runReviewGate({ ...fixtureData.options, readinessRule: 'visual' })
+  assert.equal(fixtureData.labelAdditions.length, 0)
+  assert.ok(fixtureData.requests.some(r => r.method === 'GET' && r.path.endsWith('/check-runs')))
+})
+
+test('the gate hands the label decision to the readiness module for the current head only', async () => {
+  const calls = []
+  const evaluateReadiness = async (args) => { calls.push(args) }
+  const current = fixture()
+  await runReviewGate({ ...current.options, readinessRule: 'visual', evaluateReadiness })
+  assert.deepEqual(calls.map(c => [c.prNumber, c.rule]), [[pullNumber, 'visual']])
+  const stale = fixture({ reviews: [publishedReview({ commit_id: 'c'.repeat(40) })] })
+  calls.length = 0
+  try { await runReviewGate({ ...stale.options, evaluateReadiness }) } catch {}
+  assert.equal(calls.length, 0)
+})
+

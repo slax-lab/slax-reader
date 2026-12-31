@@ -1,4 +1,5 @@
 import { realpathSync } from 'node:fs'
+import { evaluateReadiness as defaultEvaluateReadiness } from './pr-readiness.mjs'
 import { pathToFileURL } from 'node:url'
 
 const api = 'https://api.github.com'
@@ -164,7 +165,8 @@ export async function runReviewGate({
   repository,
   token,
   paused = false,
-  readyLabel = defaultReadyLabel,
+  readinessRule = 'legacy',
+  evaluateReadiness = defaultEvaluateReadiness,
   fetchImpl = fetch,
   log = console.log
 }) {
@@ -245,21 +247,10 @@ export async function runReviewGate({
     }
   })
 
+  // Only a result for the current head may change the readiness label. The
+  // decision lives in pr-readiness.mjs, shared with the visual evidence check.
   if (sha === pullHead) {
-    const ready = verdict.state === 'success' && pull.state === 'open' && pull.draft !== true && pull.head?.repo?.full_name === repository
-    if (ready) {
-      try {
-        await request(`/repos/${repository}/labels`, {
-          method: 'POST',
-          body: { name: readyLabel, color: '0e8a16', description: 'Automated checks passed; ready for human review' }
-        })
-      } catch {}
-      await request(`/repos/${repository}/issues/${prNumber}/labels`, { method: 'POST', body: { labels: [readyLabel] } })
-    } else {
-      try {
-        await request(`/repos/${repository}/issues/${prNumber}/labels/${readyLabel}`, { method: 'DELETE' })
-      } catch {}
-    }
+    await evaluateReadiness({ repository, prNumber, request, rule: readinessRule, log })
   }
 
   return { action: 'reported', prNumber, sha, ...verdict }
@@ -271,7 +262,7 @@ export async function runReviewGateFromEnv(env = process.env) {
     repository: env.REPO ?? '',
     token: env.GH_TOKEN ?? '',
     paused: env.PAUSED === 'true',
-    readyLabel: env.READY_LABEL || defaultReadyLabel
+    readinessRule: env.READINESS_RULE || 'legacy'
   })
 }
 
