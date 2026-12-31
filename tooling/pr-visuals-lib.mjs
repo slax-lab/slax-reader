@@ -12,9 +12,25 @@ import {
   GROUP_KINDS, REQUIRED_ROLES, REGION_START, REGION_END, groupMarker, parseRegion,
   replaceRegion, keyVisualsSection, keyVisualsRange, notApplicableReason, assetIdOf, stripComments,
 } from './pr-visuals-format.mjs'
-import { uploadUrl, parseUploadResponse } from './fork-visual-probe-lib.mjs'
+// Upload endpoint used by GitHub CLI's --attach (design decision 2). It takes
+// the repository id of the upload target: upstream for writers, the verified
+// public head fork otherwise.
+const ATTACHMENT_URL = /^https:\/\/github\.com\/user-attachments\/assets\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/
 
-export { uploadUrl, parseUploadResponse }
+/** Build the upload endpoint URL for one file. */
+export function uploadUrl({ name, contentType, repositoryId }) {
+  if (!Number.isInteger(repositoryId) || repositoryId <= 0) throw new Error('invalid repository id')
+  const q = new URLSearchParams({ name, content_type: contentType, repository_id: String(repositoryId) })
+  return `https://uploads.github.com/user-attachments/assets?${q}`
+}
+
+/** Validate an upload response and return the canonical URL and its asset id. */
+export function parseUploadResponse(json) {
+  const url = json && typeof json.url === 'string' ? json.url : ''
+  const match = ATTACHMENT_URL.exec(url)
+  if (!match) throw new Error('upload response did not contain a github.com/user-attachments/assets URL')
+  return { url, id: match[1] }
+}
 
 export const UPSTREAM = 'slax-lab/slax-reader'
 export const MAX_BYTES = 10 * 1024 * 1024

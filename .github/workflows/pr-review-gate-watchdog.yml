@@ -195,10 +195,11 @@ jobs:
       pull-requests: read
       checks: write
     steps:
-      # Scheduled runs use the default branch; no pull request code is
-      # checked out.
+      # Always the default branch, also for workflow_dispatch from another
+      # ref: this job holds checks: write and must run only reviewed code.
       - uses: actions/checkout@v4
         with:
+          ref: ${{ github.event.repository.default_branch }}
           persist-credentials: false
       - uses: actions/setup-node@v4
         with:

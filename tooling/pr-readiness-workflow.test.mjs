@@ -63,3 +63,9 @@ test('fork pushes never start an automatic review; /review is a one-off comment 
   assert.doesNotMatch(command, /^  pull_request:\n    types:\n(?:      - .*\n)*      - synchronize$/m)
   assert.match(command, /GH_AW_REQUIRED_ROLES: "admin,maintainer,write"/)
 })
+
+test('the visual-evidence watchdog job runs only default-branch code', () => {
+  const yml = read('.github/workflows/pr-review-gate-watchdog.yml')
+  const job = yml.slice(yml.indexOf('\n  visual-evidence:'))
+  assert.match(job, /uses: actions\/checkout@v4\n        with:\n          ref: \$\{\{ github\.event\.repository\.default_branch \}\}\n          persist-credentials: false/)
+})

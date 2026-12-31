@@ -7,7 +7,7 @@ import { REGION_START, REGION_END, parseRegion, sectionFingerprint } from './pr-
 import {
   validateManifest, selectTarget, checkPull, caption, renderGroup, renderRegion, planBody, compareBodies,
   groupChanges, verifyBody, renderedMediaIds, probeAsset, probeWithRetry, sanitize, findReusable, stateKey,
-  emptyState, sha256, run, UPSTREAM, MAX_BYTES,
+  emptyState, sha256, run, UPSTREAM, MAX_BYTES, uploadUrl, parseUploadResponse,
 } from './pr-visuals-lib.mjs'
 
 const H = 'a'.repeat(40)
@@ -624,4 +624,20 @@ test('the section fingerprint changes when the region is published', async () =>
   const before = sectionFingerprint(w.pull.body)
   await w.run({ publish: true })
   assert.notEqual(sectionFingerprint(w.pull.body), before)
+})
+
+const ATTACHMENT_ID = '11111111-2222-4333-8444-555555555555'
+
+test('upload URL targets the given repository id', () => {
+  const u = new URL(uploadUrl({ name: 'a b.png', contentType: 'image/png', repositoryId: 42 }))
+  assert.equal(u.origin + u.pathname, 'https://uploads.github.com/user-attachments/assets')
+  assert.equal(u.searchParams.get('repository_id'), '42')
+  assert.equal(u.searchParams.get('name'), 'a b.png')
+  assert.throws(() => uploadUrl({ name: 'a', contentType: 'x', repositoryId: 0 }), /repository id/)
+})
+
+test('upload responses must be canonical attachment URLs', () => {
+  assert.equal(parseUploadResponse({ url: `https://github.com/user-attachments/assets/${ATTACHMENT_ID}` }).id, ATTACHMENT_ID)
+  assert.throws(() => parseUploadResponse({ url: 'https://evil.example/x' }), /user-attachments/)
+  assert.throws(() => parseUploadResponse({}), /user-attachments/)
 })

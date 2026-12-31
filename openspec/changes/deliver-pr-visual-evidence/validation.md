@@ -8,7 +8,7 @@ Date: 2026-12-31. Result: **passed**.
 
 - The change requester approved the public trial on 2026-12-31 and arranged a contributor to run it. Target: `slax-lab/slax-reader`, a disposable Draft PR from an existing fork, synthetic media only, closed after recording.
 - Fixtures came from `tooling/fork-visual-probe-fixtures.sh`: four flat colour-block PNGs and a 3-second silent `testsrc2` H.264 MP4. No product screenshots, accounts or personal data.
-- Scripts: `tooling/fork-visual-probe.mjs` at `ee15a803`. All GitHub calls went through the contributor's own `gh` session; no credential was shared.
+- Scripts: `tooling/fork-visual-probe.mjs` at `ee15a803`, removed after the trial; `pnpm pr:visuals` is the only publisher. All GitHub calls went through the contributor's own `gh` session; no credential was shared.
 
 ### Preconditions (read-only preflight, exit 0)
 
