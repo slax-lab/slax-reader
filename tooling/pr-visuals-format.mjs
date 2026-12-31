@@ -34,6 +34,22 @@ export function assetIdOf(url) {
  * when the heading is missing. HTML comments from the template are kept: the
  * caller decides what to ignore.
  */
+/**
+ * The attachment id of a URL GitHub rendered for an uploaded attachment, or
+ * undefined. Only the canonical attachment path on github.com and the signed
+ * private-user-images host count; an external image whose URL merely contains
+ * an attachment id does not. Shared by the publisher's read-back and the check.
+ */
+export function renderedAttachmentId(raw) {
+  let url
+  try { url = new URL(String(raw ?? '').replace(/&amp;/g, '&')) } catch { return undefined }
+  if (url.protocol !== 'https:' || url.username || url.password || url.port) return undefined
+  const host = url.hostname.toLowerCase()
+  const allowed = (host === 'github.com' && url.pathname.startsWith('/user-attachments/assets/'))
+    || host === 'private-user-images.githubusercontent.com'
+  return allowed ? ASSET_ID.exec(url.pathname)?.[0] : undefined
+}
+
 export function keyVisualsSection(body) {
   const lines = String(body ?? '').replace(/\r\n/g, '\n').split('\n')
   const start = lines.findIndex((l) => l.trim() === SECTION_HEADING)

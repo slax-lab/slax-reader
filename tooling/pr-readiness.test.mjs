@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { decideReadiness, evaluateReadiness, readinessRule, LEGACY_LABEL, READY_LABEL } from './pr-readiness.mjs'
+import { decideReadiness, evaluateReadiness, readinessFromEnv, readinessRule, requestReadiness, LEGACY_LABEL, READY_LABEL } from './pr-readiness.mjs'
 import { sectionFingerprint } from './pr-visuals-format.mjs'
 
 const repository = 'slax-lab/slax-reader'
@@ -88,15 +88,6 @@ test('the newest visual run wins', async () => {
   assert.equal((await evaluateReadiness({ repository, prNumber: 7, request: g.request, rule: 'visual' })).ready, false)
 })
 
-test('a push or body edit during evaluation leaves labels alone', async () => {
-  for (const later of [pull({ head: { sha: 'b'.repeat(40), repo: { full_name: repository } } }), pull({ body: body.replace('images', 'gone') }), pull({ state: 'closed' }), pull({ draft: true })]) {
-    const g = github({ pulls: [pull(), later] })
-    const r = await evaluateReadiness({ repository, prNumber: 7, request: g.request, rule: 'visual' })
-    assert.equal(r.action, 'superseded')
-    assert.ok(!g.calls.some(([m]) => m === 'POST' || m === 'DELETE'))
-  }
-})
-
 test('legacy evaluation keeps writing the old label and clears the new one', async () => {
   const g = github()
   const r = await evaluateReadiness({ repository, prNumber: 7, request: g.request, rule: undefined })
@@ -135,20 +126,44 @@ test('a failed label write is reported, not thrown', async () => {
   assert.equal(r.action, 'label-failed')
 })
 
-test('a visual failure posted during evaluation stops a stale label write', async () => {
-  const g = github({ runsLater: [visual({ id: 9, conclusion: 'failure', completed_at: '2026-12-31T02:00:00Z' })] })
-  const r = await evaluateReadiness({ repository, prNumber: 7, request: g.request, rule: 'visual' })
-  assert.equal(r.action, 'superseded')
-  assert.ok(!g.calls.some(([m, p]) => m === 'POST' && p.endsWith('/issues/7/labels')))
-})
-
 test('visual labels a first-time fork whose PR Review run awaits approval', () => {
-  for (const gate of [undefined, 'stale']) {
+  for (const gate of [undefined, 'stale:success']) {
     const d = decideReadiness({ rule: 'visual', repository, pull: forkPull(), gate, visual: visual() })
     assert.deepEqual([d.ready, d.fork], [true, true], String(gate))
   }
-  for (const gate of ['failure', 'pending']) {
-    assert.equal(decideReadiness({ rule: 'visual', repository, pull: forkPull(), gate, visual: visual() }).ready, false, gate)
-  }
   assert.equal(decideReadiness({ rule: 'visual', repository, pull: pull(), gate: undefined, visual: visual() }).ready, false)
+})
+
+test('a gate failure stays a failure after a reopen or a ready transition', () => {
+  for (const gate of ['failure', 'pending', 'stale:failure', 'stale:pending', 'stale:error']) {
+    for (const p of [forkPull(), pull()]) {
+      assert.equal(decideReadiness({ rule: 'visual', repository, pull: p, gate, visual: visual() }).ready, false, gate)
+    }
+  }
+})
+
+test('a fork that failed the gate and was reopened is not labelled', async () => {
+  const g = github({ pulls: [forkPull()], gate: 'failure', gateAt: '2026-12-31T00:05:00Z', events: [{ event: 'reopened', created_at: '2026-12-31T00:06:00Z' }] })
+  const r = await evaluateReadiness({ repository, prNumber: 7, request: g.request, rule: 'visual' })
+  assert.equal(r.ready, false)
+  assert.match(r.reason, /stale:failure/)
+  assert.ok(!g.calls.some(([m, p]) => m === 'POST' && p.endsWith('/issues/7/labels')))
+})
+
+test('a reporter asks the readiness workflow on the default branch', async () => {
+  const calls = []
+  const request = async (path, init = {}) => {
+    calls.push([init.method ?? 'GET', path, init.body])
+    return path === `/repos/${repository}` ? { default_branch: 'dev' } : undefined
+  }
+  await requestReadiness({ repository, prNumber: 7, request })
+  assert.deepEqual(calls.at(-1), ['POST', `/repos/${repository}/actions/workflows/pr-readiness.yml/dispatches`, { ref: 'dev', inputs: { pr: '7' } }])
+})
+
+test('the readiness entry validates input and never fails the run on an API error', async () => {
+  const quiet = { log: () => {}, errorLog: () => {} }
+  assert.equal(await readinessFromEnv({ REPO: 'bad', GH_TOKEN: 't', PR_NUMBER: '7' }, quiet), 1)
+  assert.equal(await readinessFromEnv({ REPO: repository, GH_TOKEN: 't', PR_NUMBER: 'x' }, quiet), 1)
+  const down = async () => new Response('{}', { status: 502 })
+  assert.equal(await readinessFromEnv({ REPO: repository, GH_TOKEN: 't', PR_NUMBER: '7', READINESS_RULE: 'visual' }, { fetchImpl: down, ...quiet }), 0)
 })

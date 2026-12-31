@@ -1,8 +1,10 @@
 // Human-review readiness label (OpenSpec change deliver-pr-visual-evidence, tasks 4.1–4.5).
 //
-// One decision, shared by the PR review gate and the PR visual evidence check.
-// Both call evaluateReadiness after they report; it re-reads the live pull
-// request and both results, so whichever finishes last converges the label.
+// One writer. Only .github/workflows/pr-readiness.yml changes the label: it runs
+// this module on pull request state changes, and the PR review gate, the PR
+// visual evidence check and its watchdog dispatch it (requestReadiness) after
+// they report. Its runs are serialized per pull request and each one decides
+// from the live state, so the last run sees every earlier change.
 //
 // Two rules, chosen by the READINESS_RULE repository variable:
 // - "legacy" (default, today's behaviour): label `ready-for-human-review` when
@@ -23,17 +25,18 @@ export function readinessRule(value) {
 }
 
 /**
- * The gate state for the current head, or 'stale' when it was posted before the
- * pull request last became reviewable. A draft's automatic run is declined and
- * still reports a passing skip; that status must not count once the draft is
- * marked ready, because the real review for the same head has not finished.
+ * The gate state for the current head. A status posted before the pull request
+ * last became reviewable is 'stale:<state>': a draft's automatic run is declined
+ * and still reports a passing skip, which must not count once a same-repository
+ * draft is marked ready, because its real review has not finished. The state is
+ * kept so a stale failure can never pass for a skip.
  */
 function gateState(combined, reviewableSince) {
   const statuses = Array.isArray(combined?.statuses) ? combined.statuses : []
   const status = statuses.find((s) => s?.context === GATE_CONTEXT)
   if (!status) return undefined
   const at = String(status.updated_at ?? status.created_at ?? '')
-  if (reviewableSince && (!at || at < reviewableSince)) return 'stale'
+  if (reviewableSince && (!at || at < reviewableSince)) return `stale:${status.state}`
   return status.state
 }
 
@@ -72,9 +75,10 @@ export function decideReadiness({ rule, repository, pull, gate, visual }) {
   }
   if (!open) return { label: READY_LABEL, ready: false, fork, reason: 'not open or draft' }
   // A fork gets no AI review. A first-time contributor's PR Review run waits for
-  // "Approve workflows to run", so no gate status may exist yet; treat that like
-  // the gate's passing skip. A reported failure or pending gate still blocks.
-  const gatePassed = gate === 'success' || (fork && (gate === undefined || gate === 'stale'))
+  // "Approve workflows to run", so no gate status may exist yet; that, or a
+  // passing skip posted before the last ready or reopen, counts as the skip.
+  // Any failing or pending gate status, stale or not, still blocks.
+  const gatePassed = gate === 'success' || (fork && (gate === undefined || gate === 'stale:success'))
   if (!gatePassed) return { label: READY_LABEL, ready: false, fork, reason: `gate ${gate ?? 'missing'}` }
   if (!visual) return { label: READY_LABEL, ready: false, fork, reason: 'visual evidence missing' }
   if (visual.conclusion !== 'success') return { label: READY_LABEL, ready: false, fork, reason: `visual evidence ${visual.conclusion}` }
@@ -102,24 +106,8 @@ export async function evaluateReadiness({ repository, prNumber, request, rule, l
     lastReviewableAt(request, repository, prNumber),
   ])
   const decision = decideReadiness({ rule, repository, pull, gate: gateState(combined, reviewableSince), visual: latestVisualRun(checks) })
-  // Re-read: a push, a body edit, a close or a draft conversion during this
-  // evaluation makes the decision stale.
-  const again = await request(`/repos/${repository}/pulls/${prNumber}`)
-  if (again?.head?.sha !== sha || sectionFingerprint(again?.body) !== sectionFingerprint(pull.body) || again?.state !== pull.state || (again?.draft === true) !== (pull.draft === true)) {
-    log(`#${prNumber}: head, body, state or draft changed during evaluation; leaving labels to the next run`)
-    return { action: 'superseded', ...decision }
-  }
-  // Re-read both results too: a concurrent evaluation may have seen a newer
-  // gate status or visual run. Write nothing unless they still agree.
-  const [combined2, checks2] = await Promise.all([
-    request(`/repos/${repository}/commits/${sha}/status?per_page=100`),
-    request(`/repos/${repository}/commits/${sha}/check-runs?check_name=${encodeURIComponent(VISUAL_CHECK)}&per_page=100`),
-  ])
-  const recheck = decideReadiness({ rule, repository, pull: again, gate: gateState(combined2, reviewableSince), visual: latestVisualRun(checks2) })
-  if (recheck.ready !== decision.ready) {
-    log(`#${prNumber}: results changed during evaluation; leaving labels to the next run`)
-    return { action: 'superseded', ...decision }
-  }
+  // No re-read here: runs are serialized per pull request, and any change after
+  // these reads (a push, an edit, a new result) queues another run behind this one.
   const other = decision.label === READY_LABEL ? LEGACY_LABEL : READY_LABEL
   await tryDelete(request, `/repos/${repository}/issues/${prNumber}/labels/${other}`)
   if (decision.ready) {
@@ -139,4 +127,41 @@ export async function evaluateReadiness({ repository, prNumber, request, rule, l
   }
   log(`#${prNumber}: ${decision.label} ${decision.ready ? 'added' : 'removed'} (${decision.reason})`)
   return { action: decision.ready ? 'labelled' : 'unlabelled', ...decision }
+}
+
+export const READINESS_WORKFLOW = 'pr-readiness.yml'
+
+/**
+ * Ask the readiness workflow to re-evaluate one pull request. Reporters call
+ * this after posting a result instead of writing the label themselves.
+ * workflow_dispatch is one of the events GITHUB_TOKEN may trigger.
+ */
+export async function requestReadiness({ repository, prNumber, request, log = () => {} }) {
+  const repo = await request(`/repos/${repository}`)
+  const ref = repo?.default_branch
+  if (!ref) throw new Error('repository has no default branch')
+  await request(`/repos/${repository}/actions/workflows/${READINESS_WORKFLOW}/dispatches`, { method: 'POST', body: { ref, inputs: { pr: String(prNumber) } } })
+  log(`#${prNumber}: readiness evaluation requested`)
+}
+
+/** Workflow entry for pr-readiness.yml. Returns a process exit code. */
+export async function readinessFromEnv(env = process.env, { fetchImpl = fetch, log = console.log, errorLog = console.error } = {}) {
+  if (!/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(env.REPO ?? '')) { errorLog('Missing or invalid REPO'); return 1 }
+  if (!env.GH_TOKEN) { errorLog('Missing GH_TOKEN'); return 1 }
+  if (!/^[1-9][0-9]*$/.test(String(env.PR_NUMBER ?? ''))) { errorLog('Missing or invalid PR_NUMBER'); return 1 }
+  const { githubClient } = await import('./pr-visual-evidence.mjs')
+  try {
+    const outcome = await evaluateReadiness({ repository: env.REPO, prNumber: Number(env.PR_NUMBER), request: githubClient(env.GH_TOKEN, fetchImpl), rule: env.READINESS_RULE, log })
+    if (outcome.action === 'label-failed') log('::warning::the label write failed; the next evaluation retries')
+    return 0
+  } catch (error) {
+    // A readiness failure must not fail the pull request's checks; the next
+    // event or dispatch evaluates again.
+    log(`::warning::readiness evaluation failed: ${error?.message ?? error}`)
+    return 0
+  }
+}
+
+if (process.argv[1] && import.meta.url === new URL(`file://${process.argv[1]}`).href) {
+  process.exitCode = await readinessFromEnv()
 }

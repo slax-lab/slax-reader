@@ -25,6 +25,7 @@ import {
   notApplicableReason,
   parseRegion,
   parseWaiverCommand,
+  renderedAttachmentId,
   sectionFingerprint,
   stripComments
 } from './pr-visuals-format.mjs'
@@ -158,21 +159,34 @@ export async function listChangedFiles(request, repository, number, expected) {
 }
 
 const appPath = /^apps\/(web|extension|mobile)\//
-const presentationFile = /\.(vue|tsx|jsx|css|scss|sass|less|svg|png|jpe?g|webp)$/i
-const localeFile = /\.(json|ts|ya?ml)$/i
-const localeDirectory = /(^|\/)(locales?|i18n|lang)\//i
-// Markdown rendered as user-facing pages (apps/web/content.config.ts collections).
-const contentPage = /^apps\/web\/(open_docs|docs)\/[a-z]{2}(-[a-z]+)?\/[^/]+\.md$/i
-// Tests, fixtures and stories never reach a user, so they do not count as a
-// visible surface even when they use a presentation extension.
-const nonShippedPath = /(^|\/)(tests?|__tests__|__mocks__|e2e|fixtures?)\/|\.(test|spec|stories)\.[a-z]+$/i
+// Visible by default: any change under a user-facing app needs key visuals or a
+// justified n/a. Guessing visibility from file extensions missed native UI
+// (Swift, Kotlin, XML layouts, HTML) and rendered content pages. Only paths that
+// never ship to a user are excluded here.
+const nonShippedPath = [
+  /(^|\/)(tests?|__tests__|__mocks__|e2e|fixtures?)\//i, // test code and data
+  /\.(test|spec|stories)\.[a-z]+$/i,
+  /(^|\/)(README|AGENTS|CLAUDE|CHANGELOG)[^/]*\.md$/i, // developer docs
+  /(^|\/)\.[^/]+$/, // dotfiles (lint, editor and tool config)
+  /(^|\/)(tsconfig[^/]*\.json|(vitest|playwright|eslint)\.config\.[a-z]+)$/i, // developer tooling
+]
 
-/** True for a file whose change can alter what a user sees. */
+/** True for a file whose change may alter what a user sees. */
 export function isVisibleSurface(path) {
   const file = String(path ?? '')
-  if (!appPath.test(file) || nonShippedPath.test(file)) return false
-  if (presentationFile.test(file) || contentPage.test(file)) return true
-  return localeFile.test(file) && localeDirectory.test(file.slice('apps/'.length))
+  return appPath.test(file) && !nonShippedPath.some(pattern => pattern.test(file))
+}
+
+// Files that almost always change what a user sees. They never decide whether
+// visuals are required (every app file does); they only make an n/a claim
+// questionable, so a missing extension here cannot let a change skip visuals.
+const presentationFile = /\.(vue|tsx|jsx|css|scss|sass|less|svg|png|jpe?g|webp|html|swift|storyboard|xib|kt|kts)$/i
+const uiResource = /(^|\/)(locales?|i18n|lang|res\/(layout|values|drawable)[^/]*)\/|^apps\/web\/(open_docs|docs)\//i
+
+/** True for a visible-surface file whose change contradicts an n/a claim. */
+export function isPresentationFile(path) {
+  const file = String(path ?? '')
+  return isVisibleSurface(file) && (presentationFile.test(file) || uiResource.test(file))
 }
 
 /** Exempt promotion or sync-back: a trusted same-repository branch pair. */
@@ -205,26 +219,13 @@ export function keyVisualsHtml(bodyHtml) {
   return next ? rest.slice(0, next.index) : rest
 }
 
-// Only GitHub's own attachment URLs count as rendered media, as in the
-// publisher's read-back: an external image whose URL merely embeds an
-// attachment id must not pass for the upload.
-function attachmentRenderId(raw) {
-  let url
-  try { url = new URL(raw.replace(/&amp;/g, '&')) } catch { return undefined }
-  if (url.protocol !== 'https:' || url.username || url.password || url.port) return undefined
-  const host = url.hostname.toLowerCase()
-  const allowed = (host === 'github.com' && url.pathname.startsWith('/user-attachments/assets/'))
-    || host === 'private-user-images.githubusercontent.com'
-  return allowed ? url.pathname.match(new RegExp(uuid))?.[0] : undefined
-}
-
 export function renderedAssetIds(bodyHtml) {
   const html = String(bodyHtml ?? '')
   const idsOf = tagPattern => {
     const ids = new Set()
     for (const tag of html.matchAll(tagPattern)) {
       for (const attribute of tag[0].matchAll(/\b(?:src|data-canonical-src)="([^"]*)"/gi)) {
-        const id = attachmentRenderId(attribute[1])
+        const id = renderedAttachmentId(attribute[1])
         if (id) ids.add(id)
       }
     }
@@ -438,6 +439,7 @@ async function assessRegion({ pull, section, region, assetFetch, limits }) {
     if (missing.length) { findings.push({ id: group.id, kind: group.kind, problem: 'missing', detail: `no ${missing.join(' and ')} attachment` }); continue }
     // A changed head needs reconfirmation (design decision 2).
     if (group.head !== pull.headSha) { findings.push({ id: group.id, kind: group.kind, problem: 'stale', detail: `published for ${group.head.slice(0, 7)}, head is ${pull.headSha.slice(0, 7)}` }); continue }
+    if (group.kind === 'changed' && group.media.before === group.media.after) { findings.push({ id: group.id, kind: group.kind, problem: 'malformed', detail: 'before and after are the same attachment' }); continue }
     const absent = []
     for (const role of roles) {
       const id = group.media[role]
@@ -485,18 +487,21 @@ export async function assessPullRequest({ request, repository, number, assetFetc
   let verified = []
   log(`changed files: ${paths.length}, visible surface: ${visible.length}, managed region: ${region.present}`)
 
-  if (region.present) {
+  if (region.present && naReason) {
+    findings.push({ id: '*', problem: 'clarify', detail: 'Key visuals both declares n/a and carries published groups; keep one', files: visible })
+  } else if (region.present) {
     ({ findings, verified } = await assessRegion({ pull, section, region, assetFetch, limits }))
     if (!findings.length) {
       return done({ conclusion: 'success', state: 'verified', title: `Verified: ${verified.length} group${verified.length === 1 ? '' : 's'}`, verified, lines: ['Every group is published for the current head, rendered in the pull request and loads for a signed-out reader.'] })
     }
   } else if (naReason) {
-    if (!visible.length) {
-      return done({ conclusion: 'success', state: 'not-applicable', title: 'Not applicable', lines: [`Key visuals declares n/a: ${plain(naReason, 200)}`, 'No changed file is a visible surface.'] })
+    const ui = visible.filter(isPresentationFile)
+    if (!ui.length) {
+      return done({ conclusion: 'success', state: 'not-applicable', title: 'Not applicable', lines: [`Key visuals declares n/a: ${plain(naReason, 200)}`, visible.length ? `Reviewers confirm the claim for ${visible.length} app file${visible.length === 1 ? '' : 's'}.` : 'No changed file is under a user-facing app.'] })
     }
-    findings.push({ id: '*', problem: 'clarify', detail: `Key visuals says n/a, but ${visible.length} changed file${visible.length === 1 ? ' is a' : 's are'} visible surface`, files: visible })
+    findings.push({ id: '*', problem: 'clarify', detail: `Key visuals says n/a, but ${ui.length} changed file${ui.length === 1 ? ' is' : 's are'} user interface`, files: ui })
   } else if (!visible.length) {
-    return done({ conclusion: 'success', state: 'no-visible-surface', title: 'No visible surface changed', lines: ['No changed file is a visible surface (presentation or locale files under apps/web, apps/extension or apps/mobile).'] })
+    return done({ conclusion: 'success', state: 'no-visible-surface', title: 'No visible surface changed', lines: ['No changed file is under apps/web, apps/extension or apps/mobile, outside tests, fixtures and developer docs.'] })
   } else {
     // Media without the managed region cannot be checked for pairs, roles or
     // the head it was captured for, so it does not pass on its own. The author
@@ -611,14 +616,16 @@ export async function createCheckRun(request, { repository, headSha, conclusion,
 
 // Readiness (task 4.x) is owned by pr-readiness.mjs; imported lazily so this
 // module stays testable on its own.
-const defaultEvaluateReadiness = async args => (await import('./pr-readiness.mjs')).evaluateReadiness(args)
+// Reporters never write the readiness label; they ask its single writer,
+// pr-readiness.yml, to evaluate again (tooling/pr-readiness.mjs).
+const defaultRequestReadiness = async args => (await import('./pr-readiness.mjs')).requestReadiness(args)
 
 /**
  * Assess the live pull request and report one check run, unless the pull
  * request is closed or changed (head or Key visuals) during the run: then a
  * newer run reports instead and this one posts nothing.
  */
-export async function runVisualEvidence({ repository, number, request, assetFetch = fetch, limits = assetLimits, eventHeadSha, runUrl, readinessRule, evaluateReadiness = defaultEvaluateReadiness, log = () => {}, errorLog = () => {} }) {
+export async function runVisualEvidence({ repository, number, request, assetFetch = fetch, limits = assetLimits, eventHeadSha, runUrl, requestReadiness = defaultRequestReadiness, log = () => {}, errorLog = () => {} }) {
   let assessed
   let result
   try {
@@ -670,9 +677,9 @@ export async function runVisualEvidence({ repository, number, request, assetFetc
 
   let readinessError
   try {
-    await evaluateReadiness({ repository, prNumber: number, request, log, rule: readinessRule })
+    await requestReadiness({ repository, prNumber: number, request, log })
   } catch (error) {
-    // The check run is already reported; the next evaluation heals the label.
+    // The check run is already reported; the next readiness event heals the label.
     readinessError = error?.message ?? String(error)
     errorLog(`readiness evaluation failed: ${readinessError}`)
   }
@@ -685,23 +692,23 @@ export async function runVisualEvidence({ repository, number, request, assetFetc
  * threshold, report a failure with the recovery action. It speaks at most once
  * per head, because the failure it posts is itself such a check run.
  */
-/** When the body or base of a pull request was last edited, from its timeline (ms), or NaN. */
+/**
+ * When the body or base of a pull request was last edited (ms), or NaN.
+ * The REST timeline has no event for body edits, so this reads GraphQL:
+ * lastEditedAt for the body and the newest BaseRefChangedEvent for the base.
+ * Checked live on #984 (lastEditedAt set) and #763 (a base change).
+ */
 async function lastEditAt(request, repository, number) {
-  let latest = NaN
-  for (let page = 1; ; page++) {
-    const batch = await request(`/repos/${repository}/issues/${number}/timeline?per_page=100&page=${page}`)
-    if (!Array.isArray(batch)) throw new CheckError('unexpected timeline response')
-    for (const e of batch) {
-      if (e?.event === 'base_ref_changed' || e?.event === 'edited') {
-        const t = Date.parse(e.created_at ?? '')
-        if (Number.isFinite(t) && !(t <= latest)) latest = t
-      }
-    }
-    if (batch.length < 100) return latest
-  }
+  const [owner, name] = repository.split('/')
+  const query = 'query($owner:String!,$name:String!,$number:Int!){repository(owner:$owner,name:$name){pullRequest(number:$number){lastEditedAt timelineItems(last:1,itemTypes:[BASE_REF_CHANGED_EVENT]){nodes{... on BaseRefChangedEvent{createdAt}}}}}}'
+  const response = await request('/graphql', { method: 'POST', body: { query, variables: { owner, name, number } } })
+  const pull = response?.data?.repository?.pullRequest
+  if (!pull) throw new CheckError('GitHub GraphQL returned no pull request')
+  const times = [pull.lastEditedAt, pull.timelineItems?.nodes?.[0]?.createdAt].map(t => Date.parse(t ?? '')).filter(Number.isFinite)
+  return times.length ? Math.max(...times) : NaN
 }
 
-export async function runWatchdog({ repository, request, now = Date.now(), thresholdMs = watchdogThresholdMs, dryRun = false, runUrl, readinessRule, evaluateReadiness = defaultEvaluateReadiness, log = () => {}, errorLog = () => {} }) {
+export async function runWatchdog({ repository, request, now = Date.now(), thresholdMs = watchdogThresholdMs, dryRun = false, runUrl, requestReadiness = defaultRequestReadiness, log = () => {}, errorLog = () => {} }) {
   const pulls = await listAll(request, `/repos/${repository}/pulls?state=open`)
   const outcome = { posted: [], skipped: [], errors: [] }
   for (const pr of pulls) {
@@ -727,12 +734,10 @@ export async function runWatchdog({ repository, request, now = Date.now(), thres
       const committed = Date.parse(commit?.commit?.committer?.date ?? '')
       if (!Number.isFinite(committed)) throw new CheckError('head commit has no committer date')
       const opened = Date.parse(pr.created_at ?? '')
-      // The head reached this pull request no earlier than its commit and the pull request itself.
-      // A stale result means the body changed after it; give the new body the
-      // same grace from the pull request's last update.
-      // A body or base edit starts a fresh assessment, so it restarts the
-      // grace. Read edits from the timeline rather than updated_at, which also
-      // moves on comments, labels and reviews.
+      // The head reached this pull request no earlier than its commit and the
+      // pull request itself. A body or base edit starts a fresh assessment, so
+      // it restarts the grace; updated_at is not used because it also moves on
+      // comments, labels and reviews.
       const edited = await lastEditAt(request, repository, number)
       const age = now - Math.max(committed, Number.isFinite(opened) ? opened : committed, Number.isFinite(edited) ? edited : committed)
       if (age < thresholdMs) { outcome.skipped.push({ number, reason: 'young' }); log(`${label}: head is ${Math.round(age / 1000)}s old; skipping`); continue }
@@ -747,7 +752,7 @@ export async function runWatchdog({ repository, request, now = Date.now(), thres
       await createCheckRun(request, { repository, headSha: sha, conclusion: 'failure', title: 'Not ready for review: no visual evidence result', summary, externalId: `fp:${sectionFingerprint(pr.body ?? '')}`, detailsUrl: runUrl })
       // The failure must also clear a readiness label left by an earlier pass.
       try {
-        await evaluateReadiness({ repository, prNumber: number, request, log, rule: readinessRule })
+        await requestReadiness({ repository, prNumber: number, request, log })
       } catch (error) {
         errorLog(`${label}: readiness evaluation failed: ${error?.message ?? String(error)}`)
       }
@@ -767,7 +772,7 @@ function runUrlOf(env) {
 }
 
 /** Workflow entry: mode "assess" (default) or "watchdog". Returns a process exit code. */
-export async function runFromEnv(env = process.env, mode = 'assess', { fetchImpl = fetch, assetFetch = fetch, evaluateReadiness, now, log = console.log, errorLog = console.error } = {}) {
+export async function runFromEnv(env = process.env, mode = 'assess', { fetchImpl = fetch, assetFetch = fetch, requestReadiness, now, log = console.log, errorLog = console.error } = {}) {
   const repository = env.REPO ?? ''
   if (!repositoryPattern.test(repository)) { errorLog('Missing or invalid REPO'); return 1 }
   if (!env.GH_TOKEN) { errorLog('Missing GH_TOKEN'); return 1 }
@@ -776,7 +781,7 @@ export async function runFromEnv(env = process.env, mode = 'assess', { fetchImpl
   if (mode === 'watchdog') {
     const dryRun = env.DRY_RUN === 'true' || env.DRY_RUN === '1'
     try {
-      const outcome = await runWatchdog({ repository, request, dryRun, runUrl, readinessRule: env.READINESS_RULE, log, errorLog, ...(evaluateReadiness ? { evaluateReadiness } : {}), ...(now === undefined ? {} : { now }) })
+      const outcome = await runWatchdog({ repository, request, dryRun, runUrl, log, errorLog, ...(requestReadiness ? { requestReadiness } : {}), ...(now === undefined ? {} : { now }) })
       return outcome.errors.length ? 1 : 0
     } catch (error) {
       errorLog(`watchdog failed: ${error?.message ?? String(error)}`)
@@ -786,7 +791,7 @@ export async function runFromEnv(env = process.env, mode = 'assess', { fetchImpl
   if (!/^[1-9][0-9]*$/.test(String(env.PR_NUMBER ?? ''))) { errorLog('Missing or invalid PR_NUMBER'); return 1 }
   const number = Number(env.PR_NUMBER)
   try {
-    const outcome = await runVisualEvidence({ repository, number, request, assetFetch, eventHeadSha: env.EVENT_HEAD_SHA, runUrl, readinessRule: env.READINESS_RULE, log, errorLog, ...(evaluateReadiness ? { evaluateReadiness } : {}) })
+    const outcome = await runVisualEvidence({ repository, number, request, assetFetch, eventHeadSha: env.EVENT_HEAD_SHA, runUrl, log, errorLog, ...(requestReadiness ? { requestReadiness } : {}) })
     return outcome.posted || outcome.reason === 'closed' || outcome.reason === 'superseded' ? 0 : 1
   } catch (error) {
     // Only an unreportable result fails the job; the watchdog covers it later.

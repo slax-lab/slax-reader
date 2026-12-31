@@ -10,15 +10,11 @@ on:
     types: [completed]
 
 permissions:
-  actions: read
   contents: read
-  # Creating the label object needs issues: write; changing it on a pull request
-  # additionally needs pull-requests: write.
-  issues: write
-  pull-requests: write
+  pull-requests: read
   statuses: write
-  # Readiness reads the visual evidence check runs on the head.
-  checks: read
+  # Dispatches pr-readiness.yml, the single writer of the readiness label.
+  actions: write
 
 jobs:
   gate:
@@ -38,10 +34,6 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           RUN_ID: ${{ github.event.workflow_run.id }}
           REPO: ${{ github.repository }}
-          # legacy (default): ready-for-human-review as before. visual: review-ready,
-          # requiring the PR visual evidence check too. The label names are a
-          # cross-repository contract with slax-lab/slax-notify-bridge.
-          READINESS_RULE: ${{ vars.READINESS_RULE }}
           # Read here rather than inferred because declined stage conclusions do
           # not distinguish pause, fork, draft, or other activation decisions.
           PAUSED: ${{ vars.PR_REVIEW_ENABLED == 'false' }}

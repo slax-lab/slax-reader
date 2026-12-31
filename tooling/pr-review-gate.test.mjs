@@ -48,9 +48,8 @@ const response = (body, status = 200) => new Response(body === undefined ? '' : 
 
 function fixture({ run = automaticRun(), jobs = reviewJobs(), pull = openPull(), reviews = [publishedReview()], comment, issue, automaticRuns = [], commandRuns = [] } = {}) {
   const statuses = []
-  const labelCreates = []
-  const labelAdditions = []
-  const labelDeletions = []
+  const dispatches = []
+  const labelWrites = []
   const requests = []
   const fetchImpl = async (input, init) => {
     const url = new URL(input)
@@ -71,30 +70,19 @@ function fixture({ run = automaticRun(), jobs = reviewJobs(), pull = openPull(),
       statuses.push(body)
       return response(body, 201)
     }
-    // Readiness re-reads the gate result it just posted, and the visual check runs.
-    if (method === 'GET' && path === `/repos/${repository}/commits/${headSha}/status`) return response({ statuses: statuses.slice(-1) })
-    if (method === 'GET' && path === `/repos/${repository}/commits/${headSha}/check-runs`) return response({ check_runs: [] })
-    if (method === 'GET' && path === `/repos/${repository}/issues/${pullNumber}/events`) return response([])
-    if (method === 'DELETE' && path === `/repos/${repository}/issues/${pullNumber}/labels/review-ready`) return response(undefined, 404)
-    if (method === 'POST' && path === `/repos/${repository}/labels`) {
-      labelCreates.push(body)
-      return response(body, 201)
+    // The gate never writes the label; it asks the readiness workflow to run.
+    if (method === 'GET' && path === `/repos/${repository}`) return response({ default_branch: 'dev' })
+    if (method === 'POST' && path === `/repos/${repository}/actions/workflows/pr-readiness.yml/dispatches`) {
+      dispatches.push(body)
+      return response(undefined, 204)
     }
-    if (method === 'POST' && path === `/repos/${repository}/issues/${pullNumber}/labels`) {
-      labelAdditions.push(body)
-      return response({ labels: body.labels }, 200)
-    }
-    if (method === 'DELETE' && path === `/repos/${repository}/issues/${pullNumber}/labels/ready-for-human-review`) {
-      labelDeletions.push(body)
-      return response(undefined, 200)
-    }
+    if (path.includes('/labels')) labelWrites.push([method, path])
     throw new Error(`Unexpected GitHub request: ${method} ${url}`)
   }
   return {
     statuses,
-    labelCreates,
-    labelAdditions,
-    labelDeletions,
+    dispatches,
+    labelWrites,
     requests,
     options: { runId, repository, token: 'fixture-token', fetchImpl, log: () => {} }
   }
@@ -106,24 +94,24 @@ test('run titles carry the pull request and on-demand comment identities', () =>
   assert.deepEqual(parseRunTitle('PR review (on demand) for #42 comment none'), { prNumber: '42', commentId: '' })
 })
 
-test('Important findings post a failing status and remove readiness', async () => {
+test('Important findings post a failing status and ask for a readiness evaluation', async () => {
   const fixtureData = fixture({ jobs: reviewJobs({ review_verdict: 'failure' }) })
   const result = await runReviewGate(fixtureData.options)
   assert.equal(result.state, 'failure')
   assert.equal(result.description, 'Review reported Important findings')
   assert.deepEqual(fixtureData.statuses.map(status => [status.state, status.context, status.description]), [['failure', gateContext, 'Review reported Important findings']])
-  assert.equal(fixtureData.labelAdditions.length, 0)
-  assert.equal(fixtureData.labelDeletions.length, 1)
+  assert.deepEqual(fixtureData.dispatches, [{ ref: 'dev', inputs: { pr: String(pullNumber) } }])
+  assert.deepEqual(fixtureData.labelWrites, [])
 })
 
-test('a published clean review posts success and readiness', async () => {
+test('a published clean review posts success and asks for a readiness evaluation', async () => {
   const fixtureData = fixture()
   const result = await runReviewGate(fixtureData.options)
   assert.equal(result.state, 'success')
   assert.equal(result.description, 'Reviewed: no Important findings')
   assert.equal(fixtureData.statuses[0].state, 'success')
-  assert.deepEqual(fixtureData.labelAdditions, [{ labels: ['ready-for-human-review'] }])
-  assert.equal(fixtureData.labelDeletions.length, 0)
+  assert.equal(fixtureData.dispatches.length, 1)
+  assert.deepEqual(fixtureData.labelWrites, [])
 })
 
 test('an unconfirmed on-demand comment cannot overwrite the current verdict', async () => {
@@ -146,9 +134,8 @@ test('an unconfirmed on-demand comment cannot overwrite the current verdict', as
   const result = await runReviewGate(fixtureData.options)
   assert.equal(result.reason, 'unconfirmed-request')
   assert.equal(fixtureData.statuses.length, 0)
-  assert.equal(fixtureData.labelCreates.length, 0)
-  assert.equal(fixtureData.labelAdditions.length, 0)
-  assert.equal(fixtureData.labelDeletions.length, 0)
+  assert.equal(fixtureData.dispatches.length, 0)
+  assert.deepEqual(fixtureData.labelWrites, [])
 })
 
 test('a confirmed declined on-demand request reports a passing skip', async () => {
@@ -174,7 +161,7 @@ test('a confirmed declined on-demand request reports a passing skip', async () =
   assert.equal(result.state, 'success')
   assert.equal(result.description, 'Review not run (not activated for this run)')
   assert.equal(fixtureData.statuses.length, 1)
-  assert.equal(fixtureData.labelAdditions.length, 1)
+  assert.equal(fixtureData.dispatches.length, 1)
   assert.equal(acceptedReviewRequest({ run, comment, issue: { pull_request: {} }, prNumber: pullNumber, commentId: '12345' }), true)
   assert.equal(acceptedReviewRequest({ run, comment: { ...comment, updated_at: '2026-10-28T04:01:00Z' }, issue: { pull_request: {} }, prNumber: pullNumber, commentId: '12345' }), false)
 })
@@ -198,8 +185,7 @@ test('a superseded cancellation leaves the status to the newer run', async () =>
   const result = await runReviewGate(fixtureData.options)
   assert.equal(result.reason, 'superseded-cancellation')
   assert.equal(fixtureData.statuses.length, 0)
-  assert.equal(fixtureData.labelAdditions.length, 0)
-  assert.equal(fixtureData.labelDeletions.length, 0)
+  assert.equal(fixtureData.dispatches.length, 0)
   assert.equal(fixtureData.requests.some(request => request.path.endsWith(`/pulls/${pullNumber}`)), false)
 })
 
@@ -222,7 +208,7 @@ test('unknown pre-agent outcomes fail closed rather than passing as skips', () =
   assert.match(result.description, /pre_activation/)
 })
 
-test('draft, closed, and fork pull requests never gain readiness', async () => {
+test('the gate writes no label for any pull request; readiness decides drafts, closed and forks', async () => {
   const cases = [
     openPull({ draft: true }),
     openPull({ state: 'closed' }),
@@ -233,9 +219,7 @@ test('draft, closed, and fork pull requests never gain readiness', async () => {
     const result = await runReviewGate(fixtureData.options)
     assert.equal(result.state, 'success')
     assert.equal(fixtureData.statuses[0].state, 'success')
-    assert.equal(fixtureData.labelCreates.length, 0)
-    assert.equal(fixtureData.labelAdditions.length, 0)
-    assert.equal(fixtureData.labelDeletions.length, 1)
+    assert.deepEqual(fixtureData.labelWrites, [])
   }
 })
 
@@ -249,7 +233,7 @@ test('a cancelled final run with no successor fails closed', async () => {
   assert.equal(result.state, 'failure')
   assert.equal(result.description, 'Review did not complete (agent job: cancelled); failing closed')
   assert.equal(fixtureData.statuses[0].state, 'failure')
-  assert.equal(fixtureData.labelDeletions.length, 1)
+  assert.equal(fixtureData.dispatches.length, 1)
 })
 
 test('GitHub error messages retain their safe diagnostic detail', async () => {
@@ -267,21 +251,21 @@ test('the workflow is a thin default-branch caller of the tested module', () => 
   assert.doesNotMatch(source, /confirm_accepted_request\(\)/)
 })
 
-test('under the visual rule a passing gate alone does not label', async () => {
-  const fixtureData = fixture()
-  await runReviewGate({ ...fixtureData.options, readinessRule: 'visual' })
-  assert.equal(fixtureData.labelAdditions.length, 0)
-  assert.ok(fixtureData.requests.some(r => r.method === 'GET' && r.path.endsWith('/check-runs')))
-})
-
-test('the gate hands the label decision to the readiness module for the current head only', async () => {
+test('the gate asks for readiness only for a result on the current head', async () => {
   const calls = []
-  const evaluateReadiness = async (args) => { calls.push(args) }
+  const requestReadiness = async (args) => { calls.push(args.prNumber) }
   const current = fixture()
-  await runReviewGate({ ...current.options, readinessRule: 'visual', evaluateReadiness })
-  assert.deepEqual(calls.map(c => [c.prNumber, c.rule]), [[pullNumber, 'visual']])
+  await runReviewGate({ ...current.options, requestReadiness })
+  assert.deepEqual(calls, [pullNumber])
   const stale = fixture({ reviews: [publishedReview({ commit_id: 'c'.repeat(40) })] })
   calls.length = 0
-  try { await runReviewGate({ ...stale.options, evaluateReadiness }) } catch {}
+  try { await runReviewGate({ ...stale.options, requestReadiness }) } catch {}
   assert.equal(calls.length, 0)
+})
+
+test('a failed readiness request does not fail the gate run', async () => {
+  const fixtureData = fixture()
+  const result = await runReviewGate({ ...fixtureData.options, requestReadiness: async () => { throw new Error('dispatch 500') } })
+  assert.equal(result.state, 'success')
+  assert.equal(fixtureData.statuses.length, 1)
 })

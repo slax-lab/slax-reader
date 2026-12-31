@@ -10,7 +10,7 @@ import * as nodeFs from 'node:fs'
 import { isAbsolute, resolve, sep, extname } from 'node:path'
 import {
   GROUP_KINDS, REQUIRED_ROLES, REGION_START, REGION_END, groupMarker, parseRegion,
-  replaceRegion, keyVisualsSection, keyVisualsRange, notApplicableReason, assetIdOf, stripComments,
+  replaceRegion, keyVisualsSection, keyVisualsRange, notApplicableReason, assetIdOf, stripComments, renderedAttachmentId,
 } from './pr-visuals-format.mjs'
 // Upload endpoint used by GitHub CLI's --attach (design decision 2). It takes
 // the repository id of the upload target: upstream for writers, the verified
@@ -38,7 +38,6 @@ const PUSH_ROLES = new Set(['ADMIN', 'MAINTAIN', 'WRITE'])
 // Same rule as the format module's group id.
 const ID = /^[a-z0-9][a-z0-9-]{0,39}$/
 const SHA = /^[0-9a-f]{40}$/
-const UUID = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/
 
 /** Media family each role must carry. */
 export const ROLE_MEDIA = { before: 'image', after: 'image', recording: 'video' }
@@ -57,7 +56,6 @@ export const FILE_TYPES = {
  */
 export const MEDIA_HOSTS = new Set(['github-production-user-asset-6210df.s3.amazonaws.com'])
 /** Hosts GitHub uses for media in rendered body_html. */
-export const RENDER_HOSTS = new Set(['private-user-images.githubusercontent.com', 'github.com'])
 
 const GROUP_KEYS = new Set(['id', 'kind', 'title', 'state', 'theme', 'width', 'change', 'beforeSource', 'files', 'publicClearance'])
 const TEXT_LIMITS = { title: 100, state: 120, theme: 40, width: 40, change: 300, beforeSource: 120 }
@@ -327,11 +325,7 @@ export function renderedMediaIds(bodyHtml) {
   for (const m of String(bodyHtml ?? '').matchAll(/<(img|video|source)\b([^>]*)>/gi)) {
     const target = m[1].toLowerCase() === 'img' ? images : videos
     for (const a of m[2].matchAll(/\s(?:src|data-canonical-src)\s*=\s*"([^"]*)"/gi)) {
-      let u
-      try { u = new URL(a[1].replace(/&amp;/g, '&')) } catch { continue }
-      if (u.protocol !== 'https:' || !RENDER_HOSTS.has(u.hostname)) continue
-      if (u.hostname === 'github.com' && !u.pathname.startsWith('/user-attachments/assets/')) continue
-      const id = UUID.exec(u.pathname)?.[0]
+      const id = renderedAttachmentId(a[1])
       if (id) target.add(id)
     }
   }

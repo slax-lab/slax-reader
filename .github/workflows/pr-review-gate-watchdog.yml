@@ -193,10 +193,10 @@ jobs:
     permissions:
       contents: read
       checks: write
-      # Readiness: read the gate status, and drop a label left by an earlier pass.
-      statuses: read
-      pull-requests: write
-      issues: write
+      pull-requests: read
+      # Dispatches pr-readiness.yml after a failure, so a label left by an
+      # earlier pass is removed by its single writer.
+      actions: write
     steps:
       # Always the default branch, also for workflow_dispatch from another
       # ref: this job holds checks: write and must run only reviewed code.
@@ -212,5 +212,4 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
           DRY_RUN: ${{ inputs.dry_run }}
-          READINESS_RULE: ${{ vars.READINESS_RULE }}
         run: node tooling/pr-visual-evidence.mjs watchdog

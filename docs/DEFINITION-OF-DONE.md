@@ -166,6 +166,10 @@ never requests review or marks the pull request ready.
   naming its source when it is not the target branch. The groups present the evidence above
   without extending or replacing it, and a later push that changes what a group shows replaces
   that group in the same push.
+- Scope: any change to a shipped file under `apps/web`, `apps/extension` or `apps/mobile` needs
+  key visuals, or `n/a` with a specific reason when nothing a user sees changes. Tests, fixtures,
+  stories, developer documents and tool configuration are out of scope. The `PR visual evidence`
+  check questions an `n/a` when user interface files change.
 - Delivery comes before review: an author or agent does not mark the pull request ready,
   request review, or claim completion while a required group is missing, stale or unloadable.
   A failed upload method is not an exemption. When every approved method fails, keep the draft

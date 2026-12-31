@@ -1,31 +1,44 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { readFileSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 
 const read = (p) => readFileSync(new URL(`../${p}`, import.meta.url), 'utf8')
 
-test('the reset workflow can drop labels on forks without running pull request code', () => {
-  const yml = read('.github/workflows/pr-review-readiness-reset.yml')
-  assert.match(yml, /^on:\n  pull_request_target:\n    types: \[synchronize, reopened, ready_for_review, converted_to_draft, closed\]$/m)
+test('one workflow writes the readiness label, from default-branch code only', () => {
+  const yml = read('.github/workflows/pr-readiness.yml')
+  assert.match(yml, /^  pull_request_target:\n    types: \[opened, synchronize, reopened, ready_for_review, converted_to_draft, closed\]$/m)
+  assert.match(yml, /^  workflow_dispatch:\n    inputs:\n      pr:/m)
   assert.doesNotMatch(yml, /^  pull_request:/m)
-  assert.doesNotMatch(yml, /actions\/checkout/)
   assert.doesNotMatch(yml, /secrets\./)
-  assert.match(yml, /pull-requests: write/)
-  for (const label of ['review-ready', 'ready-for-human-review']) assert.ok(yml.includes(label))
+  assert.match(yml, /ref: \$\{\{ github\.event\.repository\.default_branch \}\}/)
+  assert.match(yml, /group: pr-readiness-\$\{\{ github\.event\.pull_request\.number \|\| inputs\.pr \}\}\n      cancel-in-progress: false/)
+  assert.match(yml, /READINESS_RULE: \$\{\{ vars\.READINESS_RULE \}\}/)
+  assert.match(yml, /run: node tooling\/pr-readiness\.mjs/)
+  assert.equal(existsSync(new URL('../.github/workflows/pr-review-readiness-reset.yml', import.meta.url)), false)
 })
 
-test('body edits are left to the visual check, the only label writer on that event', () => {
-  const reset = read('.github/workflows/pr-review-readiness-reset.yml')
-  assert.doesNotMatch(reset, /\bedited\b(?=[^\n]*\])/)
+test('no other workflow or reporter can write a label', () => {
+  for (const file of ['pr-review-gate.yml', 'pr-visual-evidence.yml', 'pr-review-gate-watchdog.yml']) {
+    const yml = read(`.github/workflows/${file}`)
+    assert.doesNotMatch(yml, /pull-requests: write|issues: write/, file)
+    assert.match(yml, /actions: write/, file)
+  }
+  for (const file of ['tooling/pr-review-gate.mjs', 'tooling/pr-visual-evidence.mjs']) {
+    assert.doesNotMatch(read(file), /\/labels/, file)
+  }
+})
+
+test('body edits reach readiness only through the visual check', () => {
+  const readiness = read('.github/workflows/pr-readiness.yml')
+  assert.doesNotMatch(readiness, /\bedited\b(?=[^\n]*\])/)
   const visual = read('.github/workflows/pr-visual-evidence.yml')
   assert.match(visual, /types: \[[^\]]*\bedited\b[^\]]*\]/)
 })
 
 
-test('the gate reads the readiness rule and may read visual check runs', () => {
+test('the gate leaves the label to the readiness workflow', () => {
   const yml = read('.github/workflows/pr-review-gate.yml')
-  assert.match(yml, /READINESS_RULE: \$\{\{ vars\.READINESS_RULE \}\}/)
-  assert.match(yml, /checks: read/)
+  assert.doesNotMatch(yml, /READINESS_RULE/)
   assert.doesNotMatch(yml, /READY_LABEL:/)
 })
 
@@ -37,10 +50,10 @@ test('visual evidence concurrency is per job, so skipped comment runs cannot dis
 })
 
 
-test('the visual check workflow may read the gate status that readiness needs', () => {
-  const yml = read('.github/workflows/pr-visual-evidence.yml')
+test('the readiness workflow may read both results it decides from', () => {
+  const yml = read('.github/workflows/pr-readiness.yml')
   assert.match(yml, /^  statuses: read$/m)
-  assert.match(yml, /^  checks: write$/m)
+  assert.match(yml, /^  checks: read$/m)
 })
 
 test('fork pushes never start an automatic review; /review is a one-off comment trigger', () => {

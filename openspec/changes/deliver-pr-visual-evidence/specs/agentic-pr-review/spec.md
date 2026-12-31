@@ -33,7 +33,7 @@ The system SHALL maintain the label `review-ready` on a pull request as the expl
 
 The label MUST NOT change merge requirements: the required status check remains the only automated gate, and the label neither blocks nor authorises a merge. Adding an already-present label MUST be idempotent and MUST NOT be treated as an error. Removing a label that is not present MUST NOT be treated as an error.
 
-A companion workflow MUST remove the label whenever the verified state no longer applies: a new commit on the head branch, a reopen, a draft conversion, a ready-for-review transition (which starts a new review), or a close. A body edit is handled by the visual evidence assessment that every edit starts, whose readiness evaluation adds or removes the label for the new body; no second writer acts on that event. That workflow MUST run with a token that can remove labels on fork pull requests. Failures of that removal MUST NOT fail the pull request's checks, and the next readiness evaluation MUST remove a stale label it finds.
+Exactly one workflow MUST write the label. It MUST evaluate again on a new commit on the head branch, a reopen, a draft conversion, a ready-for-review transition (which starts a new review), a close, and whenever the gate, the visual evidence check or its watchdog reports a result; those reporters MUST NOT write the label themselves and instead request an evaluation. Evaluations for one pull request MUST run one at a time, each deciding from the live state it reads, so the last evaluation reflects every earlier change. The workflow MUST run with a token that can write labels on fork pull requests. Its failures MUST NOT fail the pull request's checks, and the next evaluation MUST correct a stale label it finds.
 
 #### Scenario: A passing gate adds the label
 
@@ -61,7 +61,7 @@ A companion workflow MUST remove the label whenever the verified state no longer
 #### Scenario: A new head drops the label
 
 - **WHEN** a commit is pushed to the head branch, or the pull request is reopened, converted to draft, marked ready for review, or closed
-- **THEN** the companion workflow removes the label, and a missing label is not an error
+- **THEN** the readiness workflow evaluates again and removes the label unless the new state is ready, and a missing label is not an error
 
 #### Scenario: The label does not affect mergeability
 
@@ -87,6 +87,16 @@ A companion workflow MUST remove the label whenever the verified state no longer
 
 - **WHEN** a non-draft fork pull request passes the visual evidence check while its review workflow waits for a maintainer to approve workflow runs, so the gate has reported nothing for the head
 - **THEN** the missing gate result counts as the fork's passing skip and the pull request carries `review-ready`; a failing or pending gate status still blocks it
+
+#### Scenario: A reopen does not clear a gate failure
+
+- **WHEN** a pull request whose gate failed on the current head is closed and reopened, or converted to draft and marked ready
+- **THEN** the failure still blocks the label; only a passing result, or for a fork a passing skip, counts after the transition
+
+#### Scenario: Concurrent results converge
+
+- **WHEN** the gate and the visual evidence check report for the same head at about the same time
+- **THEN** each requests an evaluation, the evaluations run one after another, and the label matches both results after the last one
 
 #### Scenario: A fork without required visuals stays unlabelled
 

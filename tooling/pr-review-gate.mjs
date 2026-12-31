@@ -1,5 +1,5 @@
 import { realpathSync } from 'node:fs'
-import { evaluateReadiness as defaultEvaluateReadiness } from './pr-readiness.mjs'
+import { requestReadiness as defaultRequestReadiness } from './pr-readiness.mjs'
 import { pathToFileURL } from 'node:url'
 
 const api = 'https://api.github.com'
@@ -164,8 +164,7 @@ export async function runReviewGate({
   repository,
   token,
   paused = false,
-  readinessRule = 'legacy',
-  evaluateReadiness = defaultEvaluateReadiness,
+  requestReadiness = defaultRequestReadiness,
   fetchImpl = fetch,
   log = console.log
 }) {
@@ -246,13 +245,14 @@ export async function runReviewGate({
     }
   })
 
-  // Only a result for the current head may change the readiness label. The
-  // decision lives in pr-readiness.mjs, shared with the visual evidence check.
+  // Only a result for the current head may change the readiness label. Its
+  // single writer is pr-readiness.yml (tooling/pr-readiness.mjs); ask it to
+  // evaluate again rather than writing the label here.
   if (sha === pullHead) {
     try {
-      await evaluateReadiness({ repository, prNumber, request, rule: readinessRule, log })
+      await requestReadiness({ repository, prNumber, request, log })
     } catch (error) {
-      // The status is already posted; a later evaluation heals the label.
+      // The status is already posted; the next readiness event heals the label.
       log(`::warning::readiness evaluation failed: ${error?.message ?? error}`)
     }
   }
@@ -265,8 +265,7 @@ export async function runReviewGateFromEnv(env = process.env) {
     runId: Number(env.RUN_ID),
     repository: env.REPO ?? '',
     token: env.GH_TOKEN ?? '',
-    paused: env.PAUSED === 'true',
-    readinessRule: env.READINESS_RULE || 'legacy'
+    paused: env.PAUSED === 'true'
   })
 }
 

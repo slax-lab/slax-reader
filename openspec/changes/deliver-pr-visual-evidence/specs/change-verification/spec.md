@@ -64,7 +64,7 @@ Verification media MUST NOT enter git history. Except for the exact scope of a v
 
 ### Requirement: Reviewers can inspect the current visual change inline
 
-A user-visible task PR SHALL present one to three captioned groups under Key visuals near its summary, except for explicitly waived groups. Additional independent surfaces MAY have more groups with a stated reason. Captions SHALL identify the surface, state, theme, width and visible change. These highlights MUST NOT replace full verification evidence or prior hands-on acceptance. Only changes without a visible surface SHALL declare that visuals do not apply, with the reason. A visible change that a still cannot usefully show either uses a recording or needs a maintainer waiver. A technical failure is not non-applicability.
+A user-visible task PR SHALL present one to three captioned groups under Key visuals near its summary, except for explicitly waived groups. Additional independent surfaces MAY have more groups with a stated reason. Captions SHALL identify the surface, state, theme, width and visible change. These highlights MUST NOT replace full verification evidence or prior hands-on acceptance. Any change to a user-facing application SHALL be treated as possibly visible: it needs key visuals unless Key visuals declares that visuals do not apply, with a specific reason. Only files that never ship to a user (tests, fixtures, stories, developer documents and tool configuration) are outside that scope. The check SHALL question a declaration when the change touches user interface files. A visible change that a still cannot usefully show either uses a recording or needs a maintainer waiver. A technical failure is not non-applicability.
 
 #### Scenario: Existing surface changes
 
@@ -86,10 +86,20 @@ A user-visible task PR SHALL present one to three captioned groups under Key vis
 - **WHEN** a task only fixes a typo or wording in text a user can see
 - **THEN** it still carries a before and after group; the typo-scale verification exemption does not waive key visuals for user-visible text
 
-#### Scenario: Shipped content pages are a visible surface
+#### Scenario: App changes need visuals or a reason by default
 
-- **WHEN** a pull request changes only Markdown that the Web app renders as a page, such as the privacy policy or terms
-- **THEN** the check treats it as a visible surface and requires key visuals
+- **WHEN** a pull request changes any shipped file of a user-facing application, including native mobile UI, extension pages and Markdown the Web app renders as a page
+- **THEN** it needs key visuals, or a specific n/a reason when nothing a user sees changes; file types the check does not recognize never let a change skip this
+
+#### Scenario: An n/a reason conflicts with UI files
+
+- **WHEN** Key visuals declares n/a but the change touches user interface files, or Key visuals declares n/a and also carries published groups
+- **THEN** the result fails and asks for clarification
+
+#### Scenario: A before and after pair shows two attachments
+
+- **WHEN** a changed group names the same attachment as both before and after
+- **THEN** the group fails as malformed
 
 #### Scenario: Only GitHub-hosted media counts as rendered
 
@@ -98,7 +108,7 @@ A user-visible task PR SHALL present one to three captioned groups under Key vis
 
 #### Scenario: No visible surface
 
-- **WHEN** an API-only task has a specific no-visual-effect reason consistent with its diff
+- **WHEN** a task changes no shipped file of a user-facing application, or changes only app logic and states a specific no-visual-effect reason
 - **THEN** no media is required
 
 ### Requirement: Agents deliver and verify media before requesting review

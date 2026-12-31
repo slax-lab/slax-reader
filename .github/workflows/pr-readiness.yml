@@ -1,0 +1,69 @@
+name: PR readiness
+
+# The only writer of the readiness label (OpenSpec change
+# deliver-pr-visual-evidence, design decision 6). The label is the explicit
+# "a human review can start now" state consumed by the Feishu notification
+# bridge; tooling/pr-readiness.mjs decides it from the live pull request, the
+# PR review gate status and the PR visual evidence check run.
+#
+# Runs on pull request state changes, and on workflow_dispatch from the
+# reporters: the PR review gate, the PR visual evidence check and its watchdog
+# post their result, then dispatch this workflow instead of writing the label.
+# workflow_dispatch is one of the events GITHUB_TOKEN may trigger. Runs are
+# serialized per pull request and none is cancelled, so the last run reads the
+# state after every earlier change and its decision stands.
+#
+# Body edits are not a trigger here: the visual check runs on every edit and
+# dispatches this workflow once its new result is posted.
+#
+# Trust model: pull_request_target and workflow_dispatch run this file and the
+# script from the default branch with a write token, also for fork pull
+# requests. It never checks out, builds or runs pull request code, and reads
+# no repository secret. A readiness failure never fails a pull request check; the next event
+# or dispatch evaluates again.
+
+on:
+  pull_request_target:
+    types: [opened, synchronize, reopened, ready_for_review, converted_to_draft, closed]
+  workflow_dispatch:
+    inputs:
+      pr:
+        description: "Pull request number to evaluate"
+        required: true
+        type: number
+
+permissions:
+  contents: read
+  # Reads the PR review gate commit status and the visual evidence check runs.
+  statuses: read
+  checks: read
+  # Adding and removing a label on a pull request needs pull-requests: write;
+  # creating the label object needs issues: write.
+  pull-requests: write
+  issues: write
+
+jobs:
+  evaluate:
+    concurrency:
+      group: pr-readiness-${{ github.event.pull_request.number || inputs.pr }}
+      cancel-in-progress: false
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22.22.2
+      - name: Add or remove the readiness label
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          PR_NUMBER: ${{ github.event.pull_request.number || inputs.pr }}
+          # legacy (default): ready-for-human-review as before. visual: review-ready.
+          # The label names are a cross-repository contract with
+          # slax-lab/slax-notify-bridge.
+          READINESS_RULE: ${{ vars.READINESS_RULE }}
+        run: node tooling/pr-readiness.mjs

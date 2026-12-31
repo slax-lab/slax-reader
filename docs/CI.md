@@ -120,30 +120,31 @@ Permanent core workflows need no artificial expiry date. Dependency upgrades inc
 
 - **Triggers:** `pull_request_target` (opened, reopened, synchronize, edited, ready_for_review, converted_to_draft), `issue_comment` for `/visuals` commands, and `workflow_dispatch` with `pr=<n>`.
 - **Trust model:** the workflow file and the script come from the default branch. It never checks out or runs pull request code, uses no secrets and calls no model. It reads the live pull request through the API and posts nothing if the head or the Key visuals section changes during the run.
-- **Results:** success for verified delivery, no visible surface, exempt promotion or sync-back pull requests, and valid waivers. Failure titled "Not ready for review" for missing, stale or unloadable visuals, images pasted by hand instead of published with `pnpm pr:visuals`, or an n/a claim that conflicts with the diff. Failure titled "Check error" when the assessment itself could not finish; it never reports success.
+- **Scope:** every shipped file under `apps/web`, `apps/extension` and `apps/mobile` needs key visuals or an n/a reason; tests, fixtures, stories, developer documents and tool configuration do not. An n/a reason is questioned when user interface files (Vue, React, styles, images, HTML, Swift, Kotlin, Android resources, locales, rendered Markdown pages) change.
+- **Results:** success for verified delivery, a justified n/a, no app file changed, exempt promotion or sync-back pull requests, and valid waivers. Failure titled "Not ready for review" for missing, stale or unloadable visuals, images pasted by hand instead of published with `pnpm pr:visuals`, or an n/a claim that conflicts with the diff. Failure titled "Check error" when the assessment itself could not finish; it never reports success.
 - **Waivers:** a maintainer other than the author, with maintain or admin access, posts the exact `/visuals waive` command from the failure summary. It covers the current head and Key visuals fingerprint only. `/visuals revoke` cancels earlier waivers. Edited waiver comments do not count.
 - **Missing result:** the `visual-evidence` job in `pr-review-gate-watchdog.yml` posts a failure on open, non-draft pull requests whose head has had no result for 45 minutes. Recovery: Actions → PR visual evidence → Run workflow with `pr=<n>`, or push or edit the body.
 - **Required status:** not required yet. After the replay in task 6.4 passes, `PR visual evidence` joins the `dev` required contexts in `.github/rulesets.expected.json`, applied by an administrator.
 
 ## Review readiness label
 
-The readiness label tells `slax-notify-bridge` that a human review can start now. It is a **fact**, not a gate: required status checks remain the merge requirement, and the label changes nothing about merging. `tooling/pr-readiness.mjs` owns the decision. The review gate and the `PR visual evidence` check both call it after reporting; it re-reads the live pull request and both results, so whichever finishes last converges the label.
+The readiness label tells `slax-notify-bridge` that a human review can start now. It is a **fact**, not a gate: required status checks remain the merge requirement, and the label changes nothing about merging. `tooling/pr-readiness.mjs` owns the decision and `pr-readiness.yml` is its only writer. The review gate, the `PR visual evidence` check and its watchdog post their result, then dispatch `pr-readiness.yml` with `pr=<n>`. Its runs are serialized per pull request, so the last run reads the state after every earlier change.
 
 The repository variable `READINESS_RULE` selects the rule:
 
 | `READINESS_RULE` | Label | Condition |
 | --- | --- | --- |
 | unset or `legacy` (today) | `ready-for-human-review` | open, not a draft, head in this repository, `PR review gate` passing on the current head |
-| `visual` | `review-ready` | open, not a draft, `PR review gate` passing on the current head (for a fork, its passing skip or no gate status yet counts; a failing or pending gate blocks), and the latest `PR visual evidence` check run passing for the current head and body fingerprint |
+| `visual` | `review-ready` | open, not a draft, `PR review gate` passing on the current head (for a fork, its passing skip or no gate status yet counts; a failing or pending gate blocks, also when it was posted before a reopen), and the latest `PR visual evidence` check run passing for the current head and body fingerprint |
 
 - Each rule removes the other rule's label, so switching the variable never leaves a stale label.
 - Under `visual`, forks can carry `review-ready`. Their AI review did not run by policy; the bridge reads the head repository from the webhook and says so on the card.
 - Forks are never reviewed automatically, so external pushes cannot spend inference budget. A maintainer with write access can comment `/review` to run one review of the current head; a later push needs a new request. GitHub's **Approve workflows to run** button starts CI for first-time contributors only and never starts an AI review.
 - The gate passes on a skipped or declined review (paused reviews, budget stops, forks). An on-demand run declined without reaching activation is only reported when the gate confirms its trigger was an accepted `/review` request: an unconfirmed run reports no status, so it neither adds nor removes the label.
 - The on-demand workflow's run name carries the triggering comment id; `pr-review-gate.yml` parses that id to confirm a declined run, because a `workflow_run` payload does not carry the comment. The name format is a cross-workflow contract.
-- A result about a superseded commit never touches the label. If the head or the Key visuals section changes while the decision runs, it writes nothing and leaves the label to the next evaluation.
-- `pr-review-readiness-reset.yml` runs on `pull_request_target` from the default branch, so it has a write token on fork events too. It never checks out pull request code. It drops both labels on a new head, a reopen, a draft conversion, a ready-for-review transition, and a close. It does not run on body edits: the visual check runs on every edit and its readiness evaluation adds or removes the label for the new body. Removal failures are ignored; the next evaluation removes a stale label it finds.
-- Workflows that write labels carry `pull-requests: write`: a label on a pull request is written through the issues API, but only that permission authorises the write. The gate also needs `checks: read` to read the visual check runs.
+- A result about a superseded commit never dispatches an evaluation. Any change after an evaluation's reads queues another evaluation behind it.
+- `pr-readiness.yml` runs on `pull_request_target` (opened, synchronize, reopened, ready_for_review, converted_to_draft, closed) and `workflow_dispatch` from the default branch, so it has a write token on fork events too. It never checks out pull request code. It does not run on body edits; the visual check dispatches it after each edit's result. Its failures never fail a check; the next evaluation corrects a stale label.
+- Only `pr-readiness.yml` carries `pull-requests: write` and `issues: write` for labels: a label on a pull request is written through the issues API, but only `pull-requests: write` authorises it. The reporters carry `actions: write` to dispatch it.
 
 ### Turning on the visual rule
 

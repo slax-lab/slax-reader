@@ -9,6 +9,7 @@ import {
   checkName,
   githubClient,
   isExemptPair,
+  isPresentationFile,
   isVisibleSurface,
   loadAsset,
   runFromEnv,
@@ -133,7 +134,7 @@ async function assess(options) {
 async function run(options, extra = {}) {
   const f = make(options)
   const readiness = []
-  const outcome = await runVisualEvidence({ repository, number, request: f.request, assetFetch: f.assetFetch, limits, evaluateReadiness: async args => { readiness.push(args) }, readinessRule: 'visual', ...extra })
+  const outcome = await runVisualEvidence({ repository, number, request: f.request, assetFetch: f.assetFetch, limits, requestReadiness: async args => { readiness.push(args) }, ...extra })
   return { outcome, f, readiness }
 }
 
@@ -144,12 +145,21 @@ const videoAsset = { [ids[2]]: { type: 'video/mp4' } }
 
 // --- applicability (task 3.1) ---
 
-test('visible surface: presentation and locale files under the three apps only', () => {
-  for (const path of ['apps/web/app/components/A.vue', 'apps/extension/src/x.tsx', 'apps/mobile/src/y.jsx', 'apps/web/app/assets/a.scss', 'apps/web/public/logo.svg', 'apps/web/i18n/locales/en.json', 'apps/extension/src/locales/zh.ts', 'apps/mobile/lang/ja.yaml', 'apps/web/open_docs/en/privacy.md', 'apps/web/docs/zh/guide.md']) {
+test('visible surface: every shipped file under the three apps, by default', () => {
+  for (const path of ['apps/web/app/components/A.vue', 'apps/web/app/utils/a.ts', 'apps/extension/src/entrypoints/popup/index.html', 'apps/mobile/ios/SlaxShare/ShareViewController.swift', 'apps/mobile/android/app/src/main/java/com/slax/reader/MainActivity.kt', 'apps/mobile/android/app/src/main/res/layout/main.xml', 'apps/web/open_docs/en/privacy.md', 'apps/web/i18n/locales/en.json', 'apps/web/nuxt.config.ts']) {
     assert.equal(isVisibleSurface(path), true, path)
   }
-  for (const path of ['apps/web/app/utils/a.ts', 'apps/api/src/x.vue', 'packages/ui/a.vue', 'apps/web/tests/unit/A.spec.ts', 'apps/web/tests/fixtures/a.png', 'apps/web/app/components/A.spec.tsx', 'apps/web/nuxt.config.ts', 'apps/web/i18n/index.md', 'docs/a.png', 'apps/web/README.md', 'apps/web/tests/README.md']) {
+  for (const path of ['apps/api/src/x.vue', 'packages/ui/a.vue', 'docs/a.png', 'apps/web/tests/unit/A.spec.ts', 'apps/web/tests/fixtures/a.png', 'apps/web/app/components/A.spec.tsx', 'apps/web/app/components/A.stories.tsx', 'apps/web/README.md', 'apps/web/AGENTS.md', 'apps/web/.eslintrc.cjs', 'apps/web/tsconfig.json', 'apps/web/vitest.config.ts']) {
     assert.equal(isVisibleSurface(path), false, path)
+  }
+})
+
+test('an n/a claim is questioned only by user interface files', () => {
+  for (const path of ['apps/web/app/components/A.vue', 'apps/mobile/ios/A.swift', 'apps/mobile/android/app/src/main/res/layout/main.xml', 'apps/web/open_docs/en/terms.md', 'apps/web/i18n/locales/en.json']) {
+    assert.equal(isPresentationFile(path), true, path)
+  }
+  for (const path of ['apps/web/app/utils/a.ts', 'apps/web/nuxt.config.ts', 'apps/web/tests/A.vue']) {
+    assert.equal(isPresentationFile(path), false, path)
   }
 })
 
@@ -261,7 +271,7 @@ test('missing visuals fail with the owner and the exact waiver command', async (
 
 // --- managed region ---
 
-test('a complete managed region is verified after anonymous loads, then readiness runs', async () => {
+test('a complete managed region is verified after anonymous loads, then readiness is requested', async () => {
   const groups = [changedGroup(), motionGroup()]
   const { outcome, f, readiness } = await run({ pulls: [managedPull(groups, fullMedia)], files: uiFiles, assets: videoAsset })
   assert.equal(f.posts[0].conclusion, 'success')
@@ -271,7 +281,7 @@ test('a complete managed region is verified after anonymous loads, then readines
   assert.equal(assetCalls.length, 6)
   assert.ok(assetCalls.every(r => r.auth === undefined), 'media probes carry no credentials')
   assert.equal(outcome.posted, true)
-  assert.deepEqual(readiness.map(r => [r.repository, r.prNumber, r.rule]), [[repository, number, 'visual']])
+  assert.deepEqual(readiness.map(r => [r.repository, r.prNumber]), [[repository, number]])
   assert.equal(typeof readiness[0].request, 'function')
 })
 
@@ -531,7 +541,7 @@ test('supplying the missing media recovers on the same head without a new commit
 
 test('a readiness failure does not undo the reported check', async () => {
   const f = make({ pulls: [pullOf()] })
-  const outcome = await runVisualEvidence({ repository, number, request: f.request, assetFetch: f.assetFetch, limits, evaluateReadiness: async () => { throw new Error('label api down') } })
+  const outcome = await runVisualEvidence({ repository, number, request: f.request, assetFetch: f.assetFetch, limits, requestReadiness: async () => { throw new Error('label api down') } })
   assert.equal(outcome.posted, true)
   assert.equal(outcome.readinessError, 'label api down')
   assert.equal(f.posts.length, 1)
@@ -549,17 +559,17 @@ test('runFromEnv validates input and fails the job only when nothing could be re
   assert.equal(await runFromEnv({ REPO: repository, GH_TOKEN: 't', PR_NUMBER: 'x' }, 'assess', quiet), 1)
   const f = make({ pulls: [pullOf()] })
   const rules = []
-  const code = await runFromEnv({ REPO: repository, GH_TOKEN: 't', PR_NUMBER: String(number), GITHUB_RUN_ID: '7', READINESS_RULE: 'legacy' }, 'assess', { fetchImpl: f.fetchImpl, assetFetch: f.assetFetch, evaluateReadiness: async a => { rules.push(a.rule) }, ...quiet })
+  const code = await runFromEnv({ REPO: repository, GH_TOKEN: 't', PR_NUMBER: String(number), GITHUB_RUN_ID: '7' }, 'assess', { fetchImpl: f.fetchImpl, assetFetch: f.assetFetch, requestReadiness: async a => { rules.push(a.prNumber) }, ...quiet })
   assert.equal(code, 0)
-  assert.deepEqual(rules, ['legacy'])
+  assert.deepEqual(rules, [number])
   assert.equal(f.posts[0].details_url, `https://github.com/${repository}/actions/runs/7`)
   const broken = make({ pulls: [pullOf()], failPath: '/check-runs' })
-  assert.equal(await runFromEnv({ REPO: repository, GH_TOKEN: 't', PR_NUMBER: String(number) }, 'assess', { fetchImpl: broken.fetchImpl, evaluateReadiness: async () => {}, ...quiet }), 1)
+  assert.equal(await runFromEnv({ REPO: repository, GH_TOKEN: 't', PR_NUMBER: String(number) }, 'assess', { fetchImpl: broken.fetchImpl, requestReadiness: async () => {}, ...quiet }), 1)
 })
 
 // --- watchdog (task 3.5) ---
 
-function watchdogFixture({ pulls, runsBySha = {}, commitDate = '2026-12-31T00:00:00Z', failSha, timeline = {} } = {}) {
+function watchdogFixture({ pulls, runsBySha = {}, commitDate = '2026-12-31T00:00:00Z', failSha, edits = {} } = {}) {
   const posts = []
   const fetchImpl = async (input, init = {}) => {
     const u = new URL(input)
@@ -573,8 +583,11 @@ function watchdogFixture({ pulls, runsBySha = {}, commitDate = '2026-12-31T00:00
       return json({ total_count: 0, check_runs: runsBySha[runs[1]] ?? [] })
     }
     if (/\/commits\/[0-9a-f]{40}$/.test(u.pathname)) return json({ commit: { committer: { date: commitDate } } })
-    const tl = /\/issues\/(\d+)\/timeline$/.exec(u.pathname)
-    if (tl) return json(Number(u.searchParams.get('page')) === 1 ? (timeline[tl[1]] ?? []) : [])
+    if (method === 'POST' && u.pathname === '/graphql') {
+      const { variables } = JSON.parse(init.body)
+      const e = edits[variables.number] ?? {}
+      return json({ data: { repository: { pullRequest: { lastEditedAt: e.body ?? null, timelineItems: { nodes: e.base ? [{ createdAt: e.base }] : [] } } } } })
+    }
     return json({ message: 'unexpected' }, 500)
   }
   return { posts, request: githubClient('t', fetchImpl) }
@@ -585,7 +598,7 @@ const now = Date.parse('2026-12-31T01:00:00Z')
 
 test('watchdog fails a head that never got a result, forks included, with the recovery action', async () => {
   const f = watchdogFixture({ pulls: [listed(1), listed(2, { head: { sha: '2'.repeat(40), repo: { fork: true } } })] })
-  const outcome = await runWatchdog({ repository, request: f.request, now, evaluateReadiness: async () => {} })
+  const outcome = await runWatchdog({ repository, request: f.request, now, requestReadiness: async () => {} })
   assert.deepEqual(outcome.posted.map(p => p.number), [1, 2])
   for (const post of f.posts) {
     assert.equal(post.name, checkName)
@@ -600,14 +613,14 @@ test('watchdog leaves drafts, closed, reported and young heads alone', async () 
     pulls: [listed(1, { draft: true }), listed(2), listed(3, { created_at: '2026-12-31T00:40:00Z' }), listed(4, { state: 'closed' })],
     runsBySha: { ['2'.repeat(40)]: [{ name: checkName, app: { slug: 'github-actions' }, status: 'completed', external_id: `fp:${sectionFingerprint('')}` }] }
   })
-  const outcome = await runWatchdog({ repository, request: f.request, now, evaluateReadiness: async () => {} })
+  const outcome = await runWatchdog({ repository, request: f.request, now, requestReadiness: async () => {} })
   assert.equal(f.posts.length, 0)
   assert.deepEqual(outcome.skipped.map(s => s.reason), ['draft', 'reported', 'young', 'closed'])
 })
 
 test('watchdog ignores a same-named check from another app, honours dry runs and keeps going after an error', async () => {
   const f = watchdogFixture({ pulls: [listed(1), listed(2)], runsBySha: { ['1'.repeat(40)]: [{ name: checkName, app: { slug: 'impostor' } }] }, failSha: '2'.repeat(40) })
-  const outcome = await runWatchdog({ repository, request: f.request, now, dryRun: true, evaluateReadiness: async () => {} })
+  const outcome = await runWatchdog({ repository, request: f.request, now, dryRun: true, requestReadiness: async () => {} })
   assert.deepEqual(outcome.posted, [{ number: 1, dryRun: true }])
   assert.equal(f.posts.length, 0)
   assert.equal(outcome.errors.length, 1)
@@ -624,7 +637,7 @@ test('the check workflow runs trusted default-branch code with minimal permissio
   assert.deepEqual(workflow.on.pull_request_target.types, ['opened', 'reopened', 'synchronize', 'edited', 'ready_for_review', 'converted_to_draft'])
   assert.deepEqual(workflow.on.issue_comment.types, ['created', 'edited', 'deleted'])
   assert.ok(workflow.on.workflow_dispatch.inputs.pr)
-  assert.deepEqual(workflow.permissions, { contents: 'read', checks: 'write', statuses: 'read', 'pull-requests': 'write', issues: 'write' })
+  assert.deepEqual(workflow.permissions, { contents: 'read', checks: 'write', 'pull-requests': 'read', actions: 'write' })
   // Job-level, so a comment run skipped by the job if: never joins the group.
   assert.equal(workflow.concurrency, undefined)
   assert.equal(workflow.jobs.assess.concurrency['cancel-in-progress'], false)
@@ -635,7 +648,7 @@ test('the check workflow runs trusted default-branch code with minimal permissio
   assert.equal(checkouts[0].with['persist-credentials'], false)
   assert.equal(steps.find(s => String(s.uses).startsWith('actions/setup-node')).with['node-version'], '22.22.2')
   assert.equal(steps.at(-1).run, 'node tooling/pr-visual-evidence.mjs')
-  assert.equal(steps.at(-1).env.READINESS_RULE, '${{ vars.READINESS_RULE }}')
+  assert.equal(steps.at(-1).env.READINESS_RULE, undefined, 'the check never decides the label')
   assert.doesNotMatch(raw, /secrets\./)
   assert.match(workflow.jobs.assess.if, /startsWith\(github\.event\.comment\.body, '\/visuals'\)/)
 })
@@ -646,8 +659,8 @@ test('the watchdog keeps the review-gate scan and adds a job-scoped visual evide
   assert.equal(workflow.jobs.scan.if, "vars.PR_REVIEW_ENABLED != 'false'")
   const job = workflow.jobs['visual-evidence']
   assert.equal(job.if, undefined)
-  assert.deepEqual(job.permissions, { contents: 'read', checks: 'write', statuses: 'read', 'pull-requests': 'write', issues: 'write' })
-  assert.equal(job.steps.at(-1).env.READINESS_RULE, '${{ vars.READINESS_RULE }}')
+  assert.deepEqual(job.permissions, { contents: 'read', checks: 'write', 'pull-requests': 'read', actions: 'write' })
+  assert.equal(job.steps.at(-1).env.READINESS_RULE, undefined)
   assert.equal(job.steps.at(-1).run, 'node tooling/pr-visual-evidence.mjs watchdog')
 })
 
@@ -690,15 +703,15 @@ test('watchdog does not accept an old result after the Key visuals section chang
   const newBody = '## Key visuals\n\nnothing here now\n'
   const stale = [{ name: checkName, app: { slug: 'github-actions' }, status: 'completed', conclusion: 'success', external_id: `fp:${sectionFingerprint(oldBody)}` }]
   const f = watchdogFixture({ pulls: [listed(1, { body: newBody })], runsBySha: { ['1'.repeat(40)]: stale }, timeline: { 1: [{ event: 'edited', created_at: '2026-12-31T00:00:00Z' }] } })
-  const outcome = await runWatchdog({ repository, request: f.request, now, evaluateReadiness: async () => {} })
+  const outcome = await runWatchdog({ repository, request: f.request, now, requestReadiness: async () => {} })
   assert.deepEqual(outcome.posted.map(p => p.number), [1])
   assert.equal(f.posts[0].external_id, `fp:${sectionFingerprint(newBody)}`)
 })
 
 test('watchdog gives an edited body the grace period before failing it', async () => {
   const stale = [{ name: checkName, app: { slug: 'github-actions' }, status: 'completed', external_id: 'fp:0000000000000000' }]
-  const f = watchdogFixture({ pulls: [listed(1, { body: '## Key visuals\n\nnew\n' })], runsBySha: { ['1'.repeat(40)]: stale }, timeline: { 1: [{ event: 'edited', created_at: '2026-12-31T00:50:00Z' }] } })
-  const outcome = await runWatchdog({ repository, request: f.request, now, evaluateReadiness: async () => {} })
+  const f = watchdogFixture({ pulls: [listed(1, { body: '## Key visuals\n\nnew\n' })], runsBySha: { ['1'.repeat(40)]: stale }, edits: { 1: { body: '2026-12-31T00:50:00Z' } } })
+  const outcome = await runWatchdog({ repository, request: f.request, now, requestReadiness: async () => {} })
   assert.equal(f.posts.length, 0)
   assert.deepEqual(outcome.skipped.map(s => s.reason), ['young'])
 })
@@ -734,28 +747,29 @@ test('a managed group is not verified by an image rendered in another section', 
   assert.match(result.findings.find(f => f.id === 'reader').detail, /not rendered by GitHub/)
 })
 
-test('the readiness rule is passed through unchanged', async () => {
-  const { readiness } = await run(waiverCase(fp => [waiverComment({ fingerprint: fp })]))
-  assert.equal(readiness[0].rule, 'visual')
+test('watchdog grace restarts on a body edit even without an earlier result', async () => {
+  const f = watchdogFixture({ pulls: [listed(1)], edits: { 1: { body: '2026-12-31T00:50:00Z' } } })
+  const outcome = await runWatchdog({ repository, request: f.request, now, requestReadiness: async () => {} })
+  assert.deepEqual(outcome.skipped.map(s => s.reason), ['young'])
 })
 
-test('watchdog grace restarts on a body or base edit even without an earlier result', async () => {
-  const f = watchdogFixture({ pulls: [listed(1)], timeline: { 1: [{ event: 'base_ref_changed', created_at: '2026-12-31T00:50:00Z' }, { event: 'commented', created_at: '2026-12-31T00:59:00Z' }] } })
-  const outcome = await runWatchdog({ repository, request: f.request, now, evaluateReadiness: async () => {} })
+test('watchdog grace restarts on a base edit even without an earlier result', async () => {
+  const f = watchdogFixture({ pulls: [listed(1)], edits: { 1: { base: '2026-12-31T00:50:00Z' } } })
+  const outcome = await runWatchdog({ repository, request: f.request, now, requestReadiness: async () => {} })
   assert.deepEqual(outcome.skipped.map(s => s.reason), ['young'])
 })
 
 test('watchdog ignores ordinary activity when measuring grace', async () => {
-  const f = watchdogFixture({ pulls: [listed(1, { updated_at: '2026-12-31T00:59:00Z' })], timeline: { 1: [{ event: 'commented', created_at: '2026-12-31T00:59:00Z' }, { event: 'labeled', created_at: '2026-12-31T00:58:00Z' }] } })
-  const outcome = await runWatchdog({ repository, request: f.request, now, evaluateReadiness: async () => {} })
+  const f = watchdogFixture({ pulls: [listed(1, { updated_at: '2026-12-31T00:59:00Z' })] })
+  const outcome = await runWatchdog({ repository, request: f.request, now, requestReadiness: async () => {} })
   assert.deepEqual(outcome.posted.map(p => p.number), [1])
 })
 
-test('watchdog failure also re-evaluates readiness so a stale label is cleared', async () => {
+test('watchdog failure also asks for readiness so a stale label is cleared', async () => {
   const calls = []
   const f = watchdogFixture({ pulls: [listed(1)] })
-  await runWatchdog({ repository, request: f.request, now, readinessRule: 'visual', evaluateReadiness: async a => { calls.push([a.prNumber, a.rule]) } })
-  assert.deepEqual(calls, [[1, 'visual']])
+  await runWatchdog({ repository, request: f.request, now, requestReadiness: async a => { calls.push(a.prNumber) } })
+  assert.deepEqual(calls, [1])
 })
 
 test('a retarget during the assessment reports nothing', async () => {
@@ -774,4 +788,21 @@ test('rendered media counts only from GitHub attachment hosts', () => {
   assert.equal(renderedAssetIds(lookalike).images.size, 0)
   const real = `<p><img src="https://private-user-images.githubusercontent.com/1/2-${A}.png?jwt=x&amp;y=1" data-canonical-src="https://github.com/user-attachments/assets/${A}"></p>`
   assert.deepEqual([...renderedAssetIds(real).images], [A])
+})
+
+test('a justified n/a passes for logic-only app files, and conflicts with a published region', async () => {
+  const na = '## Key visuals\n\nn/a: internal caching change, nothing on screen changes\n'
+  const logic = [{ filename: 'apps/web/app/utils/cache.ts' }]
+  const { result } = await assess({ pulls: [pullOf({ body: na, body_html: '<p>n/a</p>', changed_files: 1 })], files: logic })
+  assert.equal(result.state, 'not-applicable')
+  const both = managedBody([changedGroup()]).replace('## Key visuals\n', '## Key visuals\n\nn/a: internal caching change, nothing on screen changes\n')
+  const conflict = await assess({ pulls: [pullOf({ body: both, body_html: htmlFor(fullMedia), changed_files: 1 })], files: uiFiles })
+  assert.equal(conflict.result.conclusion, 'failure')
+})
+
+test('a changed group whose before and after are one attachment is malformed', async () => {
+  const same = changedGroup({ media: { before: url(ids[0]), after: url(ids[0]) } })
+  const { result } = await assess({ pulls: [managedPull([same], fullMedia)], files: uiFiles })
+  assert.equal(result.conclusion, 'failure')
+  assert.ok(result.findings.some(f => f.problem === 'malformed' && /same attachment/.test(f.detail)))
 })
