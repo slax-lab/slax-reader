@@ -6,6 +6,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url'
 import { isDeepStrictEqual } from 'node:util'
 import { setTimeout as delay } from 'node:timers/promises'
 import { compareVersions, ensureReleaseTag, reconcileAssets } from './cli-release.mjs'
+import { releaseNotes } from './extension-release-notes.mjs'
 import { pnpmInvocation } from './pnpm-command.mjs'
 
 export const repository = 'slax-lab/slax-reader'
@@ -152,34 +153,50 @@ export async function prepareRelease(directory, env = process.env, { release, cw
     inspectArchive(source, release)
     copyFileSync(source, join(destination, release.filename))
     const metadata = { ...release, sha256: sha256(readFileSync(source)) }
+    if (release.channel === 'stable') {
+      const { body, baseline } = releaseNotes(release, cwd)
+      metadata.notes = { source: release.commit, baseline, sha256: sha256(body) }
+      writeFileSync(join(destination, 'RELEASE_NOTES.md'), body)
+    }
     writeFileSync(join(destination, 'release.json'), JSON.stringify(metadata, null, 2) + '\n')
     writeFileSync(join(destination, 'SHA256SUMS'), `${metadata.sha256}  ${release.filename}\n`)
     return metadata
   } finally { rmSync(temporary, { recursive: true, force: true }) }
 }
 
-export function readRelease(directory, expected) {
+function verifiedArtifact(directory, expected, cwd) {
   const release = JSON.parse(readFileSync(join(directory, 'release.json'), 'utf8'))
   const identity = releaseIdentity({ manifest: { name: packageName, version: release.baseVersion }, branch: release.branch, sha: release.commit, repo: release.repository })
-  if (!Object.entries(identity).every(([key, value]) => release[key] === value) || expected && !Object.entries(expected).every(([key, value]) => release[key] === value)) throw new Error('Release artifact source identity mismatch')
+  if (!Object.entries(identity).every(([key, value]) => release[key] === value) || expected && !Object.entries(expected).every(([key, value]) => isDeepStrictEqual(release[key], value))) throw new Error('Release artifact source identity mismatch')
   if (release.filename !== basename(release.filename)) throw new Error('Invalid archive filename')
   const archive = join(directory, release.filename)
   inspectArchive(archive, release)
   if (sha256(readFileSync(archive)) !== release.sha256 || readFileSync(join(directory, 'SHA256SUMS'), 'utf8') !== `${release.sha256}  ${release.filename}\n`) throw new Error('Release artifact checksum mismatch')
-  return release
+  if (release.channel !== 'stable') return { release }
+  const { body, baseline } = releaseNotes(release, cwd)
+  if (release.notes?.source !== release.commit || !isDeepStrictEqual(release.notes.baseline, baseline) || release.notes.sha256 !== sha256(body) || readFileSync(join(directory, 'RELEASE_NOTES.md'), 'utf8') !== body) throw new Error('Extension release notes do not match source history')
+  return { release, body }
 }
 
-export async function distributeRelease(release, directory, { request, readAsset, uploadAsset }) {
-  readRelease(directory, release)
+export function readRelease(directory, expected, cwd = root) {
+  return verifiedArtifact(directory, expected, cwd).release
+}
+
+export async function distributeRelease(expected, directory, { request, readAsset, uploadAsset, cwd = root, summary = process.env.GITHUB_STEP_SUMMARY }) {
+  const { release, body } = verifiedArtifact(directory, expected, cwd)
   await ensureReleaseTag(release, request)
   await ensureReleaseTag(release, request, { create: false })
   let remote = await request(`/releases/tags/${release.tag}`)
-  if (!remote) remote = await request('/releases', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ tag_name: release.tag, target_commitish: release.commit, name: `Extension v${release.version}`, prerelease: release.channel !== 'stable', generate_release_notes: true, make_latest: 'false' }) })
+  if (!remote) {
+    const notes = release.channel === 'stable' ? { body } : { generate_release_notes: true }
+    remote = await request('/releases', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ tag_name: release.tag, target_commitish: release.commit, name: `Extension v${release.version}`, prerelease: release.channel !== 'stable', ...notes, make_latest: 'false' }) })
+  }
   if (!remote) throw new Error('GitHub Release creation failed')
   await reconcileAssets({
     release, remote, assets: [release.filename, 'SHA256SUMS'].map(name => ({ name, bytes: readFileSync(join(directory, name)) })), readAsset,
     uploadAsset: async (target, asset) => { await ensureReleaseTag(release, request, { create: false }); await uploadAsset(target, asset) }
   })
+  if (body && summary) appendFileSync(summary, body)
 }
 
 function candidate(env, cwd = root) {
@@ -188,7 +205,7 @@ function candidate(env, cwd = root) {
   return release
 }
 
-async function githubRequest(path, options = {}) {
+export async function githubRequest(path, options = {}) {
   if (!process.env.GH_TOKEN) throw new Error('GitHub workflow token is required')
   const response = await fetch(`https://api.github.com/repos/${repository}${path}`, { ...options, headers: { Accept: 'application/vnd.github+json', Authorization: `Bearer ${process.env.GH_TOKEN}`, 'X-GitHub-Api-Version': '2022-11-28', ...options.headers }, signal: AbortSignal.timeout(30000) })
   if (response.status === 404 && (!options.method || options.method === 'GET') && !path.startsWith('/commits/')) return null
@@ -196,11 +213,27 @@ async function githubRequest(path, options = {}) {
   return response.json()
 }
 
+export async function readAsset(asset) {
+  if (!process.env.GH_TOKEN) throw new Error('GitHub workflow token is required')
+  if (!Number.isSafeInteger(asset.id) || asset.id <= 0 || asset.size > limit) throw new Error('Invalid remote release asset')
+  const response = await fetch(`https://api.github.com/repos/${repository}/releases/assets/${asset.id}`, { headers: { Authorization: `Bearer ${process.env.GH_TOKEN}`, Accept: 'application/octet-stream' }, signal: AbortSignal.timeout(30000) })
+  if (!response.ok) throw new Error(`Asset download failed: ${response.status}`)
+  const chunks = []; let length = 0
+  for await (const chunk of response.body) { length += chunk.length; if (length > limit) throw new Error('Remote asset size limit exceeded'); chunks.push(chunk) }
+  return Buffer.concat(chunks)
+}
+
 async function main() {
   const [command, directory = '.local/extension-release'] = process.argv.slice(2)
   if (command === 'detect') {
     let selected = preflight()
-    if (selected.eligible && !(await mergedPullRequest(selected, githubRequest))) selected = { eligible: false, reason: 'No matching merged pull request' }
+    const check = process.env.CHECK_STORE === 'true' && process.env.GITHUB_REF_NAME === 'main' && process.env.GITHUB_RUN_ATTEMPT === '1'
+    if (selected.eligible || check) {
+      // An unchanged-version preflight result only carries the skip reason.
+      const source = { commit: process.env.GITHUB_SHA, branch: process.env.GITHUB_REF_NAME }
+      if (!(await mergedPullRequest(source, githubRequest))) selected = { eligible: false, reason: 'No matching merged pull request' }
+      else if (check && process.env.GITHUB_OUTPUT) appendFileSync(process.env.GITHUB_OUTPUT, 'check_store=true\n')
+    }
     console.log(JSON.stringify(selected))
     if (process.env.GITHUB_OUTPUT) appendFileSync(process.env.GITHUB_OUTPUT, `eligible=${selected.eligible}\n`)
     if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, selected.eligible ? `Extension release: ${selected.tag} at ${selected.commit}\n` : `Extension release skipped: ${selected.reason}\n`)
@@ -215,14 +248,7 @@ async function main() {
     if (!(await mergedPullRequest(release, githubRequest))) throw new Error('No matching merged PR for publication')
     await distributeRelease(release, resolve(directory), {
       request: githubRequest,
-      readAsset: async asset => {
-        if (!Number.isSafeInteger(asset.id) || asset.id <= 0 || asset.size > limit) throw new Error('Invalid remote release asset')
-        const response = await fetch(`https://api.github.com/repos/${repository}/releases/assets/${asset.id}`, { headers: { Authorization: `Bearer ${process.env.GH_TOKEN}`, Accept: 'application/octet-stream' }, signal: AbortSignal.timeout(30000) })
-        if (!response.ok) throw new Error(`Asset download failed: ${response.status}`)
-        const chunks = []; let length = 0
-        for await (const chunk of response.body) { length += chunk.length; if (length > limit) throw new Error('Remote asset size limit exceeded'); chunks.push(chunk) }
-        return Buffer.concat(chunks)
-      },
+      readAsset,
       uploadAsset: async (target, asset) => {
         const response = await fetch(`https://uploads.github.com/repos/${repository}/releases/${target.id}/assets?name=${encodeURIComponent(asset.name)}`, { method: 'POST', headers: { Authorization: `Bearer ${process.env.GH_TOKEN}`, 'Content-Type': 'application/octet-stream' }, body: asset.bytes, signal: AbortSignal.timeout(60000) })
         if (!response.ok) throw new Error(`Release asset upload failed: ${response.status}`)
