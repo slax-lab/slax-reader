@@ -2,9 +2,9 @@
 
 ## 1. Prove the fork path before dependent implementation
 
-- [ ] 1.1 Obtain explicit authorization for the public trial and cleanup. Record the target, draft scope, public fixture clearance and read-only checks showing a writable existing public fork with Issues off and no upstream push access. Stop if unavailable.
-- [ ] 1.2 Exercise only the minimal fork transport probe. Publish two matched synthetic pairs and a short silent recording in the approved upstream draft. Record the PR URL, rendered groups, four successful image loads, independent video playback and absence of repository, Issue, settings or Git-media changes beyond the approved draft and its source.
-- [ ] 1.3 Record the sanitized trial result and authorized cleanup in `validation.md`. If any precondition or observation fails, report a blocker and do not begin sections 2–6 without a new decision.
+- [x] 1.1 Obtain explicit authorization for the public trial and cleanup. Record the target, draft scope, public fixture clearance and read-only checks showing a writable existing public fork with Issues off and no upstream push access. Stop if unavailable.
+- [x] 1.2 Exercise only the minimal fork transport probe. Publish two matched synthetic pairs and a short silent recording in the approved upstream draft. Record the PR URL, rendered groups, four successful image loads, independent video playback and absence of repository, Issue, settings or Git-media changes beyond the approved draft and its source.
+- [x] 1.3 Record the sanitized trial result and authorized cleanup in `validation.md`. If any precondition or observation fails, report a blocker and do not begin sections 2–6 without a new decision.
 
 ## 2. Deliver media from the author environment
 
