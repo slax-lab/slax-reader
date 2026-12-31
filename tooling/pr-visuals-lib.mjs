@@ -10,7 +10,7 @@ import * as nodeFs from 'node:fs'
 import { isAbsolute, resolve, sep, extname } from 'node:path'
 import {
   GROUP_KINDS, REQUIRED_ROLES, REGION_START, REGION_END, groupMarker, parseRegion,
-  replaceRegion, keyVisualsSection, notApplicableReason, assetIdOf, stripComments,
+  replaceRegion, keyVisualsSection, keyVisualsRange, notApplicableReason, assetIdOf, stripComments,
 } from './pr-visuals-format.mjs'
 import { uploadUrl, parseUploadResponse } from './fork-visual-probe-lib.mjs'
 
@@ -257,11 +257,19 @@ export function groupChanges(existing, groups, mediaById, head) {
   return { groups: out, dropped: existing.filter((g) => !ids.has(g.id)).map((g) => g.id) }
 }
 
+function regionSpan(text) {
+  const range = keyVisualsRange(text)
+  if (!range) return undefined
+  const a = text.indexOf(REGION_START, range[0])
+  if (a < 0 || a >= range[1]) return undefined
+  const b = text.indexOf(REGION_END, a)
+  if (b < 0 || b >= range[1]) return undefined
+  return [a, b + REGION_END.length]
+}
+
 function withoutRegion(text) {
-  const a = text.indexOf(REGION_START)
-  const b = text.indexOf(REGION_END)
-  if (a < 0 || b < a) return text
-  return text.slice(0, a) + text.slice(b + REGION_END.length)
+  const span = regionSpan(text)
+  return span ? text.slice(0, span[0]) + text.slice(span[1]) : text
 }
 
 /**
@@ -322,9 +330,8 @@ export function verifyBody({ body, bodyHtml, expected }) {
   const parsed = parseRegion(body)
   const regionText = (() => {
     const t = String(body ?? '').replace(/\r\n/g, '\n')
-    const a = t.indexOf(REGION_START)
-    const b = t.indexOf(REGION_END)
-    return a >= 0 && b > a ? stripComments(t.slice(a, b)) : ''
+    const span = regionSpan(t)
+    return span ? stripComments(t.slice(span[0], span[1])) : ''
   })()
   const { images, videos } = renderedMediaIds(bodyHtml)
   return expected.map((g) => {
@@ -553,6 +560,20 @@ export async function run(opts, deps) {
   }
   const missing = groups.filter((g) => !g.ok).map((g) => g.id)
   const verified = missing.length === 0
+  // An asset that did not load or did not match is never reused: drop its state
+  // entry so the documented retry uploads a fresh one instead of looping.
+  let dropped = 0
+  for (const g of v.groups) {
+    const result = groups.find((x) => x.id === g.id)
+    for (const f of filesOf(g)) {
+      const probe = result?.media.find((m) => m.role === f.role)
+      if (probe && probe.status !== 'ok') {
+        const key = stateKey({ head: pull.headSha, repositoryId: target.repositoryId, fileSha: f.sha256 })
+        if (state.assets[key]) { delete state.assets[key]; dropped++ }
+      }
+    }
+  }
+  if (dropped) await deps.state.save(pr, state)
   return {
     exitCode: verified ? 0 : 1,
     result: {

@@ -2,7 +2,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import {
   keyVisualsSection, sectionFingerprint, notApplicableReason, groupMarker, parseRegion,
-  replaceRegion, formatWaiverCommand, parseWaiverCommand, assetIdOf, REGION_START, REGION_END,
+  replaceRegion, formatWaiverCommand, parseWaiverCommand, assetIdOf, REGION_START, REGION_END, hasStrayMarkers,
 } from './pr-visuals-format.mjs'
 
 const H = 'a'.repeat(40)
@@ -83,3 +83,13 @@ test('only canonical attachment URLs yield an asset id', () => {
   assert.equal(assetIdOf(url(A)), A)
   assert.equal(assetIdOf('https://private-user-images.githubusercontent.com/1/x-' + A + '.png'), undefined)
 })
+
+test('markers outside the Key visuals section are refused, not replaced', () => {
+  const m = groupMarker({ id: 'g', kind: 'added', head: H, media: { after: url(B) } })
+  const r = [REGION_START, m, REGION_END].join('\n')
+  const stray = `## Change summary\n\n${REGION_START}\nold\n${REGION_END}\n\n## Key visuals\n\ncaption\n\n## Test plan\nx\n`
+  assert.equal(hasStrayMarkers(stray), true)
+  assert.throws(() => replaceRegion(stray, r), /outside the Key visuals section/)
+  assert.equal(hasStrayMarkers(replaceRegion(body('caption'), r)), false)
+})
+

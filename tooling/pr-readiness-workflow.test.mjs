@@ -51,3 +51,16 @@ test('the visual check workflow may read the gate status that readiness needs', 
   assert.match(yml, /^  statuses: read$/m)
   assert.match(yml, /^  checks: write$/m)
 })
+
+test('fork pushes never start an automatic review; /review is a one-off comment trigger', () => {
+  const auto = read('.github/workflows/pr-review.lock.yml')
+  // Every pull_request activation requires the head to live in this repository,
+  // so a later push to a fork pull request starts nothing on its own.
+  assert.match(auto, /github\.event_name != 'pull_request' \|\| github\.event\.pull_request\.head\.repo\.id == github\.repository_id/)
+  const command = read('.github/workflows/pr-review-command.lock.yml')
+  // The on-demand workflow fires on the comment itself, not on later pushes.
+  assert.match(command, /^  issue_comment:\n    types:\n      - created\n      - edited$/m)
+  assert.doesNotMatch(command, /^  pull_request:\n    types:\n(?:      - .*\n)*      - synchronize$/m)
+  assert.match(command, /GH_AW_REQUIRED_ROLES: "admin,maintainer,write"/)
+})
+

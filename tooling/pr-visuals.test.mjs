@@ -591,6 +591,20 @@ test('rendering or loading failures report the missing groups and exit 1', async
   assert.equal(r2.result.groups[2].media[0].status, 'missing')
 })
 
+test('a retry after a broken upload uploads that file again and keeps the good ones', async () => {
+  const w = world()
+  w.brokenAsset = '00000004-0000-4000-8000-000000000000'
+  const first = await w.run({ publish: true })
+  assert.equal(first.result.status, 'unverified')
+  const uploadsBefore = w.calls.uploads.length
+  w.brokenAsset = undefined
+  const retry = await w.run({ publish: true })
+  assert.equal(retry.result.status, 'verified')
+  // Only the broken recording is uploaded again; the three good images are reused.
+  assert.equal(w.calls.uploads.length - uploadsBefore, 1)
+  assert.equal(w.calls.uploads.at(-1).name, 'drag-recording.mp4')
+})
+
 test('the section fingerprint changes when the region is published', async () => {
   const w = world()
   const before = sectionFingerprint(w.pull.body)

@@ -55,11 +55,11 @@ Date: 2026-12-31.
 
 ### Commands
 
-- `pnpm test:ci` → 255 tests, 255 pass. It now includes the visual evidence check, the publisher, the shared format module, readiness and the readiness workflow tests.
+- `pnpm test:ci` → 262 tests, 262 pass. It now includes the visual evidence check, the publisher, the shared format module, readiness and the readiness workflow tests.
 - `pnpm agent:sync` regenerated `AGENTS.md` and `CLAUDE.md` from `.rulesync/rules/overview.md`; `pnpm agent:check` → rulesync up to date, OpenSpec 230 passed, gh-aw workflows match their sources.
 - `openspec validate --all --strict` → 233 passed, 0 failed. `git diff --check` clean.
 - `pnpm api -- test test/script/rootCommands.test.ts` → 8 pass; the root script contract now lists `pr:visuals`.
-- Two review rounds (a local pre-push review and the automated PR review) found 6 Important issues, all fixed with tests: a draft-time gate skip counted for readiness; workflow-level concurrency let a skipped comment run displace a pending one; the reset workflow lacked `contents: read` for its checkout; the visual workflow lacked `statuses: read` for readiness; readiness ignored a close or draft conversion during evaluation; the watchdog accepted an old result after a same-head body edit.
+- Three review rounds (a local pre-push review and two automated PR reviews) found 10 Important issues, all fixed with tests or recorded design decisions. Round three: a failing attachment reused by several groups marked only the last one broken; waivers were not re-read before reporting; a cached upload that failed read-back was reused on every retry; upstream writers use the same upload adapter as forks, now recorded as design decision 2 rather than a silent divergence. Earlier rounds: a draft-time gate skip counted for readiness; workflow-level concurrency let a skipped comment run displace a pending one; the reset workflow lacked `contents: read` for its checkout; the visual workflow lacked `statuses: read` for readiness; readiness ignored a close or draft conversion during evaluation; the watchdog accepted an old result after a same-head body edit.
 
 ### Historical replay (task 6.1)
 

@@ -75,6 +75,7 @@ function make({ pulls, files = [], comments = [], permissions = {}, assets = {},
   const posts = []
   const requests = []
   let pullReads = 0
+  let commentReads = 0
   const fetchImpl = async (input, init = {}) => {
     const u = new URL(input)
     const method = init.method ?? 'GET'
@@ -94,7 +95,11 @@ function make({ pulls, files = [], comments = [], permissions = {}, assets = {},
       const pages = filePages ?? [files]
       return json(pages[Number(u.searchParams.get('page')) - 1] ?? [])
     }
-    if (u.pathname === `/repos/${repository}/issues/${number}/comments`) return json(Number(u.searchParams.get('page')) === 1 ? comments : [])
+    if (u.pathname === `/repos/${repository}/issues/${number}/comments`) {
+      // comments may be a list of snapshots, one per read, the last one repeating.
+      const snapshot = Array.isArray(comments[0]) ? comments[Math.min(commentReads++, comments.length - 1)] : comments
+      return json(Number(u.searchParams.get('page')) === 1 ? snapshot : [])
+    }
     const perm = /\/collaborators\/([^/]+)\/permission$/.exec(u.pathname)
     if (perm) {
       const role = permissions[decodeURIComponent(perm[1])]
@@ -691,3 +696,35 @@ test('watchdog gives an edited body the grace period before failing it', async (
   assert.equal(f.posts.length, 0)
   assert.deepEqual(outcome.skipped.map(s => s.reason), ['young'])
 })
+
+test('an attachment reused by two groups marks both broken when it fails', async () => {
+  const groups = [changedGroup(), changedGroup({ id: 'second', media: { before: url(ids[0]), after: url(ids[1]) } })]
+  const { result } = await assess({ pulls: [managedPull(groups, fullMedia)], files: uiFiles, assets: { [ids[0]]: { status: 404 } } })
+  assert.equal(result.conclusion, 'failure')
+  const broken = result.findings.filter(f => f.problem === 'broken').map(f => f.id).sort()
+  assert.deepEqual(broken, ['reader', 'second'])
+})
+
+test('a waiver revoked while the run was in flight reports nothing', async () => {
+  const c = waiverCase(fp => [[waiverComment({ fingerprint: fp })], []])
+  const { outcome, f } = await run(c)
+  assert.equal(outcome.posted, false)
+  assert.equal(outcome.reason, 'superseded')
+  assert.equal(f.posts.length, 0)
+})
+
+test('a waiver that still holds at the re-read is reported', async () => {
+  const c = waiverCase(fp => [[waiverComment({ fingerprint: fp })], [waiverComment({ fingerprint: fp })]])
+  const { outcome } = await run(c)
+  assert.equal(outcome.posted, true)
+  assert.equal(outcome.conclusion, 'success')
+})
+
+test('a managed group is not verified by an image rendered in another section', async () => {
+  const pull = managedPull([changedGroup()], [])
+  const html = '<h2>Change summary</h2>' + [ids[0], ids[1]].map(id => `<p><img src="${signed(id)}" data-canonical-src="${url(id)}"></p>`).join('') + '<h2>Key visuals</h2><p>links only</p><h2>Test plan</h2>'
+  const { result } = await assess({ pulls: [{ ...pull, body_html: html }], files: uiFiles })
+  assert.equal(result.conclusion, 'failure')
+  assert.match(result.findings.find(f => f.id === 'reader').detail, /not rendered by GitHub/)
+})
+

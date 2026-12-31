@@ -190,6 +190,19 @@ export function referencedAssetIds(section) {
 }
 
 /** Asset ids carried by media elements in GitHub's rendered HTML. */
+/**
+ * The rendered HTML from the Key visuals heading up to the next h2, or the
+ * whole HTML when the heading cannot be found (then nothing is excluded).
+ */
+export function keyVisualsHtml(bodyHtml) {
+  const html = String(bodyHtml ?? '')
+  const heading = /<h2\b[^>]*>(?:(?!<\/h2>)[\s\S])*?Key visuals(?:(?!<\/h2>)[\s\S])*?<\/h2>/i.exec(html)
+  if (!heading) return html
+  const rest = html.slice(heading.index + heading[0].length)
+  const next = /<h2\b/i.exec(rest)
+  return next ? rest.slice(0, next.index) : rest
+}
+
 export function renderedAssetIds(bodyHtml) {
   const html = String(bodyHtml ?? '')
   const idsOf = tagPattern => {
@@ -395,10 +408,14 @@ async function assessRegion({ pull, section, region, assetFetch, limits }) {
   const findings = []
   for (const error of region.errors) findings.push({ id: '*', problem: 'malformed', detail: plain(error, 120) })
   const referenced = new Set(referencedAssetIds(section))
-  const rendered = renderedAssetIds(pull.bodyHtml)
+  // Count only media GitHub rendered from the Key visuals section: the rendered
+  // HTML has no section boundaries, so use the part after the section heading.
+  const rendered = renderedAssetIds(keyVisualsHtml(pull.bodyHtml))
   const toLoad = []
   const wantKind = {}
-  const owner = {}
+  // One attachment may be reused by several groups or roles; every owner must
+  // learn about a failure, or an earlier group would be reported verified.
+  const owners = {}
   for (const group of region.groups) {
     const roles = REQUIRED_ROLES[group.kind]
     const missing = roles.filter(role => !group.media[role])
@@ -412,16 +429,17 @@ async function assessRegion({ pull, section, region, assetFetch, limits }) {
       const shown = kind === 'video' ? rendered.videos.has(id) : rendered.images.has(id)
       if (!referenced.has(id)) absent.push(`${role} is not referenced in the section`)
       else if (!shown) absent.push(`${role} is not rendered by GitHub`)
-      else { toLoad.push(id); wantKind[id] = kind; owner[id] = { group, role } }
+      else { toLoad.push(id); wantKind[id] = kind; (owners[id] ??= []).push({ group, role }) }
     }
     if (absent.length) findings.push({ id: group.id, kind: group.kind, problem: 'missing', detail: absent.join('; ') })
   }
   const broken = new Map()
   for (const problem of await loadAll({ ids: [...new Set(toLoad)], wantKind, assetFetch, limits })) {
-    const { group, role } = owner[problem.id]
-    const entry = broken.get(group.id) ?? { id: group.id, kind: group.kind, parts: [] }
-    entry.parts.push(`${role}: ${problem.reason}`)
-    broken.set(group.id, entry)
+    for (const { group, role } of owners[problem.id] ?? []) {
+      const entry = broken.get(group.id) ?? { id: group.id, kind: group.kind, parts: [] }
+      entry.parts.push(`${role}: ${problem.reason}`)
+      broken.set(group.id, entry)
+    }
   }
   for (const entry of broken.values()) findings.push({ id: entry.id, kind: entry.kind, problem: 'broken', detail: entry.parts.join('; ') })
   const verified = region.groups.filter(g => !findings.some(f => f.id === g.id)).map(g => ({ id: g.id, kind: g.kind }))
@@ -482,7 +500,7 @@ export async function assessPullRequest({ request, repository, number, assetFetc
   }
 
   const { waivers, ignored } = await collectWaivers({ request, repository, pull, fingerprint })
-  return done(decide({ pull, fingerprint, findings, verified, waivers, ignored }))
+  return { ...done(decide({ pull, fingerprint, findings, verified, waivers, ignored })), waivers }
 }
 
 function covers(waiver, finding) {
@@ -611,6 +629,22 @@ export async function runVisualEvidence({ repository, number, request, assetFetc
   if (live && assessed && (live.headSha !== assessed.pull.headSha || sectionFingerprint(live.body) !== assessed.fingerprint)) {
     log(`pull request #${number} changed during the run; a newer run reports`)
     return { posted: false, reason: 'superseded' }
+  }
+  // Approvals are re-read too (design decision 5): a waiver edited, deleted or
+  // revoked, or an approver who lost access, during the run must not report.
+  if (live && assessed?.waivers?.length) {
+    try {
+      const again = await collectWaivers({ request, repository, pull: live, fingerprint: assessed.fingerprint })
+      const key = w => `${w.login}|${w.link}|${w.groups === 'all' ? 'all' : [...w.groups].sort().join(',')}`
+      const now = new Set(again.waivers.map(key))
+      if (!assessed.waivers.every(w => now.has(key(w)))) {
+        log(`pull request #${number}: a waiver changed during the run; a newer run reports`)
+        return { posted: false, reason: 'superseded' }
+      }
+    } catch (error) {
+      errorLog(`waiver re-read failed: ${error instanceof CheckError ? error.message : 'unexpected error'}`)
+      result = errorResult(new CheckError('Could not re-read waivers before reporting'))
+    }
   }
 
   const pull = assessed?.pull ?? live

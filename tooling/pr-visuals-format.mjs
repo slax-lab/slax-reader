@@ -45,6 +45,32 @@ export function keyVisualsSection(body) {
   return lines.slice(start + 1, end).join('\n')
 }
 
+/**
+ * Character offsets [start, end) of the Key visuals section text (after its
+ * heading line, up to the next "## " heading), or undefined.
+ */
+export function keyVisualsRange(body) {
+  const text = String(body ?? '').replace(/\r\n/g, '\n')
+  const lines = text.split('\n')
+  let offset = 0
+  let start = -1
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i]
+    if (start < 0 && line.trim() === SECTION_HEADING) start = offset + line.length + 1
+    else if (start >= 0 && /^## /.test(line)) return [start, offset]
+    offset += line.length + 1
+  }
+  return start < 0 ? undefined : [Math.min(start, text.length), text.length]
+}
+
+/** True when a region marker appears outside the Key visuals section. */
+export function hasStrayMarkers(body) {
+  const text = String(body ?? '').replace(/\r\n/g, '\n')
+  const range = keyVisualsRange(text)
+  const outside = range ? text.slice(0, range[0]) + text.slice(range[1]) : text
+  return outside.includes(REGION_START) || outside.includes(REGION_END)
+}
+
 /** Remove HTML comments, so template guidance never counts as content. */
 export function stripComments(text) {
   return String(text ?? '').replace(/<!--[\s\S]*?-->/g, '')
@@ -134,11 +160,13 @@ export function replaceRegion(body, region) {
   const lines = text.split('\n')
   const start = lines.findIndex((l) => l.trim() === SECTION_HEADING)
   if (start < 0) throw new Error('pull request body has no "## Key visuals" section')
+  if (hasStrayMarkers(text)) throw new Error('managed region markers appear outside the Key visuals section')
   const parsed = parseRegion(text)
   if (parsed.errors.some((e) => e.includes('unbalanced'))) throw new Error('managed region markers are unbalanced or repeated')
   if (parsed.present) {
-    const a = text.indexOf(REGION_START)
-    const b = text.indexOf(REGION_END) + REGION_END.length
+    const [from] = keyVisualsRange(text)
+    const a = text.indexOf(REGION_START, from)
+    const b = text.indexOf(REGION_END, a) + REGION_END.length
     return text.slice(0, a) + region + text.slice(b)
   }
   lines.splice(start + 1, 0, '', region)
