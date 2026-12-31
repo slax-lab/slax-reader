@@ -127,6 +127,7 @@ export function validateManifest(manifest, { manifestDir, fs = nodeFs } = {}) {
     let where = `group ${i + 1}`
     if (!g || typeof g !== 'object' || Array.isArray(g)) { errors.push(`${where}: must be an object`); return }
     if (!ID.test(g.id ?? '')) errors.push(`${where}: id must match ${ID}`)
+    else if (g.id === 'all') errors.push(`${where}: id "all" is reserved for waivers`)
     else {
       where = `group ${g.id}`
       if (ids.has(g.id)) errors.push(`${where}: duplicate id`)

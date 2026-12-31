@@ -105,7 +105,8 @@ export function notApplicableReason(body) {
 
 /** Serialize one group marker. media: { before?: url, after?: url, recording?: url } */
 export function groupMarker({ id, kind, head, media }) {
-  if (!ID.test(id ?? '')) throw new Error(`invalid group id: ${id}`)
+  // "all" is the waiver wildcard; a group may not use it as its id.
+  if (!ID.test(id ?? '') || id === 'all') throw new Error(`invalid group id: ${id}`)
   if (!GROUP_KINDS.includes(kind)) throw new Error(`invalid group kind: ${kind}`)
   if (!SHA.test(head ?? '')) throw new Error('invalid head sha')
   const parts = [`id=${id}`, `kind=${kind}`, `head=${head}`]
@@ -137,7 +138,7 @@ export function parseRegion(body) {
   for (const m of inner.matchAll(/<!-- pr-visuals:group ([^>]*?) -->/g)) {
     const fields = Object.fromEntries(m[1].trim().split(/\s+/).map((kv) => kv.split('=')))
     const { id, kind, head } = fields
-    if (!ID.test(id ?? '') || !GROUP_KINDS.includes(kind) || !SHA.test(head ?? '')) {
+    if (!ID.test(id ?? '') || id === 'all' || !GROUP_KINDS.includes(kind) || !SHA.test(head ?? '')) {
       errors.push(`malformed group marker: ${m[1].trim().slice(0, 80)}`)
       continue
     }

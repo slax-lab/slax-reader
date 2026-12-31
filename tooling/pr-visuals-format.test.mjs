@@ -92,3 +92,9 @@ test('markers outside the Key visuals section are refused, not replaced', () => 
   assert.throws(() => replaceRegion(stray, r), /outside the Key visuals section/)
   assert.equal(hasStrayMarkers(replaceRegion(body('caption'), r)), false)
 })
+
+test('the waiver wildcard all cannot be a group id', () => {
+  assert.throws(() => groupMarker({ id: 'all', kind: 'added', head: H, media: { after: url(B) } }), /invalid group id/)
+  const forged = [REGION_START, `<!-- pr-visuals:group id=all kind=added head=${H} after=${B} -->`, REGION_END].join('\n')
+  assert.match(parseRegion(body(forged)).errors.join(), /malformed/)
+})

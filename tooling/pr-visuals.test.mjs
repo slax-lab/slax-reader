@@ -641,3 +641,7 @@ test('upload responses must be canonical attachment URLs', () => {
   assert.throws(() => parseUploadResponse({ url: 'https://evil.example/x' }), /user-attachments/)
   assert.throws(() => parseUploadResponse({}), /user-attachments/)
 })
+
+test('the manifest refuses the reserved group id all', () => {
+  assert.match(errorsOf({ groups: [{ ...added, id: 'all' }] }, fixtures()), /reserved for waivers/)
+})

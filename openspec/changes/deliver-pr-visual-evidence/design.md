@@ -55,7 +55,7 @@ Use a dedicated `PR visual evidence` result, separate from the AI gate. Follow t
 
 Move the label decision into one tested module shared by the review gate and the visual check, both running default-branch code. After either result changes, re-read the live PR and both results for the current head, then add or remove the label. Both inputs are required: the gate's verdict (a passing skip for forks) and a passing visual result for the current head and body fingerprint. A result for an older head or body never changes the label.
 
-The reset workflow moves to `pull_request_target` so it receives a write token on fork events. It never checks out PR code; it only removes the label. Add `edited` to its triggers and drop the label only when the visual section fingerprint changed. Every readiness evaluation also removes a stale label it finds, so a failed reset heals on the next event.
+The reset workflow moves to `pull_request_target` so it receives a write token on fork events. It never checks out PR code; it only removes the label. It does not run on `edited`: the visual check runs on every edit and its readiness evaluation owns the label for the new body, so a second writer on that event cannot race it. Every readiness evaluation also removes a stale label it finds, so a failed reset heals on the next event.
 
 For forks, the label means "not a draft and visual evidence passed". The AI review did not run. The bridge must say so; the label itself does not carry that fact, and the bridge reads it from the head repository in the payload.
 

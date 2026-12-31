@@ -24,7 +24,7 @@
 ## 4. Make readiness depend on visual evidence
 
 - [x] 4.1 Move the readiness decision into one tested module used by the review gate and the visual check. Test both completion orders, stale heads, stale bodies, a failing visual result, a fork passing skip with passing visuals, and a fork with failing visuals.
-- [x] 4.2 Move `pr-review-readiness-reset.yml` to `pull_request_target`, add `edited`, and drop the label only when the visual section changed. Test that a fork event can remove the label, that no PR code is checked out, and that a later evaluation removes a stale label.
+- [x] 4.2 Move `pr-review-readiness-reset.yml` to `pull_request_target` so it can drop labels on forks; leave body edits to the visual check's readiness evaluation. Test that a fork event can remove the label, that no PR code is checked out, that the reset does not run on edits, and that a later evaluation removes a stale label.
 - [x] 4.3 Write `review-ready` instead of `ready-for-human-review` in `tooling/pr-review-gate.mjs`, `pr-review-gate.yml` and `pr-review-readiness-reset.yml`; the reset workflow removes both labels during migration. Verify tests show only `review-ready` is added and the old label definition is not deleted.
 - [x] 4.4 Qualify the fork skip in the specs and docs: automatic runs skip forks; an authorized `/review` runs one review of the current head. Test that a later fork push does not reuse the request.
 - [x] 4.5 Keep the new readiness rule behind a repository variable that defaults to today's rule. Verify turning it on and off changes only the label decision.
