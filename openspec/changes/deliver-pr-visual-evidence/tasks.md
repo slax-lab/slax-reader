@@ -19,7 +19,7 @@
 - [x] 3.2 Implement scoped maintainer decisions with an auditable link. Test wrong role, self-grant, bot, ordinary approval, different scope, changed head or body, edited/deleted comment, explicit revocation and a valid partial waiver.
 - [x] 3.3 Add the `PR visual evidence` workflow and tested reporting logic. Test that missing media reports `failure` titled "Not ready for review" with the missing groups and owner, and that a check error is labelled as such. Confirm trusted code only, minimal permissions, no PR code, no changes to AI verdicts, and a terminal result on every pull request into `dev`, including sync-back and nonvisual ones.
 - [x] 3.4 Exercise event ordering with same-head body edits, simultaneous updates, waiver events, draft transitions, closure, stale runs, fork skips and manual recovery. Verify an error never reports verified delivery.
-- [x] 3.5 Extend the gate watchdog to `PR visual evidence`. Test that a pull request with no reported result gets a failure with a recovery action, and that drafts and closed pull requests are left alone.
+- [x] 3.5 Extend the gate watchdog to `PR visual evidence`. Test that a pull request with no reported result gets a failure with a recovery action and a readiness re-evaluation, that a body or base edit restarts the grace period while other activity does not, and that drafts and closed pull requests are left alone.
 
 ## 4. Make readiness depend on visual evidence
 

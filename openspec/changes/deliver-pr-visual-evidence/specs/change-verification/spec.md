@@ -155,8 +155,13 @@ Task PRs, including forks, SHALL receive a `PR visual evidence` result for their
 
 #### Scenario: Same-head changes and recovery
 
-- **WHEN** the body, waiver, readiness or head changes while an older assessment is in flight
+- **WHEN** the body, base, waiver, readiness or head changes while an older assessment is in flight
 - **THEN** the result is recomputed from the latest state; an obsolete result cannot satisfy the new state and a check failure provides a recovery action
+
+#### Scenario: The watchdog reports a missing result
+
+- **WHEN** a non-draft pull request has no result for its current head and Key visuals section after a grace period, measured from the latest of the head commit, the pull request's creation and its last body or base edit
+- **THEN** the watchdog reports a failure with a recovery action and re-evaluates readiness, so a label left by an earlier pass is removed; comments, labels and reviews do not restart the grace period
 
 #### Scenario: Supplying the missing media recovers
 

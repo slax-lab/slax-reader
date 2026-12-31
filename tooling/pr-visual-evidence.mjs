@@ -623,7 +623,7 @@ export async function runVisualEvidence({ repository, number, request, assetFetc
     if (result.state !== 'error') result = errorResult(new CheckError('Could not re-read the pull request before reporting'))
   }
   if (live && live.state !== 'open') { log(`pull request #${number} closed during the run; nothing to report`); return { posted: false, reason: 'closed' } }
-  if (live && assessed && (live.headSha !== assessed.pull.headSha || sectionFingerprint(live.body) !== assessed.fingerprint)) {
+  if (live && assessed && (live.headSha !== assessed.pull.headSha || sectionFingerprint(live.body) !== assessed.fingerprint || live.baseRef !== assessed.pull.baseRef || live.baseRepo !== assessed.pull.baseRepo)) {
     log(`pull request #${number} changed during the run; a newer run reports`)
     return { posted: false, reason: 'superseded' }
   }
@@ -669,7 +669,23 @@ export async function runVisualEvidence({ repository, number, request, assetFetc
  * threshold, report a failure with the recovery action. It speaks at most once
  * per head, because the failure it posts is itself such a check run.
  */
-export async function runWatchdog({ repository, request, now = Date.now(), thresholdMs = watchdogThresholdMs, dryRun = false, runUrl, log = () => {}, errorLog = () => {} }) {
+/** When the body or base of a pull request was last edited, from its timeline (ms), or NaN. */
+async function lastEditAt(request, repository, number) {
+  let latest = NaN
+  for (let page = 1; ; page++) {
+    const batch = await request(`/repos/${repository}/issues/${number}/timeline?per_page=100&page=${page}`)
+    if (!Array.isArray(batch)) throw new CheckError('unexpected timeline response')
+    for (const e of batch) {
+      if (e?.event === 'base_ref_changed' || e?.event === 'edited') {
+        const t = Date.parse(e.created_at ?? '')
+        if (Number.isFinite(t) && !(t <= latest)) latest = t
+      }
+    }
+    if (batch.length < 100) return latest
+  }
+}
+
+export async function runWatchdog({ repository, request, now = Date.now(), thresholdMs = watchdogThresholdMs, dryRun = false, runUrl, readinessRule, evaluateReadiness = defaultEvaluateReadiness, log = () => {}, errorLog = () => {} }) {
   const pulls = await listAll(request, `/repos/${repository}/pulls?state=open`)
   const outcome = { posted: [], skipped: [], errors: [] }
   for (const pr of pulls) {
@@ -698,8 +714,11 @@ export async function runWatchdog({ repository, request, now = Date.now(), thres
       // The head reached this pull request no earlier than its commit and the pull request itself.
       // A stale result means the body changed after it; give the new body the
       // same grace from the pull request's last update.
-      const updated = ours.length ? Date.parse(pr.updated_at ?? '') : NaN
-      const age = now - Math.max(committed, Number.isFinite(opened) ? opened : committed, Number.isFinite(updated) ? updated : committed)
+      // A body or base edit starts a fresh assessment, so it restarts the
+      // grace. Read edits from the timeline rather than updated_at, which also
+      // moves on comments, labels and reviews.
+      const edited = await lastEditAt(request, repository, number)
+      const age = now - Math.max(committed, Number.isFinite(opened) ? opened : committed, Number.isFinite(edited) ? edited : committed)
       if (age < thresholdMs) { outcome.skipped.push({ number, reason: 'young' }); log(`${label}: head is ${Math.round(age / 1000)}s old; skipping`); continue }
       const summary = [
         '**Not ready for review: no PR visual evidence result was reported for this head.** The assessment never ran or did not finish; this says nothing about the media.',
@@ -710,6 +729,12 @@ export async function runWatchdog({ repository, request, now = Date.now(), thres
       ].join('\n')
       if (dryRun) { outcome.posted.push({ number, dryRun: true }); log(`${label}: DRY RUN would report a failure`); continue }
       await createCheckRun(request, { repository, headSha: sha, conclusion: 'failure', title: 'Not ready for review: no visual evidence result', summary, externalId: `fp:${sectionFingerprint(pr.body ?? '')}`, detailsUrl: runUrl })
+      // The failure must also clear a readiness label left by an earlier pass.
+      try {
+        await evaluateReadiness({ repository, prNumber: number, request, log, rule: readinessRule })
+      } catch (error) {
+        errorLog(`${label}: readiness evaluation failed: ${error?.message ?? String(error)}`)
+      }
       outcome.posted.push({ number })
       log(`${label}: reported a failure with the recovery action`)
     } catch (error) {
@@ -735,7 +760,7 @@ export async function runFromEnv(env = process.env, mode = 'assess', { fetchImpl
   if (mode === 'watchdog') {
     const dryRun = env.DRY_RUN === 'true' || env.DRY_RUN === '1'
     try {
-      const outcome = await runWatchdog({ repository, request, dryRun, runUrl, log, errorLog, ...(now === undefined ? {} : { now }) })
+      const outcome = await runWatchdog({ repository, request, dryRun, runUrl, readinessRule: env.READINESS_RULE, log, errorLog, ...(evaluateReadiness ? { evaluateReadiness } : {}), ...(now === undefined ? {} : { now }) })
       return outcome.errors.length ? 1 : 0
     } catch (error) {
       errorLog(`watchdog failed: ${error?.message ?? String(error)}`)

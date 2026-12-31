@@ -249,7 +249,12 @@ export async function runReviewGate({
   // Only a result for the current head may change the readiness label. The
   // decision lives in pr-readiness.mjs, shared with the visual evidence check.
   if (sha === pullHead) {
-    await evaluateReadiness({ repository, prNumber, request, rule: readinessRule, log })
+    try {
+      await evaluateReadiness({ repository, prNumber, request, rule: readinessRule, log })
+    } catch (error) {
+      // The status is already posted; a later evaluation heals the label.
+      log(`::warning::readiness evaluation failed: ${error?.message ?? error}`)
+    }
   }
 
   return { action: 'reported', prNumber, sha, ...verdict }

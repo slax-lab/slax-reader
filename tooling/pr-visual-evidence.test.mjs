@@ -560,7 +560,7 @@ test('runFromEnv validates input and fails the job only when nothing could be re
 
 // --- watchdog (task 3.5) ---
 
-function watchdogFixture({ pulls, runsBySha = {}, commitDate = '2026-12-31T00:00:00Z', failSha } = {}) {
+function watchdogFixture({ pulls, runsBySha = {}, commitDate = '2026-12-31T00:00:00Z', failSha, timeline = {} } = {}) {
   const posts = []
   const fetchImpl = async (input, init = {}) => {
     const u = new URL(input)
@@ -574,6 +574,8 @@ function watchdogFixture({ pulls, runsBySha = {}, commitDate = '2026-12-31T00:00
       return json({ total_count: 0, check_runs: runsBySha[runs[1]] ?? [] })
     }
     if (/\/commits\/[0-9a-f]{40}$/.test(u.pathname)) return json({ commit: { committer: { date: commitDate } } })
+    const tl = /\/issues\/(\d+)\/timeline$/.exec(u.pathname)
+    if (tl) return json(Number(u.searchParams.get('page')) === 1 ? (timeline[tl[1]] ?? []) : [])
     return json({ message: 'unexpected' }, 500)
   }
   return { posts, request: githubClient('t', fetchImpl) }
@@ -584,7 +586,7 @@ const now = Date.parse('2026-12-31T01:00:00Z')
 
 test('watchdog fails a head that never got a result, forks included, with the recovery action', async () => {
   const f = watchdogFixture({ pulls: [listed(1), listed(2, { head: { sha: '2'.repeat(40), repo: { fork: true } } })] })
-  const outcome = await runWatchdog({ repository, request: f.request, now })
+  const outcome = await runWatchdog({ repository, request: f.request, now, evaluateReadiness: async () => {} })
   assert.deepEqual(outcome.posted.map(p => p.number), [1, 2])
   for (const post of f.posts) {
     assert.equal(post.name, checkName)
@@ -599,14 +601,14 @@ test('watchdog leaves drafts, closed, reported and young heads alone', async () 
     pulls: [listed(1, { draft: true }), listed(2), listed(3, { created_at: '2026-12-31T00:40:00Z' }), listed(4, { state: 'closed' })],
     runsBySha: { ['2'.repeat(40)]: [{ name: checkName, app: { slug: 'github-actions' }, status: 'completed', external_id: `fp:${sectionFingerprint('')}` }] }
   })
-  const outcome = await runWatchdog({ repository, request: f.request, now })
+  const outcome = await runWatchdog({ repository, request: f.request, now, evaluateReadiness: async () => {} })
   assert.equal(f.posts.length, 0)
   assert.deepEqual(outcome.skipped.map(s => s.reason), ['draft', 'reported', 'young', 'closed'])
 })
 
 test('watchdog ignores a same-named check from another app, honours dry runs and keeps going after an error', async () => {
   const f = watchdogFixture({ pulls: [listed(1), listed(2)], runsBySha: { ['1'.repeat(40)]: [{ name: checkName, app: { slug: 'impostor' } }] }, failSha: '2'.repeat(40) })
-  const outcome = await runWatchdog({ repository, request: f.request, now, dryRun: true })
+  const outcome = await runWatchdog({ repository, request: f.request, now, dryRun: true, evaluateReadiness: async () => {} })
   assert.deepEqual(outcome.posted, [{ number: 1, dryRun: true }])
   assert.equal(f.posts.length, 0)
   assert.equal(outcome.errors.length, 1)
@@ -645,7 +647,8 @@ test('the watchdog keeps the review-gate scan and adds a job-scoped visual evide
   assert.equal(workflow.jobs.scan.if, "vars.PR_REVIEW_ENABLED != 'false'")
   const job = workflow.jobs['visual-evidence']
   assert.equal(job.if, undefined)
-  assert.deepEqual(job.permissions, { contents: 'read', 'pull-requests': 'read', checks: 'write' })
+  assert.deepEqual(job.permissions, { contents: 'read', checks: 'write', statuses: 'read', 'pull-requests': 'write', issues: 'write' })
+  assert.equal(job.steps.at(-1).env.READINESS_RULE, '${{ vars.READINESS_RULE }}')
   assert.equal(job.steps.at(-1).run, 'node tooling/pr-visual-evidence.mjs watchdog')
 })
 
@@ -687,16 +690,16 @@ test('watchdog does not accept an old result after the Key visuals section chang
   const oldBody = '## Key visuals\n\n![a](https://github.com/user-attachments/assets/11111111-2222-4333-8444-555555555555)\n'
   const newBody = '## Key visuals\n\nnothing here now\n'
   const stale = [{ name: checkName, app: { slug: 'github-actions' }, status: 'completed', conclusion: 'success', external_id: `fp:${sectionFingerprint(oldBody)}` }]
-  const f = watchdogFixture({ pulls: [listed(1, { body: newBody, updated_at: '2026-12-31T00:00:00Z' })], runsBySha: { ['1'.repeat(40)]: stale } })
-  const outcome = await runWatchdog({ repository, request: f.request, now })
+  const f = watchdogFixture({ pulls: [listed(1, { body: newBody })], runsBySha: { ['1'.repeat(40)]: stale }, timeline: { 1: [{ event: 'edited', created_at: '2026-12-31T00:00:00Z' }] } })
+  const outcome = await runWatchdog({ repository, request: f.request, now, evaluateReadiness: async () => {} })
   assert.deepEqual(outcome.posted.map(p => p.number), [1])
   assert.equal(f.posts[0].external_id, `fp:${sectionFingerprint(newBody)}`)
 })
 
 test('watchdog gives an edited body the grace period before failing it', async () => {
   const stale = [{ name: checkName, app: { slug: 'github-actions' }, status: 'completed', external_id: 'fp:0000000000000000' }]
-  const f = watchdogFixture({ pulls: [listed(1, { body: '## Key visuals\n\nnew\n', updated_at: '2026-12-31T00:50:00Z' })], runsBySha: { ['1'.repeat(40)]: stale } })
-  const outcome = await runWatchdog({ repository, request: f.request, now })
+  const f = watchdogFixture({ pulls: [listed(1, { body: '## Key visuals\n\nnew\n' })], runsBySha: { ['1'.repeat(40)]: stale }, timeline: { 1: [{ event: 'edited', created_at: '2026-12-31T00:50:00Z' }] } })
+  const outcome = await runWatchdog({ repository, request: f.request, now, evaluateReadiness: async () => {} })
   assert.equal(f.posts.length, 0)
   assert.deepEqual(outcome.skipped.map(s => s.reason), ['young'])
 })
@@ -735,4 +738,31 @@ test('a managed group is not verified by an image rendered in another section', 
 test('the readiness rule is passed through unchanged', async () => {
   const { readiness } = await run(waiverCase(fp => [waiverComment({ fingerprint: fp })]))
   assert.equal(readiness[0].rule, 'visual')
+})
+
+test('watchdog grace restarts on a body or base edit even without an earlier result', async () => {
+  const f = watchdogFixture({ pulls: [listed(1)], timeline: { 1: [{ event: 'base_ref_changed', created_at: '2026-12-31T00:50:00Z' }, { event: 'commented', created_at: '2026-12-31T00:59:00Z' }] } })
+  const outcome = await runWatchdog({ repository, request: f.request, now, evaluateReadiness: async () => {} })
+  assert.deepEqual(outcome.skipped.map(s => s.reason), ['young'])
+})
+
+test('watchdog ignores ordinary activity when measuring grace', async () => {
+  const f = watchdogFixture({ pulls: [listed(1, { updated_at: '2026-12-31T00:59:00Z' })], timeline: { 1: [{ event: 'commented', created_at: '2026-12-31T00:59:00Z' }, { event: 'labeled', created_at: '2026-12-31T00:58:00Z' }] } })
+  const outcome = await runWatchdog({ repository, request: f.request, now, evaluateReadiness: async () => {} })
+  assert.deepEqual(outcome.posted.map(p => p.number), [1])
+})
+
+test('watchdog failure also re-evaluates readiness so a stale label is cleared', async () => {
+  const calls = []
+  const f = watchdogFixture({ pulls: [listed(1)] })
+  await runWatchdog({ repository, request: f.request, now, readinessRule: 'visual', evaluateReadiness: async a => { calls.push([a.prNumber, a.rule]) } })
+  assert.deepEqual(calls, [[1, 'visual']])
+})
+
+test('a retarget during the assessment reports nothing', async () => {
+  const moved = managedPull([changedGroup()], fullMedia, { base: { ref: 'beta', repo: { full_name: repository } } })
+  const { outcome, f } = await run({ pulls: [managedPull([changedGroup()], fullMedia), moved], files: uiFiles })
+  assert.equal(outcome.posted, false)
+  assert.equal(outcome.reason, 'superseded')
+  assert.equal(f.posts.length, 0)
 })
