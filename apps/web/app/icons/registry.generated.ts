@@ -568,6 +568,34 @@ export const GENERATED_ICON_REGISTRY = {
       "sourceCommit": "954ea26fc7e2d64dd0b01381459b04d691657df6"
     }
   },
+  "snapshot.dock": {
+    "kind": "inline",
+    "source": "snapshot-dock.svg",
+    "viewBox": "0 0 16 16",
+    "defaultSize": 16,
+    "paint": "currentColor",
+    "accessibility": "decorative",
+    "geometry": "<g fill=\"none\" stroke=\"currentColor\"><rect x=\"2.5\" y=\"3.5\" width=\"11\" height=\"9\" rx=\"1.5\" xmlns=\"http://www.w3.org/2000/svg\"/>\n  <path d=\"M9.5 4v8\" xmlns=\"http://www.w3.org/2000/svg\"/></g>",
+    "sourceHash": "3ccaa9ab97cb1f954382b21ed4a66d1e5a7334a17519e8d8a225ca6a776745ce",
+    "provenance": {
+      "sourcePath": "apps/web/app/assets/icons/snapshot-dock.svg",
+      "sourceCommit": "954ea26fc7e2d64dd0b01381459b04d691657df6"
+    }
+  },
+  "snapshot.overlay": {
+    "kind": "inline",
+    "source": "snapshot-overlay.svg",
+    "viewBox": "0 0 16 16",
+    "defaultSize": 16,
+    "paint": "currentColor",
+    "accessibility": "decorative",
+    "geometry": "<g fill=\"none\" stroke=\"currentColor\"><rect x=\"2.5\" y=\"3.5\" width=\"11\" height=\"9\" rx=\"1.5\" xmlns=\"http://www.w3.org/2000/svg\"/>\n  <rect x=\"9\" y=\"6\" width=\"2\" height=\"4\" rx=\"0.5\" xmlns=\"http://www.w3.org/2000/svg\"/></g>",
+    "sourceHash": "8aab651b3c25a7cf5766228a9f3d59e95ff8577dd095dbc5866c71f3066a00d1",
+    "provenance": {
+      "sourcePath": "apps/web/app/assets/icons/snapshot-overlay.svg",
+      "sourceCommit": "954ea26fc7e2d64dd0b01381459b04d691657df6"
+    }
+  },
   "snapshot.back-to-top": {
     "kind": "inline",
     "source": "snapshot-back-to-top.svg",

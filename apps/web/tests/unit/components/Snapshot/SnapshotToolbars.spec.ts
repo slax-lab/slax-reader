@@ -1,4 +1,7 @@
+import { nextTick } from 'vue'
+
 import AppIcon from '~~/app/components/AppIcon.vue'
+import SnapshotDetailLayout from '~~/app/components/Layouts/SnapshotDetailLayout.vue'
 import SnapshotSidePanel from '~~/app/components/Layouts/SnapshotSidePanel.vue'
 import SnapshotBottomToolbar from '~~/app/components/Snapshot/SnapshotBottomToolbar.vue'
 import SnapshotMoreMenu from '~~/app/components/Snapshot/SnapshotMoreMenu.vue'
@@ -14,6 +17,60 @@ afterEach(() => {
 })
 
 describe('Snapshot icon-backed controls', () => {
+  it('keeps the chat slot mounted and restores both widths across viewport changes', async () => {
+    const resize = (value: number) => {
+      Object.defineProperty(window, 'innerWidth', { configurable: true, value })
+      window.dispatchEvent(new Event('resize'))
+    }
+    resize(1440)
+    const wrapper = mountWithApp(SnapshotSidePanel, { props: { activeTab: 'chat' }, slots: { chat: '<textarea />' } })
+    const reader = mountWithApp(SnapshotDetailLayout)
+    const layout = reader.vm
+    layout.panelOpen = true
+    const width = () => parseFloat((wrapper.get('aside').element as HTMLElement).style.width)
+    const draft = wrapper.get('textarea').element
+    const mode = () => wrapper.get('button.side-panel-mode')
+    const drag = async (x: number, end = 'pointerup') => {
+      await wrapper.get('.side-panel-resize').trigger('pointerdown', { button: 0 })
+      window.dispatchEvent(new PointerEvent('pointermove', { clientX: x }))
+      if (end) window.dispatchEvent(new PointerEvent(end))
+      await nextTick()
+    }
+    expect(width()).toBe(440)
+    await drag(940)
+    await mode().trigger('click')
+    expect(wrapper.get('aside').classes()).toContain('is-overlay')
+    expect(width()).toBe(500)
+    expect(layout.pushAmount).toBe(0)
+    await drag(0)
+    expect(width()).toBe(1376)
+    await mode().trigger('click')
+    expect(width()).toBe(500)
+    expect(layout.pushAmount).toBe(500)
+    await mode().trigger('click')
+    resize(1024)
+    await nextTick()
+    expect(width()).toBe(960)
+    await drag(420, 'pointercancel')
+    expect(width()).toBe(960)
+    await drag(420, '')
+    expect(wrapper.emitted('update:activeTab')).toBeUndefined()
+    resize(768)
+    await nextTick()
+    expect(wrapper.find('.side-panel-mode').exists()).toBe(false)
+    expect(document.body.style.cursor).not.toBe('col-resize')
+    resize(1440)
+    await nextTick()
+    expect(width()).toBe(1376)
+    expect(wrapper.get('textarea').element).toBe(draft)
+    expect(wrapper.emitted('update:activeTab')).toEqual([[null]])
+    await mode().trigger('click')
+    await drag(1000)
+    layout.panelOpen = false
+    reader.unmount()
+    wrapper.unmount()
+  })
+
   it('renders panel registry icons and keeps translated labels/order', () => {
     const wrapper = mountWithApp(SnapshotSidePanel, { props: { activeTab: null } })
     const buttons = wrapper.findAll('.side-panel-tab')

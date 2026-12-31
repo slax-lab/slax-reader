@@ -1002,19 +1002,20 @@ const sidePanels = computed<SnapshotPanelId[]>(() => {
 })
 
 // isH5 单一来源（≤768）
-const { panelOpen, panelWidth, isH5 } = useSnapshotLayout()
+const { panelOpen, panelWidth, isH5, isOverlay } = useSnapshotLayout()
 // 本地偏好：收起过就不再自动展开，手动打开就恢复；没记录时看窗口够不够宽
 const { shouldAutoOpen, markOpened, markClosed } = useSidePanelPreference()
 
 // 有划线→评论
 // 否则 owner+Pro 直开 AI；visitor/非 Pro 仅有 outline 才展开；Transcript/Chat 不自动开
 const autoDecided = ref(false)
+let panelReady = false
 const decideInitialPanel = () => {
-  if (autoDecided.value || activePanel.value !== null || !tasksReady.value || isH5.value) return // 待初始任务完成
+  if (!panelReady || autoDecided.value || activePanel.value !== null || !tasksReady.value || isH5.value) return // 待初始任务完成
   if (!forceDecide.value && localFirst.value && localMarksQuery.value?.isLoading.value) return // 划线未就绪则等
   autoDecided.value = true
   // 用户收起过，或窗口放不下正文 + 面板，就不自动展开
-  if (!shouldAutoOpen(window.innerWidth, panelWidth.value)) return
+  if (!shouldAutoOpen(window.innerWidth, panelWidth.value, isOverlay.value)) return
   const panel = pickInitialPanel({ hasMarks: hasMarks.value, isOwner: isOwner.value, isPro: isPro.value, hasOutline: hasOutline.value })
   if (panel) activePanel.value = panel
 }
@@ -1094,6 +1095,8 @@ onBeforeMount(() => {
 onMounted(() => {
   panelOpen.value = false
   if (pendingStartupPanel && sidePanels.value.includes(pendingStartupPanel)) onUserPanelChange(pendingStartupPanel)
+  panelReady = true
+  decideInitialPanel()
   if (isOwner.value) shareInfo.ensure()
 
   // 埋点：bookmark_opened
