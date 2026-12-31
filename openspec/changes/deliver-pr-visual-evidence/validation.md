@@ -48,3 +48,41 @@ An author without upstream write access can deliver images and a playable record
 ### Cleanup
 
 The trial PR is closed without merging. Uploaded assets cannot be deleted through closure; they contain synthetic data only.
+
+## 2. Implementation checks (tasks 2–5, 6.1, 6.3)
+
+Date: 2026-12-31.
+
+### Commands
+
+- `pnpm test:ci` → 246 tests, 246 pass. It now includes the visual evidence check, the publisher, the shared format module, readiness and the readiness workflow tests.
+- `pnpm agent:sync` regenerated `AGENTS.md` and `CLAUDE.md` from `.rulesync/rules/overview.md`; `pnpm agent:check` → rulesync up to date, OpenSpec 230 passed, gh-aw workflows match their sources.
+- `openspec validate --all --strict` → 230 passed, 0 failed. `git diff --check` clean.
+
+### Historical replay (task 6.1)
+
+Read-only replay of real pull request bodies and file lists, stored as sanitized fixtures in `tooling/fixtures/pr-visual-evidence/` and run without network by `tooling/pr-visual-evidence.test.mjs`. A live read-only replay against GitHub, with writes blocked, gave the same results.
+
+| PR | Expected | Result |
+| --- | --- | --- |
+| #934, hand-written before/after | pass | success, verified (unmanaged) |
+| #939, fork, captions without images | fail | failure, key visuals missing; names both described groups |
+| #937, removed surface without a before image | fail | failure, key visuals missing |
+| #898, measurements instead of a recording | fail | failure, key visuals missing |
+| #833, text only | fail | failure, key visuals missing |
+| #983, trial PR, one blank line in README | not applicable | success, no visible surface |
+
+Current-format equivalents (managed region with group markers, stale head, broken asset, redirect to a disallowed host, waivers) are covered by unit tests with injected GitHub and media fakes.
+
+### Publisher (tasks 2.1–2.4)
+
+- Preview runs against real pull requests made zero writes: #983 (closed, no Key visuals section) and #981 (not a draft, Key visuals says n/a) both exited 2 with the reason.
+- The anonymous media probe, run on the #983 assets, returned `ok` for the PNG and the MP4, `non-media` when the MP4 was checked as an image, and `missing` for a made-up id.
+- The rendered-HTML parser found all four image ids and the video id in #983.
+
+### Not yet verified
+
+- No real run of `PR visual evidence`, the reset workflow or the watchdog: `pull_request_target`, `issue_comment` and `schedule` workflows run only from the default branch, so they take effect after merge. Event handling was exercised with injected fetches. Task 6.4 records the real runs.
+- `pnpm pr:visuals --publish` was not run live; task 6.2 covers an authorized upstream-writer and fork run.
+- `READINESS_RULE` is unset, so the label behaviour on `dev` is unchanged until task 6.6.
+
