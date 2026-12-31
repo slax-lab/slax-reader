@@ -140,6 +140,9 @@ importers:
       unpdf:
         specifier: 1.8.1
         version: 1.8.1(@napi-rs/canvas@1.0.10)
+      webxtract:
+        specifier: github:slax-lab/webxtract#30490421b3f5bb283a71f0577dea7a210b3846c9&path:/packages/dom-extractor
+        version: https://codeload.github.com/slax-lab/webxtract/tar.gz/30490421b3f5bb283a71f0577dea7a210b3846c9#path:/packages/dom-extractor
     devDependencies:
       '@cloudflare/vitest-pool-workers':
         specifier: ^0.8.71
@@ -15266,6 +15269,11 @@ packages:
   websocket-extensions@0.1.4:
     resolution: {integrity: sha512-OqedPIGOfsDlo31UNwYbCFMSaO9m9G/0faIHj5/dZFDMFqPTcx6UwqyOy3COEaEOg/9VsGIpdqn62W5KhoKSpg==}
     engines: {node: '>=0.8.0'}
+
+  webxtract@https://codeload.github.com/slax-lab/webxtract/tar.gz/30490421b3f5bb283a71f0577dea7a210b3846c9#path:/packages/dom-extractor:
+    resolution: {gitHosted: true, path: /packages/dom-extractor, tarball: https://codeload.github.com/slax-lab/webxtract/tar.gz/30490421b3f5bb283a71f0577dea7a210b3846c9}
+    version: 0.0.7
+    engines: {node: '>=20'}
 
   whatwg-encoding@3.1.1:
     resolution: {integrity: sha512-6qN4hJdMwfYBtE3YBTTHhoeuUrDBPZmbQaxWAqSALV/MeEnR5z1xd8UKud2RAkFoPkmB+hli1TZSnyi84xz1vQ==}
@@ -32837,6 +32845,8 @@ snapshots:
       websocket-extensions: 0.1.4
 
   websocket-extensions@0.1.4: {}
+
+  webxtract@https://codeload.github.com/slax-lab/webxtract/tar.gz/30490421b3f5bb283a71f0577dea7a210b3846c9#path:/packages/dom-extractor: {}
 
   whatwg-encoding@3.1.1:
     dependencies:

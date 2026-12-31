@@ -205,6 +205,27 @@ describe('CrawlService.createImportParseWorkflow 重试', () => {
 })
 
 describe('bound capture dispatch', () => {
+  test.each([
+    ['Beta owner', 'other@test.invalid, beta@test.invalid ', 1, 1, undefined, true],
+    ['nonmember', 'other@test.invalid', 1, 1, undefined, false],
+    ['empty list', '', 1, 1, undefined, false],
+    ['different identity', 'beta@test.invalid', 2, 1, undefined, false],
+    ['shared bookmark', 'beta@test.invalid', 1, 0, undefined, false],
+    ['import', 'beta@test.invalid', 1, 1, 42, false],
+    ['missing context', 'beta@test.invalid', 0, 1, undefined, false]
+  ] as const)('selects trial extraction from the authenticated owner: %s', async (_, list, userId, owner, importTaskId, expected) => {
+    const { svc } = wireCrawlService()
+    const ctx = createMockCtx({ userId })
+    ctx.getUserEmail = () => 'beta@test.invalid'
+    ctx.env.WHITE_EMAILS = list
+    ;(svc as any).snapshotRepo.snapshot.mockResolvedValue({ status: 'pending', updated_at: new Date(), private_user: owner })
+    const params = { url: 'https://example.org/post', bookmarkId: 42, userId: 1, enUserId: 100, userLang: 'en', importTaskId }
+    await svc.createWorkflow(ctx.env, params, 3, userId ? ctx : undefined)
+    const dispatched = ctx.env.CRAWL_WORKFLOW.create.mock.calls[0][0].params
+    expect(dispatched.useWebxtract).toBe(expected)
+    expect(JSON.stringify(dispatched)).not.toContain('beta@test.invalid')
+  })
+
   test.each(['createWorkflow', 'createImportParseWorkflow'] as const)('%s forwards the admitted capture revision', async method => {
     const { svc } = wireCrawlService()
     const env = createMockCtx().env

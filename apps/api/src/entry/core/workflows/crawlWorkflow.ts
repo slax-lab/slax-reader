@@ -4,6 +4,7 @@ import { parseHTML } from 'linkedom'
 import { NonRetryableError } from 'cloudflare:workflows'
 import { initializeInfrastructure, initializeCore } from '@/di/generated/core/dependency'
 import { ContextManager } from '@/utils/context'
+import { WebxtractParseError } from '@/utils/parserUtils/webxtract'
 import { CrawlService, JavaScriptNoticeError, MissingArticleOriginError, CrawlResult, TwitterFetched, ZhihuFetched } from '@/domain/crawl'
 import type { XHSData, WeiboData } from '@/const/moreapi/base'
 import type { RedditData } from '@/const/moreapi/reddit'
@@ -46,6 +47,7 @@ export interface CrawlWorkflowParams {
   callbackOriginMessageId?: number
   ignoreGenerateTag?: boolean
   inlineContent?: string
+  useWebxtract?: boolean
   // ISO original publication time from an allowlisted publisher; applied once the capture is published.
   publishedAt?: string
   skipParse?: boolean
@@ -102,6 +104,7 @@ export class CrawlWorkflow extends WorkflowEntrypoint<Env, CrawlWorkflowParams> 
     ctxManager.setHashIds(hashids)
     if (event.payload.eventContext) ctxManager.set(EVENT_CONTEXT_KEY, event.payload.eventContext)
     ctxManager.set('snapshotCaptureRevision', event.payload.captureRevision)
+    ctxManager.set('useWebxtract', event.payload.useWebxtract)
     initializeInfrastructure(ctxManager, currentContainer)
 
     if (event.payload.fork) {
@@ -225,7 +228,7 @@ export class CrawlWorkflow extends WorkflowEntrypoint<Env, CrawlWorkflowParams> 
       } catch (err) {
         if (deferJavaScriptNotice && err instanceof JavaScriptNoticeError && err.retryInBrowser) throw err
         await crawlService.sendAddBookmarkStepEvent(userId, bookmarkId, hostname, stepName, 'failed', err instanceof Error ? err.message : String(err), ctxManager)
-        if (stepName === 'inline_content' && err instanceof JavaScriptNoticeError) throw new NonRetryableError(err.message)
+        if (err instanceof WebxtractParseError || (stepName === 'inline_content' && err instanceof JavaScriptNoticeError)) throw new NonRetryableError(err.message)
         throw err
       }
     }

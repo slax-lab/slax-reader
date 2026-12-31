@@ -306,6 +306,27 @@ describe('CrawlWorkflow fetch step 状态转换', () => {
     expect(cs.sendAddBookmarkStepEvent).toHaveBeenCalledWith(1, 42, 'example.com', 'complete', 'success')
   })
 
+  test.each([undefined, '<p>inline</p>'])('carries the trial decision into regular parsing (inline: %s)', async inlineContent => {
+    const { wf, cs } = wireWorkflow()
+    cs.fetchRegular.mockResolvedValue({ content: '<p>remote</p>', url: 'https://example.com/article', title: 'T' })
+    cs.parseAndSaveContent.mockResolvedValue(STANDARD_CRAWL_RESULT)
+    await runWorkflow(wf, { inlineContent, useWebxtract: true })
+    expect(cs.parseAndSaveContent.mock.calls[0][0].get('useWebxtract')).toBe(true)
+  })
+
+  test.each(['<html><body></body></html>', '   '])('empty trial input %j fails before publication without retrying the fetch step', async inlineContent => {
+    const { wf, cs, bs, uph } = wireWorkflow()
+    const snapshots = createMockMediaSnapshots()
+    const service: CrawlService = Object.assign(Object.create(CrawlService.prototype), { snapshots })
+    cs.parseAndSaveContent.mockImplementation(service.parseAndSaveContent.bind(service))
+    await expect(runWorkflow(wf, { inlineContent, useWebxtract: true })).rejects.toMatchObject({
+      name: 'NonRetryableError', message: expect.stringContaining('Webxtract')
+    })
+    expect(bs.updateBookmarkStatus).toHaveBeenCalledWith(42, 'failed')
+    expect(snapshots.capture).not.toHaveBeenCalled()
+    expect(uph.processContentPostProcessing).not.toHaveBeenCalled()
+  })
+
   test('a Reuters access notice marks the capture failed before post-processing', async () => {
     const { wf, cs, bs, uph, env } = wireWorkflow()
     const url = 'https://www.reuters.com/world/china/china-ai-bubble-has-already-burst-2026-10-26/'
@@ -326,6 +347,19 @@ describe('short JavaScript notice browser recovery', () => {
   const shell = '<html><head><title>Story</title></head><body><article><p>Please enable JS.</p></article></body></html>'
   const body = 'The rendered article is ready to read.'
   const article = `<html><head><title>Story</title></head><body><article><p>${body}</p></article></body></html>`
+
+  test('browser recovery keeps trial extraction unscored', async () => {
+    const { wf, cs, env } = wireWorkflow()
+    const snapshots = createMockMediaSnapshots()
+    const service: CrawlService = Object.assign(Object.create(CrawlService.prototype), { snapshots })
+    cs.parseAndSaveContent.mockImplementation(service.parseAndSaveContent.bind(service))
+    cs.fetchRegular.mockResolvedValueOnce({ url, content: shell }).mockResolvedValueOnce({ url, content: article })
+    await runWorkflow(wf, { url, useWebxtract: true })
+    expect(cs.fetchRegular).toHaveBeenCalledTimes(2)
+    expect(snapshots.capture).toHaveBeenCalledOnce()
+    expect(snapshots.capture.mock.calls[0][2].text).toContain(body)
+    expect(env.CONTENT_VALIDATION_WORKFLOW.create.mock.calls[0][0].params).not.toHaveProperty('qualityReview')
+  })
 
   test('a fallback target error with a matching notice fails without another browser request', async () => {
     const { wf, cs, bs } = wireWorkflow()
@@ -764,7 +798,7 @@ describe('CrawlWorkflow inlineContent 分支', () => {
     cs.fetchTwitterData.mockResolvedValue(twitterData)
     cs.parseAndSaveTwitter.mockResolvedValue(STANDARD_CRAWL_RESULT)
 
-    await runWorkflow(wf, { url: 'https://x.com/user/status/1', inlineContent: '<p>ignored</p>' })
+    await runWorkflow(wf, { url: 'https://x.com/user/status/1', inlineContent: '<p>ignored</p>', useWebxtract: true })
 
     expect(cs.fetchTwitterData).toHaveBeenCalled()
     expect(cs.parseAndSaveContent).not.toHaveBeenCalled()

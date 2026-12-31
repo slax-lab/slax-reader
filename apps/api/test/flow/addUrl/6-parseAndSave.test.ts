@@ -3,7 +3,11 @@ import { createMockMediaSnapshots } from '@test/helpers/mockFactory'
  * /add_url Layer 6: 各平台 parseAndSave 实际执行
  * 来源: crawl.ts parseAndSaveTwitter/Xhs/Weibo/Reddit/Content, saveParseRes, extractTweetId
  */
-import { describe, test, expect, vi } from 'vitest'
+import { afterEach, describe, test, expect, vi } from 'vitest'
+import * as webxtract from 'webxtract'
+import * as parsers from '@/utils/parserUtils'
+import * as scoring from '@/utils/articleQualityScoring'
+import { ContentParser } from '@/utils/parser'
 import { CrawlService, type TwitterFetched } from '@/domain/crawl'
 import { parseHTML } from 'linkedom'
 import { createMockCtx, createMockBucketClient, createMockBookmarkRepo, createMockLogsService, createMockAlertBot } from '@test/helpers/mockFactory'
@@ -139,6 +143,63 @@ describe('parseAndSaveWeixin', () => {
     expect(result.textContent).toContain(body)
     expect(result.siteName).toBe(expected)
     expect(br.updateBookmark).toHaveBeenCalledWith(45, expect.objectContaining({ status: 'success', site_name: expected }))
+  })
+})
+
+vi.mock('webxtract', async importOriginal => {
+  const actual = await importOriginal<typeof webxtract>()
+  return { extract: vi.fn(actual.extract) }
+})
+
+describe('Webxtract regular capture', () => {
+  afterEach(() => {
+    vi.restoreAllMocks()
+    vi.clearAllMocks()
+  })
+
+  test('retains sibling paragraphs in submitted HTML fragments', async () => {
+    const { svc } = wire()
+    const ctx = createMockCtx()
+    ctx.get.mockImplementation((key: string) => key === 'useWebxtract')
+    const page = { url: 'https://example.org/fragment', content: '<p>First paragraph.</p><p>Second paragraph.</p>', title: 'Fragment' }
+    const result = await svc.parseAndSaveContent(ctx, page, 50, 'ub-uuid-50')
+    expect(result.textContent).toContain('Second paragraph.')
+  })
+
+  test.each(['success', 'empty', 'error'])('%s skips both legacy parsers and scoring', async outcome => {
+    const { svc, putIfKeyExists, br } = wire()
+    const ctx = createMockCtx()
+    ctx.get.mockImplementation((key: string) => key === 'useWebxtract')
+    const candidates = vi.spyOn(ContentParser, 'parseCandidates')
+    const legacy = vi.spyOn(parsers, 'slaxReadability')
+    const score = vi.spyOn(scoring, 'scoreArticleQuality')
+    const extract = vi.mocked(webxtract.extract)
+    if (outcome === 'error') extract.mockRejectedValueOnce(new Error('test error'))
+    const content = outcome === 'empty' ? '<html><body></body></html>' : `<html><head><title>Reading</title></head><body><article>
+      <p>First paragraph about keeping all the parts of an article together.</p>
+      <img src="/photo.jpg" alt="A bird" onerror="alert(1)"><pre><code>&lt;input type="text"&gt;</code></pre>
+      <p>Final paragraph with a <a href="/guide">related guide</a> and <a href="javascript:alert(1)">unsafe link</a>.</p>
+    </article></body></html>`
+    const capture = svc.parseAndSaveContent(ctx, { url: 'https://example.com/post', content, title: '' }, 50, 'ub-uuid-50')
+    if (outcome === 'success') {
+      const result = await capture
+      expect(result.title).toBe('Reading')
+      expect(result.qualityReview).toBeUndefined()
+      const html = putIfKeyExists.mock.calls.find(([key]) => key.endsWith('.html'))![1]
+      expect(html).toMatch(/First paragraph[\s\S]*<img[\s\S]*<pre>[\s\S]*Final paragraph/)
+      expect(parseHTML(html).document.querySelector('pre')?.textContent?.trim()).toBe('<input type="text">')
+      expect(html).toContain('https://example.com/guide')
+      expect(html).not.toMatch(/onerror|javascript:/i)
+      expect(result.textContent).toMatch(/First paragraph[\s\S]*Final paragraph/)
+    } else {
+      await expect(capture).rejects.toThrow(/Webxtract/)
+      expect(putIfKeyExists).not.toHaveBeenCalled()
+      expect(br.updateBookmark).not.toHaveBeenCalled()
+    }
+    expect(extract).toHaveBeenCalledOnce()
+    expect(candidates).not.toHaveBeenCalled()
+    expect(legacy).not.toHaveBeenCalled()
+    expect(score).not.toHaveBeenCalled()
   })
 })
 

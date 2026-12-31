@@ -31,7 +31,8 @@
     "postal-mime": "4.1.3",
     "stripe": "^16.11.0",
     "turndown": "^7.2.4",
-    "unpdf": "1.8.1"
+    "unpdf": "1.8.1",
+    "webxtract": "github:slax-lab/webxtract#30490421b3f5bb283a71f0577dea7a210b3846c9&path:/packages/dom-extractor"
   },
   "devDependencies": {
     "@cloudflare/vitest-pool-workers": "^0.8.71",
