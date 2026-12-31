@@ -16,8 +16,9 @@ blocks continue-before.png 932 220 '#efe6da' '#b08968' 287
 blocks continue-after.png  932 220 '#e3eef0' '#4f7c8a' 436
 blocks calendar-before.png 240 260 '#efe6da' '#b08968' 80
 blocks calendar-after.png  240 260 '#e3eef0' '#4f7c8a' 80
+# Browsers play H.264 in MP4; other codecs upload fine but do not play inline.
+ffmpeg -hide_banner -encoders 2>/dev/null | grep -q libx264 \
+  || { echo "ffmpeg lacks libx264; install a full build (macOS: brew install ffmpeg)" >&2; exit 1; }
 ffmpeg -hide_banner -loglevel error -y -f lavfi -i "testsrc2=s=640x360:d=3:r=24" -an \
-  -c:v libx264 -pix_fmt yuv420p -movflags +faststart "$out/interaction.mp4" 2>/dev/null \
-  || ffmpeg -hide_banner -loglevel error -y -f lavfi -i "testsrc2=s=640x360:d=3:r=24" -an \
-       -c:v mpeg4 -q:v 5 "$out/interaction.mp4"
+  -c:v libx264 -pix_fmt yuv420p -movflags +faststart "$out/interaction.mp4"
 ls -l "$out"
