@@ -51,4 +51,3 @@ test('the visual check workflow may read the gate status that readiness needs', 
   assert.match(yml, /^  statuses: read$/m)
   assert.match(yml, /^  checks: write$/m)
 })
-
