@@ -14,6 +14,8 @@ test('the reset workflow can drop labels on forks without running pull request c
   assert.doesNotMatch(yml, /head\.(ref|sha)/)
   assert.doesNotMatch(yml, /secrets\./)
   assert.match(yml, /pull-requests: write/)
+  // Explicit permissions set every other scope to none; checkout needs this.
+  assert.match(yml, /^  contents: read$/m)
   for (const label of ['review-ready', 'ready-for-human-review']) assert.ok(yml.includes(label))
 })
 
@@ -43,3 +45,10 @@ test('reset drops labels on every non-edit event and only on Key visuals edits',
   assert.equal(resetNeeded({ action: 'edited', bodyChanged: true, oldBody: body('img'), newBody: body('img').replace('y', 'z') }), false)
   assert.equal(resetNeeded({ action: 'edited', bodyChanged: true, oldBody: body('img'), newBody: body('gone') }), true)
 })
+
+test('the visual check workflow may read the gate status that readiness needs', () => {
+  const yml = read('.github/workflows/pr-visual-evidence.yml')
+  assert.match(yml, /^  statuses: read$/m)
+  assert.match(yml, /^  checks: write$/m)
+})
+

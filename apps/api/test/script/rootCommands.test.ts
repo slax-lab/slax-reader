@@ -38,6 +38,7 @@ describe('API workspace command contract', () => {
       'icons:test',
       'icons:write',
       'mobile',
+      'pr:visuals',
       'preflight',
       'prepare',
       'setup:all',

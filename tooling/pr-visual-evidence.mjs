@@ -651,13 +651,24 @@ export async function runWatchdog({ repository, request, now = Date.now(), thres
       if (pr.draft === true) { outcome.skipped.push({ number, reason: 'draft' }); log(`${label}: draft; skipping`); continue }
       const runs = await request(`/repos/${repository}/commits/${sha}/check-runs?check_name=${encodeURIComponent(checkName)}&filter=all&per_page=100`)
       if (!Array.isArray(runs?.check_runs)) throw new CheckError('unexpected check-runs response')
-      if (runs.check_runs.some(run => run?.name === checkName && run?.app?.slug === 'github-actions')) { outcome.skipped.push({ number, reason: 'reported' }); log(`${label}: a result exists; skipping`); continue }
+      // Only a result for the current Key visuals section counts: after a
+      // same-head body edit whose assessment never reported, an older success
+      // must not keep satisfying the context.
+      const current = `fp:${sectionFingerprint(pr.body ?? '')}`
+      const ours = runs.check_runs.filter(run => run?.name === checkName && run?.app?.slug === 'github-actions')
+      if (ours.some(run => run?.external_id === current)) { outcome.skipped.push({ number, reason: 'reported' }); log(`${label}: a result for the current body exists; skipping`); continue }
+      // An in-flight assessment for an edited body gets the normal grace, measured from its start.
+      const pending = ours.filter(run => run?.status !== 'completed').map(run => Date.parse(run?.started_at ?? '')).filter(Number.isFinite)
+      if (ours.length && pending.some(t => now - t < thresholdMs)) { outcome.skipped.push({ number, reason: 'in-progress' }); log(`${label}: an assessment is in progress; skipping`); continue }
       const commit = await request(`/repos/${repository}/commits/${sha}`)
       const committed = Date.parse(commit?.commit?.committer?.date ?? '')
       if (!Number.isFinite(committed)) throw new CheckError('head commit has no committer date')
       const opened = Date.parse(pr.created_at ?? '')
       // The head reached this pull request no earlier than its commit and the pull request itself.
-      const age = now - Math.max(committed, Number.isFinite(opened) ? opened : committed)
+      // A stale result means the body changed after it; give the new body the
+      // same grace from the pull request's last update.
+      const updated = ours.length ? Date.parse(pr.updated_at ?? '') : NaN
+      const age = now - Math.max(committed, Number.isFinite(opened) ? opened : committed, Number.isFinite(updated) ? updated : committed)
       if (age < thresholdMs) { outcome.skipped.push({ number, reason: 'young' }); log(`${label}: head is ${Math.round(age / 1000)}s old; skipping`); continue }
       const summary = [
         '**Not ready for review: no PR visual evidence result was reported for this head.** The assessment never ran or did not finish; this says nothing about the media.',

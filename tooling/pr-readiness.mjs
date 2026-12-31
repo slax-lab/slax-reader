@@ -98,10 +98,11 @@ export async function evaluateReadiness({ repository, prNumber, request, rule, l
     lastReviewableAt(request, repository, prNumber),
   ])
   const decision = decideReadiness({ rule, repository, pull, gate: gateState(combined, reviewableSince), visual: latestVisualRun(checks) })
-  // Re-read the head: a push during this evaluation makes the decision stale.
+  // Re-read: a push, a body edit, a close or a draft conversion during this
+  // evaluation makes the decision stale.
   const again = await request(`/repos/${repository}/pulls/${prNumber}`)
-  if (again?.head?.sha !== sha || sectionFingerprint(again?.body) !== sectionFingerprint(pull.body)) {
-    log(`#${prNumber}: head or body changed during evaluation; leaving labels to the next run`)
+  if (again?.head?.sha !== sha || sectionFingerprint(again?.body) !== sectionFingerprint(pull.body) || again?.state !== pull.state || (again?.draft === true) !== (pull.draft === true)) {
+    log(`#${prNumber}: head, body, state or draft changed during evaluation; leaving labels to the next run`)
     return { action: 'superseded', ...decision }
   }
   const other = decision.label === READY_LABEL ? LEGACY_LABEL : READY_LABEL

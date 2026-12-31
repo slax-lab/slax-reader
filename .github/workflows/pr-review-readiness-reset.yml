@@ -19,6 +19,8 @@ on:
     types: [synchronize, reopened, ready_for_review, converted_to_draft, closed, edited]
 
 permissions:
+  # Checkout of default-branch tooling.
+  contents: read
   # Labels are written through the issues API, but on a pull request only
   # `pull-requests: write` authorises the write.
   pull-requests: write

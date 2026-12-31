@@ -588,7 +588,7 @@ test('watchdog fails a head that never got a result, forks included, with the re
 test('watchdog leaves drafts, closed, reported and young heads alone', async () => {
   const f = watchdogFixture({
     pulls: [listed(1, { draft: true }), listed(2), listed(3, { created_at: '2026-12-31T00:40:00Z' }), listed(4, { state: 'closed' })],
-    runsBySha: { ['2'.repeat(40)]: [{ name: checkName, app: { slug: 'github-actions' } }] }
+    runsBySha: { ['2'.repeat(40)]: [{ name: checkName, app: { slug: 'github-actions' }, status: 'completed', external_id: `fp:${sectionFingerprint('')}` }] }
   })
   const outcome = await runWatchdog({ repository, request: f.request, now })
   assert.equal(f.posts.length, 0)
@@ -614,7 +614,7 @@ test('the check workflow runs trusted default-branch code with minimal permissio
   assert.deepEqual(workflow.on.pull_request_target.types, ['opened', 'reopened', 'synchronize', 'edited', 'ready_for_review', 'converted_to_draft'])
   assert.deepEqual(workflow.on.issue_comment.types, ['created', 'edited', 'deleted'])
   assert.ok(workflow.on.workflow_dispatch.inputs.pr)
-  assert.deepEqual(workflow.permissions, { contents: 'read', checks: 'write', 'pull-requests': 'write', issues: 'write' })
+  assert.deepEqual(workflow.permissions, { contents: 'read', checks: 'write', statuses: 'read', 'pull-requests': 'write', issues: 'write' })
   // Job-level, so a comment run skipped by the job if: never joins the group.
   assert.equal(workflow.concurrency, undefined)
   assert.equal(workflow.jobs.assess.concurrency['cancel-in-progress'], false)
@@ -672,4 +672,22 @@ for (const n of [939, 937, 898, 833]) {
 test('replay: #939 names the two described groups it never showed', async () => {
   const { result } = await replay(939)
   assert.deepEqual(result.findings[0].described.map(d => d.split(',')[0]), ['Continue reading', 'Reading calendar'])
+})
+
+test('watchdog does not accept an old result after the Key visuals section changed', async () => {
+  const oldBody = '## Key visuals\n\n![a](https://github.com/user-attachments/assets/11111111-2222-4333-8444-555555555555)\n'
+  const newBody = '## Key visuals\n\nnothing here now\n'
+  const stale = [{ name: checkName, app: { slug: 'github-actions' }, status: 'completed', conclusion: 'success', external_id: `fp:${sectionFingerprint(oldBody)}` }]
+  const f = watchdogFixture({ pulls: [listed(1, { body: newBody, updated_at: '2026-12-31T00:00:00Z' })], runsBySha: { ['1'.repeat(40)]: stale } })
+  const outcome = await runWatchdog({ repository, request: f.request, now })
+  assert.deepEqual(outcome.posted.map(p => p.number), [1])
+  assert.equal(f.posts[0].external_id, `fp:${sectionFingerprint(newBody)}`)
+})
+
+test('watchdog gives an edited body the grace period before failing it', async () => {
+  const stale = [{ name: checkName, app: { slug: 'github-actions' }, status: 'completed', external_id: 'fp:0000000000000000' }]
+  const f = watchdogFixture({ pulls: [listed(1, { body: '## Key visuals\n\nnew\n', updated_at: '2026-12-31T00:50:00Z' })], runsBySha: { ['1'.repeat(40)]: stale } })
+  const outcome = await runWatchdog({ repository, request: f.request, now })
+  assert.equal(f.posts.length, 0)
+  assert.deepEqual(outcome.skipped.map(s => s.reason), ['young'])
 })

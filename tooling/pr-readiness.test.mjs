@@ -88,7 +88,7 @@ test('the newest visual run wins', async () => {
 })
 
 test('a push or body edit during evaluation leaves labels alone', async () => {
-  for (const later of [pull({ head: { sha: 'b'.repeat(40), repo: { full_name: repository } } }), pull({ body: body.replace('images', 'gone') })]) {
+  for (const later of [pull({ head: { sha: 'b'.repeat(40), repo: { full_name: repository } } }), pull({ body: body.replace('images', 'gone') }), pull({ state: 'closed' }), pull({ draft: true })]) {
     const g = github({ pulls: [pull(), later] })
     const r = await evaluateReadiness({ repository, prNumber: 7, request: g.request, rule: 'visual' })
     assert.equal(r.action, 'superseded')

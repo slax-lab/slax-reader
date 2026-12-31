@@ -31,6 +31,8 @@ on:
 permissions:
   contents: read
   checks: write
+  # Readiness reads the PR review gate's commit status.
+  statuses: read
   # Readiness label edits (tooling/pr-readiness.mjs): adding and removing a
   # label needs pull-requests: write; creating the label object needs
   # issues: write.
