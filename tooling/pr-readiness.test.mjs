@@ -123,3 +123,13 @@ test('a visual check run from another app is ignored', async () => {
   const r = await evaluateReadiness({ repository, prNumber: 7, request: g.request, rule: 'visual' })
   assert.equal(r.reason, 'visual evidence missing')
 })
+
+test('a failed label write is reported, not thrown', async () => {
+  const g = github()
+  const request = async (path, init = {}) => {
+    if ((init.method ?? 'GET') === 'POST' && path.endsWith('/issues/7/labels')) throw new Error('HTTP 502')
+    return g.request(path, init)
+  }
+  const r = await evaluateReadiness({ repository, prNumber: 7, request, rule: 'visual' })
+  assert.equal(r.action, 'label-failed')
+})

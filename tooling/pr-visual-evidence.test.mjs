@@ -134,7 +134,7 @@ async function assess(options) {
 async function run(options, extra = {}) {
   const f = make(options)
   const readiness = []
-  const outcome = await runVisualEvidence({ repository, number, request: f.request, assetFetch: f.assetFetch, limits, evaluateReadiness: async args => { readiness.push(args) }, readinessRule: 'visuals', ...extra })
+  const outcome = await runVisualEvidence({ repository, number, request: f.request, assetFetch: f.assetFetch, limits, evaluateReadiness: async args => { readiness.push(args) }, readinessRule: 'visual', ...extra })
   return { outcome, f, readiness }
 }
 
@@ -272,7 +272,7 @@ test('a complete managed region is verified after anonymous loads, then readines
   assert.equal(assetCalls.length, 6)
   assert.ok(assetCalls.every(r => r.auth === undefined), 'media probes carry no credentials')
   assert.equal(outcome.posted, true)
-  assert.deepEqual(readiness.map(r => [r.repository, r.prNumber, r.rule]), [[repository, number, 'visuals']])
+  assert.deepEqual(readiness.map(r => [r.repository, r.prNumber, r.rule]), [[repository, number, 'visual']])
   assert.equal(typeof readiness[0].request, 'function')
 })
 
@@ -730,4 +730,9 @@ test('a managed group is not verified by an image rendered in another section', 
   const { result } = await assess({ pulls: [{ ...pull, body_html: html }], files: uiFiles })
   assert.equal(result.conclusion, 'failure')
   assert.match(result.findings.find(f => f.id === 'reader').detail, /not rendered by GitHub/)
+})
+
+test('the readiness rule is passed through unchanged', async () => {
+  const { readiness } = await run(waiverCase(fp => [waiverComment({ fingerprint: fp })]))
+  assert.equal(readiness[0].rule, 'visual')
 })

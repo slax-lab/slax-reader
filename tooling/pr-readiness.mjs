@@ -111,7 +111,14 @@ export async function evaluateReadiness({ repository, prNumber, request, rule, l
     try {
       await request(`/repos/${repository}/labels`, { method: 'POST', body: { name: decision.label, color: '0e8a16', description: 'A human review can start now' } })
     } catch {}
-    await request(`/repos/${repository}/issues/${prNumber}/labels`, { method: 'POST', body: { labels: [decision.label] } })
+    try {
+      await request(`/repos/${repository}/issues/${prNumber}/labels`, { method: 'POST', body: { labels: [decision.label] } })
+    } catch (error) {
+      // A failed label write must not fail the reporter after its result is posted;
+      // the next evaluation adds the label.
+      log(`#${prNumber}: adding ${decision.label} failed (${error?.message ?? error}); the next evaluation retries`)
+      return { action: 'label-failed', ...decision }
+    }
   } else {
     await tryDelete(request, `/repos/${repository}/issues/${prNumber}/labels/${decision.label}`)
   }
