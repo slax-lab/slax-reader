@@ -76,6 +76,29 @@ test('mixed, reverted, test-only and unsafe changes do not leak unrelated claims
   assert.equal(body.match(/```/g).length, 2)
 })
 
+test('a later edit to the same file does not resurrect a reverted fix', t => {
+  const { git, commit, cwd, release } = fixture(t)
+  git('tag', 'ext-v1.0.0')
+  commit('fix(extension): broken feature to be reverted', { [popup]: 'broken' })
+  git('revert', '--no-edit', 'HEAD')
+  commit('fix(extension): real fix', { [popup]: 'fixed', [manifest]: pkg('1.0.1') })
+  const { body } = releaseNotes(release('1.0.1'), cwd)
+  assert.doesNotMatch(body, /broken feature|Revert/)
+  assert.match(body, /Fixed:\n- real fix/)
+})
+
+test('reverting a revert restores the original subject without the revert subjects', t => {
+  const { git, commit, cwd, release } = fixture(t)
+  git('tag', 'ext-v1.0.0')
+  commit('feat(extension): restore popup', { [popup]: 'restored' })
+  git('revert', '--no-edit', 'HEAD')
+  git('revert', '--no-edit', 'HEAD')
+  commit('chore: release', { [manifest]: pkg('1.0.1') })
+  const { body } = releaseNotes(release('1.0.1'), cwd)
+  assert.match(body, /Added:\n- restore popup/)
+  assert.doesNotMatch(body, /Revert|Reapply/)
+})
+
 test('first release, a version-only bump and an actual configuration edit are distinct', t => {
   const { git, commit, cwd, release } = fixture(t)
   const first = releaseNotes(release('1.0.0'), cwd)

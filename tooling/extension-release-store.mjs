@@ -90,7 +90,7 @@ export async function checkConnection(env = process.env, fetchImpl = fetch) {
       return channel.crxVersion
     })
     const submission = status.submittedItemRevisionStatus
-    if (submission !== undefined) requireDraft(['PENDING_REVIEW', 'STAGED', 'PUBLISHED', 'PUBLISHED_TO_TESTERS', 'REJECTED', 'CANCELLED'].includes(submission?.state), 'Cannot verify submission status.')
+    if (submission != null) requireDraft(['PENDING_REVIEW', 'STAGED', 'PUBLISHED', 'PUBLISHED_TO_TESTERS', 'REJECTED', 'CANCELLED'].includes(submission.state), 'Cannot verify submission status.')
     return `Read-only store check: ${itemId} · Published: ${versions.join(', ')} · Submission: ${submission?.state ?? 'none reported'}. This does not verify upload access or rule out a draft.`
   } catch (error) {
     throw new Error(error instanceof DraftError ? error.message : 'Store check failed. Verify connectivity and the production item.')
@@ -102,6 +102,15 @@ export async function uploadDraft(release, zip, { publisher, token, fetchImpl = 
   const name = resource(publisher)
   const before = await fetchStatus(name, token, fetchImpl)
   checkStatus(before, release)
+  try {
+    return await sendPackage(name, release, zip, { token, fetchImpl, sleep, now })
+  } catch (error) {
+    if (error instanceof DraftError) throw error
+    throw new DraftError('Upload outcome uncertain. Check the draft before recovery.')
+  }
+}
+
+async function sendPackage(name, release, zip, { token, fetchImpl, sleep, now }) {
   // Exactly one write. A failed response can still mean the server received the ZIP.
   const response = await fetchImpl(`${store}/upload/v2/${name}:upload`, {
     method: 'POST', headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/zip' },
@@ -116,20 +125,17 @@ export async function uploadDraft(release, zip, { publisher, token, fetchImpl = 
   }
   requireDraft(sent.uploadState === 'IN_PROGRESS', 'Store rejected the upload or returned an unknown state.')
   const deadline = now() + 300000
-  // fetchStatus has no upload ID. A previous success alone is not evidence of this upload.
-  let seenProcessing = false
+  // The POST already confirmed processing. It may finish before the first poll.
   for (let wait = 2000; now() < deadline; wait = Math.min(15000, wait * 2)) {
     await sleep(Math.min(wait, deadline - now()))
     const remaining = deadline - now()
     if (remaining <= 0) break
     const status = await fetchStatus(name, token, fetchImpl, Math.min(remaining, 30000))
     const state = status.lastAsyncUploadState
-    if (state === 'IN_PROGRESS') seenProcessing = true
-    else if (state === 'SUCCEEDED') {
-      if (seenProcessing || before.lastAsyncUploadState !== 'SUCCEEDED') {
-        return 'Upload processing completed. The draft version is not independently verified. Check it, copy the notes and submit manually when ready.'
-      }
-    } else throw new DraftError('Upload failed or processing status is unavailable.')
+    if (state === 'SUCCEEDED') {
+      return 'Store reports asynchronous success. The draft version is not independently verified. Check it in the dashboard before submitting manually.'
+    }
+    requireDraft(state === 'IN_PROGRESS', 'Upload failed or processing status is unavailable.')
   }
   throw new DraftError('Upload outcome uncertain after five minutes. Do not retry automatically.')
 }
@@ -151,7 +157,10 @@ export async function runStore(command, directory, { env = process.env, cwd, ...
   function report(message) {
     const identity = release ? `[${release.tag}](https://github.com/${extension.repository}/releases/tag/${release.tag}) · SHA-256: \`${release.sha256}\`\n\n` : ''
     const text = `### Chrome Web Store draft\n\n${identity}${message}\n\nCheck the ${dashboard} before any manual upload. No review or publication was requested.\n`
-    if (env.GITHUB_STEP_SUMMARY) appendFileSync(env.GITHUB_STEP_SUMMARY, text)
+    if (env.GITHUB_STEP_SUMMARY) {
+      try { appendFileSync(env.GITHUB_STEP_SUMMARY, text) }
+      catch { console.warn('Could not write the Actions summary. Check the store job log.') }
+    }
     return message
   }
   try {
@@ -175,7 +184,7 @@ export async function runStore(command, directory, { env = process.env, cwd, ...
     return report(await uploadDraft(release, zip, { ...adapters, publisher: env.CWS_PUBLISHER_ID, token: env.CWS_ACCESS_TOKEN }))
   } catch (error) {
     const message = error instanceof DraftError ? error.message : command === 'upload'
-      ? 'Upload outcome uncertain. Check the draft before recovery.'
+      ? 'Pre-upload checks failed. No upload attempted. Check the release artifact and store connectivity.'
       : 'Release verification failed. Check the event, tag, production ZIP and checksum.'
     throw new Error(report(message))
   }

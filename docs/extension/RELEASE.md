@@ -53,7 +53,7 @@ The optional extension override fields are `GOOGLE_ANALYTICS_MEASUREMENT_ID` and
 
 Missing or invalid configuration stops packaging before a tag or Release is created. Build subprocesses receive only public values and a small system environment allowlist; ignored local configuration files are neither required nor used for CI releases. The release tool refuses to build when selected `deploy/local/.env.extension*` files exist. CI uses frozen dependencies, Node 24.15.0, pinned pnpm, and Python 3's standard library for ZIP inspection.
 
-The workflow token needs `contents: read` and `pull-requests: read` for detection, read-only repository access during build, and `contents: write` plus `pull-requests: read` during GitHub publication. Existing Environment approval policies still apply to the build job. Only the optional Chrome draft job needs Google access.
+The workflow token needs `contents: read` and `pull-requests: read` for detection, read-only repository access during build, and `contents: write` plus `pull-requests: read` during GitHub publication. Existing Environment approval policies still apply to the build job. Only the protected `store-check` (read-only) and `store-draft` (upload) jobs need Google access.
 
 ## Publishing a version
 
@@ -105,7 +105,7 @@ Set both switches under **Settings → Secrets and variables → Actions → Var
 
 Keep Actions as the only package uploader while enabled. The [status API](https://developer.chrome.com/docs/webstore/api/reference/rest/v2/publishers.items/fetchStatus) does not reliably identify unsubmitted drafts. Before any manual package upload, disable the switch and check whether a run is still processing.
 
-1. Check the run summary and compare the draft's version on the dashboard **Package** tab with the exact `ext-v` release. If processing completed asynchronously, confirm the draft version there; the published version does not identify the draft.
+1. Check the run summary and compare the draft's version on the dashboard **Package** tab with the exact `ext-v` release. After an `IN_PROGRESS` upload response, the first `SUCCEEDED` status ends polling even if the preceding upload also succeeded. The status is item-level, not tied to a specific upload ID. Confirm the draft version in the dashboard before submitting; the published version does not identify the draft.
 2. Review the GitHub change notes and copy the relevant text into each applicable [Store listing description](https://developer.chrome.com/docs/webstore/cws-dashboard-listing). The upload API does not accept release notes.
 3. When ready, use **Submit for Review** in the dashboard. The workflow never submits or publishes, including staged publication, and does not modify the listing or rollout.
 

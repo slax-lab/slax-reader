@@ -250,6 +250,8 @@ test('draft command binds both steps to the verified ZIP and never replays an un
   await assert.rejects(run('upload'), /authorization/)
   assert.deepEqual(calls, [])
   env.CWS_ACCESS_TOKEN = 'fixture-token'
+  await assert.rejects(runStore('upload', directory, { cwd, env, fetchImpl: async () => { throw new Error('private-response') } }), /No upload attempted/)
+  assert.doesNotMatch(readFileSync(env.GITHUB_STEP_SUMMARY, 'utf8'), /outcome uncertain|private-response/)
   await assert.rejects(run('upload'), /outcome uncertain/)
   env.GITHUB_RUN_ATTEMPT = '2'
   for (const command of ['verify', 'upload']) assert.match(await run(command), /skipped on rerun/)

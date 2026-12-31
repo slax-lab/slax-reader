@@ -96,8 +96,8 @@ function store(responses) {
 const checkEnv = { GITHUB_REPOSITORY: release.repository, GITHUB_EVENT_NAME: 'push', GITHUB_REF: 'refs/heads/main', GITHUB_RUN_ATTEMPT: '1', CWS_PUBLISHER_ID: publisher, CWS_ACCESS_TOKEN: 'synthetic' }
 
 test('check needs no artifact and only reports validated fields from one GET', async () => {
-  for (const state of [undefined, 'PENDING_REVIEW', 'STAGED']) {
-    const { calls, adapters } = store([{ ...published(), submittedItemRevisionStatus: state ? { state } : undefined, extra: 'private' }])
+  for (const state of [undefined, null, 'PENDING_REVIEW', 'STAGED']) {
+    const { calls, adapters } = store([{ ...published(), submittedItemRevisionStatus: state ? { state } : state, extra: 'private' }])
     const result = await runStore('check', undefined, { env: checkEnv, ...adapters })
     assert.deepEqual(calls, ['GET'])
     assert.ok(result.includes(itemId) && result.includes('1.17.9') && result.includes(state ?? 'none reported'))
@@ -159,16 +159,24 @@ test('after asynchronous acceptance only poll status; never infer a draft versio
   assert.deepEqual(calls, ['GET', 'POST', 'GET', 'GET'])
 })
 
-test('stale success or processing forever times out after five minutes and one POST', async () => {
-  for (const state of ['SUCCEEDED', 'IN_PROGRESS']) {
-    const { adapters, calls, elapsed } = store([
-      { ...published(), lastAsyncUploadState: 'SUCCEEDED' }, { uploadState: 'IN_PROGRESS' },
-      ...Array(30).fill({ lastAsyncUploadState: state })
-    ])
-    await assert.rejects(uploadDraft(release, zip, adapters), /uncertain/)
-    assert.equal(elapsed(), 300000)
-    assert.equal(calls.filter(method => method === 'POST').length, 1)
-  }
+test('async success on the first poll completes even after an earlier success', async () => {
+  const { adapters, calls, elapsed } = store([
+    { ...published(), lastAsyncUploadState: 'SUCCEEDED' }, { uploadState: 'IN_PROGRESS' },
+    ...Array(30).fill({ lastAsyncUploadState: 'SUCCEEDED' })
+  ])
+  assert.match(await uploadDraft(release, zip, adapters), /not independently verified/)
+  assert.deepEqual(calls, ['GET', 'POST', 'GET'])
+  assert.equal(elapsed(), 2000)
+})
+
+test('processing forever times out after five minutes and one POST', async () => {
+  const { adapters, calls, elapsed } = store([
+    { ...published(), lastAsyncUploadState: 'SUCCEEDED' }, { uploadState: 'IN_PROGRESS' },
+    ...Array(30).fill({ lastAsyncUploadState: 'IN_PROGRESS' })
+  ])
+  await assert.rejects(uploadDraft(release, zip, adapters), /uncertain/)
+  assert.equal(elapsed(), 300000)
+  assert.equal(calls.filter(method => method === 'POST').length, 1)
 })
 
 test('rejections, unexpected responses and ambiguous uploads never replay the write', async () => {

@@ -32,6 +32,22 @@ function area(path) {
   return 'the extension'
 }
 
+function effectiveCommits(git, range) {
+  // Walk children first: a reverted revert must not cancel the original change.
+  const log = git('log', '--full-history', '--topo-order', '--no-merges', '-z', '--format=%H%x00%b', range, '--', prefix)
+  const fields = log.split('\0')
+  const reverted = new Set()
+  const active = []
+  for (let i = 0; i + 1 < fields.length; i += 2) {
+    const sha = fields[i]
+    if (reverted.has(sha)) continue
+    const target = /^This reverts commit ([a-f0-9]{40})[.,]$/m.exec(fields[i + 1])?.[1]
+    if (target) reverted.add(target)
+    else active.push(sha)
+  }
+  return active.reverse()
+}
+
 function summarize(git, baseline, commit) {
   const net = new Set(git('diff', '--no-renames', '--name-only', '-z', baseline.commit, commit, '--', prefix).split('\0').filter(Boolean))
   if (net.has(manifest)) {
@@ -50,8 +66,7 @@ function summarize(git, baseline, commit) {
   const neutral = paths => {
     for (const path of paths) groups.Other.add(`Updated ${area(path)}.`)
   }
-  const history = git('log', '--full-history', '--reverse', '--topo-order', '--no-merges', '--format=%H', `${baseline.commit}..${commit}`, '--', prefix)
-  for (const sha of history.split('\n').filter(Boolean)) {
+  for (const sha of effectiveCommits(git, `${baseline.commit}..${commit}`)) {
     // Inspect the entire commit before accepting its subject; a scoped log hides mixed changes.
     const paths = git('diff-tree', '--root', '--no-commit-id', '--name-only', '--no-renames', '-r', '-z', sha).split('\0').filter(Boolean)
     const changed = paths.filter(path => net.has(path))
