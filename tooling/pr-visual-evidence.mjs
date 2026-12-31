@@ -42,7 +42,9 @@ const maxListPages = 30 // GitHub lists at most 3000 changed files per pull requ
 const maxListedFiles = 10
 const maxAssets = 30
 
-export const assetLimits = { maxBytes: 10 * 1024 * 1024, timeoutMs: 20_000, maxRedirects: 5, attempts: 2 }
+// totalMs bounds all media probes of one assessment, well inside the workflow's
+// 15-minute timeout, so a body with many slow attachments still gets a result.
+export const assetLimits = { maxBytes: 10 * 1024 * 1024, timeoutMs: 20_000, maxRedirects: 5, attempts: 2, totalMs: 6 * 60_000 }
 export const watchdogThresholdMs = 45 * 60_000
 
 // Same-repository promotion and sync-back pairs (docs/BRANCHING.md), as
@@ -417,7 +419,9 @@ function describedGroups(section) {
 async function loadAll({ ids, wantKind = {}, assetFetch, limits }) {
   if (ids.length > maxAssets) throw new CheckError(`Key visuals references more than ${maxAssets} attachments`)
   const problems = []
+  const deadline = Date.now() + (limits.totalMs ?? Infinity)
   for (const id of ids) {
+    if (Date.now() > deadline) throw new CheckError('Loading the attachments took too long; run the check again')
     const result = await loadAsset(id, { fetchImpl: assetFetch, limits })
     if (!result.ok && result.temporary) throw new CheckError(`A public media request failed temporarily (${result.reason})`)
     if (!result.ok) problems.push({ id, reason: result.reason })

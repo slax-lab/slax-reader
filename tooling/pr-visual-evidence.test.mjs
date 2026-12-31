@@ -849,3 +849,11 @@ test('watchdog does not take a result of another pull request on the same head a
   assert.deepEqual(outcome.posted.map(p => p.number), [1])
   assert.equal(f.posts[0].external_id, `pr:1:fp:${sectionFingerprint('')}`)
 })
+
+test('media probes stop at the total budget and report a check error', async () => {
+  const groups = [changedGroup(), motionGroup()]
+  const f = make({ pulls: [managedPull(groups, fullMedia)], files: uiFiles, assets: videoAsset })
+  const outcome = await runVisualEvidence({ repository, number, request: f.request, assetFetch: f.assetFetch, limits: { ...limits, totalMs: -1 }, requestReadiness: async () => {} })
+  assert.equal(outcome.state, 'error')
+  assert.match(f.posts[0].output.summary, /took too long/)
+})

@@ -53,6 +53,22 @@ async function lastReviewableAt(request, repository, prNumber) {
   }
 }
 
+/**
+ * Every PR visual evidence run on a commit. filter=all, because the default
+ * (latest) returns one run per name, which may belong to another pull request
+ * on the same head.
+ */
+async function allCheckRuns(request, repository, sha) {
+  const runs = []
+  for (let page = 1; page <= 10; page++) {
+    const batch = await request(`/repos/${repository}/commits/${sha}/check-runs?check_name=${encodeURIComponent(VISUAL_CHECK)}&filter=all&per_page=100&page=${page}`)
+    const list = Array.isArray(batch?.check_runs) ? batch.check_runs : []
+    runs.push(...list)
+    if (list.length < 100) break
+  }
+  return { check_runs: runs }
+}
+
 /** The newest completed visual evidence check run of this pull request, or undefined. */
 function latestVisualRun(checkRuns, prNumber) {
   // Only the repository's own Actions may report this check; another app with
@@ -103,7 +119,7 @@ export async function evaluateReadiness({ repository, prNumber, request, rule, l
   if (!sha) throw new Error('pull request has no head sha')
   const [combined, checks, reviewableSince] = await Promise.all([
     request(`/repos/${repository}/commits/${sha}/status?per_page=100`),
-    request(`/repos/${repository}/commits/${sha}/check-runs?check_name=${encodeURIComponent(VISUAL_CHECK)}&per_page=100`),
+    allCheckRuns(request, repository, sha),
     lastReviewableAt(request, repository, prNumber),
   ])
   const decision = decideReadiness({ rule, repository, prNumber, pull, gate: gateState(combined, reviewableSince), visual: latestVisualRun(checks, prNumber) })

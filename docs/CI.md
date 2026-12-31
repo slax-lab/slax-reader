@@ -145,7 +145,7 @@ The repository variable `READINESS_RULE` selects the rule:
 - The on-demand workflow's run name carries the triggering comment id; `pr-review-gate.yml` parses that id to confirm a declined run, because a `workflow_run` payload does not carry the comment. The name format is a cross-workflow contract.
 - A result about a superseded commit never dispatches an evaluation. Any change after an evaluation's reads queues another evaluation behind it.
 - `pr-readiness.yml` runs on `pull_request_target` (opened, synchronize, reopened, ready_for_review, converted_to_draft, closed) and `workflow_dispatch` from the default branch, so it has a write token on fork events too. It never checks out pull request code. It does not run on body edits; the visual check dispatches it after each edit's result. Its failures never fail a check; the next evaluation corrects a stale label.
-- Only `pr-readiness.yml` carries `pull-requests: write` and `issues: write` for labels: a label on a pull request is written through the issues API, but only `pull-requests: write` authorises it. The reporters carry `actions: write` to dispatch it.
+- Only `pr-readiness.yml` writes readiness labels; a test checks that the gate, the visual check and the watchdog grant no label permission. A label on a pull request is written through the issues API, but only `pull-requests: write` authorises it. The reporters carry `actions: write` to dispatch it.
 
 ### Turning on the visual rule
 

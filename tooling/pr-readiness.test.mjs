@@ -185,3 +185,11 @@ test('a result for another pull request on the same head does not count', async 
   const legacyFp = github({ runs: [visual({ external_id: `fp:${sectionFingerprint(body)}`, completed_at: '2026-12-31T00:00:00Z' })] })
   assert.equal((await evaluateReadiness({ repository, prNumber: 7, request: legacyFp.request, rule: 'visual' })).ready, false)
 })
+
+test('readiness reads every visual run on the head, not only the latest per name', async () => {
+  const g = github()
+  await evaluateReadiness({ repository, prNumber: 7, request: g.request, rule: 'visual' })
+  const query = g.calls.find(([, p]) => p.includes('/check-runs'))[1]
+  assert.match(query, /[?&]filter=all(&|$)/)
+  assert.match(query, /[?&]page=1(&|$)/)
+})
