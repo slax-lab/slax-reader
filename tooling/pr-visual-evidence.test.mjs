@@ -253,7 +253,7 @@ test('missing visuals fail with the owner and the exact waiver command', async (
   assert.equal(post.status, 'completed')
   assert.equal(post.output.title, 'Not ready for review: key visuals missing')
   assert.match(post.output.summary, /no Key visuals section/)
-  assert.match(post.output.summary, /Author: supply the missing groups/)
+  assert.match(post.output.summary, /Author: publish the missing groups with `pnpm pr:visuals`/)
   assert.match(post.output.summary, /Maintainer:/)
   const fp = sectionFingerprint(body)
   assert.ok(post.output.summary.includes(formatWaiverCommand({ head, fingerprint: fp, groups: 'all', reason: waiverReasonPlaceholder })))

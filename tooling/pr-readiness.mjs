@@ -105,6 +105,17 @@ export async function evaluateReadiness({ repository, prNumber, request, rule, l
     log(`#${prNumber}: head, body, state or draft changed during evaluation; leaving labels to the next run`)
     return { action: 'superseded', ...decision }
   }
+  // Re-read both results too: a concurrent evaluation may have seen a newer
+  // gate status or visual run. Write nothing unless they still agree.
+  const [combined2, checks2] = await Promise.all([
+    request(`/repos/${repository}/commits/${sha}/status?per_page=100`),
+    request(`/repos/${repository}/commits/${sha}/check-runs?check_name=${encodeURIComponent(VISUAL_CHECK)}&per_page=100`),
+  ])
+  const recheck = decideReadiness({ rule, repository, pull: again, gate: gateState(combined2, reviewableSince), visual: latestVisualRun(checks2) })
+  if (recheck.ready !== decision.ready) {
+    log(`#${prNumber}: results changed during evaluation; leaving labels to the next run`)
+    return { action: 'superseded', ...decision }
+  }
   const other = decision.label === READY_LABEL ? LEGACY_LABEL : READY_LABEL
   await tryDelete(request, `/repos/${repository}/issues/${prNumber}/labels/${other}`)
   if (decision.ready) {

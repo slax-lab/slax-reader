@@ -47,7 +47,8 @@ test('drafts and closed pull requests are never ready under either rule', () => 
   }
 })
 
-function github({ pulls = [pull()], gate = 'success', gateAt = '2026-12-31T00:10:00Z', events = [], runs = [visual({ name: 'PR visual evidence', completed_at: '2026-12-31T00:00:00Z' })] } = {}) {
+function github({ pulls = [pull()], gate = 'success', gateAt = '2026-12-31T00:10:00Z', events = [], runs = [visual({ name: 'PR visual evidence', completed_at: '2026-12-31T00:00:00Z' })], runsLater } = {}) {
+  let runReads = 0
   const calls = []
   let reads = 0
   const request = async (path, init = {}) => {
@@ -56,7 +57,7 @@ function github({ pulls = [pull()], gate = 'success', gateAt = '2026-12-31T00:10
     if (method === 'GET' && path.endsWith('/pulls/7')) return pulls[Math.min(reads++, pulls.length - 1)]
     if (path.includes('/status')) return { statuses: gate ? [{ context: 'PR review gate', state: gate, updated_at: gateAt }] : [] }
     if (path.includes('/issues/7/events')) return events
-    if (path.includes('/check-runs')) return { check_runs: runs.map((r) => ({ name: 'PR visual evidence', ...r })) }
+    if (path.includes('/check-runs')) { const list = runReads++ > 0 && runsLater ? runsLater : runs; return { check_runs: list.map((r) => ({ name: 'PR visual evidence', ...r })) } }
     if (method === 'POST' || method === 'DELETE') return {}
     throw new Error('unexpected ' + method + ' ' + path)
   }
@@ -132,4 +133,11 @@ test('a failed label write is reported, not thrown', async () => {
   }
   const r = await evaluateReadiness({ repository, prNumber: 7, request, rule: 'visual' })
   assert.equal(r.action, 'label-failed')
+})
+
+test('a visual failure posted during evaluation stops a stale label write', async () => {
+  const g = github({ runsLater: [visual({ id: 9, conclusion: 'failure', completed_at: '2026-12-31T02:00:00Z' })] })
+  const r = await evaluateReadiness({ repository, prNumber: 7, request: g.request, rule: 'visual' })
+  assert.equal(r.action, 'superseded')
+  assert.ok(!g.calls.some(([m, p]) => m === 'POST' && p.endsWith('/issues/7/labels')))
 })

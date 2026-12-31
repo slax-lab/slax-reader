@@ -527,7 +527,7 @@ function decide({ pull, fingerprint, findings, verified, waivers, ignored }) {
 }
 
 const nextAction = {
-  missing: 'Author: supply the missing groups with `pnpm pr:visuals` (or put the images and recording in the Key visuals section); the check runs again when the body is edited.',
+  missing: 'Author: publish the missing groups with `pnpm pr:visuals`; the check runs again when the body is edited.',
   malformed: 'Author: run `pnpm pr:visuals` again so it rewrites the managed region; do not edit its markers by hand.',
   stale: 'Author: publish these groups again for the current head with `pnpm pr:visuals`, or reconfirm the unchanged ones with it.',
   broken: 'Author: upload the media that does not load again with `pnpm pr:visuals` and check it in a signed-out browser.',
