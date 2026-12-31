@@ -106,3 +106,4 @@ Please follow our [Code of Conduct](CODE_OF_CONDUCT.md).
 ## License
 
 [Apache License 2.0](LICENSE). Copyright is held by The Slax Reader Contributors — see [NOTICE](NOTICE) for details.
+
