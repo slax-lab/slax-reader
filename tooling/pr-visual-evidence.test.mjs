@@ -267,7 +267,7 @@ test('missing visuals fail with the owner and the exact waiver command', async (
   assert.match(post.output.summary, /Maintainer:/)
   const fp = sectionFingerprint(body)
   assert.ok(post.output.summary.includes(formatWaiverCommand({ head, fingerprint: fp, groups: 'all', reason: waiverReasonPlaceholder })))
-  assert.equal(post.external_id, `fp:${fp}`)
+  assert.equal(post.external_id, `pr:${number}:fp:${fp}`)
 })
 
 // --- managed region ---
@@ -277,7 +277,7 @@ test('a complete managed region is verified after anonymous loads, then readines
   const { outcome, f, readiness } = await run({ pulls: [managedPull(groups, fullMedia)], files: uiFiles, assets: videoAsset })
   assert.equal(f.posts[0].conclusion, 'success')
   assert.equal(f.posts[0].output.title, 'Verified: 2 groups')
-  assert.equal(f.posts[0].external_id, `fp:${sectionFingerprint(managedBody(groups))}`)
+  assert.equal(f.posts[0].external_id, `pr:${number}:fp:${sectionFingerprint(managedBody(groups))}`)
   const assetCalls = f.requests.filter(r => r.method === 'ASSET')
   assert.equal(assetCalls.length, 6)
   assert.ok(assetCalls.every(r => r.auth === undefined), 'media probes carry no credentials')
@@ -489,7 +489,7 @@ test('an API error reports Check error on the event head, distinct from missing 
   assert.equal(f.posts[0].conclusion, 'failure')
   assert.equal(f.posts[0].output.title, 'Check error: could not assess visual evidence')
   assert.match(f.posts[0].output.summary, /check error, not a finding about the media/)
-  assert.equal(f.posts[0].external_id, 'fp:unknown')
+  assert.equal(f.posts[0].external_id, `pr:${number}:fp:unknown`)
   assert.equal(outcome.state, 'error')
 })
 
@@ -612,7 +612,7 @@ test('watchdog fails a head that never got a result, forks included, with the re
 test('watchdog leaves drafts, closed, reported and young heads alone', async () => {
   const f = watchdogFixture({
     pulls: [listed(1, { draft: true }), listed(2), listed(3, { created_at: '2026-12-31T00:40:00Z' }), listed(4, { state: 'closed' })],
-    runsBySha: { ['2'.repeat(40)]: [{ name: checkName, app: { slug: 'github-actions' }, status: 'completed', external_id: `fp:${sectionFingerprint('')}` }] }
+    runsBySha: { ['2'.repeat(40)]: [{ name: checkName, app: { slug: 'github-actions' }, status: 'completed', external_id: `pr:2:fp:${sectionFingerprint('')}` }] }
   })
   const outcome = await runWatchdog({ repository, request: f.request, now, requestReadiness: async () => {} })
   assert.equal(f.posts.length, 0)
@@ -651,7 +651,7 @@ test('the check workflow runs trusted default-branch code with minimal permissio
   assert.equal(steps.at(-1).run, 'node tooling/pr-visual-evidence.mjs')
   assert.equal(steps.at(-1).env.READINESS_RULE, undefined, 'the check never decides the label')
   assert.doesNotMatch(raw, /secrets\./)
-  assert.match(workflow.jobs.assess.if, /startsWith\(github\.event\.comment\.body, '\/visuals'\)/)
+  assert.match(workflow.jobs.assess.if, /contains\(github\.event\.comment\.body, '\/visuals'\)/)
 })
 
 test('the watchdog keeps the review-gate scan and adds a job-scoped visual evidence job', { skip: !loadYaml && 'js-yaml is not installed' }, () => {
@@ -702,15 +702,15 @@ test('replay: #939 names the two described groups it never showed', async () => 
 test('watchdog does not accept an old result after the Key visuals section changed', async () => {
   const oldBody = '## Key visuals\n\n![a](https://github.com/user-attachments/assets/11111111-2222-4333-8444-555555555555)\n'
   const newBody = '## Key visuals\n\nnothing here now\n'
-  const stale = [{ name: checkName, app: { slug: 'github-actions' }, status: 'completed', conclusion: 'success', external_id: `fp:${sectionFingerprint(oldBody)}` }]
+  const stale = [{ name: checkName, app: { slug: 'github-actions' }, status: 'completed', conclusion: 'success', external_id: `pr:1:fp:${sectionFingerprint(oldBody)}` }]
   const f = watchdogFixture({ pulls: [listed(1, { body: newBody })], runsBySha: { ['1'.repeat(40)]: stale }, timeline: { 1: [{ event: 'edited', created_at: '2026-12-31T00:00:00Z' }] } })
   const outcome = await runWatchdog({ repository, request: f.request, now, requestReadiness: async () => {} })
   assert.deepEqual(outcome.posted.map(p => p.number), [1])
-  assert.equal(f.posts[0].external_id, `fp:${sectionFingerprint(newBody)}`)
+  assert.equal(f.posts[0].external_id, `pr:1:fp:${sectionFingerprint(newBody)}`)
 })
 
 test('watchdog gives an edited body the grace period before failing it', async () => {
-  const stale = [{ name: checkName, app: { slug: 'github-actions' }, status: 'completed', external_id: 'fp:0000000000000000' }]
+  const stale = [{ name: checkName, app: { slug: 'github-actions' }, status: 'completed', external_id: 'pr:1:fp:0000000000000000' }]
   const f = watchdogFixture({ pulls: [listed(1, { body: '## Key visuals\n\nnew\n' })], runsBySha: { ['1'.repeat(40)]: stale }, edits: { 1: { body: '2026-12-31T00:50:00Z' } } })
   const outcome = await runWatchdog({ repository, request: f.request, now, requestReadiness: async () => {} })
   assert.equal(f.posts.length, 0)
@@ -840,4 +840,12 @@ test('rendered media must use the exact attachment URL shapes', () => {
 
 test('dot directories and story directories are not a visible surface', () => {
   for (const path of ['apps/web/.storybook/preview.ts', 'apps/web/app/__stories__/A.vue', 'apps/extension/.output/x.html']) assert.equal(isVisibleSurface(path), false, path)
+})
+
+test('watchdog does not take a result of another pull request on the same head as its own', async () => {
+  const shared = [{ name: checkName, app: { slug: 'github-actions' }, status: 'completed', conclusion: 'success', external_id: `pr:2:fp:${sectionFingerprint('')}` }]
+  const f = watchdogFixture({ pulls: [listed(1, { head: { sha: '2'.repeat(40), repo: { fork: false } } })], runsBySha: { ['2'.repeat(40)]: shared } })
+  const outcome = await runWatchdog({ repository, request: f.request, now, requestReadiness: async () => {} })
+  assert.deepEqual(outcome.posted.map(p => p.number), [1])
+  assert.equal(f.posts[0].external_id, `pr:1:fp:${sectionFingerprint('')}`)
 })

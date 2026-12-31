@@ -26,6 +26,8 @@ import {
   parseRegion,
   parseWaiverCommand,
   renderedAttachmentId,
+  resultId,
+  resultPrefix,
   sectionFingerprint,
   stripComments
 } from './pr-visuals-format.mjs'
@@ -675,7 +677,7 @@ export async function runVisualEvidence({ repository, number, request, assetFetc
   if (!headSha) { errorLog('no head commit to report on'); return { posted: false, reason: 'no-head' } }
   const fingerprint = assessed?.fingerprint ?? (live ? sectionFingerprint(live.body) : 'unknown')
   const summary = renderSummary({ result, pull, fingerprint, number, runUrl })
-  await createCheckRun(request, { repository, headSha, conclusion: result.conclusion, title: result.title, summary, externalId: `fp:${fingerprint}`, detailsUrl: runUrl })
+  await createCheckRun(request, { repository, headSha, conclusion: result.conclusion, title: result.title, summary, externalId: resultId({ number, fingerprint }), detailsUrl: runUrl })
   log(`reported ${result.conclusion} (${result.state}) on ${headSha.slice(0, 7)}: ${result.title}`)
 
   let readinessError
@@ -727,8 +729,10 @@ export async function runWatchdog({ repository, request, now = Date.now(), thres
       // Only a result for the current Key visuals section counts: after a
       // same-head body edit whose assessment never reported, an older success
       // must not keep satisfying the context.
-      const current = `fp:${sectionFingerprint(pr.body ?? '')}`
-      const ours = runs.check_runs.filter(run => run?.name === checkName && run?.app?.slug === 'github-actions')
+      // Only this pull request's results count: another pull request on the
+      // same head commit has its own result.
+      const current = resultId({ number, fingerprint: sectionFingerprint(pr.body ?? '') })
+      const ours = runs.check_runs.filter(run => run?.name === checkName && run?.app?.slug === 'github-actions' && String(run?.external_id ?? '').startsWith(resultPrefix(number)))
       if (ours.some(run => run?.external_id === current)) { outcome.skipped.push({ number, reason: 'reported' }); log(`${label}: a result for the current body exists; skipping`); continue }
       // An in-flight assessment for an edited body gets the normal grace, measured from its start.
       const pending = ours.filter(run => run?.status !== 'completed').map(run => Date.parse(run?.started_at ?? '')).filter(Number.isFinite)
@@ -752,7 +756,7 @@ export async function runWatchdog({ repository, request, now = Date.now(), thres
         `Head ${sha}.${runUrl ? ` [Watchdog run](${runUrl})` : ''}`
       ].join('\n')
       if (dryRun) { outcome.posted.push({ number, dryRun: true }); log(`${label}: DRY RUN would report a failure`); continue }
-      await createCheckRun(request, { repository, headSha: sha, conclusion: 'failure', title: 'Not ready for review: no visual evidence result', summary, externalId: `fp:${sectionFingerprint(pr.body ?? '')}`, detailsUrl: runUrl })
+      await createCheckRun(request, { repository, headSha: sha, conclusion: 'failure', title: 'Not ready for review: no visual evidence result', summary, externalId: resultId({ number, fingerprint: sectionFingerprint(pr.body ?? '') }), detailsUrl: runUrl })
       // The failure must also clear a readiness label left by an earlier pass.
       try {
         await requestReadiness({ repository, prNumber: number, request, log })

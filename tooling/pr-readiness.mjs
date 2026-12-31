@@ -13,7 +13,7 @@
 // - "visual": label `review-ready` when the gate passes AND the visual
 //   evidence check passes for the current head and body; forks included, where
 //   the gate result is its passing skip. The old label is never written.
-import { sectionFingerprint } from './pr-visuals-format.mjs'
+import { resultId, resultPrefix, sectionFingerprint } from './pr-visuals-format.mjs'
 
 export const LEGACY_LABEL = 'ready-for-human-review'
 export const READY_LABEL = 'review-ready'
@@ -53,11 +53,11 @@ async function lastReviewableAt(request, repository, prNumber) {
   }
 }
 
-/** The newest completed visual evidence check run, or undefined. */
-function latestVisualRun(checkRuns) {
+/** The newest completed visual evidence check run of this pull request, or undefined. */
+function latestVisualRun(checkRuns, prNumber) {
   // Only the repository's own Actions may report this check; another app with
   // checks: write could otherwise post a passing run.
-  const runs = (checkRuns?.check_runs ?? []).filter((r) => r?.name === VISUAL_CHECK && r?.status === 'completed' && r?.app?.slug === 'github-actions')
+  const runs = (checkRuns?.check_runs ?? []).filter((r) => r?.name === VISUAL_CHECK && r?.status === 'completed' && r?.app?.slug === 'github-actions' && String(r?.external_id ?? '').startsWith(resultPrefix(prNumber)))
   runs.sort((a, b) => String(b.completed_at ?? '').localeCompare(String(a.completed_at ?? '')) || (b.id ?? 0) - (a.id ?? 0))
   return runs[0]
 }
@@ -66,7 +66,8 @@ function latestVisualRun(checkRuns) {
  * Pure decision. Returns { label, ready, reason, fork } where label is the
  * label this rule manages.
  */
-export function decideReadiness({ rule, repository, pull, gate, visual }) {
+export function decideReadiness({ rule, repository, prNumber, pull, gate, visual }) {
+  const number = prNumber ?? pull?.number
   const fork = pull?.head?.repo?.full_name !== repository
   const open = pull?.state === 'open' && pull?.draft !== true
   if (readinessRule(rule) === 'legacy') {
@@ -82,7 +83,7 @@ export function decideReadiness({ rule, repository, pull, gate, visual }) {
   if (!gatePassed) return { label: READY_LABEL, ready: false, fork, reason: `gate ${gate ?? 'missing'}` }
   if (!visual) return { label: READY_LABEL, ready: false, fork, reason: 'visual evidence missing' }
   if (visual.conclusion !== 'success') return { label: READY_LABEL, ready: false, fork, reason: `visual evidence ${visual.conclusion}` }
-  const expected = `fp:${sectionFingerprint(pull.body)}`
+  const expected = resultId({ number, fingerprint: sectionFingerprint(pull.body) })
   if (visual.external_id !== expected) return { label: READY_LABEL, ready: false, fork, reason: 'visual evidence is for an older body' }
   return { label: READY_LABEL, ready: true, fork, reason: fork ? 'visual evidence passed; AI review did not run (fork)' : 'gate and visual evidence passed' }
 }
@@ -105,7 +106,7 @@ export async function evaluateReadiness({ repository, prNumber, request, rule, l
     request(`/repos/${repository}/commits/${sha}/check-runs?check_name=${encodeURIComponent(VISUAL_CHECK)}&per_page=100`),
     lastReviewableAt(request, repository, prNumber),
   ])
-  const decision = decideReadiness({ rule, repository, pull, gate: gateState(combined, reviewableSince), visual: latestVisualRun(checks) })
+  const decision = decideReadiness({ rule, repository, prNumber, pull, gate: gateState(combined, reviewableSince), visual: latestVisualRun(checks, prNumber) })
   // No re-read here: runs are serialized per pull request, and any change after
   // these reads (a push, an edit, a new result) queues another run behind this one.
   const other = decision.label === READY_LABEL ? LEGACY_LABEL : READY_LABEL

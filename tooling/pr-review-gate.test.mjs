@@ -67,7 +67,7 @@ function fixture({ run = automaticRun(), jobs = reviewJobs(), pull = openPull(),
     if (method === 'GET' && path === `/repos/${repository}/issues/${pullNumber}`) return response(issue)
     if (method === 'GET' && path === `/repos/${repository}/actions/workflows/pr-review.lock.yml/runs`) return response({ workflow_runs: automaticRuns })
     if (method === 'GET' && path === `/repos/${repository}/actions/workflows/pr-review-command.lock.yml/runs`) return response({ workflow_runs: commandRuns })
-    if (method === 'POST' && path === `/repos/${repository}/statuses/${headSha}`) {
+    if (method === 'POST' && path.startsWith(`/repos/${repository}/statuses/`)) {
       statuses.push(body)
       return response(body, 201)
     }
@@ -260,7 +260,9 @@ test('the gate asks for readiness only for a result on the current head', async 
   assert.deepEqual(calls, [pullNumber])
   const stale = fixture({ reviews: [publishedReview({ commit_id: 'c'.repeat(40) })] })
   calls.length = 0
-  try { await runReviewGate({ ...stale.options, requestReadiness }) } catch {}
+  const result = await runReviewGate({ ...stale.options, requestReadiness })
+  assert.equal(result.sha, 'c'.repeat(40))
+  assert.equal(stale.statuses.length, 1, 'the stale head still gets its status')
   assert.equal(calls.length, 0)
 })
 

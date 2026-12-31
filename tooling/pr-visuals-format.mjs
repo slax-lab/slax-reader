@@ -55,6 +55,21 @@ export function renderedAttachmentId(raw) {
   return shape?.exec(url.pathname)?.[1]
 }
 
+/**
+ * The identity of one PR visual evidence result, stored as the check run's
+ * external_id. Check runs belong to a commit, and two pull requests can share a
+ * head (a hotfix branch opened against dev and beta), so the pull request
+ * number is part of the identity together with the Key visuals fingerprint.
+ */
+export function resultId({ number, fingerprint }) {
+  return 'pr:' + number + ':fp:' + fingerprint
+}
+
+/** The prefix every result of one pull request starts with. */
+export function resultPrefix(number) {
+  return 'pr:' + number + ':'
+}
+
 export function keyVisualsSection(body) {
   const lines = String(body ?? '').replace(/\r\n/g, '\n').split('\n')
   const start = lines.findIndex((l) => l.trim() === SECTION_HEADING)

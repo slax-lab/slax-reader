@@ -178,6 +178,11 @@ Task PRs, including forks, SHALL receive a `PR visual evidence` result for their
 - **WHEN** the body, base, waiver, readiness or head changes while an older assessment is in flight
 - **THEN** the result is recomputed from the latest state; an obsolete result cannot satisfy the new state and a check failure provides a recovery action
 
+#### Scenario: Pull requests sharing a head keep separate results
+
+- **WHEN** two open pull requests have the same head commit, such as a hotfix branch opened against `dev` and `beta`
+- **THEN** each result names its pull request; readiness and the watchdog use only the results of that pull request
+
 #### Scenario: The watchdog reports a missing result
 
 - **WHEN** a non-draft pull request has no result for its current head and Key visuals section after a grace period, measured from the latest of the head commit, the pull request's creation and its last body or base edit

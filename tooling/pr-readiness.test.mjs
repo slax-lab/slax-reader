@@ -7,8 +7,8 @@ import { sectionFingerprint } from './pr-visuals-format.mjs'
 const repository = 'slax-lab/slax-reader'
 const head = 'a'.repeat(40)
 const body = '## Key visuals\n\nimages\n\n## Test plan\nx'
-const fp = `fp:${sectionFingerprint(body)}`
-const pull = (o = {}) => ({ state: 'open', draft: false, body, head: { sha: head, repo: { full_name: repository } }, ...o })
+const fp = `pr:7:fp:${sectionFingerprint(body)}`
+const pull = (o = {}) => ({ number: 7, state: 'open', draft: false, body, head: { sha: head, repo: { full_name: repository } }, ...o })
 const forkPull = (o = {}) => pull({ head: { sha: head, repo: { full_name: 'alice/slax-reader' } }, ...o })
 const visual = (o = {}) => ({ conclusion: 'success', external_id: fp, status: 'completed', app: { slug: 'github-actions' }, ...o })
 
@@ -176,4 +176,12 @@ test('the readiness workflow grants every scope an evaluation uses', async () =>
     calls.push(...g.calls.map(([m, p]) => [m, p]))
   }
   assert.deepEqual(missingScopes(calls, workflowPermissions('pr-readiness.yml')), [])
+})
+
+test('a result for another pull request on the same head does not count', async () => {
+  const g = github({ runs: [visual({ external_id: `pr:8:fp:${sectionFingerprint(body)}`, completed_at: '2026-12-31T00:00:00Z' })] })
+  const r = await evaluateReadiness({ repository, prNumber: 7, request: g.request, rule: 'visual' })
+  assert.equal(r.reason, 'visual evidence missing')
+  const legacyFp = github({ runs: [visual({ external_id: `fp:${sectionFingerprint(body)}`, completed_at: '2026-12-31T00:00:00Z' })] })
+  assert.equal((await evaluateReadiness({ repository, prNumber: 7, request: legacyFp.request, rule: 'visual' })).ready, false)
 })
