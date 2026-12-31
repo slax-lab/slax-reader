@@ -8,7 +8,6 @@ const commandWorkflow = 'pr-review-command.lock.yml'
 const repositoryPattern = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/
 
 export const gateContext = 'PR review gate'
-export const defaultReadyLabel = 'ready-for-human-review'
 
 // Fail closed when an unconfirmed comment, an unfamiliar stage outcome, or an
 // unpublished agent result tries to clear a merge. A cancelled run stays silent

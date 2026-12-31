@@ -114,6 +114,43 @@ the readable-article outcome `partial`.
   sign-in. The text record must stand alone without the media — the automated review evaluates
   text only, and attachment links rot.
 
+### Publishing key visuals
+
+Run `pnpm pr:visuals --pr <number> --manifest <file.json>` to preview, then add `--publish` to
+upload and edit the pull request body. The pull request must be a draft with a `## Key visuals`
+section; the command fills a managed region inside it and leaves the rest of the body alone. It
+never requests review or marks the pull request ready.
+
+```json
+{
+  "groups": [
+    {
+      "id": "continue-reading",
+      "kind": "changed",
+      "title": "Continue reading, two bookmarks",
+      "state": "two saved articles",
+      "theme": "light",
+      "width": "932px",
+      "change": "cards widen from 287px to 436px",
+      "beforeSource": "dev at 9424bf4",
+      "files": { "before": "before.png", "after": "after.png" },
+      "publicClearance": true
+    }
+  ]
+}
+```
+
+- `id`: lowercase letters, digits and hyphens. `kind`: `changed` (`before` and `after`),
+  `added` (`after`), `removed` (`before`) or `motion` (`recording`).
+- Caption fields `title`, `state`, `theme`, `width` and `change` are required plain text,
+  without markup characters; `beforeSource` is optional and names where a before image came from
+  when it is not the target branch.
+- Files are paths relative to the manifest: PNG or JPEG images and H.264 MP4 recordings, at most
+  10 MB each. A pair's two images may not be identical.
+- `publicClearance` must be `true`: you confirm the files contain only synthetic or cleared data.
+- A failed run reports the missing groups; re-run the same command to retry. Uploads that already
+  verified are reused for the same head and file.
+
 ## UI-visible evidence
 
 - The evidence satisfies the verification matrix in `DESIGN.md` §6, and covers the themes,
