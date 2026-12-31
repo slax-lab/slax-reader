@@ -352,11 +352,13 @@ test('too many redirects is broken', async () => {
 
 // --- media outside the managed region ---
 
-test('hand-written attachments that render and load are verified (unmanaged)', async () => {
+test('hand-pasted attachments are not accepted without the managed region', async () => {
   const body = '## Key visuals\n\nCaption.\n\n![Before](' + url(ids[0]) + ')\n![After](' + url(ids[1]) + ')\n'
-  const { result } = await assess({ pulls: [pullOf({ body, body_html: htmlFor([{ id: ids[0] }, { id: ids[1] }]), changed_files: 1 })], files: uiFiles })
-  assert.equal(result.conclusion, 'success')
-  assert.equal(result.title, 'Verified (unmanaged)')
+  const html = '<h2>Key visuals</h2>' + htmlFor([{ id: ids[0] }, { id: ids[1] }])
+  const { result } = await assess({ pulls: [pullOf({ body, body_html: html, changed_files: 1 })], files: uiFiles })
+  assert.equal(result.conclusion, 'failure')
+  assert.equal(result.title, 'Not ready for review: key visuals not published with pnpm pr:visuals')
+  assert.equal(result.findings[0].problem, 'unmanaged')
 })
 
 test('attachments only inside comments or code do not count', async () => {
@@ -365,17 +367,19 @@ test('attachments only inside comments or code do not count', async () => {
   assert.equal(result.title, 'Not ready for review: key visuals missing')
 })
 
-test('unmanaged attachments that all fail to load are broken', async () => {
+test('hand-pasted attachments can still be waived by a maintainer', async () => {
   const body = '## Key visuals\n\n![Before](' + url(ids[0]) + ')\n'
-  const { result } = await assess({ pulls: [pullOf({ body, body_html: htmlFor([{ id: ids[0] }]), changed_files: 1 })], files: uiFiles, assets: { [ids[0]]: { status: 404 } } })
-  assert.equal(result.title, 'Not ready for review: visuals do not load for Key visuals')
+  const pull = pullOf({ body, body_html: '<h2>Key visuals</h2>' + htmlFor([{ id: ids[0] }]), changed_files: 1 })
+  const fingerprint = sectionFingerprint(pull.body)
+  const { result } = await assess({ pulls: [pull], files: uiFiles, permissions: roles, comments: [waiverComment({ login: 'admin', fingerprint, groups: 'all' })] })
+  assert.equal(result.state, 'waived')
 })
 
-test('unmanaged attachments with one broken file are broken, not verified', async () => {
-  const body = '## Key visuals\n\n![Before](' + url(ids[0]) + ')\n![After](' + url(ids[1]) + ')\n'
-  const { result } = await assess({ pulls: [pullOf({ body, body_html: htmlFor([{ id: ids[0] }, { id: ids[1] }]), changed_files: 1 })], files: uiFiles, assets: { [ids[1]]: { status: 404 } } })
-  assert.equal(result.conclusion, 'failure')
-  assert.equal(result.title, 'Not ready for review: visuals do not load for Key visuals')
+test('an image pasted outside Key visuals does not count as unmanaged media there', async () => {
+  const body = '## Change summary\n\n![x](' + url(ids[0]) + ')\n\n## Key visuals\n\nCaptions only.\n'
+  const html = '<h2>Change summary</h2>' + htmlFor([{ id: ids[0] }]) + '<h2>Key visuals</h2><p>Captions only.</p>'
+  const { result } = await assess({ pulls: [pullOf({ body, body_html: html, changed_files: 1 })], files: uiFiles })
+  assert.equal(result.findings[0].problem, 'missing')
 })
 
 // --- waivers (task 3.2) ---
@@ -659,10 +663,10 @@ function replay(n) {
   return assess({ pulls: [pull], files: fx.files })
 }
 
-test('replay: #934 hand-written before/after passes as unmanaged', async () => {
+test('replay: #934 hand-pasted before/after is asked to republish with pnpm pr:visuals', async () => {
   const { result } = await replay(934)
-  assert.equal(result.conclusion, 'success')
-  assert.equal(result.title, 'Verified (unmanaged)')
+  assert.equal(result.conclusion, 'failure')
+  assert.equal(result.title, 'Not ready for review: key visuals not published with pnpm pr:visuals')
 })
 
 for (const n of [939, 937, 898, 833]) {

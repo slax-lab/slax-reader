@@ -568,8 +568,11 @@ export async function run(opts, deps) {
     for (const f of filesOf(g)) {
       const probe = result?.media.find((m) => m.role === f.role)
       if (probe && probe.status !== 'ok') {
-        const key = stateKey({ head: pull.headSha, repositoryId: target.repositoryId, fileSha: f.sha256 })
-        if (state.assets[key]) { delete state.assets[key]; dropped++ }
+        // Drop every entry for this file in this repository, including one
+        // reused from an older head with --reuse-unchanged.
+        for (const [key, asset] of Object.entries(state.assets)) {
+          if (asset.repositoryId === target.repositoryId && asset.fileSha === f.sha256) { delete state.assets[key]; dropped++ }
+        }
       }
     }
   }

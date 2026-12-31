@@ -482,18 +482,13 @@ export async function assessPullRequest({ request, repository, number, assetFetc
   } else if (!visible.length) {
     return done({ conclusion: 'success', state: 'no-visible-surface', title: 'No visible surface changed', lines: ['No changed file is a visible surface (presentation or locale files under apps/web, apps/extension or apps/mobile).'] })
   } else {
-    // Hand-written media without the managed region (historical bodies such
-    // as #934): accept when every attachment shown renders and loads. Group
-    // structure and revisions cannot be checked without the managed region.
-    const rendered = renderedAssetIds(pull.bodyHtml)
+    // Media without the managed region cannot be checked for pairs, roles or
+    // the head it was captured for, so it does not pass on its own. The author
+    // republishes with pnpm pr:visuals, or a maintainer waives.
+    const rendered = renderedAssetIds(keyVisualsHtml(pull.bodyHtml))
     const shown = referencedAssetIds(section).filter(id => rendered.images.has(id) || rendered.videos.has(id))
-    const problems = shown.length ? await loadAll({ ids: shown, assetFetch, limits }) : []
-    if (shown.length && problems.length === 0) {
-      const lines = [`${shown.length} attachment${shown.length === 1 ? '' : 's'} in Key visuals render and load for a signed-out reader. The section was not written by pnpm pr:visuals, so group structure and revisions were not checked.`]
-      return done({ conclusion: 'success', state: 'verified-unmanaged', title: 'Verified (unmanaged)', lines })
-    }
     if (shown.length) {
-      findings.push({ id: '*', problem: 'broken', detail: `${problems.length} of the ${shown.length} attachments do not load (${[...new Set(problems.map(p => p.reason))].join(', ')})` })
+      findings.push({ id: '*', problem: 'unmanaged', detail: `${shown.length} attachment${shown.length === 1 ? ' is' : 's are'} shown, but not published with pnpm pr:visuals, so pairs, roles and the head they show cannot be checked`, files: visible })
     } else {
       findings.push({ id: '*', problem: 'missing', detail: section === undefined ? 'the pull request has no Key visuals section' : 'the Key visuals section shows no image or recording', described: describedGroups(section), files: visible })
     }
@@ -523,7 +518,8 @@ function decide({ pull, fingerprint, findings, verified, waivers, ignored }) {
   else if (of('malformed').length || of('missing').length) {
     const named = of('missing').filter(f => f.id !== '*')
     title = `Not ready for review: key visuals missing${named.length ? ` for ${names(named)}` : ''}`
-  } else if (of('stale').length) title = `Not ready for review: visuals are stale for ${names(of('stale'))}`
+  } else if (of('unmanaged').length) title = 'Not ready for review: key visuals not published with pnpm pr:visuals'
+  else if (of('stale').length) title = `Not ready for review: visuals are stale for ${names(of('stale'))}`
   else title = `Not ready for review: visuals do not load for ${names(of('broken'))}`
   const groups = open.some(f => f.id === '*') ? 'all' : [...new Set(open.map(f => f.id))]
   const command = formatWaiverCommand({ head: pull.headSha, fingerprint, groups, reason: waiverReasonPlaceholder })
@@ -535,7 +531,8 @@ const nextAction = {
   malformed: 'Author: run `pnpm pr:visuals` again so it rewrites the managed region; do not edit its markers by hand.',
   stale: 'Author: publish these groups again for the current head with `pnpm pr:visuals`, or reconfirm the unchanged ones with it.',
   broken: 'Author: upload the media that does not load again with `pnpm pr:visuals` and check it in a signed-out browser.',
-  clarify: 'Author: add key visuals for these files, or explain in the pull request why they have no visible effect and ask a maintainer to decide.'
+  clarify: 'Author: add key visuals for these files, or explain in the pull request why they have no visible effect and ask a maintainer to decide.',
+  unmanaged: 'Author: publish the groups with `pnpm pr:visuals` so pairs, roles and the head are recorded; hand-pasted images cannot be checked.'
 }
 
 /** Render a result as a check-run summary (Markdown). */

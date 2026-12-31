@@ -605,6 +605,20 @@ test('a retry after a broken upload uploads that file again and keeps the good o
   assert.equal(w.calls.uploads.at(-1).name, 'drag-recording.mp4')
 })
 
+test('a broken asset reused from an older head is evicted, so the retry uploads it again', async () => {
+  const w = world()
+  await w.run({ publish: true })
+  w.pull.headSha = H2
+  w.brokenAsset = '00000004-0000-4000-8000-000000000000'
+  const reused = await w.run({ publish: true, reuseUnchanged: true })
+  assert.equal(reused.result.uploads, 0)
+  assert.equal(reused.result.status, 'unverified')
+  w.brokenAsset = undefined
+  const retry = await w.run({ publish: true, reuseUnchanged: true })
+  assert.equal(retry.result.uploads, 1)
+  assert.equal(retry.result.status, 'verified')
+})
+
 test('the section fingerprint changes when the region is published', async () => {
   const w = world()
   const before = sectionFingerprint(w.pull.body)

@@ -67,7 +67,7 @@ Read-only replay of real pull request bodies and file lists, stored as sanitized
 
 | PR | Expected | Result |
 | --- | --- | --- |
-| #934, hand-written before/after | pass | success, verified (unmanaged) |
+| #934, hand-pasted before/after | republish | failure, key visuals not published with `pnpm pr:visuals` |
 | #939, fork, captions without images | fail | failure, key visuals missing; names both described groups |
 | #937, removed surface without a before image | fail | failure, key visuals missing |
 | #898, measurements instead of a recording | fail | failure, key visuals missing |

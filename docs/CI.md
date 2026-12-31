@@ -120,7 +120,7 @@ Permanent core workflows need no artificial expiry date. Dependency upgrades inc
 
 - **Triggers:** `pull_request_target` (opened, reopened, synchronize, edited, ready_for_review, converted_to_draft), `issue_comment` for `/visuals` commands, and `workflow_dispatch` with `pr=<n>`.
 - **Trust model:** the workflow file and the script come from the default branch. It never checks out or runs pull request code, uses no secrets and calls no model. It reads the live pull request through the API and posts nothing if the head or the Key visuals section changes during the run.
-- **Results:** success for verified delivery, no visible surface, exempt promotion or sync-back pull requests, and valid waivers. Failure titled "Not ready for review" for missing, stale or unloadable visuals or an n/a claim that conflicts with the diff. Failure titled "Check error" when the assessment itself could not finish; it never reports success.
+- **Results:** success for verified delivery, no visible surface, exempt promotion or sync-back pull requests, and valid waivers. Failure titled "Not ready for review" for missing, stale or unloadable visuals, images pasted by hand instead of published with `pnpm pr:visuals`, or an n/a claim that conflicts with the diff. Failure titled "Check error" when the assessment itself could not finish; it never reports success.
 - **Waivers:** a maintainer other than the author, with maintain or admin access, posts the exact `/visuals waive` command from the failure summary. It covers the current head and Key visuals fingerprint only. `/visuals revoke` cancels earlier waivers. Edited waiver comments do not count.
 - **Missing result:** the `visual-evidence` job in `pr-review-gate-watchdog.yml` posts a failure on open, non-draft pull requests whose head has had no result for 45 minutes. Recovery: Actions → PR visual evidence → Run workflow with `pr=<n>`, or push or edit the body.
 - **Required status:** not required yet. After the replay in task 6.4 passes, `PR visual evidence` joins the `dev` required contexts in `.github/rulesets.expected.json`, applied by an administrator.
@@ -149,7 +149,7 @@ The repository variable `READINESS_RULE` selects the rule:
 
 The label names are a cross-repository contract with `slax-notify-bridge`. Order:
 
-1. Deploy the bridge with `readyLabel: review-ready` and `legacyReadyLabels: [ready-for-human-review]`, so it announces either label once per pull request.
+1. Deploy the bridge change `notify-fork-pull-requests` (done: slax-lab/slax-notify-bridge#99). It reads `readyLabel: review-ready` and `legacyReadyLabels: [ready-for-human-review]`, announces either label once per pull request, and accepts fork authors; without it, fork pull requests would carry the label with no announcement.
 2. Confirm `PR visual evidence` reports on new pull requests, then set `READINESS_RULE=visual`.
 3. When no open pull request carries `ready-for-human-review`, clear `legacyReadyLabels` in the bridge.
 4. Deprecate the old label: description `Deprecated: no longer used. Use review-ready.`, gray, renamed to `deprecated-ready-for-human-review`. Do not delete it; deleting removes it from closed pull requests.

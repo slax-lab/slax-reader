@@ -133,6 +133,11 @@ An agent SHALL NOT relax a delivery obligation because a method failed. A verifi
 
 Task PRs, including forks, SHALL receive a `PR visual evidence` result for their current head and body independently of the AI review result. The result SHALL be **success** for verified delivery, justified non-applicability or a valid waiver, and **failure** for missing, stale or unloadable required media, uncertain applicability and check errors. A failure summary MUST say the pull request is not ready for human review, name each missing or broken group, and state the next action and who owns it. A check error MUST be distinguishable from missing media. The result is a required merge context for `dev` (see `release-branching`). It MUST report a terminal result on every pull request into `dev`: exempt promotion and sync-back pull requests and changes without a visible surface report success rather than no result, and a run that cannot finish MUST report failure. A missing result MUST be detected and reported as a failure with a recovery action, as the review gate watchdog does. The assessment MUST NOT run contributor code or expose privileged credentials to it. It SHALL check structure and availability, not certify design quality. Promotion and sync-back PRs SHALL be identified as exempt using trusted branch identities. Hotfixes remain task PRs.
 
+#### Scenario: Hand-pasted media is asked to republish
+
+- **WHEN** Key visuals shows images that were pasted by hand rather than published by the publishing command
+- **THEN** the result fails and asks the author to republish, because pairs, roles and the head they show cannot be checked; a maintainer may still waive
+
 #### Scenario: Missing required visuals fail visibly
 
 - **WHEN** a non-draft task pull request requires before and after images and has neither
