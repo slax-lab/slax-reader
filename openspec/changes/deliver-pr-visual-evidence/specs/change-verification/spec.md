@@ -64,7 +64,7 @@ Verification media MUST NOT enter git history. Except for the exact scope of a v
 
 ### Requirement: Reviewers can inspect the current visual change inline
 
-A user-visible task PR SHALL present one to three captioned groups under Key visuals near its summary, except for explicitly waived groups. Additional independent surfaces MAY have more groups with a stated reason. Captions SHALL identify the surface, state, theme, width and visible change. These highlights MUST NOT replace full verification evidence or prior hands-on acceptance. Changes without a visible effect, or static changes that cannot usefully be depicted and are not motion cases, SHALL explain why visuals do not apply. A technical failure is not non-applicability.
+A user-visible task PR SHALL present one to three captioned groups under Key visuals near its summary, except for explicitly waived groups. Additional independent surfaces MAY have more groups with a stated reason. Captions SHALL identify the surface, state, theme, width and visible change. These highlights MUST NOT replace full verification evidence or prior hands-on acceptance. Only changes without a visible surface SHALL declare that visuals do not apply, with the reason. A visible change that a still cannot usefully show either uses a recording or needs a maintainer waiver. A technical failure is not non-applicability.
 
 #### Scenario: Existing surface changes
 

@@ -114,6 +114,17 @@ Lifecycle follows the workflow's responsibility:
 
 Permanent core workflows need no artificial expiry date. Dependency upgrades include a review of compensating workflows that depend on the upgraded tool's limitations. In particular, `pr-review-bookkeeping-cleanup.yml` exists because gh-aw cannot currently suppress all of its bookkeeping issues; remove it when a supported gh-aw configuration makes that cleanup unnecessary. Temporary workflows on topic branches are cleaned up when their task finishes. GitHub-owned dynamic workflows are outside this repository's file lifecycle.
 
+## PR visual evidence check
+
+`pr-visual-evidence.yml` reports a check run named `PR visual evidence` on every task pull request, forks included. Logic and tests live in `tooling/pr-visual-evidence.mjs`. The rules it enforces are in `docs/DEFINITION-OF-DONE.md`; this section covers operation.
+
+- **Triggers:** `pull_request_target` (opened, reopened, synchronize, edited, ready_for_review, converted_to_draft), `issue_comment` for `/visuals` commands, and `workflow_dispatch` with `pr=<n>`.
+- **Trust model:** the workflow file and the script come from the default branch. It never checks out or runs pull request code, uses no secrets and calls no model. It reads the live pull request through the API and posts nothing if the head or the Key visuals section changes during the run.
+- **Results:** success for verified delivery, no visible surface, exempt promotion or sync-back pull requests, and valid waivers. Failure titled "Not ready for review" for missing, stale or unloadable visuals or an n/a claim that conflicts with the diff. Failure titled "Check error" when the assessment itself could not finish; it never reports success.
+- **Waivers:** a maintainer other than the author, with maintain or admin access, posts the exact `/visuals waive` command from the failure summary. It covers the current head and Key visuals fingerprint only. `/visuals revoke` cancels earlier waivers. Edited waiver comments do not count.
+- **Missing result:** the `visual-evidence` job in `pr-review-gate-watchdog.yml` posts a failure on open, non-draft pull requests whose head has had no result for 45 minutes. Recovery: Actions → PR visual evidence → Run workflow with `pr=<n>`, or push or edit the body.
+- **Required status:** not required yet. After the replay in task 6.4 passes, `PR visual evidence` joins the `dev` required contexts in `.github/rulesets.expected.json`, applied by an administrator.
+
 ## Review readiness label
 
 The readiness label tells `slax-notify-bridge` that a human review can start now. It is a **fact**, not a gate: required status checks remain the merge requirement, and the label changes nothing about merging. `tooling/pr-readiness.mjs` owns the decision. The review gate and the `PR visual evidence` check both call it after reporting; it re-reads the live pull request and both results, so whichever finishes last converges the label.
