@@ -85,4 +85,3 @@ Current-format equivalents (managed region with group markers, stale head, broke
 - No real run of `PR visual evidence`, the reset workflow or the watchdog: `pull_request_target`, `issue_comment` and `schedule` workflows run only from the default branch, so they take effect after merge. Event handling was exercised with injected fetches. Task 6.4 records the real runs.
 - `pnpm pr:visuals --publish` was not run live; task 6.2 covers an authorized upstream-writer and fork run.
 - `READINESS_RULE` is unset, so the label behaviour on `dev` is unchanged until task 6.6.
-

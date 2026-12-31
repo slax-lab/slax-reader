@@ -43,4 +43,3 @@ test('reset drops labels on every non-edit event and only on Key visuals edits',
   assert.equal(resetNeeded({ action: 'edited', bodyChanged: true, oldBody: body('img'), newBody: body('img').replace('y', 'z') }), false)
   assert.equal(resetNeeded({ action: 'edited', bodyChanged: true, oldBody: body('img'), newBody: body('gone') }), true)
 })
-

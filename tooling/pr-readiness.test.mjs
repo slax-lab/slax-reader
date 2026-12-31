@@ -123,4 +123,3 @@ test('a visual check run from another app is ignored', async () => {
   const r = await evaluateReadiness({ repository, prNumber: 7, request: g.request, rule: 'visual' })
   assert.equal(r.reason, 'visual evidence missing')
 })
-
