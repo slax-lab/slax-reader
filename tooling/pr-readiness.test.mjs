@@ -1,5 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
+import { missingScopes, workflowPermissions } from './github-token-scopes.mjs'
 import { decideReadiness, evaluateReadiness, readinessFromEnv, readinessRule, requestReadiness, LEGACY_LABEL, READY_LABEL } from './pr-readiness.mjs'
 import { sectionFingerprint } from './pr-visuals-format.mjs'
 
@@ -166,4 +167,13 @@ test('the readiness entry validates input and never fails the run on an API erro
   assert.equal(await readinessFromEnv({ REPO: repository, GH_TOKEN: 't', PR_NUMBER: 'x' }, quiet), 1)
   const down = async () => new Response('{}', { status: 502 })
   assert.equal(await readinessFromEnv({ REPO: repository, GH_TOKEN: 't', PR_NUMBER: '7', READINESS_RULE: 'visual' }, { fetchImpl: down, ...quiet }), 0)
+})
+
+test('the readiness workflow grants every scope an evaluation uses', async () => {
+  const calls = []
+  for (const g of [github(), github({ runs: [visual({ conclusion: 'failure', completed_at: '2026-12-31T00:00:00Z' })] })]) {
+    await evaluateReadiness({ repository, prNumber: 7, request: g.request, rule: 'visual' })
+    calls.push(...g.calls.map(([m, p]) => [m, p]))
+  }
+  assert.deepEqual(missingScopes(calls, workflowPermissions('pr-readiness.yml')), [])
 })

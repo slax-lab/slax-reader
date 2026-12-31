@@ -117,8 +117,8 @@ the readable-article outcome `partial`.
 ### Publishing key visuals
 
 Run `pnpm pr:visuals --pr <number> --manifest <file.json>` to preview, then add `--publish` to
-upload and edit the pull request body. The pull request must be a draft with a `## Key visuals`
-section; the command fills a managed region inside it and leaves the rest of the body alone. It
+upload and edit the pull request body. The pull request is a draft by default (`--allow-ready`
+publishes to a pull request that is already ready) and needs a `## Key visuals` section; the command fills a managed region inside it and leaves the rest of the body alone. It
 never requests review or marks the pull request ready.
 
 ```json

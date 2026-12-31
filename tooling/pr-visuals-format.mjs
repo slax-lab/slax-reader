@@ -45,9 +45,14 @@ export function renderedAttachmentId(raw) {
   try { url = new URL(String(raw ?? '').replace(/&amp;/g, '&')) } catch { return undefined }
   if (url.protocol !== 'https:' || url.username || url.password || url.port) return undefined
   const host = url.hostname.toLowerCase()
-  const allowed = (host === 'github.com' && url.pathname.startsWith('/user-attachments/assets/'))
-    || host === 'private-user-images.githubusercontent.com'
-  return allowed ? ASSET_ID.exec(url.pathname)?.[0] : undefined
+  // Exact shapes only, as rendered on #934, #975 and #983:
+  // github.com/user-attachments/assets/<id> and
+  // private-user-images.githubusercontent.com/<user>/<n>-<id>.<ext>.
+  const id = ASSET_ID.source
+  const shape = host === 'github.com' ? new RegExp('^/user-attachments/assets/(' + id + ')$')
+    : host === 'private-user-images.githubusercontent.com' ? new RegExp('^/\\d+/\\d+-(' + id + ')\\.[a-z0-9]+$', 'i')
+    : undefined
+  return shape?.exec(url.pathname)?.[1]
 }
 
 export function keyVisualsSection(body) {

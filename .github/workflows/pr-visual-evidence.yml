@@ -32,6 +32,8 @@ permissions:
   contents: read
   checks: write
   pull-requests: read
+  # /visuals waiver comments are read through the issues API.
+  issues: read
   # Dispatches pr-readiness.yml, the single writer of the readiness label.
   actions: write
 

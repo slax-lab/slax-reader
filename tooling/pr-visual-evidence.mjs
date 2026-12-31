@@ -109,7 +109,9 @@ async function listAll(request, path) {
     items.push(...batch)
     if (batch.length < 100) return items
   }
-  throw new CheckError('GitHub API list exceeds the pagination limit')
+  // GitHub caps these lists at 3000 items; a full last page is the whole list.
+  // Changed files are checked against changed_files by the caller.
+  return items
 }
 
 /** Read the live pull request, with the rendered body. */
@@ -167,7 +169,8 @@ const nonShippedPath = [
   /(^|\/)(tests?|__tests__|__mocks__|e2e|fixtures?)\//i, // test code and data
   /\.(test|spec|stories)\.[a-z]+$/i,
   /(^|\/)(README|AGENTS|CLAUDE|CHANGELOG)[^/]*\.md$/i, // developer docs
-  /(^|\/)\.[^/]+$/, // dotfiles (lint, editor and tool config)
+  /(^|\/)\.[^/]+(\/|$)/, // dotfiles and dot directories (.storybook, lint and editor config)
+  /(^|\/)(__stories__|stories)\//i,
   /(^|\/)(tsconfig[^/]*\.json|(vitest|playwright|eslint)\.config\.[a-z]+)$/i, // developer tooling
 ]
 

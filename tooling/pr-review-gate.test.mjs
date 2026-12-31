@@ -1,5 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import { missingScopes, workflowPermissions } from './github-token-scopes.mjs'
 import { readFileSync } from 'node:fs'
 import { acceptedReviewRequest, assessReview, gateContext, parseRunTitle, runReviewGate } from './pr-review-gate.mjs'
 
@@ -268,4 +269,17 @@ test('a failed readiness request does not fail the gate run', async () => {
   const result = await runReviewGate({ ...fixtureData.options, requestReadiness: async () => { throw new Error('dispatch 500') } })
   assert.equal(result.state, 'success')
   assert.equal(fixtureData.statuses.length, 1)
+})
+
+test('the gate workflow grants every scope the gate uses', async () => {
+  const run = automaticRun({ path: '.github/workflows/pr-review-command.lock.yml', event: 'issue_comment', display_title: `PR review (on demand) for #${pullNumber} comment 12345` })
+  const comment = { body: '/review', author_association: 'MEMBER', issue_url: `https://api.github.com/repos/${repository}/issues/${pullNumber}`, updated_at: '2026-10-28T03:59:00Z' }
+  const scenarios = [
+    fixture(),
+    fixture({ run, jobs: reviewJobs({ pre_activation: 'skipped', activation: 'skipped', agent: 'skipped', review_verdict: 'skipped' }), comment, issue: { pull_request: {} }, reviews: [] }),
+    fixture({ run: automaticRun({ conclusion: 'cancelled' }), jobs: reviewJobs({ agent: 'cancelled', review_verdict: 'skipped' }), reviews: [] })
+  ]
+  const calls = []
+  for (const s of scenarios) { await runReviewGate(s.options); calls.push(...s.requests.map(r => [r.method, r.path])) }
+  assert.deepEqual(missingScopes(calls, workflowPermissions('pr-review-gate.yml')), [])
 })

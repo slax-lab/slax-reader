@@ -1,5 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import { missingScopes, workflowPermissions } from './github-token-scopes.mjs'
 import { readFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { formatWaiverCommand, groupMarker, REGION_END, REGION_START, sectionFingerprint } from './pr-visuals-format.mjs'
@@ -637,7 +638,7 @@ test('the check workflow runs trusted default-branch code with minimal permissio
   assert.deepEqual(workflow.on.pull_request_target.types, ['opened', 'reopened', 'synchronize', 'edited', 'ready_for_review', 'converted_to_draft'])
   assert.deepEqual(workflow.on.issue_comment.types, ['created', 'edited', 'deleted'])
   assert.ok(workflow.on.workflow_dispatch.inputs.pr)
-  assert.deepEqual(workflow.permissions, { contents: 'read', checks: 'write', 'pull-requests': 'read', actions: 'write' })
+  assert.deepEqual(workflow.permissions, { contents: 'read', checks: 'write', 'pull-requests': 'read', issues: 'read', actions: 'write' })
   // Job-level, so a comment run skipped by the job if: never joins the group.
   assert.equal(workflow.concurrency, undefined)
   assert.equal(workflow.jobs.assess.concurrency['cancel-in-progress'], false)
@@ -805,4 +806,38 @@ test('a changed group whose before and after are one attachment is malformed', a
   const { result } = await assess({ pulls: [managedPull([same], fullMedia)], files: uiFiles })
   assert.equal(result.conclusion, 'failure')
   assert.ok(result.findings.some(f => f.problem === 'malformed' && /same attachment/.test(f.detail)))
+})
+
+test('the check and watchdog workflows grant every scope they use', async () => {
+  const calls = []
+  const record = request => async (path, init = {}) => { calls.push([init.method ?? 'GET', path]); return request(path, init) }
+  for (const options of [
+    waiverCase(fp => [waiverComment({ fingerprint: fp })]),
+    { pulls: [managedPull([changedGroup(), motionGroup()], fullMedia)], files: uiFiles, assets: videoAsset },
+    { pulls: [pullOf()], files: uiFiles }
+  ]) {
+    const f = make(options)
+    await runVisualEvidence({ repository, number, request: record(f.request), assetFetch: f.assetFetch, limits, requestReadiness: async ({ request }) => { await request(`/repos/${repository}`).catch(() => {}); calls.push(['POST', `/repos/${repository}/actions/workflows/pr-readiness.yml/dispatches`]) } })
+  }
+  assert.deepEqual(missingScopes(calls, workflowPermissions('pr-visual-evidence.yml')), [])
+  calls.length = 0
+  const w = watchdogFixture({ pulls: [listed(1)], edits: { 1: { body: '2026-12-30T00:00:00Z' } } })
+  await runWatchdog({ repository, request: record(w.request), now, requestReadiness: async () => { calls.push(['POST', `/repos/${repository}/actions/workflows/pr-readiness.yml/dispatches`]) } })
+  assert.ok(calls.some(([, p]) => p === '/graphql'))
+  assert.deepEqual(missingScopes(calls, workflowPermissions('pr-review-gate-watchdog.yml', 'visual-evidence')), [])
+})
+
+test('rendered media must use the exact attachment URL shapes', () => {
+  const A = '11111111-2222-4333-8444-555555555555'
+  const html = [
+    `<img src="https://github.com/user-attachments/assets/junk/${A}.png">`,
+    `<img src="https://private-user-images.githubusercontent.com/x/${A}">`,
+    `<img src="https://private-user-images.githubusercontent.com/1/2-${A}.png/extra">`
+  ].join('')
+  assert.equal(renderedAssetIds(html).images.size, 0)
+  assert.deepEqual([...renderedAssetIds(`<video src="https://private-user-images.githubusercontent.com/7/8-${A}.mp4?jwt=x"></video>`).videos], [A])
+})
+
+test('dot directories and story directories are not a visible surface', () => {
+  for (const path of ['apps/web/.storybook/preview.ts', 'apps/web/app/__stories__/A.vue', 'apps/extension/.output/x.html']) assert.equal(isVisibleSurface(path), false, path)
 })

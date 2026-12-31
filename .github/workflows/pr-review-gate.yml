@@ -12,8 +12,11 @@ on:
 permissions:
   contents: read
   pull-requests: read
+  # Confirms an accepted /review request: reads the comment and the issue.
+  issues: read
   statuses: write
-  # Dispatches pr-readiness.yml, the single writer of the readiness label.
+  # Reads review runs and jobs, and dispatches pr-readiness.yml, the single
+  # writer of the readiness label.
   actions: write
 
 jobs:
