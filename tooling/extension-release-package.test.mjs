@@ -6,6 +6,8 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, 
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
+import { releaseNotes } from './extension-release-notes.mjs'
+import { runStore } from './extension-release-store.mjs'
 import { distributeRelease, inspectArchive, packageName, prepareRelease, readRelease, releaseIdentity } from './extension-release.mjs'
 
 const root = fileURLToPath(new URL('../', import.meta.url))
@@ -27,22 +29,42 @@ function zip(path, release, { manifest = {}, extra = [], omit = [] } = {}) {
   mkdirSync(dirname(path), { recursive: true })
   execFileSync('python3', ['-c', 'import json,sys,zipfile\nwith zipfile.ZipFile(sys.argv[1],"w",zipfile.ZIP_DEFLATED) as z:\n for name,content in json.load(sys.stdin): z.writestr(name,content)', path], { input: JSON.stringify(entries), stdio: ['pipe', 'pipe', 'pipe'] })
 }
+function source(cwd, branch) {
+  if (branch !== 'main') return identity(branch)
+  const git = (...args) => execFileSync('git', ['-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.test', '-c', 'commit.gpgsign=false', '-c', 'tag.gpgsign=false', ...args], { cwd, encoding: 'utf8', stdio: 'pipe' }).trim()
+  git('init', '-qb', 'main')
+  const path = join(cwd, 'apps/extension/package.json')
+  mkdirSync(dirname(path), { recursive: true })
+  for (const version of ['1.2.2', '1.2.3']) {
+    writeFileSync(path, JSON.stringify({ name: packageName, version, type: 'module' }))
+    git('add', 'apps/extension/package.json')
+    git('commit', '-qm', `release ${version}`)
+    if (version === '1.2.2') git('tag', 'ext-v1.2.2')
+  }
+  return { ...identity(branch), commit: git('rev-parse', 'HEAD') }
+}
 function artifact(t, branch = 'dev') {
   const directory = temporary(t)
-  const release = identity(branch)
+  const cwd = temporary(t)
+  const release = source(cwd, branch)
   const archive = join(directory, release.filename)
   zip(archive, release)
   const metadata = { ...release, sha256: digest(readFileSync(archive)) }
+  if (branch === 'main') {
+    const { body, baseline } = releaseNotes(release, cwd)
+    metadata.notes = { source: release.commit, baseline, sha256: digest(body) }
+    writeFileSync(join(directory, 'RELEASE_NOTES.md'), body)
+  }
   writeFileSync(join(directory, 'release.json'), JSON.stringify(metadata))
   writeFileSync(join(directory, 'SHA256SUMS'), `${metadata.sha256}  ${release.filename}\n`)
-  return { directory, release: metadata, archive }
+  return { directory, cwd, release: metadata, archive }
 }
 
 test('actual ZIP inspection validates resources, numeric/display versions and existing profile IDs', t => {
   for (const branch of ['dev', 'beta', 'main']) {
     const a = artifact(t, branch)
     assert.equal(inspectArchive(a.archive, a.release).manifest.version, '1.2.3')
-    assert.deepEqual(readRelease(a.directory, a.release), a.release)
+    assert.deepEqual(readRelease(a.directory, a.release, a.cwd), a.release)
     if (branch === 'main') {
       zip(a.archive, a.release, { manifest: { version_name: undefined } })
       assert.equal(inspectArchive(a.archive, a.release).manifest.version, '1.2.3')
@@ -81,7 +103,7 @@ test('temporary WXT packaging strips credentials, retains source version and cle
     writeFileSync(join(cwd, 'apps/web/package.json'), '{"type":"module"}')
     writeFileSync(join(cwd, 'apps/web/env.schema.ts'), `export { dwebEnvSchema } from ${JSON.stringify(pathToFileURL(join(root, 'apps/web/env.schema.ts')).href)}`)
     const original = readFileSync(join(app, 'package.json'), 'utf8')
-    const release = identity(branch)
+    const release = source(cwd, branch)
     const directory = join(cwd, 'artifact')
     const { EXTENSIONS_API_BASE_URL, ...shared } = config
     const web = { ...shared, DWEB_API_BASE_URL: EXTENSIONS_API_BASE_URL, GOOGLE_OAUTH_CLIENT_ID: 'public-fixture', STRIPE_PUBLIC_KEY: 'pk_fixture' }
@@ -106,7 +128,10 @@ test('temporary WXT packaging strips credentials, retains source version and cle
     assert.equal(existsSync(seenConfig), false)
     assert.deepEqual(readdirSync(join(app, 'build')), [])
     assert.equal(readFileSync(join(app, 'package.json'), 'utf8'), original)
-    assert.equal(readRelease(directory).tag, release.tag)
+    const verified = readRelease(directory, release, cwd)
+    assert.equal(verified.tag, release.tag)
+    assert.equal(existsSync(join(directory, 'RELEASE_NOTES.md')), branch === 'main')
+    assert.equal(verified.notes?.baseline.tag, branch === 'main' ? 'ext-v1.2.2' : undefined)
     await assert.rejects(prepareRelease(join(cwd, 'failure'), env, { release, cwd, execute: async () => { throw Error('Build failed') } }), /Build failed/)
     assert.deepEqual(readdirSync(join(app, 'build')), [])
     await assert.rejects(prepareRelease(join(cwd, 'missing'), { ...env, WEB_BUILD_CONFIG: '' }, { release, cwd, execute }), /WEB_BUILD_CONFIG/)
@@ -120,7 +145,7 @@ function github(release) {
     if (path.startsWith('/git/ref/tags/')) return state.tag
     if (path === '/git/refs') { state.tag = { object: { type: 'commit', sha: JSON.parse(options.body).sha } }; return state.tag }
     if (path.startsWith('/releases/tags/')) return state.remote
-    if (path === '/releases') { const body = JSON.parse(options.body); state.remote = { id: 1, tag_name: body.tag_name, draft: false, prerelease: body.prerelease, assets: [] }; return state.remote }
+    if (path === '/releases') { const body = JSON.parse(options.body); state.remote = { id: 1, tag_name: body.tag_name, draft: false, prerelease: body.prerelease, body: body.body, assets: [] }; return state.remote }
     throw Error(`Unexpected fixture path: ${path}`)
   }
   const adapters = {
@@ -139,21 +164,101 @@ test('all channels publish exact bytes, preserve Latest and recover partial uplo
   for (const branch of ['dev', 'beta', 'main']) {
     const a = artifact(t, branch)
     const { state, adapters } = github(a.release)
+    adapters.cwd = a.cwd
+    adapters.summary = join(a.cwd, 'summary.md')
     state.failUpload = true
     await assert.rejects(distributeRelease(a.release, a.directory, adapters), /Upload failed/)
     assert.equal(state.remote.assets.length, 1)
     state.failUpload = false
     await distributeRelease(a.release, a.directory, adapters)
+    const original = state.remote.body
+    state.remote.body = 'Edited by a maintainer.'
+    adapters.summary = join(a.cwd, 'second-summary.md')
     await distributeRelease(a.release, a.directory, adapters)
+    assert.equal(state.remote.body, 'Edited by a maintainer.')
+    assert.equal(state.calls.filter(call => call.path === '/releases').length, 1)
     assert.deepEqual(state.uploads, [a.release.filename, 'SHA256SUMS'])
     assert.deepEqual(state.remote.assets[0].bytes, readFileSync(a.archive))
-    assert.equal(state.tag.object.sha, sha)
+    assert.equal(state.tag.object.sha, a.release.commit)
     const creation = JSON.parse(state.calls.find(call => call.path === '/releases').body)
     assert.equal(creation.tag_name, a.release.tag)
     assert.equal(creation.prerelease, branch !== 'main')
     assert.equal(creation.make_latest, 'false')
-    assert.equal(creation.target_commitish, sha)
+    assert.equal(creation.target_commitish, a.release.commit)
+    if (branch === 'main') {
+      assert.equal(creation.generate_release_notes, undefined)
+      assert.equal(original, readFileSync(join(a.directory, 'RELEASE_NOTES.md'), 'utf8'))
+      assert.equal(readFileSync(join(a.cwd, 'summary.md'), 'utf8'), original)
+      assert.equal(readFileSync(adapters.summary, 'utf8'), original)
+    } else {
+      assert.equal(creation.generate_release_notes, true)
+      assert.equal(creation.body, undefined)
+      assert.equal(existsSync(adapters.summary), false)
+    }
   }
+})
+
+test('stable publication rejects tampered notes and mismatched comparison metadata before any GitHub write', async t => {
+  const a = artifact(t, 'main')
+  const { state, adapters } = github(a.release)
+  adapters.cwd = a.cwd
+  const expected = { ...a.release }
+  delete expected.notes
+  const notes = a.release.notes
+  for (const changed of [undefined, { ...notes, baseline: null }, { ...notes, baseline: { ...notes.baseline, commit: sha } }, { ...notes, source: sha }, { ...notes, sha256: digest('forged') }]) {
+    writeFileSync(join(a.directory, 'release.json'), JSON.stringify({ ...expected, notes: changed }))
+    await assert.rejects(distributeRelease(expected, a.directory, adapters), /notes/)
+  }
+  writeFileSync(join(a.directory, 'RELEASE_NOTES.md'), 'forged')
+  await assert.rejects(distributeRelease(expected, a.directory, adapters), /notes/)
+  assert.deepEqual(state.calls, [])
+})
+
+test('draft command binds both steps to the verified ZIP and never replays an uncertain write', async t => {
+  const { cwd, directory, release, archive } = artifact(t, 'main')
+  const { state, adapters } = github(release)
+  execFileSync('git', ['update-ref', 'refs/remotes/origin/main', release.commit], { cwd })
+  const env = {
+    GITHUB_REPOSITORY: release.repository, GITHUB_REF: 'refs/heads/main', GITHUB_REF_TYPE: 'branch',
+    GITHUB_EVENT_NAME: 'push', GITHUB_REF_NAME: 'main', GITHUB_SHA: release.commit, GITHUB_RUN_ATTEMPT: '1',
+    GITHUB_EVENT_PATH: join(cwd, 'push.json'), GITHUB_STEP_SUMMARY: join(cwd, 'summary'), GITHUB_ENV: join(cwd, 'env-output'),
+    CWS_PUBLISHER_ID: 'test-publisher'
+  }
+  writeFileSync(env.GITHUB_EVENT_PATH, JSON.stringify({ repository: { full_name: release.repository }, ref: env.GITHUB_REF, before: release.notes.baseline.commit, after: release.commit }))
+  await distributeRelease(release, directory, { ...adapters, cwd, summary: null })
+  for (const asset of state.remote.assets) Object.assign(asset, { size: asset.bytes.length, state: 'uploaded' })
+  const request = path => path === '/contents/apps/extension/package.json?ref=main'
+    ? { encoding: 'base64', content: readFileSync(join(cwd, 'apps/extension/package.json')).toString('base64') }
+    : adapters.request(path)
+  const calls = []
+  const fetchImpl = async (url, { method, body }) => {
+    calls.push(method)
+    if (method === 'GET') return Response.json({
+      name: `publishers/test-publisher/items/${release.extensionId}`, itemId: release.extensionId,
+      publishedItemRevisionStatus: { state: 'PUBLISHED', distributionChannels: [{ crxVersion: '1.2.2', deployPercentage: 100 }] }
+    })
+    if (!body.equals(readFileSync(archive))) return Response.json({ uploadState: 'FAILED' })
+    throw new Error('private-response-with-fixture-token')
+  }
+  const run = command => runStore(command, directory, { cwd, env, request, readAsset: adapters.readAsset, fetchImpl })
+  await assert.rejects(run('upload'), /Missing or mismatched GitHub/)
+  await run('verify')
+  const binding = readFileSync(env.GITHUB_ENV, 'utf8').trim().split('=')[1]
+  env.CWS_VERIFIED_BUILD = binding.replace(release.sha256, '0'.repeat(64))
+  await assert.rejects(run('upload'), /Missing or mismatched GitHub/)
+  env.CWS_VERIFIED_BUILD = binding
+  await assert.rejects(run('upload'), /authorization/)
+  assert.deepEqual(calls, [])
+  env.CWS_ACCESS_TOKEN = 'fixture-token'
+  await assert.rejects(run('upload'), /outcome uncertain/)
+  env.GITHUB_RUN_ATTEMPT = '2'
+  for (const command of ['verify', 'upload']) assert.match(await run(command), /skipped on rerun/)
+  assert.deepEqual(calls, ['GET', 'POST'])
+  const summary = readFileSync(env.GITHUB_STEP_SUMMARY, 'utf8')
+  assert.ok(summary.includes(release.tag) && summary.includes(release.sha256))
+  assert.match(summary, /outcome uncertain/)
+  assert.match(summary, /Developer Dashboard/)
+  assert.doesNotMatch(summary, /private-response|fixture-token/)
 })
 
 test('publication refuses corrupt artifacts, tag/asset/state conflicts and authentication failures', async t => {

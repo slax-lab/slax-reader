@@ -77,7 +77,7 @@ test('actual detect command emits successful skip/eligibility outputs and checks
     const f = history(t, { version })
     f.select()
     mkdirSync(join(f.root, 'tooling'))
-    for (const name of ['extension-release.mjs', 'cli-release.mjs', 'pnpm-command.mjs']) copyFileSync(new URL(name, import.meta.url), join(f.root, 'tooling', name))
+    for (const name of ['extension-release.mjs', 'extension-release-notes.mjs', 'cli-release.mjs', 'pnpm-command.mjs']) copyFileSync(new URL(name, import.meta.url), join(f.root, 'tooling', name))
     const preload = join(f.root, 'network.mjs')
     const output = join(f.root, 'output')
     writeFileSync(preload, `globalThis.fetch=async()=>{ if(process.env.EXPECT_SKIP)throw Error('Unexpected API request');return new Response(JSON.stringify([{number:42,merged_at:'2026-10-15',merge_commit_sha:${JSON.stringify(f.after)},base:{ref:'dev',repo:{full_name:${JSON.stringify(repository)}}}}])) }`)
@@ -85,6 +85,22 @@ test('actual detect command emits successful skip/eligibility outputs and checks
     assert.equal(result.status, 0, result.stderr)
     assert.equal(JSON.parse(result.stdout).eligible, version === '1.0.2')
     assert.equal(readFileSync(output, 'utf8'), `eligible=${version === '1.0.2'}\n`)
+  }
+})
+
+test('read-only detection proves the exact main merge without changing ordinary release eligibility', t => {
+  for (const version of ['1.0.1', '1.0.2']) {
+    const f = history(t, { version })
+    f.select('main')
+    mkdirSync(join(f.root, 'tooling'))
+    for (const name of ['extension-release.mjs', 'extension-release-notes.mjs', 'cli-release.mjs', 'pnpm-command.mjs']) copyFileSync(new URL(name, import.meta.url), join(f.root, 'tooling', name))
+    const preload = join(f.root, 'lookup.mjs')
+    writeFileSync(preload, `globalThis.fetch = async () => Response.json([{number: 1, merged_at: '2026-12-31', merge_commit_sha: process.env.PROOF, base: {ref: 'main', repo: {full_name: process.env.GITHUB_REPOSITORY}}}])`)
+    for (const attempt of ['1', '2']) {
+      const output = join(f.root, 'output-' + attempt)
+      execFileSync(process.execPath, ['--import', preload, 'tooling/extension-release.mjs', 'detect'], { cwd: f.root, env: { ...process.env, ...f.env, GITHUB_REF_NAME: 'main', GITHUB_REF: 'refs/heads/main', GITHUB_RUN_ATTEMPT: attempt, GITHUB_OUTPUT: output, CHECK_STORE: 'true', GH_TOKEN: 'fixture', PROOF: f.after } })
+      assert.equal(readFileSync(output, 'utf8'), (attempt === '1' ? 'check_store=true\n' : '') + `eligible=${version === '1.0.2'}\n`)
+    }
   }
 })
 

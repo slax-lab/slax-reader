@@ -53,7 +53,7 @@ The optional extension override fields are `GOOGLE_ANALYTICS_MEASUREMENT_ID` and
 
 Missing or invalid configuration stops packaging before a tag or Release is created. Build subprocesses receive only public values and a small system environment allowlist; ignored local configuration files are neither required nor used for CI releases. The release tool refuses to build when selected `deploy/local/.env.extension*` files exist. CI uses frozen dependencies, Node 24.15.0, pinned pnpm, and Python 3's standard library for ZIP inspection.
 
-The workflow token needs `contents: read` and `pull-requests: read` for detection, read-only repository access during build, and `contents: write` plus `pull-requests: read` during publication. No external publication token is required. Existing Environment approval policies still apply to the build job.
+The workflow token needs `contents: read` and `pull-requests: read` for detection, read-only repository access during build, and `contents: write` plus `pull-requests: read` during GitHub publication. Existing Environment approval policies still apply to the build job. Only the optional Chrome draft job needs Google access.
 
 ## Publishing a version
 
@@ -62,7 +62,52 @@ The workflow token needs `contents: read` and `pull-requests: read` for detectio
 3. Inspect the Extension release Actions run. Detection reports eligibility or the skip reason. Eligible builds reuse the destination's public Web configuration (or complete extension override) and generate an isolated WXT package.
 4. Download the ZIP and `SHA256SUMS` from the corresponding `ext-v...` Release. Promote through the existing `dev` → `beta` → `main` process for subsequent channels.
 
-Each Release contains `slax-reader-extension-<display-version>-chrome.zip` and `SHA256SUMS`. An attempt-specific Actions artifact also retains `release.json` with repository, immutable source SHA, branch, profile, versions, extension ID and ZIP hash. Publication downloads the successful build by immutable artifact ID, verifies the event/source and actual archive again, then creates the tag at that exact merged SHA. The ZIP inspector checks entries, CRC, manifest identity and referenced resources. No npm package or browser-store upload is performed. Extension Releases explicitly preserve the monorepo's existing **Latest** selection, so locate stable extension releases by their `ext-v` tags rather than the global latest-release endpoint.
+Each Release contains `slax-reader-extension-<display-version>-chrome.zip` and `SHA256SUMS`. An attempt-specific Actions artifact also retains `release.json` with repository, immutable source SHA, branch, profile, versions, extension ID and ZIP hash. Publication downloads the successful build by immutable artifact ID, verifies the event/source and actual archive again, then creates the tag at that exact merged SHA. The ZIP inspector checks entries, CRC, manifest identity and referenced resources. There is no npm publication. Extension Releases explicitly preserve the monorepo's existing **Latest** selection, so locate stable extension releases by their `ext-v` tags rather than the global latest-release endpoint.
+
+New stable Releases and the **Extension release** Actions summary include copyable extension changes since the highest lower stable `ext-vX.Y.Z` ancestor. Preview and other product tags do not set the baseline. Notes remain available if upload is disabled or fails. Reruns preserve manual edits to existing GitHub Release descriptions. Preview notes continue to use GitHub's normal generator.
+
+## Optional Chrome Web Store draft upload
+
+The repository Actions variable `CWS_DRAFT_UPLOAD_ENABLED` defaults to off. Set it to `true` only after completing the setup below. On the first attempt of an eligible `main` push, the `store-draft` job runs after GitHub publication. It verifies the tag, original artifact and released bytes, then uploads the same ZIP to the existing [production item](https://chromewebstore.google.com/detail/slax-reader/gdnhaajlomjkhahnmiijphnodkcfikfd) as a **draft**. `dev` and `beta` never request store access. Enabling the job does not backfill prior releases.
+
+### One-time setup
+
+1. In the [Developer Dashboard](https://chrome.google.com/webstore/devconsole/), select the publisher and check the production extension ID `gdnhaajlomjkhahnmiijphnodkcfikfd`. Verify that the published version matches the last stable GitHub extension release, no draft or submission is pending and the item accepts ZIPs. If [Verified CRX Uploads](https://developer.chrome.com/docs/webstore/update#protect-your-package-updates) is enabled, leave the switch off: that item requires signed CRX files.
+2. Enable the Chrome Web Store, IAM Service Account Credentials and Security Token Service APIs in Google Cloud. Create a dedicated [service account and link its email to the publisher](https://developer.chrome.com/docs/webstore/service-accounts) in the dashboard. Check for an existing linked account first; a publisher supports only one. Do not create a service account key.
+3. Configure [Workload Identity Federation through a service account](https://github.com/google-github-actions/auth#workload-identity-federation-through-a-service-account) for issuer `https://token.actions.githubusercontent.com`. Map `google.subject` to `assertion.sub` and a repository ID attribute to `assertion.repository_id`. Restrict the provider condition to **all** of the trusted repository and owner numeric IDs, `assertion.repository == 'slax-lab/slax-reader'`, `assertion.ref == 'refs/heads/main'`, `assertion.event_name == 'push'`, `assertion.workflow_ref == 'slax-lab/slax-reader/.github/workflows/extension-release.yml@refs/heads/main'` and `assertion.environment == 'chrome-web-store'`. Grant `roles/iam.workloadIdentityUser` on this service account only to that repository's federated principal set. Do not trust the whole pool or organization.
+4. In GitHub **Settings → Environments**, create `chrome-web-store`, restrict deployment branches to `main` (no tags), and set these **Environment variables**. Keep them out of build configuration and application bundles.
+
+   | Variable | Value |
+   | --- | --- |
+   | `CWS_PUBLISHER_ID` | Publisher ID from **Publisher → Settings**, distinct from the extension ID |
+   | `CWS_WORKLOAD_IDENTITY_PROVIDER` | `projects/<project-number>/locations/global/workloadIdentityPools/<pool>/providers/<provider>` |
+   | `CWS_SERVICE_ACCOUNT` | Linked service account email |
+
+5. Restrict the provider to `assertion.ref_type == 'branch'` and `assertion.run_attempt == '1'` as well. Verify [read-only item status](https://developer.chrome.com/docs/webstore/using-api) before enabling any store writes.
+
+### Check the connection without uploading
+
+Set both switches under **Settings → Secrets and variables → Actions → Variables** at repository level, not in the Environment. Both modes default to off. Change the active flag to `false` before enabling the other one.
+
+| `CWS_CONNECTION_CHECK_ENABLED` | `CWS_DRAFT_UPLOAD_ENABLED` | Store behavior |
+| --- | --- | --- |
+| `false` or unset | `false` or unset | No store access |
+| `true` | explicitly `false` | Read status on the first attempt of each verified merged main push |
+| `false` or unset | `true` | Upload a draft only after an eligible stable GitHub Release |
+| Any other combination, including both `true` | | No store access |
+
+1. Keep uploads explicitly `false`, turn the check on and wait for the next reviewed merge into `main` containing this workflow. No version bump is necessary. A normal eligible GitHub release still proceeds independently. A PR run, another branch, manual dispatch or a rerun cannot perform this check.
+2. In **Extension release → store-check**, confirm the production ID, published version and submitted revision state in the summary. The job uses the same protected environment and federation as the uploader but requests only `chromewebstore.readonly` for five minutes. It calls `GET :fetchStatus` once without downloading a build. A successful read does not establish upload access or rule out a draft; check the Package tab separately.
+3. Turn the check off after validation. If it fails, inspect the environment settings, provider condition, service account binding and publisher association before trying another main merge. Do not expand federation or enable writes to diagnose a failed read.
+4. Only after separate release approval, enable `CWS_DRAFT_UPLOAD_ENABLED=true`. Only the protected check and draft jobs have `id-token: write` and read-only repository access. The draft job requests `https://www.googleapis.com/auth/chromewebstore`, which also permits submission. Protect the workflow and trust conditions; the scope requested by the check is a workflow restriction, not a separate IAM principal.
+
+### For each release
+
+Keep Actions as the only package uploader while enabled. The [status API](https://developer.chrome.com/docs/webstore/api/reference/rest/v2/publishers.items/fetchStatus) does not reliably identify unsubmitted drafts. Before any manual package upload, disable the switch and check whether a run is still processing.
+
+1. Check the run summary and compare the draft's version on the dashboard **Package** tab with the exact `ext-v` release. If processing completed asynchronously, confirm the draft version there; the published version does not identify the draft.
+2. Review the GitHub change notes and copy the relevant text into each applicable [Store listing description](https://developer.chrome.com/docs/webstore/cws-dashboard-listing). The upload API does not accept release notes.
+3. When ready, use **Submit for Review** in the dashboard. The workflow never submits or publishes, including staged publication, and does not modify the listing or rollout.
 
 ## Installing a ZIP
 
@@ -72,10 +117,15 @@ Verify the checksum before extracting (for example `shasum -a 256 -c SHA256SUMS`
 
 Branch-specific non-canceling concurrency preserves queued event identities. A queued event may release its original SHA after the branch advances, provided that SHA is still in the branch's history.
 
-For a failed publication, use **Re-run failed jobs** while its successful build artifact is retained (30 days). This reuses the original ZIP. Matching tags and asset bytes are accepted; missing assets are uploaded. If an upload response was lost, a retry checks the remote bytes before deciding whether to upload. Authentication/API failures, moved tags, duplicate asset names, incorrect Release state and differing bytes stop publication. Existing assets and tags are never overwritten or deleted by this workflow.
+For a failed **GitHub publication**, use **Re-run failed jobs** while its successful build artifact is retained (30 days). This reuses the original ZIP. Matching tags and asset bytes are accepted; missing assets are uploaded. If an upload response was lost, a retry checks the remote bytes before deciding whether to upload. Authentication/API failures, moved tags, duplicate asset names, incorrect Release state and differing bytes stop publication. Existing assets and tags are never overwritten or deleted by this workflow.
 
 A full rerun rebuilds the revision using current public configuration. If those bytes differ from an already published asset, it fails explicitly; use the retained artifact for recovery. For a required content/configuration correction, submit a new PR with a new version rather than reusing or moving a published tag. Disable/revert the workflow to stop future releases; leave published tags and assets intact. An application rollback should be delivered as a reviewed revert with a greater extension version.
 
-## Rollout status for this change
+### Store recovery
 
-The operator requested reuse of the existing `WEB_BUILD_CONFIG` variables. Verify each destination's Web JSON before the first eligible version merge; a separate extension override is optional. Local verification uses synthetic public configuration and does not establish live Web/API integration. Implementation validation creates no real release tag or GitHub Release.
+Reruns never request Google access or repeat a store upload, even if the first attempt stopped before authentication. The GitHub Release and notes survive a failed store job. Check the dashboard before deciding what to do next:
+
+- **Missing settings or authentication failure:** Correct the protected variables, provider condition or service account binding. For this release, use the manual recovery procedure below.
+- **Previous release outstanding or intentionally skipped:** If the previous stable GitHub version is newer than the live store version, the job stops to protect a possible draft. Resolve pending uploads, reviews or staged versions manually. For a skipped version, reconcile the latest desired ZIP directly; do not publish an obsolete version to unblock the workflow.
+- **Timeout or lost response:** Treat the outcome as unknown. Wait for processing to settle, then check the dashboard. If the correct draft exists, continue manual review. If a matching or newer version has already been submitted or published, do not upload again. Never replace an unidentified draft.
+- **Manual recovery or shutdown:** Set `CWS_DRAFT_UPLOAD_ENABLED=false` and account for any running job. If the desired package is confirmed absent and there is no conflicting state, verify the latest intended stable ZIP against `SHA256SUMS` and upload it manually. Complete normal dashboard review and submission, then re-enable only once versions align and no draft remains. To retire access, also revoke the federation binding. Keep the GitHub tags and assets intact.

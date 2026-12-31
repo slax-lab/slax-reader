@@ -22,6 +22,7 @@ jobs:
       pull-requests: read
     outputs:
       eligible: ${{ steps.release.outputs.eligible }}
+      check_store: ${{ steps.release.outputs.check_store }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -35,6 +36,62 @@ jobs:
         run: node tooling/extension-release.mjs detect
         env:
           GH_TOKEN: ${{ github.token }}
+          CHECK_STORE: ${{ vars.CWS_CONNECTION_CHECK_ENABLED == 'true' && vars.CWS_DRAFT_UPLOAD_ENABLED == 'false' }}
+
+  store-check:
+    needs: detect
+    if: >-
+      github.repository == 'slax-lab/slax-reader' && github.event_name == 'push' &&
+      github.ref == 'refs/heads/main' && github.run_attempt == '1' &&
+      needs.detect.outputs.check_store == 'true' && vars.CWS_CONNECTION_CHECK_ENABLED == 'true' &&
+      vars.CWS_DRAFT_UPLOAD_ENABLED == 'false'
+    runs-on: ubuntu-latest
+    environment: chrome-web-store
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24.15.0'
+      - name: Check Chrome Web Store configuration
+        id: store_config
+        env: &store-settings
+          CWS_PUBLISHER_ID: ${{ vars.CWS_PUBLISHER_ID }}
+          CWS_WORKLOAD_IDENTITY_PROVIDER: ${{ vars.CWS_WORKLOAD_IDENTITY_PROVIDER }}
+          CWS_SERVICE_ACCOUNT: ${{ vars.CWS_SERVICE_ACCOUNT }}
+        run: &check-settings |
+          for key in CWS_PUBLISHER_ID CWS_WORKLOAD_IDENTITY_PROVIDER CWS_SERVICE_ACCOUNT; do
+            if [[ ! ${!key} =~ [^[:space:]] ]]; then
+              echo "::error::Missing chrome-web-store environment variable: $key"
+              exit 1
+            fi
+          done
+      - name: Request read-only Chrome Web Store access
+        id: auth
+        uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093
+        with:
+          workload_identity_provider: ${{ vars.CWS_WORKLOAD_IDENTITY_PROVIDER }}
+          service_account: ${{ vars.CWS_SERVICE_ACCOUNT }}
+          token_format: access_token
+          access_token_lifetime: 300s
+          access_token_scopes: https://www.googleapis.com/auth/chromewebstore.readonly
+          create_credentials_file: false
+          export_environment_variables: false
+      - name: Read production status once
+        run: node tooling/extension-release-store.mjs check
+        env:
+          CWS_PUBLISHER_ID: ${{ vars.CWS_PUBLISHER_ID }}
+          CWS_ACCESS_TOKEN: ${{ steps.auth.outputs.access_token }}
+      - name: Report connection setup failure
+        if: failure() && (steps.store_config.outcome == 'failure' || steps.auth.outcome == 'failure')
+        run: echo 'Store check failed before the status request. Check environment variables and Google federation.' >> "$GITHUB_STEP_SUMMARY"
 
   build:
     needs: detect
@@ -96,3 +153,67 @@ jobs:
         run: node tooling/extension-release.mjs publish "$RUNNER_TEMP/extension-release"
         env:
           GH_TOKEN: ${{ github.token }}
+
+  store-draft:
+    needs: [build, publish]
+    if: >-
+      github.repository == 'slax-lab/slax-reader' && github.event_name == 'push' &&
+      github.ref == 'refs/heads/main' && vars.CWS_DRAFT_UPLOAD_ENABLED == 'true' &&
+      (vars.CWS_CONNECTION_CHECK_ENABLED == '' || vars.CWS_CONNECTION_CHECK_ENABLED == 'false') &&
+      needs.build.result == 'success' && needs.publish.result == 'success'
+    runs-on: ubuntu-latest
+    environment: chrome-web-store
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24.15.0'
+      - uses: actions/download-artifact@v4
+        with:
+          artifact-ids: ${{ needs.build.outputs.artifact_id }}
+          merge-multiple: true
+          path: ${{ runner.temp }}/extension-release
+      - name: Check Chrome Web Store configuration
+        id: store_config
+        if: github.run_attempt == '1'
+        env: *store-settings
+        run: *check-settings
+      - name: Verify the published ZIP or report manual recovery on reruns
+        run: node tooling/extension-release-store.mjs verify "$RUNNER_TEMP/extension-release"
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CWS_PUBLISHER_ID: ${{ vars.CWS_PUBLISHER_ID }}
+      - name: Request short-lived Chrome Web Store access
+        id: auth
+        if: github.run_attempt == '1'
+        uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093
+        with:
+          workload_identity_provider: ${{ vars.CWS_WORKLOAD_IDENTITY_PROVIDER }}
+          service_account: ${{ vars.CWS_SERVICE_ACCOUNT }}
+          token_format: access_token
+          access_token_lifetime: 900s
+          access_token_scopes: https://www.googleapis.com/auth/chromewebstore
+          create_credentials_file: false
+          export_environment_variables: false
+      - name: Upload a draft without submitting for review
+        if: github.run_attempt == '1' && steps.auth.outcome == 'success'
+        run: node tooling/extension-release-store.mjs upload "$RUNNER_TEMP/extension-release"
+        env:
+          CWS_PUBLISHER_ID: ${{ vars.CWS_PUBLISHER_ID }}
+          CWS_ACCESS_TOKEN: ${{ steps.auth.outputs.access_token }}
+      - name: Report store setup failure
+        if: failure() && (steps.store_config.outcome == 'failure' || steps.auth.outcome == 'failure')
+        run: |
+          {
+            echo '### Chrome Web Store draft: configuration or authentication failed'
+            echo "No upload attempted. The GitHub Release from [run $GITHUB_RUN_ID]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID) remains available."
+            echo 'Check the chrome-web-store variables and Google trust binding. Inspect the [Developer Dashboard](https://chrome.google.com/webstore/devconsole/) before manual recovery. Reruns do not upload.'
+          } >> "$GITHUB_STEP_SUMMARY"
