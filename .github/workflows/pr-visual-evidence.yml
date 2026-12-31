@@ -37,13 +37,6 @@ permissions:
   pull-requests: write
   issues: write
 
-concurrency:
-  # Serialize per pull request without cancel-in-progress: a running
-  # assessment finishes (or discards itself when superseded), and the newest
-  # queued run always assesses the latest state.
-  group: pr-visual-evidence-${{ github.event.pull_request.number || github.event.issue.number || inputs.pr }}
-  cancel-in-progress: false
-
 jobs:
   assess:
     name: Assess visual evidence
@@ -54,6 +47,14 @@ jobs:
       (github.event.issue.pull_request &&
       (startsWith(github.event.comment.body, '/visuals') ||
       startsWith(github.event.changes.body.from, '/visuals')))
+    # Job-level on purpose: a workflow-level group would let an ordinary
+    # comment, whose job the if: above skips, replace a pending push run (GitHub
+    # keeps one pending run per group). Only jobs that really assess queue here.
+    # No cancel-in-progress: a running assessment finishes or discards itself
+    # when superseded, and the newest queued one assesses the latest state.
+    concurrency:
+      group: pr-visual-evidence-${{ github.event.pull_request.number || github.event.issue.number || inputs.pr }}
+      cancel-in-progress: false
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:

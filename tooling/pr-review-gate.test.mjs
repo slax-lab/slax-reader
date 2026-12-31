@@ -74,6 +74,7 @@ function fixture({ run = automaticRun(), jobs = reviewJobs(), pull = openPull(),
     // Readiness re-reads the gate result it just posted, and the visual check runs.
     if (method === 'GET' && path === `/repos/${repository}/commits/${headSha}/status`) return response({ statuses: statuses.slice(-1) })
     if (method === 'GET' && path === `/repos/${repository}/commits/${headSha}/check-runs`) return response({ check_runs: [] })
+    if (method === 'GET' && path === `/repos/${repository}/issues/${pullNumber}/events`) return response([])
     if (method === 'DELETE' && path === `/repos/${repository}/issues/${pullNumber}/labels/review-ready`) return response(undefined, 404)
     if (method === 'POST' && path === `/repos/${repository}/labels`) {
       labelCreates.push(body)
@@ -284,4 +285,3 @@ test('the gate hands the label decision to the readiness module for the current 
   try { await runReviewGate({ ...stale.options, evaluateReadiness }) } catch {}
   assert.equal(calls.length, 0)
 })
-

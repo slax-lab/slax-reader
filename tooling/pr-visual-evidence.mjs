@@ -465,18 +465,17 @@ export async function assessPullRequest({ request, repository, number, assetFetc
     return done({ conclusion: 'success', state: 'no-visible-surface', title: 'No visible surface changed', lines: ['No changed file is a visible surface (presentation or locale files under apps/web, apps/extension or apps/mobile).'] })
   } else {
     // Hand-written media without the managed region (historical bodies such
-    // as #934): accept when at least one attachment renders and loads.
+    // as #934): accept when every attachment shown renders and loads. Group
+    // structure and revisions cannot be checked without the managed region.
     const rendered = renderedAssetIds(pull.bodyHtml)
     const shown = referencedAssetIds(section).filter(id => rendered.images.has(id) || rendered.videos.has(id))
     const problems = shown.length ? await loadAll({ ids: shown, assetFetch, limits }) : []
-    if (shown.length && problems.length < shown.length) {
-      const loaded = shown.length - problems.length
-      const lines = [`${loaded} attachment${loaded === 1 ? '' : 's'} in Key visuals render and load for a signed-out reader. The section was not written by pnpm pr:visuals, so group structure and revisions were not checked.`]
-      if (problems.length) lines.push(`${problems.length} other attachment${problems.length === 1 ? ' does' : 's do'} not load (${[...new Set(problems.map(p => p.reason))].join(', ')}).`)
+    if (shown.length && problems.length === 0) {
+      const lines = [`${shown.length} attachment${shown.length === 1 ? '' : 's'} in Key visuals render and load for a signed-out reader. The section was not written by pnpm pr:visuals, so group structure and revisions were not checked.`]
       return done({ conclusion: 'success', state: 'verified-unmanaged', title: 'Verified (unmanaged)', lines })
     }
     if (shown.length) {
-      findings.push({ id: '*', problem: 'broken', detail: `none of the ${shown.length} attachments load (${[...new Set(problems.map(p => p.reason))].join(', ')})` })
+      findings.push({ id: '*', problem: 'broken', detail: `${problems.length} of the ${shown.length} attachments do not load (${[...new Set(problems.map(p => p.reason))].join(', ')})` })
     } else {
       findings.push({ id: '*', problem: 'missing', detail: section === undefined ? 'the pull request has no Key visuals section' : 'the Key visuals section shows no image or recording', described: describedGroups(section), files: visible })
     }

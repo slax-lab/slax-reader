@@ -7,8 +7,8 @@ name: PR review readiness reset
 #
 # Trust model: pull_request_target runs this file from the default branch with a
 # write token, also for fork pull requests, which is why forks can now carry the
-# label. It never checks out or runs pull request code: it only deletes labels
-# through the API, using the event's number.
+# label. It checks out only default-branch tooling to compare Key visuals
+# fingerprints, never pull request code, and deletes labels through the API.
 #
 # During the rename from ready-for-human-review to review-ready both labels are
 # dropped. A missing label is the normal path and never fails anything; a
@@ -27,19 +27,27 @@ jobs:
   drop:
     runs-on: ubuntu-latest
     steps:
+      # Default-branch code only, to compare Key visuals fingerprints. Nothing
+      # from the pull request is checked out or executed; the event payload is
+      # read as data from GITHUB_EVENT_PATH.
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          persist-credentials: false
+          sparse-checkout: tooling
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22.22.2
       - name: Drop the readiness labels
         env:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
           PR: ${{ github.event.pull_request.number }}
           ACTION: ${{ github.event.action }}
-          # An edit only matters when it touches the body; a title or base edit
-          # keeps the verified visuals. The visual check re-evaluates the body.
-          BODY_CHANGED: ${{ github.event.action != 'edited' || github.event.changes.body != null }}
         run: |
           set -euo pipefail
-          if [ "$BODY_CHANGED" != "true" ]; then
-            echo "#$PR edited without a body change; labels kept"
+          if [ "$(node tooling/pr-readiness-reset.mjs)" != "true" ]; then
+            echo "#$PR $ACTION: Key visuals unchanged; labels kept"
             exit 0
           fi
           for LABEL in review-ready ready-for-human-review; do

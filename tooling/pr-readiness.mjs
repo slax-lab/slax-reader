@@ -22,15 +22,39 @@ export function readinessRule(value) {
   return value === 'visual' ? 'visual' : 'legacy'
 }
 
-/** The latest status for a context on a commit, from the combined status API. */
-function gateState(combined) {
+/**
+ * The gate state for the current head, or 'stale' when it was posted before the
+ * pull request last became reviewable. A draft's automatic run is declined and
+ * still reports a passing skip; that status must not count once the draft is
+ * marked ready, because the real review for the same head has not finished.
+ */
+function gateState(combined, reviewableSince) {
   const statuses = Array.isArray(combined?.statuses) ? combined.statuses : []
-  return statuses.find((s) => s?.context === GATE_CONTEXT)?.state
+  const status = statuses.find((s) => s?.context === GATE_CONTEXT)
+  if (!status) return undefined
+  const at = String(status.updated_at ?? status.created_at ?? '')
+  if (reviewableSince && (!at || at < reviewableSince)) return 'stale'
+  return status.state
+}
+
+/** When the pull request last became reviewable (ready_for_review or reopened). */
+async function lastReviewableAt(request, repository, prNumber) {
+  let latest = ''
+  for (let page = 1; ; page++) {
+    const batch = await request(`/repos/${repository}/issues/${prNumber}/events?per_page=100&page=${page}`)
+    if (!Array.isArray(batch)) throw new Error('GitHub API returned an unexpected events response')
+    for (const e of batch) {
+      if ((e?.event === 'ready_for_review' || e?.event === 'reopened') && String(e.created_at ?? '') > latest) latest = String(e.created_at)
+    }
+    if (batch.length < 100) return latest || undefined
+  }
 }
 
 /** The newest completed visual evidence check run, or undefined. */
 function latestVisualRun(checkRuns) {
-  const runs = (checkRuns?.check_runs ?? []).filter((r) => r?.name === VISUAL_CHECK && r?.status === 'completed')
+  // Only the repository's own Actions may report this check; another app with
+  // checks: write could otherwise post a passing run.
+  const runs = (checkRuns?.check_runs ?? []).filter((r) => r?.name === VISUAL_CHECK && r?.status === 'completed' && r?.app?.slug === 'github-actions')
   runs.sort((a, b) => String(b.completed_at ?? '').localeCompare(String(a.completed_at ?? '')) || (b.id ?? 0) - (a.id ?? 0))
   return runs[0]
 }
@@ -68,11 +92,12 @@ export async function evaluateReadiness({ repository, prNumber, request, rule, l
   const pull = await request(`/repos/${repository}/pulls/${prNumber}`)
   const sha = pull?.head?.sha
   if (!sha) throw new Error('pull request has no head sha')
-  const [combined, checks] = await Promise.all([
+  const [combined, checks, reviewableSince] = await Promise.all([
     request(`/repos/${repository}/commits/${sha}/status?per_page=100`),
     request(`/repos/${repository}/commits/${sha}/check-runs?check_name=${encodeURIComponent(VISUAL_CHECK)}&per_page=100`),
+    lastReviewableAt(request, repository, prNumber),
   ])
-  const decision = decideReadiness({ rule, repository, pull, gate: gateState(combined), visual: latestVisualRun(checks) })
+  const decision = decideReadiness({ rule, repository, pull, gate: gateState(combined, reviewableSince), visual: latestVisualRun(checks) })
   // Re-read the head: a push during this evaluation makes the decision stale.
   const again = await request(`/repos/${repository}/pulls/${prNumber}`)
   if (again?.head?.sha !== sha || sectionFingerprint(again?.body) !== sectionFingerprint(pull.body)) {

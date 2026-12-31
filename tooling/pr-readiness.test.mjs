@@ -9,7 +9,7 @@ const body = '## Key visuals\n\nimages\n\n## Test plan\nx'
 const fp = `fp:${sectionFingerprint(body)}`
 const pull = (o = {}) => ({ state: 'open', draft: false, body, head: { sha: head, repo: { full_name: repository } }, ...o })
 const forkPull = (o = {}) => pull({ head: { sha: head, repo: { full_name: 'alice/slax-reader' } }, ...o })
-const visual = (o = {}) => ({ conclusion: 'success', external_id: fp, status: 'completed', ...o })
+const visual = (o = {}) => ({ conclusion: 'success', external_id: fp, status: 'completed', app: { slug: 'github-actions' }, ...o })
 
 test('the rule defaults to legacy', () => {
   assert.equal(readinessRule(undefined), 'legacy')
@@ -47,14 +47,15 @@ test('drafts and closed pull requests are never ready under either rule', () => 
   }
 })
 
-function github({ pulls = [pull()], gate = 'success', runs = [visual({ name: 'PR visual evidence', completed_at: '2026-12-31T00:00:00Z' })] } = {}) {
+function github({ pulls = [pull()], gate = 'success', gateAt = '2026-12-31T00:10:00Z', events = [], runs = [visual({ name: 'PR visual evidence', completed_at: '2026-12-31T00:00:00Z' })] } = {}) {
   const calls = []
   let reads = 0
   const request = async (path, init = {}) => {
     const method = init.method ?? 'GET'
     calls.push([method, path, init.body])
     if (method === 'GET' && path.endsWith('/pulls/7')) return pulls[Math.min(reads++, pulls.length - 1)]
-    if (path.includes('/status')) return { statuses: gate ? [{ context: 'PR review gate', state: gate }] : [] }
+    if (path.includes('/status')) return { statuses: gate ? [{ context: 'PR review gate', state: gate, updated_at: gateAt }] : [] }
+    if (path.includes('/issues/7/events')) return events
     if (path.includes('/check-runs')) return { check_runs: runs.map((r) => ({ name: 'PR visual evidence', ...r })) }
     if (method === 'POST' || method === 'DELETE') return {}
     throw new Error('unexpected ' + method + ' ' + path)
@@ -102,3 +103,24 @@ test('legacy evaluation keeps writing the old label and clears the new one', asy
   assert.ok(g.calls.some(([m, , b]) => m === 'POST' && b?.labels?.[0] === LEGACY_LABEL))
   assert.ok(g.calls.some(([m, p]) => m === 'DELETE' && p.endsWith('/labels/' + READY_LABEL)))
 })
+
+test('a passing skip posted while the pull request was a draft does not count after ready_for_review', async () => {
+  for (const rule of ['legacy', 'visual']) {
+    const g = github({ gateAt: '2026-12-31T00:05:00Z', events: [{ event: 'ready_for_review', created_at: '2026-12-31T00:06:00Z' }] })
+    const r = await evaluateReadiness({ repository, prNumber: 7, request: g.request, rule })
+    assert.equal(r.ready, false, rule)
+    assert.match(r.reason, /gate stale/)
+  }
+})
+
+test('a gate result posted after ready_for_review counts', async () => {
+  const g = github({ gateAt: '2026-12-31T00:07:00Z', events: [{ event: 'ready_for_review', created_at: '2026-12-31T00:06:00Z' }] })
+  assert.equal((await evaluateReadiness({ repository, prNumber: 7, request: g.request, rule: 'visual' })).ready, true)
+})
+
+test('a visual check run from another app is ignored', async () => {
+  const g = github({ runs: [visual({ app: { slug: 'some-other-app' }, completed_at: '2026-12-31T00:00:00Z' })] })
+  const r = await evaluateReadiness({ repository, prNumber: 7, request: g.request, rule: 'visual' })
+  assert.equal(r.reason, 'visual evidence missing')
+})
+

@@ -366,6 +366,13 @@ test('unmanaged attachments that all fail to load are broken', async () => {
   assert.equal(result.title, 'Not ready for review: visuals do not load for Key visuals')
 })
 
+test('unmanaged attachments with one broken file are broken, not verified', async () => {
+  const body = '## Key visuals\n\n![Before](' + url(ids[0]) + ')\n![After](' + url(ids[1]) + ')\n'
+  const { result } = await assess({ pulls: [pullOf({ body, body_html: htmlFor([{ id: ids[0] }, { id: ids[1] }]), changed_files: 1 })], files: uiFiles, assets: { [ids[1]]: { status: 404 } } })
+  assert.equal(result.conclusion, 'failure')
+  assert.equal(result.title, 'Not ready for review: visuals do not load for Key visuals')
+})
+
 // --- waivers (task 3.2) ---
 
 function waiverComment({ login = 'maint', groups = ['reader'], headSha = head, fingerprint, reason = 'the fork upload is blocked today', created = '2026-12-31T01:00:00Z', updated, type = 'User', id = 1, body } = {}) {
@@ -608,7 +615,9 @@ test('the check workflow runs trusted default-branch code with minimal permissio
   assert.deepEqual(workflow.on.issue_comment.types, ['created', 'edited', 'deleted'])
   assert.ok(workflow.on.workflow_dispatch.inputs.pr)
   assert.deepEqual(workflow.permissions, { contents: 'read', checks: 'write', 'pull-requests': 'write', issues: 'write' })
-  assert.equal(workflow.concurrency['cancel-in-progress'], false)
+  // Job-level, so a comment run skipped by the job if: never joins the group.
+  assert.equal(workflow.concurrency, undefined)
+  assert.equal(workflow.jobs.assess.concurrency['cancel-in-progress'], false)
   const steps = workflow.jobs.assess.steps
   const checkouts = steps.filter(s => String(s.uses).startsWith('actions/checkout'))
   assert.equal(checkouts.length, 1)
