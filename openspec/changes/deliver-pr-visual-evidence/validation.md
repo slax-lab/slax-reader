@@ -80,8 +80,20 @@ Current-format equivalents (managed region with group markers, stale head, broke
 - The anonymous media probe, run on the #983 assets, returned `ok` for the PNG and the MP4, `non-media` when the MP4 was checked as an image, and `missing` for a made-up id.
 - The rendered-HTML parser found all four image ids and the video id in #983.
 
-### Not yet verified
+### Verification gaps
 
-- No real run of `PR visual evidence`, the reset workflow or the watchdog: `pull_request_target`, `issue_comment` and `schedule` workflows run only from the default branch, so they take effect after merge. Event handling was exercised with injected fetches. Task 6.4 records the real runs.
-- `pnpm pr:visuals --publish` was not run live; task 6.2 covers an authorized upstream-writer and fork run.
-- `READINESS_RULE` is unset, so the label behaviour on `dev` is unchanged until task 6.6.
+**Live runs of the new workflows.**
+- Not verified: real runs of `PR visual evidence`, the reset workflow and the watchdog's `visual-evidence` job.
+- Obstacle: `pull_request_target`, `issue_comment` and `schedule` workflows run only from the default branch, and merging to `dev` needs human review and approval.
+- Attempted: every event shape was exercised with injected GitHub fakes; the decision logic was replayed read-only against six real pull requests; the workflows were checked statically for PR text reaching `run:` and for checkouts of PR code.
+- Closes it: task 6.4 after merge.
+
+**Live `pnpm pr:visuals --publish`.**
+- Not verified: a real publish through the finished command, for an upstream writer and for a fork author.
+- Obstacle: it writes public attachments and edits a draft pull request in `slax-lab/slax-reader`, which needs explicit authorization; the fork case also needs a contributor's own session.
+- Attempted: preview runs against real pull requests (zero writes); the anonymous media probe and the rendered-HTML parser against the #983 assets; the same upload endpoint already proven by the fork trial in section 1.
+- Closes it: task 6.2, once the human authorizes a draft target.
+
+### Rollout state
+
+`READINESS_RULE` is unset, so the readiness label behaves as before until task 6.6. This is a staged rollout, not a gap.

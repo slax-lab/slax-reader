@@ -1,6 +1,7 @@
 <template>
   <div class="bookmark-article snapshot" ref="bookmarkArticle" :class="{ [articleStyle]: true }">
-    <header class="article-header">
+    <slot v-if="$slots.header" name="header" />
+    <header v-else class="article-header">
       <div v-if="!isPdf || detail.pdf" class="article-provenance" :class="{ 'is-forked': detail.has_fork === true }">
         <SnapshotArticleSource
           v-if="!isPdf && detail.target_url && !detail.target_url.startsWith('slax-pdf://') && !isNewsletterBookmarkTarget(detail.target_url)"
@@ -83,7 +84,9 @@
     <!-- Content derived from the article (YouTube AI article). Outside .article-detail on purpose:
          the original DOM, marks and processors stay untouched -->
     <slot name="after-body" />
-    <SnapshotArticleFooter v-if="!isPdf || detail.pdf" :via="footerVia" :show-via="footerShowVia" :collection="footerCollection" />
+    <slot name="footer">
+      <SnapshotArticleFooter v-if="!isPdf || detail.pdf" :via="footerVia" :show-via="footerShowVia" :collection="footerCollection" />
+    </slot>
   </div>
 </template>
 

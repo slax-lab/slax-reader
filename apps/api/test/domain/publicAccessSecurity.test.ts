@@ -45,6 +45,25 @@ function wire() {
 const request = (url: string) => new Request(`https://test/${url}`)
 
 describe('public controller authorization', () => {
+  test.each([0, 42])('the public directory omits privileged fields and closed collections for viewer %i', async userId => {
+    const w = wire()
+    const listPublicArticles = vi.fn().mockResolvedValue([{
+      bookmark_uuid: 'item', alias_title: 'New title', title: 'Old title', source: 'Site',
+      title_translations: { source: 'New title', values: { zh: '新标题' } }, published_at: new Date(0), first_mark: 'private'
+    }])
+    Object.assign(w.collectionRepo, { listPublicArticles })
+    const ctx = createMockCtx({ userId })
+    const reader = await w.cs.getPublicReader(ctx, 'collection')
+    expect(listPublicArticles).toHaveBeenCalledWith(42)
+    expect(reader.is_owner).toBe(userId === 42)
+    expect(reader.articles).toEqual([{
+      bookmark_uuid: 'item', title: 'New title', title_translations: { zh: '新标题' }, source: 'Site', published_at: new Date(0).toISOString()
+    }])
+    w.collection.status = 0
+    await expect(w.cs.getPublicReader(ctx, 'collection')).rejects.toBeTruthy()
+    expect(listPublicArticles).toHaveBeenCalledTimes(1)
+  })
+
   test.each(['owner-deleted', 'deleted', 'moderated', 'disabled', 'global-off'])(
     'rejects %s in legacy share, collection and content before loading content or traces',
     async reason => {

@@ -63,4 +63,30 @@ describe('collection order by original publication time', () => {
     const rows = await bookmarks.listUserStarBookmarksWithStatsByTargetUser(10, 0, 10, 10)
     expect(rows.map(row => row.bookmark_user_uuid)).toEqual(['u12', 'u11'])
   })
+
+  test('the public directory and the single sitemap seed share the anonymous article filter', async () => {
+    await pg.exec(`
+      CREATE TABLE sr_user_collection_stats (collection_id int, starred_count int, last_modified_at timestamp);
+      INSERT INTO sr_user(id, snapshot_sharing) VALUES (50, true), (60, false);
+      INSERT INTO sr_user_collection(id, owner_id, collection_code) VALUES (5,50,'reader'), (6,60,'opt-in');
+      INSERT INTO sr_user_collection_stats VALUES (1,9,NULL), (4,10,NULL), (5,20,NULL), (6,11,NULL);
+      INSERT INTO sr_bookmark(id, published_at, host_url)
+        SELECT i, '2026-07-01', 'example.org' FROM generate_series(51, 71) i;
+      INSERT INTO sr_user_bookmark(id, uuid, user_id, bookmark_id)
+        SELECT i, 'item-' || i, CASE WHEN i < 70 THEN 50 ELSE 60 END, i FROM generate_series(51, 71) i;
+      UPDATE sr_user_bookmark SET deleted_at = now() WHERE id = 69;
+      UPDATE sr_user_bookmark SET is_starred = false WHERE id = 68;
+      UPDATE sr_user_bookmark SET type = 2 WHERE id = 67;
+      UPDATE sr_user_bookmark SET type = 1 WHERE id = 66;
+      UPDATE sr_bookmark SET moderation_result = 1 WHERE id = 65;
+      UPDATE sr_bookmark SET status = 'failed' WHERE id = 64;
+      INSERT INTO sr_bookmark_share(user_id, bookmark_id, is_enable) VALUES (50,63,false), (60,70,true);
+    `)
+    const items = await collections.listPublicArticles(50)
+    expect(items.map(row => row.bookmark_uuid)).toEqual(Array.from({ length: 12 }, (_, i) => `item-${62 - i}`))
+    expect(items[10]?.source).toBe('example.org')
+    expect((await collections.listPublicArticles(60)).map(item => item.bookmark_uuid)).toEqual(['item-70'])
+    const seeds = await collections.listActiveCollectionsWithLastModified()
+    expect(Object.fromEntries(seeds.map(row => [row.collection_code, row.reader_uuid]))).toEqual({ reader: 'item-62', 'opt-in': 'item-70', empty: null })
+  })
 })
