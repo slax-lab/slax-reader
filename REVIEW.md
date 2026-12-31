@@ -69,6 +69,7 @@ Pull requests between two long-lived branches — promotion pull requests (`dev`
    - Check every declared gap ("X was not verified, because Y") against the blocking-obstacle rule in `docs/DEFINITION-OF-DONE.md`. It is an Important Compliance finding when Y is time, effort, an extra round, setup the author could perform (starting services, seeding data, switching themes or locales, resizing, capturing requests or events), automated-test coverage, or the human's hands-on acceptance; when the recorded environment shows the author could have performed X; or when the gap omits the obstacle, the attempt, or the closing condition. A scope reduction counts only when it cites a human instruction.
    - A gap that names a blocking obstacle with all four parts is not a finding; whether it is acceptable is the human reviewer's decision. This covers agent-executable verification only — the human acceptance in the next bullet admits no declared gap.
    - For UI-visible changes, the trail must also record the human hands-on acceptance that preceded the pull request (who, when, what was adjusted); its absence is an Important Compliance finding.
+   - For UI-visible changes, missing key visuals are reported by the `PR visual evidence` check, not here. An explanation that an upload failed is not an exemption: when the body presents one in place of visuals, or claims a waiver that is not a maintainer's `/visuals waive` comment, that is an Important Compliance finding.
 
 ## Do not report
 

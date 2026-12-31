@@ -1,0 +1,60 @@
+{
+  "source": "https://github.com/slax-lab/slax-reader/pull/898",
+  "note": "Sanitized: Key visuals section only, author replaced, rendered media reduced to asset ids (signed URLs dropped).",
+  "number": 898,
+  "fork": false,
+  "headRef": "fix/collection-link-new-tab-and-subscribe-hover",
+  "baseRef": "dev",
+  "body": "## Key visuals\n\nNo recording is attached because this agent session has no screen-recording path that `gh` can attach; the frame-sampled harness measurements in the Test plan stand in for it. Caption for the motion change: on a collection page whose title is near its wrapping width (770-890 px in the harness), hold the pointer still on \"Subscribed\". Before: the control toggles between collapsed and revealed up to 39 times per second and the title jumps between one and two lines. After: it reveals once and stays still. In the collapsed state the share button now sits about 80 px further left of \"Subscribed\" because the revealed width is reserved.\n",
+  "renderedMedia": [],
+  "files": [
+    {
+      "filename": "apps/web/app/components/BookmarkList/BookmarksPage.vue"
+    },
+    {
+      "filename": "apps/web/app/components/BookmarkList/StarredSharePrompt.vue"
+    },
+    {
+      "filename": "apps/web/app/components/Collection/SubscribeCollectionButton.vue"
+    },
+    {
+      "filename": "apps/web/app/utils/pwa.ts"
+    },
+    {
+      "filename": "apps/web/tests/integration/pages/bookmarks/index.spec.ts"
+    },
+    {
+      "filename": "apps/web/tests/unit/components/BookmarkList/StarredSharePrompt.spec.ts"
+    },
+    {
+      "filename": "apps/web/tests/unit/components/Collection/SubscribeCollectionButton.spec.ts"
+    },
+    {
+      "filename": "apps/web/tests/unit/utils/pwa.spec.ts"
+    },
+    {
+      "filename": "openspec/changes/open-collection-links-in-new-tab/.openspec.yaml"
+    },
+    {
+      "filename": "openspec/changes/open-collection-links-in-new-tab/design.md"
+    },
+    {
+      "filename": "openspec/changes/open-collection-links-in-new-tab/proposal.md"
+    },
+    {
+      "filename": "openspec/changes/open-collection-links-in-new-tab/specs/starred-collection-sharing/spec.md"
+    },
+    {
+      "filename": "openspec/changes/open-collection-links-in-new-tab/specs/web-collection-feed-presentation/spec.md"
+    },
+    {
+      "filename": "openspec/changes/open-collection-links-in-new-tab/specs/web-collection-subscribe-control/spec.md"
+    },
+    {
+      "filename": "openspec/changes/open-collection-links-in-new-tab/tasks.md"
+    },
+    {
+      "filename": "openspec/changes/open-collection-links-in-new-tab/validation.md"
+    }
+  ]
+}

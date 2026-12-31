@@ -1,4 +1,5 @@
 import { realpathSync } from 'node:fs'
+import { requestReadiness as defaultRequestReadiness } from './pr-readiness.mjs'
 import { pathToFileURL } from 'node:url'
 
 const api = 'https://api.github.com'
@@ -7,7 +8,6 @@ const commandWorkflow = 'pr-review-command.lock.yml'
 const repositoryPattern = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/
 
 export const gateContext = 'PR review gate'
-export const defaultReadyLabel = 'ready-for-human-review'
 
 // Fail closed when an unconfirmed comment, an unfamiliar stage outcome, or an
 // unpublished agent result tries to clear a merge. A cancelled run stays silent
@@ -164,7 +164,7 @@ export async function runReviewGate({
   repository,
   token,
   paused = false,
-  readyLabel = defaultReadyLabel,
+  requestReadiness = defaultRequestReadiness,
   fetchImpl = fetch,
   log = console.log
 }) {
@@ -245,20 +245,15 @@ export async function runReviewGate({
     }
   })
 
+  // Only a result for the current head may change the readiness label. Its
+  // single writer is pr-readiness.yml (tooling/pr-readiness.mjs); ask it to
+  // evaluate again rather than writing the label here.
   if (sha === pullHead) {
-    const ready = verdict.state === 'success' && pull.state === 'open' && pull.draft !== true && pull.head?.repo?.full_name === repository
-    if (ready) {
-      try {
-        await request(`/repos/${repository}/labels`, {
-          method: 'POST',
-          body: { name: readyLabel, color: '0e8a16', description: 'Automated checks passed; ready for human review' }
-        })
-      } catch {}
-      await request(`/repos/${repository}/issues/${prNumber}/labels`, { method: 'POST', body: { labels: [readyLabel] } })
-    } else {
-      try {
-        await request(`/repos/${repository}/issues/${prNumber}/labels/${readyLabel}`, { method: 'DELETE' })
-      } catch {}
+    try {
+      await requestReadiness({ repository, prNumber, request, log })
+    } catch (error) {
+      // The status is already posted; the next readiness event heals the label.
+      log(`::warning::readiness evaluation failed: ${error?.message ?? error}`)
     }
   }
 
@@ -270,8 +265,7 @@ export async function runReviewGateFromEnv(env = process.env) {
     runId: Number(env.RUN_ID),
     repository: env.REPO ?? '',
     token: env.GH_TOKEN ?? '',
-    paused: env.PAUSED === 'true',
-    readyLabel: env.READY_LABEL || defaultReadyLabel
+    paused: env.PAUSED === 'true'
   })
 }
 

@@ -33,6 +33,15 @@ name: PR review gate watchdog
 #   that is not the top of its stack is declined by the review's activation
 #   stage via a GraphQL-only field. A conflicted one would get a failure it
 #   does not deserve; /review or close/reopen resolves it (design, Risks).
+#
+# The visual-evidence job is a second, independent watchdog for the
+# "PR visual evidence" check run (OpenSpec change deliver-pr-visual-evidence,
+# task 3.5). Unlike the review gate it covers fork pull requests too, and it
+# is not silenced by the review pause. Its decisions live in the tested module
+# tooling/pr-visual-evidence.mjs (runWatchdog): an open, non-draft pull
+# request whose head has no such check run after the same 45-minute grace gets
+# a failing one that names the recovery (workflow_dispatch with pr=<n>, or a
+# push or body edit). Drafts and closed pull requests are left alone.
 
 on:
   schedule:
@@ -176,3 +185,31 @@ jobs:
                 -f target_url="https://github.com/$REPO/actions/runs/$RUN_ID" > /dev/null
             fi
           done
+
+  visual-evidence:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    # Job-scoped so the review-gate scan keeps its original token.
+    permissions:
+      contents: read
+      checks: write
+      pull-requests: read
+      # Dispatches pr-readiness.yml after a failure, so a label left by an
+      # earlier pass is removed by its single writer.
+      actions: write
+    steps:
+      # Always the default branch, also for workflow_dispatch from another
+      # ref: this job holds checks: write and must run only reviewed code.
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22.22.2
+      - name: Fail closed for heads with no PR visual evidence result
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          DRY_RUN: ${{ inputs.dry_run }}
+        run: node tooling/pr-visual-evidence.mjs watchdog

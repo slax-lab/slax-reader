@@ -1,0 +1,76 @@
+name: PR visual evidence
+
+# Reports the "PR visual evidence" check run (OpenSpec change
+# deliver-pr-visual-evidence, design decision 5). Logic and tests live in
+# tooling/pr-visual-evidence.mjs; this file only wires events to it.
+#
+# Trust model: like promotion-gate.yml, this runs on metadata events with the
+# workflow file and the script both from the default branch. It never checks
+# out, builds or runs pull request code, uses no secrets and calls no model, so
+# it is safe for fork pull requests. The script reads the LIVE pull request
+# through the API rather than this event's payload, re-reads it before
+# reporting, and posts nothing when the head or Key visuals changed meanwhile
+# (a newer run reports). A run that cannot report leaves the head without a
+# result; pr-review-gate-watchdog.yml then reports a failure with the recovery.
+#
+# Recovery: Actions -> PR visual evidence -> Run workflow with pr=<number>.
+
+on:
+  pull_request_target:
+    types: [opened, reopened, synchronize, edited, ready_for_review, converted_to_draft]
+  issue_comment:
+    # Waiver comments: created grants, edited or deleted ones stop counting.
+    types: [created, edited, deleted]
+  workflow_dispatch:
+    inputs:
+      pr:
+        description: "Pull request number to reassess"
+        required: true
+        type: number
+
+permissions:
+  contents: read
+  checks: write
+  pull-requests: read
+  # /visuals waiver comments are read through the issues API.
+  issues: read
+  # Dispatches pr-readiness.yml, the single writer of the readiness label.
+  actions: write
+
+jobs:
+  assess:
+    name: Assess visual evidence
+    # Ordinary comments are ignored; only /visuals commands on pull requests
+    # (including an edit away from one) can change a waiver.
+    if: >-
+      github.event_name != 'issue_comment' ||
+      (github.event.issue.pull_request &&
+      (contains(github.event.comment.body, '/visuals') ||
+      contains(github.event.changes.body.from, '/visuals')))
+    # Job-level on purpose: a workflow-level group would let an ordinary
+    # comment, whose job the if: above skips, replace a pending push run (GitHub
+    # keeps one pending run per group). Only jobs that really assess queue here.
+    # No cancel-in-progress: a running assessment finishes or discards itself
+    # when superseded, and the newest queued one assesses the latest state.
+    concurrency:
+      group: pr-visual-evidence-${{ github.event.pull_request.number || github.event.issue.number || inputs.pr }}
+      cancel-in-progress: false
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22.22.2
+      - name: Report the PR visual evidence check
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          PR_NUMBER: ${{ github.event.pull_request.number || github.event.issue.number || inputs.pr }}
+          # Used only when the live pull request cannot be read, so a check
+          # error still lands on a head.
+          EVENT_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: node tooling/pr-visual-evidence.mjs

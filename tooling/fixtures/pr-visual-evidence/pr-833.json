@@ -1,0 +1,48 @@
+{
+  "source": "https://github.com/slax-lab/slax-reader/pull/833",
+  "note": "Sanitized: Key visuals section only, author replaced, rendered media reduced to asset ids (signed URLs dropped).",
+  "number": 833,
+  "fork": false,
+  "headRef": "fix/stop-transcript-panel-auto-open",
+  "baseRef": "dev",
+  "body": "## Key visuals\n\nText only, no images attached. Desktop 1440x900, light theme, no stored panel preference, captured from the reader-startup lab:\n\n- Owner, YouTube bookmark with a highlight: before, the Transcript panel opens; after, the Comments panel opens.\n- Subscribed owner, YouTube bookmark without notes: before, Transcript; after, AI.\n- Visitor, YouTube bookmark with cues but no notes or outline: before, Transcript; after, the panel stays closed and the Transcript tab still opens on click.\n",
+  "renderedMedia": [],
+  "files": [
+    {
+      "filename": "apps/web/app/pages/b/[id].vue"
+    },
+    {
+      "filename": "apps/web/app/utils/initialPanel.ts"
+    },
+    {
+      "filename": "apps/web/tests/fixtures/reader-startup/README.md"
+    },
+    {
+      "filename": "apps/web/tests/fixtures/reader-startup/browser_initial_panel_check.mjs"
+    },
+    {
+      "filename": "apps/web/tests/fixtures/reader-startup/content-fixture.mjs"
+    },
+    {
+      "filename": "apps/web/tests/unit/utils/initialPanel.spec.ts"
+    },
+    {
+      "filename": "openspec/changes/stop-transcript-panel-auto-open/.openspec.yaml"
+    },
+    {
+      "filename": "openspec/changes/stop-transcript-panel-auto-open/design.md"
+    },
+    {
+      "filename": "openspec/changes/stop-transcript-panel-auto-open/proposal.md"
+    },
+    {
+      "filename": "openspec/changes/stop-transcript-panel-auto-open/specs/web-reader-initial-panel/spec.md"
+    },
+    {
+      "filename": "openspec/changes/stop-transcript-panel-auto-open/tasks.md"
+    },
+    {
+      "filename": "openspec/changes/stop-transcript-panel-auto-open/validation.md"
+    }
+  ]
+}

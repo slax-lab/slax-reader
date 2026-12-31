@@ -1,0 +1,90 @@
+{
+  "source": "https://github.com/slax-lab/slax-reader/pull/937",
+  "note": "Sanitized: Key visuals section only, author replaced, rendered media reduced to asset ids (signed URLs dropped).",
+  "number": 937,
+  "fork": false,
+  "headRef": "fix/remove-web-update-notice",
+  "baseRef": "dev",
+  "body": "## Key visuals\n\n- Before image: the target branch displayed the top-right “A new version is available” notice after the worker revision changed and the page refreshed; captured in Chrome on the generated Web build at 1366px, light theme.\n- After: no notice surface is rendered in the default or blank layout after simulated manifest and Service Worker updates, across 1366px, 768px and 320px in light, dark and e-ink themes. The after state is described in `openspec/changes/remove-web-update-notice/validation.md`; no media is attached because the removed after state has no visual surface.\n",
+  "renderedMedia": [],
+  "files": [
+    {
+      "filename": "apps/web/app/components/Tips/UpdateNotice.vue"
+    },
+    {
+      "filename": "apps/web/app/composables/useUpdateNotice.ts"
+    },
+    {
+      "filename": "apps/web/app/layouts/blank.vue"
+    },
+    {
+      "filename": "apps/web/app/layouts/default.vue"
+    },
+    {
+      "filename": "apps/web/app/plugins/powersync.client.ts"
+    },
+    {
+      "filename": "apps/web/app/plugins/pwa-register.client.ts"
+    },
+    {
+      "filename": "apps/web/app/plugins/route-chunk-recovery.client.ts"
+    },
+    {
+      "filename": "apps/web/app/plugins/update-notice.client.ts"
+    },
+    {
+      "filename": "apps/web/app/utils/versionSkew.ts"
+    },
+    {
+      "filename": "apps/web/i18n/locales/en.json"
+    },
+    {
+      "filename": "apps/web/i18n/locales/zh.json"
+    },
+    {
+      "filename": "apps/web/nuxt.config.ts"
+    },
+    {
+      "filename": "apps/web/tests/unit/components/Tips/UpdateNotice.spec.ts"
+    },
+    {
+      "filename": "apps/web/tests/unit/composables/useUpdateNotice.spec.ts"
+    },
+    {
+      "filename": "apps/web/tests/unit/local-first/powersync-error-log.spec.ts"
+    },
+    {
+      "filename": "apps/web/tests/unit/local-first/powersync-reconnect-backoff.spec.ts"
+    },
+    {
+      "filename": "apps/web/tests/unit/plugins/pwaRegister.spec.ts"
+    },
+    {
+      "filename": "apps/web/tests/unit/plugins/routeChunkRecovery.spec.ts"
+    },
+    {
+      "filename": "apps/web/tests/unit/plugins/updateNotice.spec.ts"
+    },
+    {
+      "filename": "apps/web/tests/unit/utils/versionSkew.spec.ts"
+    },
+    {
+      "filename": "openspec/changes/remove-web-update-notice/.openspec.yaml"
+    },
+    {
+      "filename": "openspec/changes/remove-web-update-notice/design.md"
+    },
+    {
+      "filename": "openspec/changes/remove-web-update-notice/proposal.md"
+    },
+    {
+      "filename": "openspec/changes/remove-web-update-notice/specs/web-update-notice/spec.md"
+    },
+    {
+      "filename": "openspec/changes/remove-web-update-notice/tasks.md"
+    },
+    {
+      "filename": "openspec/changes/remove-web-update-notice/validation.md"
+    }
+  ]
+}

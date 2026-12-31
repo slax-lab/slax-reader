@@ -10,13 +10,14 @@ on:
     types: [completed]
 
 permissions:
-  actions: read
   contents: read
-  # Creating the label object needs issues: write; changing it on a pull request
-  # additionally needs pull-requests: write.
-  issues: write
-  pull-requests: write
+  pull-requests: read
+  # Confirms an accepted /review request: reads the comment and the issue.
+  issues: read
   statuses: write
+  # Reads review runs and jobs, and dispatches pr-readiness.yml, the single
+  # writer of the readiness label.
+  actions: write
 
 jobs:
   gate:
@@ -36,9 +37,6 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           RUN_ID: ${{ github.event.workflow_run.id }}
           REPO: ${{ github.repository }}
-          # Cross-repository contract with slax-lab/slax-notify-bridge's
-          # per-repository notification policy: renaming it requires changing both.
-          READY_LABEL: ready-for-human-review
           # Read here rather than inferred because declined stage conclusions do
           # not distinguish pause, fork, draft, or other activation decisions.
           PAUSED: ${{ vars.PR_REVIEW_ENABLED == 'false' }}

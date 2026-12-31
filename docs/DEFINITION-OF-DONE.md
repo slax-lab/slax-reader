@@ -26,7 +26,8 @@ This document owns the operational evidence procedure. The normative requirement
   smoke-level verification derived from its diff's touched surface, any related living specs,
   and the affected app's documented smoke flows.
 - **Exemption.** Documentation-, comment-, and typo-scale changes are exempt when the change
-  states the exemption.
+  states the exemption. The exemption covers running-environment verification only; a change to
+  text a user can see still carries key visuals.
 
 ## Deriving what to verify
 
@@ -106,9 +107,49 @@ the readable-article outcome `partial`.
   live there. Pull request bodies follow `.github/PULL_REQUEST_TEMPLATE.md`, never free text.
   A change without an OpenSpec proposal has no change directory; its Test plan entry is the
   record.
-- Upload screenshots and recordings with `gh --attach` (requires gh v2.99.0+); never commit
-  media to git. The text record must stand alone without the media — the automated review
-  evaluates text only, and attachment links rot.
+- Publish screenshots and recordings with `pnpm pr:visuals`. It uploads to this repository when
+  the author can write here and otherwise to the author's existing public fork, then reads the
+  rendered pull request back and loads each file signed out. Never commit media to git. Publish
+  only synthetic or cleared data: attachments in a public repository are readable without
+  sign-in. The text record must stand alone without the media — the automated review evaluates
+  text only, and attachment links rot.
+
+### Publishing key visuals
+
+Run `pnpm pr:visuals --pr <number> --manifest <file.json>` to preview, then add `--publish` to
+upload and edit the pull request body. The pull request is a draft by default (`--allow-ready`
+publishes to a pull request that is already ready) and needs a `## Key visuals` section; the command fills a managed region inside it and leaves the rest of the body alone. It
+never requests review or marks the pull request ready.
+
+```json
+{
+  "groups": [
+    {
+      "id": "continue-reading",
+      "kind": "changed",
+      "title": "Continue reading, two bookmarks",
+      "state": "two saved articles",
+      "theme": "light",
+      "width": "932px",
+      "change": "cards widen from 287px to 436px",
+      "beforeSource": "dev at 9424bf4",
+      "files": { "before": "before.png", "after": "after.png" },
+      "publicClearance": true
+    }
+  ]
+}
+```
+
+- `id`: lowercase letters, digits and hyphens. `kind`: `changed` (`before` and `after`),
+  `added` (`after`), `removed` (`before`) or `motion` (`recording`).
+- Caption fields `title`, `state`, `theme`, `width` and `change` are required plain text,
+  without markup characters; `beforeSource` is optional and names where a before image came from
+  when it is not the target branch.
+- Files are paths relative to the manifest: PNG or JPEG images and H.264 MP4 recordings, at most
+  10 MB each. A pair's two images may not be identical.
+- `publicClearance` must be `true`: you confirm the files contain only synthetic or cleared data.
+- A failed run reports the missing groups; re-run the same command to retry. Uploads that already
+  verified are reused for the same head and file.
 
 ## UI-visible evidence
 
@@ -125,6 +166,17 @@ the readable-article outcome `partial`.
   naming its source when it is not the target branch. The groups present the evidence above
   without extending or replacing it, and a later push that changes what a group shows replaces
   that group in the same push.
+- Scope: any change to a shipped file under `apps/web`, `apps/extension` or `apps/mobile` needs
+  key visuals, or `n/a` with a specific reason when nothing a user sees changes. Tests, fixtures,
+  stories, developer documents and tool configuration are out of scope. The `PR visual evidence`
+  check questions an `n/a` when user interface files change.
+- Delivery comes before review: an author or agent does not mark the pull request ready,
+  request review, or claim completion while a required group is missing, stale or unloadable.
+  A failed upload method is not an exemption. When every approved method fails, keep the draft
+  and report the missing groups and the decision needed. Only a maintainer other than the author,
+  with maintain or admin access, may waive named groups, by posting the exact `/visuals waive`
+  command the `PR visual evidence` check prints; an agent never posts it, even when asked to on
+  a maintainer's behalf. A waiver covers the current head and Key visuals section only.
 - The evidence records the acceptance required by `DESIGN.md` §10.2: who accepted, the date,
   and what was adjusted.
 - The acceptance procedure and its no-declared-gap rule are owned by `DESIGN.md` §10.2.
