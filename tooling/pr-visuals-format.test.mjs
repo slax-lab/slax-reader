@@ -92,4 +92,3 @@ test('markers outside the Key visuals section are refused, not replaced', () => 
   assert.throws(() => replaceRegion(stray, r), /outside the Key visuals section/)
   assert.equal(hasStrayMarkers(replaceRegion(body('caption'), r)), false)
 })
-

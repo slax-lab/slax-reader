@@ -727,4 +727,3 @@ test('a managed group is not verified by an image rendered in another section', 
   assert.equal(result.conclusion, 'failure')
   assert.match(result.findings.find(f => f.id === 'reader').detail, /not rendered by GitHub/)
 })
-

@@ -63,4 +63,3 @@ test('fork pushes never start an automatic review; /review is a one-off comment 
   assert.doesNotMatch(command, /^  pull_request:\n    types:\n(?:      - .*\n)*      - synchronize$/m)
   assert.match(command, /GH_AW_REQUIRED_ROLES: "admin,maintainer,write"/)
 })
-
