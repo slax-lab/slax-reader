@@ -39,7 +39,7 @@
 
 - [x] 6.1 Replay sanitized historical content without new metadata: #934 passes the media check; #939, #937, #898 and #833 report the specific missing groups. Test current-format equivalents including revision checks separately.
 - [ ] 6.2 Run the finished publisher against authorized upstream-writer and fork cases. Record independent image and video checks, edit and retry behavior, a blocked case, and a scoped exception. Distinguish simulated workflow events from actual GitHub runs.
-- [ ] 6.3 Run relevant tooling and workflow tests, `openspec validate --all --strict`, `git diff --check` and local review per `REVIEW.md`. Record results, gaps and unverified external effects in `validation.md`.
+- [x] 6.3 Run relevant tooling and workflow tests, `openspec validate --all --strict`, `git diff --check` and local review per `REVIEW.md`. Record results, gaps and unverified external effects in `validation.md`.
 - [ ] 6.4 After the check workflow is on `dev`, replay the 20 most recent pull requests into `dev`. Record each result and why. Stop if any result is a false failure; fix and rerun.
 - [ ] 6.5 Add `PR visual evidence` to the `dev` entry of `.github/rulesets.expected.json` and update `docs/CI.md`. Hand the administrator the exact local apply step; verify the live ruleset and the next drift run show no drift.
 - [ ] 6.6 Turn on the readiness rule and the new label only after `notify-fork-pull-requests` is deployed and the bridge reads both labels. Verify one fork and one same-repository pull request reach the label through real events.
