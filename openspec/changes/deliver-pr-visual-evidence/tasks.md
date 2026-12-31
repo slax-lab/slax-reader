@@ -8,10 +8,10 @@
 
 ## 2. Deliver media from the author environment
 
-- [ ] 2.1 Add a preview-first `pnpm pr:visuals` command with manifest, pairing, provenance, public-data and target checks. Test invalid, unsafe and duplicate inputs cause zero writes.
-- [ ] 2.2 Implement native upstream and isolated public-fork transports. Test role selection, unsupported credentials, partial completion and bounded recovery without elevated access or duplicate PRs.
-- [ ] 2.3 Render captioned comparison, one-sided and motion groups. Test managed-region replacement preserves unrelated edits, rejects ambiguous input and refreshes changed groups on a new head.
-- [ ] 2.4 Verify raw and rendered PR media and independent loading after publication. Test broken links, incomplete uploads, rewritten URLs, unsafe destinations, non-media responses, playback failure and sanitized diagnostics. Confirm no readiness action on unresolved failure.
+- [x] 2.1 Add a preview-first `pnpm pr:visuals` command with manifest, pairing, provenance, public-data and target checks. Test invalid, unsafe and duplicate inputs cause zero writes.
+- [x] 2.2 Implement native upstream and isolated public-fork transports. Test role selection, unsupported credentials, partial completion and bounded recovery without elevated access or duplicate PRs.
+- [x] 2.3 Render captioned comparison, one-sided and motion groups. Test managed-region replacement preserves unrelated edits, rejects ambiguous input and refreshes changed groups on a new head.
+- [x] 2.4 Verify raw and rendered PR media and independent loading after publication. Test broken links, incomplete uploads, rewritten URLs, unsafe destinations, non-media responses, playback failure and sanitized diagnostics. Confirm no readiness action on unresolved failure.
 
 ## 3. Assess delivery separately from automated review
 
