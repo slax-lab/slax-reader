@@ -161,6 +161,20 @@ export interface collectionBookmarkWithStatsPO extends bookmarkPO {
   first_mark: { content: string; comment: string; source: string } | null
 }
 
+// Public readers pass the anonymous viewer ID to exclude owner-only bookmarks.
+export function readableCollectionBookmarks(userId: number | Prisma.Sql, viewerId: number) {
+  return Prisma.sql`
+    user_bookmark.user_id = ${userId}
+    AND user_bookmark.deleted_at IS NULL
+    AND user_bookmark.is_starred = true
+    AND bookmark.moderation_result = 0
+    AND EXISTS (SELECT 1 FROM sr_user owner WHERE owner.id = user_bookmark.user_id AND owner.deleted_at IS NULL
+      AND (${viewerId} = user_bookmark.user_id OR COALESCE((
+        SELECT share.is_enable FROM sr_bookmark_share share
+        WHERE share.bookmark_id = user_bookmark.bookmark_id AND share.user_id = user_bookmark.user_id
+      ), owner.snapshot_sharing)))`
+}
+
 @injectable()
 export class BookmarkRepo {
   private client: LazyInstance<PrismaClient>
@@ -1194,19 +1208,7 @@ export class BookmarkRepo {
     return map
   }
 
-  // 合集星标列表，按原文发布时间排序，排除违禁
-  public readableCollectionBookmarks(userId: number | Prisma.Sql, viewerId: number) {
-    return Prisma.sql`
-      user_bookmark.user_id = ${userId}
-      AND user_bookmark.deleted_at IS NULL
-      AND user_bookmark.is_starred = true
-      AND bookmark.moderation_result = 0
-      AND EXISTS (SELECT 1 FROM sr_user owner WHERE owner.id = user_bookmark.user_id AND owner.deleted_at IS NULL
-        AND (${viewerId} = user_bookmark.user_id OR COALESCE((
-          SELECT share.is_enable FROM sr_bookmark_share share
-          WHERE share.bookmark_id = user_bookmark.bookmark_id AND share.user_id = user_bookmark.user_id
-        ), owner.snapshot_sharing)))`
-  }
+  public readableCollectionBookmarks = readableCollectionBookmarks
 
   public async countReadableCollectionBookmarks(userId: number, viewerId: number): Promise<number> {
     const rows = await this.clientPg().$queryRaw<{ count: bigint }[]>(Prisma.sql`

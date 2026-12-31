@@ -1064,6 +1064,29 @@
     "c_detail": {
       "subscribe_text": "Originally collected by {user}"
     },
+    "cp": {
+      "skip": "Skip to article",
+      "choose": "Choose an article on the left to start reading.",
+      "contents": "Collection",
+      "open": "Open collection",
+      "close": "Close collection",
+      "followers": "{count} subscribers",
+      "all": "All articles",
+      "search": "Search titles or sources",
+      "no_results": "No matching articles",
+      "clear": "Clear search",
+      "previous": "Previous article",
+      "next": "Next article",
+      "original": "Original",
+      "minutes": "{count} min read",
+      "failed": "Couldn’t load this article",
+      "unavailable": "This article is unavailable",
+      "retry": "Try again",
+      "back": "View collection",
+      "share": "Share this article",
+      "link": "Article link",
+      "theme": "Theme"
+    },
     "c_index": {
       "badge": "Starred Collection",
       "stat_articles": "Starred",
