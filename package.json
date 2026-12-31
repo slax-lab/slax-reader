@@ -24,7 +24,7 @@
     "cli": "node tooling/cli.mjs",
     "test:cli-tooling": "node --test tooling/cli-command.test.mjs tooling/cli-release.test.mjs tooling/cli-release-source.test.mjs tooling/cli-release-notes.test.mjs tooling/cli-release-process.test.mjs tooling/cli-release-consumer.test.mjs",
     "prepare": "lefthook install",
-    "test:ci": "node --test tooling/ci-scope.test.mjs tooling/ci-workflow.test.mjs tooling/rulesets.test.mjs tooling/promotion-gate.test.mjs tooling/pr-review-gate.test.mjs tooling/release-notes.test.mjs tooling/fork-visual-probe.test.mjs tooling/pr-visual-evidence.test.mjs",
+    "test:ci": "node --test tooling/ci-scope.test.mjs tooling/ci-workflow.test.mjs tooling/rulesets.test.mjs tooling/promotion-gate.test.mjs tooling/pr-review-gate.test.mjs tooling/release-notes.test.mjs tooling/fork-visual-probe.test.mjs tooling/pr-visual-evidence.test.mjs tooling/pr-visuals.test.mjs tooling/pr-visuals-format.test.mjs tooling/pr-readiness.test.mjs tooling/pr-readiness-workflow.test.mjs",
     "test:extension-tooling": "node --test tooling/extension-release.test.mjs tooling/extension-release-source.test.mjs tooling/extension-release-package.test.mjs tooling/extension-release-workflow.test.mjs"
   },
   "devDependencies": {
