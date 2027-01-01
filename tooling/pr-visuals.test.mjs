@@ -166,3 +166,15 @@ test('a manifest kind named after an Object property is reported, not thrown', (
   const v = validateManifest(m, manifestAt(dir, m))
   assert.ok(v.errors.some(e => /must be one of/.test(e)), v.errors.join('\n'))
 })
+test('extraGroupsReason must be a non-empty string', () => {
+  const dir = workspace(baseFiles)
+  for (const reason of [{}, 1, true, '  ']) {
+    const m = good(); m.extraGroupsReason = reason
+    assert.ok(validateManifest(m, manifestAt(dir, m)).errors.some(e => /non-empty string/.test(e)), String(reason))
+  }
+})
+
+test('dot-only owner or name segments are refused', () => {
+  for (const repo of ['../..', './r', 'o/..']) assert.match(parseCli(['--pr', '1', '--manifest', 'm.json', '--repo', repo]).error, /owner\/name/, repo)
+  assert.throws(() => ghArgs('repos/../../pulls/1'))
+})

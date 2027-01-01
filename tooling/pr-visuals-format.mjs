@@ -63,8 +63,10 @@ function markInert(lines) {
     const m = FENCE_OPEN.exec(l.text)
     if (m) { fence = m[1] ?? m[2]; continue }
     l.inert = false
-    const open = l.text.lastIndexOf('<!--')
-    if (open >= 0 && !l.text.includes('-->', open + 4)) comment = true
+    // Ignore comment delimiters inside inline code spans.
+    const live = l.text.replace(/(\x60+)[^\x60]*?\1/g, '')
+    const open = live.lastIndexOf('<!--')
+    if (open >= 0 && !live.includes('-->', open + 4)) comment = true
   }
   return lines
 }
@@ -158,6 +160,7 @@ export function captionProblem(value) {
   if (v.length > 120) return 'is longer than 120 characters'
   if (/[\r\n]/.test(v)) return 'contains a line break'
   if (/[<>[\]|*\x60\\]/.test(v)) return 'contains markup characters (< > [ ] | * \x60 \\)'
+  if (v.includes('pr-visuals:')) return 'contains the reserved text "pr-visuals:"'
   return undefined
 }
 

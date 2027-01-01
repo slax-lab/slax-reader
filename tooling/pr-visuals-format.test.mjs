@@ -176,3 +176,11 @@ for (const [name, body] of Object.entries({
     assert.equal(planBody(r.body, region).body, r.body)
   })
 }
+test('an inline code span holding a comment opener does not start a comment', () => {
+  const body = section('Use `<!--` to hide text.\n\n' + oldRegion)
+  assert.equal(planBody(body, renderRegion([changed], head)).action, 'replace')
+})
+
+test('captions may not carry the reserved marker text', () => {
+  assert.ok(captionProblem('Compare pr-visuals: preview'))
+})

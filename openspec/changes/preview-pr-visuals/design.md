@@ -24,7 +24,7 @@ Captions name surface, state, theme, width and what changed, as the PR template 
 
 ### 4. Manifest and file checks
 
-The manifest is JSON next to the files. Each file path must stay inside the manifest's directory. The type comes from the file's first bytes, not its name: PNG, JPEG, WebP or GIF for images, MP4 for recordings. Each file is at most 10 MB. A `changed` group needs two different files by content hash. Every error is listed at once, and nothing is read from GitHub until the manifest is valid.
+The manifest is JSON next to the files. It holds one to three groups; more pass only with a non-empty `extraGroupsReason` string, matching the template's rule that more groups need a stated reason. Each file path must stay inside the manifest's directory. The type comes from the file's first bytes, not its name: PNG, JPEG, WebP or GIF for images, MP4 for recordings. Each file is at most 10 MB. A `changed` group needs two different files by content hash. Every error is listed at once, and nothing is read from GitHub until the manifest is valid.
 
 ### 5. Preview reads, never writes
 

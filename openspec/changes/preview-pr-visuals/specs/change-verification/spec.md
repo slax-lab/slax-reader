@@ -4,7 +4,7 @@
 
 ### Requirement: Key visuals can be previewed with the project command
 
-`pnpm pr:visuals` SHALL read a local manifest of one to three key visual groups, validate every file, and print the managed Key visuals region it would write to the named pull request. The preview MUST NOT upload a file or edit the pull request. The region format SHALL be defined once and shared by every tool that writes or reads it.
+`pnpm pr:visuals` SHALL read a local manifest of one to three key visual groups, or more when the manifest states why the change spans more independent surfaces, validate every file, and print the managed Key visuals region it would write to the named pull request. The preview MUST NOT upload a file or edit the pull request. The region format SHALL be defined once and shared by every tool that writes or reads it.
 
 #### Scenario: Preview makes no writes
 
@@ -13,7 +13,7 @@
 
 #### Scenario: Invalid input is refused before any read
 
-- **WHEN** the manifest names a missing, oversized or unsupported file, a path outside its directory, the same file as before and after, or a group without its required roles
+- **WHEN** the manifest names a missing, oversized or unsupported file, a path outside its directory, the same file as before and after, or a group without its required roles, or has more than three groups without a stated reason
 - **THEN** the command lists every problem and stops before reading the pull request
 
 #### Scenario: Ambiguous region is refused

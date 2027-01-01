@@ -44,7 +44,9 @@ export function validateManifest(manifest, manifestPath, fs = nodeFs) {
   const root = fs.realpathSync(dirname(resolve(manifestPath)))
   const list = manifest?.groups
   if (!Array.isArray(list) || list.length === 0) return { groups, errors: ['manifest: "groups" must be a non-empty array'] }
-  if (list.length > MAX_GROUPS && !String(manifest.extraGroupsReason ?? '').trim()) {
+  const reason = manifest.extraGroupsReason
+  if (reason !== undefined && (typeof reason !== 'string' || !reason.trim())) errors.push('manifest: "extraGroupsReason" must be a non-empty string')
+  else if (list.length > MAX_GROUPS && reason === undefined) {
     errors.push('manifest: ' + list.length + ' groups; at most ' + MAX_GROUPS + ' unless "extraGroupsReason" says why the change spans more independent surfaces')
   }
   const ids = new Set()
@@ -154,7 +156,8 @@ function fail(errors) {
 
 /** Read-only GitHub access through gh. Only GET requests to repos/... are possible. */
 export function ghArgs(path) {
-  if (!/^repos\/[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+\/pulls\/[0-9]+$/.test(path)) throw new Error('refusing GitHub path ' + path)
+  const m = /^repos\/([A-Za-z0-9_.-]+)\/([A-Za-z0-9_.-]+)\/pulls\/[0-9]+$/.exec(path)
+  if (!m || /^\.+$/.test(m[1]) || /^\.+$/.test(m[2])) throw new Error('refusing GitHub path ' + path)
   return ['api', path]
 }
 
@@ -171,7 +174,7 @@ export function parseCli(argv) {
   if (values.publish) return { error: '--publish is not available yet; this command only previews. Publish with gh --attach until it ships.' }
   if (!/^[1-9][0-9]*$/.test(values.pr ?? '') || !values.manifest) return { error: 'usage: pnpm pr:visuals --pr <number> --manifest <file.json> [--repo <owner/name>]' }
   const repo = values.repo ?? DEFAULT_REPO
-  if (!/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(repo)) return { error: '--repo must be <owner/name>' }
+  if (!/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(repo) || repo.split('/').some(p => /^\.+$/.test(p))) return { error: '--repo must be <owner/name>' }
   return { repo, pr: Number(values.pr), manifestPath: values.manifest }
 }
 

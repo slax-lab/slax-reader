@@ -93,7 +93,7 @@ An author can check a key visuals manifest against a real pull request and see t
 
 ### Commands
 
-- `pnpm test:ci` → 171 tests, 171 pass. It now includes `tooling/pr-visuals-format.test.mjs` and `tooling/pr-visuals.test.mjs` (59 tests together).
+- `pnpm test:ci` → 175 tests, 175 pass. It now includes `tooling/pr-visuals-format.test.mjs` and `tooling/pr-visuals.test.mjs` (63 tests together).
 - `pnpm api -- test test/script/rootCommands.test.ts` → 8 pass; the root script contract lists `pr:visuals`.
 - `pnpm exec openspec validate --all --strict` → 234 passed, 0 failed.
 - `git diff --check` → clean.
@@ -145,3 +145,13 @@ An independent reviewer agent ran the three `REVIEW.md` passes on the uncommitte
 Accepted without change: a setext heading (`Test plan` over `---`) does not end the Key visuals section. The PR template uses `##` headings only, and a misplaced region is caught by the re-scan or by the author in the preview output.
 
 After the fixes, the reviewer's own probe scripts were rerun: every Important case now gives the correct result.
+### Automated PR review, round 1
+
+[PR Review run 53093367795](https://github.com/slax-lab/slax-reader/actions/runs/53093367795) on head `b205c3f`.
+
+| Finding | Pass | Class | Resolution |
+| --- | --- | --- | --- |
+| The spec said one to three groups, but the command accepted more with `extraGroupsReason`, and non-string reasons counted | Compliance | Important | Spec and design now state the template's rule (more groups with a stated reason); the reason must be a non-empty string; test added |
+| `--repo ../..` passed argument checks | Security | Nit | Dot-only owner or name segments refused; test added |
+| Inline code `<!--` opened a comment | Bugs | Nit | Comment detection ignores inline code spans; test added |
+| A caption containing `pr-visuals:` passed validation and failed later | Bugs | Nit | Caption fields reject that text; test added |
