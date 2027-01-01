@@ -183,7 +183,7 @@ test('a rerun after success reuses every verified upload', async () => {
   const r = await run(s, gh)
   assert.equal(r.exitCode, 0, JSON.stringify(r.report))
   assert.equal(r.report.region, 'replace')
-  assert.deepEqual(r.report.groups, [{ id: 'inbox-empty', change: 'replace' }, { id: 'drag', change: 'replace' }])
+  assert.deepEqual(r.report.groups, [{ id: 'inbox-empty', kind: 'changed', change: 'replace' }, { id: 'drag', kind: 'motion', change: 'replace' }])
   assert.equal(r.report.reused, 3)
   assert.equal(gh.calls.filter(c => c[0] === 'upload').length, before)
 })
@@ -359,7 +359,7 @@ test('groups that leave the region are reported as removed', async () => {
   manifest.groups = [manifest.groups[0]]
   writeFileSync(s.manifestPath, JSON.stringify(manifest))
   const r = await run(s, gh)
-  assert.deepEqual(r.report.groups, [{ id: 'inbox-empty', change: 'replace' }, { id: 'drag', change: 'remove' }])
+  assert.deepEqual(r.report.groups, [{ id: 'inbox-empty', kind: 'changed', change: 'replace' }, { id: 'drag', kind: 'motion', change: 'remove' }])
   assert.deepEqual(readRegion(gh.pull.body).groups.map(g => g.id), ['inbox-empty'])
 })
 

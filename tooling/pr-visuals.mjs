@@ -13,14 +13,13 @@ import * as nodeFs from 'node:fs'
 import { dirname, isAbsolute, relative, resolve, sep } from 'node:path'
 import { parseArgs, promisify } from 'node:util'
 import { pathToFileURL } from 'node:url'
-import { ID, KINDS, isKind, captionProblem, planBody, readRegion, renderRegion, lineBreak } from './pr-visuals-format.mjs'
+import { ID, KINDS, ROLE_MEDIA, isKind, captionProblem, planBody, readRegion, renderRegion, lineBreak } from './pr-visuals-format.mjs'
 import { githubDeps, publish, sanitize } from './pr-visuals-publish.mjs'
 
 export const DEFAULT_REPO = 'slax-lab/slax-reader'
 export const MAX_BYTES = 10 * 1024 * 1024
 export const MAX_GROUPS = 3
 const CAPTION_FIELDS = ['surface', 'state', 'theme', 'width', 'change']
-const ROLE_MEDIA = { before: 'image', after: 'image', recording: 'video' }
 const MP4_BRANDS = new Set(['isom', 'iso2', 'iso4', 'iso5', 'iso6', 'mp41', 'mp42', 'avc1'])
 
 /** Media type from the first bytes of a file, or undefined. */

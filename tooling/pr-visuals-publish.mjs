@@ -11,7 +11,7 @@ export const DEPENDENCIES = ['readRepo', 'readPull', 'uploadAsset', 'patchBody',
 import * as nodeFs from 'node:fs'
 import { tmpdir, homedir } from 'node:os'
 import { dirname, join } from 'node:path'
-import { KINDS, lineBreak, planBody, readRegion, renderRegion } from './pr-visuals-format.mjs'
+import { KINDS, ROLE_MEDIA, lineBreak, planBody, readRegion, renderRegion } from './pr-visuals-format.mjs'
 
 export const ASSET_URL = /^https:\/\/github\.com\/user-attachments\/assets\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/
 // Hosts observed in the sandbox trial (preview-pr-visuals validation.md section 1.6).
@@ -19,7 +19,6 @@ export const RENDER_HOST = 'private-user-images.githubusercontent.com'
 export const MEDIA_HOST = 'github-production-user-asset-6210df.s3.amazonaws.com'
 // An upload can read as 404 to an anonymous reader for about 20 s; wait up to 60 s.
 export const PROBE_DELAYS = [5000, 10000, 15000, 15000, 15000]
-const ROLE_MEDIA = { before: 'image', after: 'image', recording: 'video' }
 const TAG = { image: 'img', video: 'video' }
 
 export function uploadUrl({ name, contentType, repositoryId }) {
@@ -217,8 +216,8 @@ export async function publish({ repo, pr, groups }, deps) {
   const report = {
     mode: 'publish', pullRequest: repo + '#' + pr, head: pull.headSha, region: plan.action, uploads, reused,
     groups: [
-      ...groups.map(g => ({ id: g.id, change: before.has(g.id) ? 'replace' : 'add' })),
-      ...existing.groups.filter(g => !kept.has(g.id)).map(g => ({ id: g.id, change: 'remove' })),
+      ...groups.map(g => ({ id: g.id, kind: g.kind, change: before.has(g.id) ? 'replace' : 'add' })),
+      ...existing.groups.filter(g => !kept.has(g.id)).map(g => ({ id: g.id, kind: g.kind, change: 'remove' })),
     ],
   }
   if (problems.length) {

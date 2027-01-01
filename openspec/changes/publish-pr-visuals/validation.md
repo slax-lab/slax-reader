@@ -116,4 +116,6 @@ Head `77c3524`: no Important findings; `PR review gate` passed.
 | --- | --- | --- | --- |
 | The usage message omitted `--publish` | Bugs | Nit | Added |
 | The upload-failure rerun test aliased the store it then copied into | Bugs | Nit | The rerun uses a fresh fake; only the local upload state carries the finished upload |
-
+| The publish report left out each group's kind, unlike preview | Bugs | Nit | Both modes report `{ id, kind, change }` |
+| The role-to-media map was defined twice | Bugs | Nit | One owner, `ROLE_MEDIA` in `tooling/pr-visuals-format.mjs` |
+| `validation.md` ended with a blank line | Style | Nit | Trimmed; `git diff --check origin/dev` clean |
