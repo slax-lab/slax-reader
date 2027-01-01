@@ -112,6 +112,7 @@
     "backfill:device-alias": "tsx --tsconfig tsconfig.json script/backfill-user-device-alias.ts",
     "fulltext:prune-relations": "tsx --tsconfig tsconfig.json script/prune-fulltext-relations.ts",
     "vector:refresh": "tsx --tsconfig tsconfig.json script/vector-refresh.ts",
+    "morning-topic:trial": "tsx --tsconfig tsconfig.json script/morning-topic-trial.ts",
     "vector:mean": "tsx --tsconfig tsconfig.json script/vector-embedding-mean.ts",
     "debug:hashids": "tsx --tsconfig tsconfig.json script/hashids.ts",
     "debug:hash-article": "tsx --tsconfig tsconfig.json script/hash-article.ts",

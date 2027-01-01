@@ -172,6 +172,7 @@ describe('repository-root generator paths', () => {
         'youtubeArticleAdmin',
         'podcast',
         'contentRecommendation',
+        'morningTopic',
         'search'
       ].map(name => path.join(API_ROOT, `src/handler/http/${name}Controller.ts`))
     )

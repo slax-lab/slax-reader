@@ -10,6 +10,7 @@ import { AigcController } from '../../../handler/http/aigcController'
 import { BookmarkAiController } from '../../../handler/http/bookmarkAiController'
 import { CollectionVectorController } from '../../../handler/http/collectionVectorController'
 import { ContentRecommendationController } from '../../../handler/http/contentRecommendationController'
+import { MorningTopicController } from '../../../handler/http/morningTopicController'
 import { SearchController } from '../../../handler/http/searchController'
 
 export function getRouter(container: Container) {
@@ -75,6 +76,14 @@ export function getRouter(container: Container) {
   router.post('/v1/recommendations/feedback', async (req: Request, ctx: ContextManager) => {
     const controller = container.resolve(ContentRecommendationController)
     return await controller.feedback(ctx, req)
+  })
+  router.post('/v1/recommendations/morning-topics/build', async (req: Request, ctx: ContextManager) => {
+    const controller = container.resolve(MorningTopicController)
+    return await controller.build(ctx, req)
+  })
+  router.post('/v1/recommendations/morning-topics/match', async (req: Request, ctx: ContextManager) => {
+    const controller = container.resolve(MorningTopicController)
+    return await controller.match(ctx, req)
   })
   router.post('/v1/search', async (req: Request, ctx: ContextManager) => {
     const controller = container.resolve(SearchController)

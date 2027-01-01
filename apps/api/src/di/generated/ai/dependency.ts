@@ -51,6 +51,8 @@ import { PodcastArticleRepo, PodcastEpisodeRepo } from '../../../infra/repositor
 import { MarkRepo } from '../../../infra/repository/dbMark'
 import { SearchService } from '../../../domain/search'
 import { VectorMaintenanceRepo } from '../../../infra/repository/dbVectorMaintenance'
+import { MorningTopicService } from '../../../domain/morningTopic'
+import { MorningTopicRepo } from '../../../infra/repository/dbMorningTopic'
 import { VectorizeRepo } from '../../../infra/repository/dbVectorize'
 import { VectorSearchClient } from '../../../infra/external/vectorSearchClient'
 import { VectorIndexClient } from '../../../infra/repository/vectorIndexClient'
@@ -71,6 +73,7 @@ import { AigcController } from '../../../handler/http/aigcController'
 import { BookmarkAiController } from '../../../handler/http/bookmarkAiController'
 import { CollectionVectorController } from '../../../handler/http/collectionVectorController'
 import { ContentRecommendationController } from '../../../handler/http/contentRecommendationController'
+import { MorningTopicController } from '../../../handler/http/morningTopicController'
 import { SearchController } from '../../../handler/http/searchController'
 
 container.register(AigcService, {
@@ -130,6 +133,16 @@ container.register(MediaSnapshotService, {
       container.resolve(SearchService),
       container.resolve(BookmarkSearchRepo),
       container.resolve(VectorMaintenanceRepo)
+    )
+})
+
+container.register(MorningTopicService, {
+  useFactory: container =>
+    new MorningTopicService(
+      container.resolve(MorningTopicRepo),
+      container.resolve(VectorMaintenanceService),
+      container.resolve(BookmarkReadService),
+      lazy(() => container.resolve(GEMINI_AGENT))
     )
 })
 
@@ -258,6 +271,10 @@ container.register(MarkRepo, {
     )
 })
 
+container.register(MorningTopicRepo, {
+  useFactory: container => new MorningTopicRepo(lazy(() => container.resolve(PRISIMA_HYPERDRIVE_CLIENT)))
+})
+
 container.register(PodcastArticleRepo, {
   useFactory: container => new PodcastArticleRepo(lazy(() => container.resolve(PRISIMA_HYPERDRIVE_CLIENT)))
 })
@@ -331,6 +348,10 @@ container.register(CollectionVectorController, {
 
 container.register(ContentRecommendationController, {
   useFactory: container => new ContentRecommendationController(container.resolve(ContentRecommendationOrchestrator))
+})
+
+container.register(MorningTopicController, {
+  useFactory: container => new MorningTopicController(container.resolve(MorningTopicService))
 })
 
 container.register(SearchController, {

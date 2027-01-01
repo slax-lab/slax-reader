@@ -44,7 +44,7 @@ export interface DiscoveryRow extends ArticleRecommendationRow {
   starred_at: Date | null
 }
 
-const PUBLIC_MEMBER = Prisma.sql`ub.deleted_at IS NULL AND ub.is_starred = true AND ub.type IN (0, 2)
+export const PUBLIC_MEMBER = Prisma.sql`ub.deleted_at IS NULL AND ub.is_starred = true AND ub.type IN (0, 2)
   AND (b.private_user = 0 OR b.private_user = ub.user_id)
   AND b.status = 'success' AND b.moderation_result = 0
   AND owner.deleted_at IS NULL AND c.status = 1 AND c.collection_code <> ''
