@@ -169,10 +169,8 @@ test('an upload failure leaves the body alone and a rerun reuses finished upload
   assert.equal(first.report.stage, 'upload')
   assert.equal(gh.calls.some(c => c[0] === 'patch'), false)
   assert.equal(first.report.message.includes('SECRET'), false)
-  const again = fakeGithub()
-  again.store = gh.store
-  for (const [k, v] of gh.store) again.store.set(k, v)
-  const r = await run(s, { ...again, uploadAsset: again.uploadAsset, store: gh.store }, {})
+  // A fresh fake for the rerun; the local upload state is what carries the finished upload.
+  const r = await run(s, fakeGithub())
   assert.equal(r.report.reused, 1)
   assert.equal(r.report.uploads, 2)
 })

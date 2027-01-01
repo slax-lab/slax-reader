@@ -183,7 +183,7 @@ export const github = {
 
 export function parseCli(argv) {
   const { values } = parseArgs({ args: argv, options: { pr: { type: 'string' }, manifest: { type: 'string' }, repo: { type: 'string' }, publish: { type: 'boolean' } }, strict: true })
-  if (!/^[1-9][0-9]*$/.test(values.pr ?? '') || !values.manifest) return { error: 'usage: pnpm pr:visuals --pr <number> --manifest <file.json> [--repo <owner/name>]' }
+  if (!/^[1-9][0-9]*$/.test(values.pr ?? '') || !values.manifest) return { error: 'usage: pnpm pr:visuals --pr <number> --manifest <file.json> [--repo <owner/name>] [--publish]' }
   const repo = values.repo ?? DEFAULT_REPO
   if (!/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(repo) || repo.split('/').some(p => /^\.+$/.test(p))) return { error: '--repo must be <owner/name>' }
   return { repo, pr: Number(values.pr), manifestPath: values.manifest, publish: values.publish === true }

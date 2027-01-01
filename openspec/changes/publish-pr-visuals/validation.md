@@ -108,3 +108,12 @@ Root tooling and documentation only: no CLI, Extension or Mobile logic, shipped 
 | The byte-preservation unit test collapsed blank lines | Bugs | Nit | The test compares the prefix and suffix byte for byte |
 | The scenario title contradicts its THEN | Compliance | Nit | OpenSpec keeps the title in a MODIFIED block; renaming it is a follow-up after archive, when the requirement can be edited directly |
 
+## 5. Automated PR review, round 3
+
+Head `77c3524`: no Important findings; `PR review gate` passed.
+
+| Finding | Pass | Class | Resolution |
+| --- | --- | --- | --- |
+| The usage message omitted `--publish` | Bugs | Nit | Added |
+| The upload-failure rerun test aliased the store it then copied into | Bugs | Nit | The rerun uses a fresh fake; only the local upload state carries the finished upload |
+
