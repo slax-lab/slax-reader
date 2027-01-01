@@ -163,3 +163,10 @@ After the fixes, the reviewer's own probe scripts were rerun: every Important ca
 | --- | --- | --- | --- |
 | A body that mentions a marker in prose, inline code or a 2-space nested list was refused | Bugs | Nit | Only lines that start with a `<!-- pr-visuals:` comment are markers; design §6 updated; test added. Preview of #999's own body, which mentions both markers in inline code, now plans `create` with `updated_at` unchanged |
 | Caption text `pr-visuals:` | Bugs | Nit | Already fixed in round 1; the comment was carried over from the earlier head |
+### Automated PR review, round 3
+
+[PR Review run 53095316353](https://github.com/slax-lab/slax-reader/actions/runs/53095316353) on head `06edf85`: no Important findings; `PR review gate` passed.
+
+| Finding | Pass | Class | Resolution |
+| --- | --- | --- | --- |
+| A marker line inside an inline code span that crosses a line break is read as a marker | Bugs | Nit | Not fixed: the case needs a standalone marker line inside a multi-line code span, which a PR body does not hold by accident, and handling it means a multi-line inline-code parser. The publisher's re-read stops before a write if the region does not read back as planned. Answered on the pull request |
