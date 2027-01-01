@@ -98,3 +98,13 @@ Root tooling and documentation only: no CLI, Extension or Mobile logic, shipped 
 | No manifest example for authors | Compliance | Nit | `docs/DEFINITION-OF-DONE.md` has an example; it passes `validateManifest` |
 | Files lost their final newline | Style | Nit | Every changed file ends with a newline |
 
+## 4. Automated PR review, round 2
+
+[PR Review](https://github.com/slax-lab/slax-reader/pull/1002) on head `e532043`: no Important findings; `PR review gate` passed.
+
+| Finding | Pass | Class | Resolution |
+| --- | --- | --- | --- |
+| Read-back does not compare the head after the edit | Bugs | Nit | Not changed. A commit after the edit leaves the markers naming the head they were published for, which is true; whether visuals still match a newer head is the later visual evidence check's job, and the author republishes after a push that changes what a group shows (`docs/DEFINITION-OF-DONE.md`). Answered on the pull request |
+| The byte-preservation unit test collapsed blank lines | Bugs | Nit | The test compares the prefix and suffix byte for byte |
+| The scenario title contradicts its THEN | Compliance | Nit | OpenSpec keeps the title in a MODIFIED block; renaming it is a follow-up after archive, when the requirement can be edited directly |
+

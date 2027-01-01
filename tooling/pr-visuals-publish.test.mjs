@@ -102,7 +102,15 @@ test('publishes into the region, keeps every other byte, renders and loads each 
   assert.deepEqual(gh.calls.filter(c => c[0] === 'upload').map(c => c[1]), [UPSTREAM_ID, UPSTREAM_ID, UPSTREAM_ID])
   const body = gh.pull.body
   const region = body.slice(body.indexOf(START), body.indexOf(END) + END.length)
-  assert.equal(body.replace(region, '').replace(/\n{3,}/g, '\n\n'), template)
+  // Byte for byte: the text before the region, minus the one separator line the
+  // create path adds, is a prefix of the template, and the text after it a suffix.
+  const before = body.slice(0, body.indexOf(START))
+  const after = body.slice(body.indexOf(END) + END.length)
+  assert.ok(before.endsWith('\n\n'))
+  assert.ok(template.startsWith(before.slice(0, -1)), JSON.stringify(before))
+  assert.ok(after.startsWith('\n\n'))
+  assert.ok(template.endsWith(after.slice(1)), JSON.stringify(after))
+  assert.equal(before.length - 1 + after.length - 1, template.length)
   assert.deepEqual(readRegion(body).groups.map(g => [g.id, g.head]), [['inbox-empty', head], ['drag', head]])
   // The recording URL sits inside the region, unlike gh --attach (validation 1.6).
   const rec = [...gh.store.entries()].find(([, a]) => a.type === 'video/mp4')[0]
