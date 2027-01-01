@@ -128,4 +128,3 @@ Head `eb4e76c`: no Important findings; `PR review gate` passed.
 | --- | --- | --- | --- |
 | A transient 5xx or 429 during read-back failed without using the retry window | Bugs | Nit | 429 and 5xx are retried like a missing asset; other statuses still fail at once; test added |
 | The re-read before the edit was unguarded | Bugs | Nit | It fails as stage `reread` with "The body was not edited"; test added |
-
