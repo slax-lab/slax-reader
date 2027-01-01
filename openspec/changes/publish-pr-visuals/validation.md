@@ -14,7 +14,7 @@ Result: **verified** for authors with push access: in the sandbox, and once on t
 
 ### Commands
 
-- `pnpm test:ci` → 203 tests, 203 pass. It includes `tooling/pr-visuals-publish.test.mjs`.
+- `pnpm test:ci` → 204 tests, 204 pass. It includes `tooling/pr-visuals-publish.test.mjs`.
 - `pnpm api -- test test/script/rootCommands.test.ts` → 8 pass.
 - `pnpm exec openspec validate --all --strict` → 234 passed, 0 failed (on `dev` after #1001).
 - `git diff --check` → clean.
@@ -86,3 +86,15 @@ The media are the synthetic fixtures used in the sandbox: a red and a green 64×
 ### Package versions
 
 Root tooling and documentation only: no CLI, Extension or Mobile logic, shipped asset, dependency or package output changes.
+
+## 3. Automated PR review, round 1
+
+[PR Review run 53104172567](https://github.com/slax-lab/slax-reader/actions/runs/53104172567) on head `7d33bad`: no Important findings; `PR review gate` passed.
+
+| Finding | Pass | Class | Resolution |
+| --- | --- | --- | --- |
+| The scenario "Publishing is not available yet" contradicted its THEN | Compliance | Nit | OpenSpec refuses to drop or rename a scenario in a MODIFIED block, so the name stays; the THEN now states directly that publishing is available. "Preview makes no writes" was already scoped to runs without `--publish` |
+| The read after the body edit was unguarded | Bugs | Nit | It now fails as stage `read-back` with "Do not request review"; `sanitize` keeps gh's reason after a caller's prefix; tests added |
+| No manifest example for authors | Compliance | Nit | `docs/DEFINITION-OF-DONE.md` has an example; it passes `validateManifest` |
+| Files lost their final newline | Style | Nit | Every changed file ends with a newline |
+

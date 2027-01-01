@@ -89,8 +89,12 @@ export async function probeWithRetry(asset, { fetch: fetchImpl, sleep, delays = 
  */
 export function sanitize(text) {
   const lines = String(text ?? '').split('\n').map(l => l.trim()).filter(Boolean)
-  const reason = /^Command failed: /.test(lines[0] ?? '') && lines[1] ? lines[1] : ''
-  return (reason ? lines[0].replace(/^Command failed: .*$/, 'gh failed: ') + reason : (lines[0] ?? '')).replace(/(https?:\/\/[^\s?"']+)\?[^\s"']*/g, '$1?…').slice(0, 300)
+  let first = lines[0] ?? ''
+  // execFile puts "Command failed: <command>" on the first line, after any
+  // prefix the caller added, and gh's own reason on the next line.
+  const at = first.indexOf('Command failed: ')
+  if (at >= 0 && lines[1]) first = first.slice(0, at) + 'gh failed: ' + lines[1]
+  return first.replace(/(https?:\/\/[^\s?"']+)\?[^\s"']*/g, '$1?…').slice(0, 300)
 }
 
 // ---- local upload state, outside Git ----------------------------------------
@@ -181,7 +185,10 @@ export async function publish({ repo, pr, groups }, deps) {
   }
 
   // Read back what a reviewer gets.
-  const back = await deps.readPullFull(repo, pr)
+  let back
+  try { back = await deps.readPullFull(repo, pr) } catch (err) {
+    return failed('read-back', 'the body was edited, but reading it back failed: ' + err.message, { next: 'Do not request review. Rerun the same command; uploads are reused.' })
+  }
   const marks = new Map(readRegion(back.body).groups.map(g => [g.id, g]))
   const shown = renderedMedia(back.bodyHtml)
   const problems = []

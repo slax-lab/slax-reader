@@ -134,6 +134,30 @@ the readable-article outcome `partial`.
   failure, do not request review and rerun it. It never requests review. An author without push
   access states in Key visuals that fork publishing is not supported yet; the captions and the
   Test plan still stand alone.
+
+  Example manifest, with paths relative to the manifest file (kinds: `changed` needs `before` and
+  `after`, `added` needs `after`, `removed` needs `before`, `motion` needs `recording`; more than
+  three groups need `extraGroupsReason`; `caption.beforeSource` names a before image that is not
+  from the target branch):
+
+  ```json
+  {
+    "groups": [
+      {
+        "id": "inbox-empty",
+        "kind": "changed",
+        "caption": { "surface": "Inbox", "state": "empty", "theme": "light", "width": "1280px", "change": "Adds an empty state." },
+        "files": { "before": "before.png", "after": "after.png" }
+      },
+      {
+        "id": "card-drag",
+        "kind": "motion",
+        "caption": { "surface": "Inbox card", "state": "dragging", "theme": "dark", "width": "390px", "change": "Watch the card follow the pointer." },
+        "files": { "recording": "drag.mp4" }
+      }
+    ]
+  }
+  ```
 - The evidence records the acceptance required by `DESIGN.md` §10.2: who accepted, the date,
   and what was adjusted.
 - The acceptance procedure and its no-declared-gap rule are owned by `DESIGN.md` §10.2.

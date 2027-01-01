@@ -342,6 +342,7 @@ test('a corrupt state file is ignored, not fatal', async () => {
 
 test('sanitize keeps the reason gh printed after the command line', () => {
   assert.equal(sanitize('Command failed: gh api repos/nope-x/nope-y\ngh: Not Found (HTTP 404)\n'), 'gh failed: gh: Not Found (HTTP 404)')
+  assert.equal(sanitize('upload of g/after failed: Command failed: gh api x\ngh: HTTP 502'), 'upload of g/after failed: gh failed: gh: HTTP 502')
 })
 
 test('groups that leave the region are reported as removed', async () => {
@@ -354,4 +355,14 @@ test('groups that leave the region are reported as removed', async () => {
   const r = await run(s, gh)
   assert.deepEqual(r.report.groups, [{ id: 'inbox-empty', change: 'replace' }, { id: 'drag', change: 'remove' }])
   assert.deepEqual(readRegion(gh.pull.body).groups.map(g => g.id), ['inbox-empty'])
+})
+
+test('a failed read-back after the edit reports and keeps the next-step guidance', async () => {
+  const s = setup()
+  const gh = fakeGithub()
+  const r = await run(s, { ...gh, readPullFull: async () => { throw new Error('Command failed: gh api x\ngh: HTTP 502') } })
+  assert.equal(r.exitCode, 1)
+  assert.equal(r.report.stage, 'read-back')
+  assert.match(r.report.message, /HTTP 502/)
+  assert.match(r.report.next, /Do not request review/)
 })

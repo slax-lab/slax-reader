@@ -38,7 +38,7 @@ Screenshots and recordings produced as verification evidence SHALL be uploaded a
 #### Scenario: Publishing is not available yet
 
 - **WHEN** the author passes `--publish`
-- **THEN** the command no longer refuses: it publishes as "Key visuals are published and read back before review" requires, and without `--publish` it still makes no write
+- **THEN** publishing is available: the command publishes as "Key visuals are published and read back before review" requires
 
 ## ADDED Requirements
 
