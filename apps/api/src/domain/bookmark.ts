@@ -38,6 +38,7 @@ import { BookmarkForkService, type CompletedFork } from './bookmarkFork'
 import { MediaSnapshotService } from './mediaSnapshot'
 import { BookmarkReadService } from './bookmarkRead'
 import { snapshotBundleMembers } from '@/utils/snapshotBundle'
+import { normalizeTagName } from '@/utils/tags'
 import { forkError } from '@/utils/bookmarkForkError'
 import { dispatchVectorMaintenance } from './vectorMaintenanceHooks'
 
@@ -318,6 +319,7 @@ export class BookmarkService extends BookmarkReadService {
     if (!bmInfo) throw CreateBookmarkFailError()
     this.maintainReboundArticles(ctx, bmInfo)
     if (bmInfo.admitted === false) return bmInfo.id
+    await this.attachUserTags(ctx, bmInfo.id, req.tag, 'mine')
     if (bmInfo.status === queueStatus.SUCCESS && !urlPolicie.isUrlShortcut()) {
       if (
         bmInfo.private_user === privateUser &&
@@ -390,6 +392,39 @@ export class BookmarkService extends BookmarkReadService {
     return batchMessage
   }
 
+  /**
+   * Attach user-supplied tags to a freshly created bookmark.
+   * `createSource` decides what a brand-new word becomes: "mine" for tags the user typed
+   * themselves (add_url / CLI), "auto" for words coming from an import. Hidden words are revived.
+   */
+  private async attachUserTags(ctx: ContextManager, bmId: number, rawTags: unknown, createSource: 'mine' | 'auto') {
+    if (!Array.isArray(rawTags)) {
+      if (rawTags !== undefined && rawTags !== null) console.warn('attachUserTags: tags is not an array', { bookmarkId: bmId })
+      return
+    }
+    const stringTags = rawTags.filter((t): t is string => typeof t === 'string')
+    const normalized = stringTags.map(normalizeTagName).filter(Boolean)
+    const names = [...new Set(normalized)]
+    const droppedNonString = rawTags.length - stringTags.length
+    const droppedEmpty = stringTags.length - normalized.length
+    if (droppedNonString > 0 || droppedEmpty > 0) {
+      console.warn('attachUserTags dropped invalid tags', { bookmarkId: bmId, droppedNonString, droppedEmpty })
+    }
+    if (names.length < 1) return
+    try {
+      const tagResults = await this.bookmarkData.updateUserTagsDisplay(ctx.getUserId(), names, true, createSource)
+      if (tagResults.length > 0) {
+        await this.bookmarkData.upsertBookmarkTags(bmId, ctx.getUserId(), tagResults, 'user')
+        await this.bookmarkData.touchUserTagsLastUsed(
+          ctx.getUserId(),
+          tagResults.map(t => t.id)
+        )
+      }
+    } catch (e) {
+      console.error(`attachUserTags failed for bookmark ${bmId}: ${e}`)
+    }
+  }
+
   private async createUrlBookmark(ctx: ContextManager, req: addUrlBookmarkReq, callback: callbackType, callbackPayload: any = {}): Promise<UrlBookmarkResult> {
     if (!req.target_url) throw ErrorParam()
     if (isInvalidYoutubeWatch(req.target_url)) throw ErrorParam()
@@ -425,6 +460,7 @@ export class BookmarkService extends BookmarkReadService {
     if (!bmInfo) throw CreateBookmarkFailError()
     this.maintainReboundArticles(ctx, bmInfo)
     if (bmInfo.admitted === false) return bmInfo.id
+    await this.attachUserTags(ctx, bmInfo.id, req.tags, 'mine')
     if (bmInfo.status === queueStatus.SUCCESS && !urlPolicie.isUrlShortcut()) {
       if (bmInfo.private_user === privateUser) await this.applyPublisherPublishedAt(ctx, bmInfo.id, privateUser, publishedAt)
       await this.processCachedBookmark(ctx, bmInfo)
@@ -1335,7 +1371,11 @@ export class BookmarkService extends BookmarkReadService {
   public async addBookmark(ctx: ContextManager, req: addBookmarkReq) {
     assertExternalNewsletterTarget(req?.target_url)
     const source = readerBookmarkUuid(req?.target_url, [ctx.env.FRONT_END_URL])
-    if (source) return { kind: 'completed' as const, ...(await this.forkService.admit(ctx, source)) }
+    if (source) {
+      const result = await this.forkService.admit(ctx, source)
+      await this.attachUserTags(ctx, result.bookmark_id, req.tag, 'mine')
+      return { kind: 'completed' as const, ...result }
+    }
     // Labs gate runs before any row is written; the crawl workflow starts too late to stop it
     await this.labService.assertUrlAllowed(ctx, req.target_url)
     try {
@@ -1355,16 +1395,7 @@ export class BookmarkService extends BookmarkReadService {
         starred: item.import_only ? item.is_starred : undefined,
         archived: item.is_archive
       })
-      if (result.disposition === 'created') {
-        if (item.tags?.length) {
-          const tags = await this.bookmarkData.updateUserTagsDisplay(ctx.getUserId(), item.tags, true, 'auto')
-          await this.bookmarkData.upsertBookmarkTags(result.bookmark_id, ctx.getUserId(), tags, 'user')
-          await this.bookmarkData.touchUserTagsLastUsed(
-            ctx.getUserId(),
-            tags.map(tag => tag.id)
-          )
-        }
-      }
+      await this.attachUserTags(ctx, result.bookmark_id, item.tags, 'auto')
       return { kind: 'completed', bookmarkId: result.bookmark_id, targetUrl: item.target_url, userId: ctx.getUserId(), skipParse: true, ignoreGenerateTag: true }
     }
     // 跳过非法的URL
@@ -1429,21 +1460,8 @@ export class BookmarkService extends BookmarkReadService {
     this.maintainReboundArticles(ctx, bmInfo)
     if (bmInfo.admitted === false) return null
 
-    if (item.tags.length > 0) {
-      try {
-        // 导入来的词进自动标签（用户在标签页确认后才算我的标签），关联算用户贴的，隐藏过的词恢复显示
-        const tagResults = await this.bookmarkData.updateUserTagsDisplay(ctx.getUserId(), item.tags, true, 'auto')
-        if (tagResults.length > 0) {
-          await this.bookmarkData.upsertBookmarkTags(bmInfo.id, ctx.getUserId(), tagResults, 'user')
-          await this.bookmarkData.touchUserTagsLastUsed(
-            ctx.getUserId(),
-            tagResults.map(t => t.id)
-          )
-        }
-      } catch (e) {
-        console.error(`addUrlBookmarkItem batch create tags failed: ${e}`)
-      }
-    }
+    // 导入来的词进自动标签（用户在标签页确认后才算我的标签），关联算用户贴的，隐藏过的词恢复显示
+    await this.attachUserTags(ctx, bmInfo.id, item.tags, 'auto')
 
     if (bmInfo.status === queueStatus.SUCCESS && !urlPolicie.isUrlShortcut()) {
       await this.processCachedBookmark(ctx, bmInfo, true)
@@ -1467,13 +1485,15 @@ export class BookmarkService extends BookmarkReadService {
   public async addUrlBookmark(ctx: ContextManager, req: addUrlBookmarkReq, callback: callbackType, callbackPayload: any = {}) {
     assertExternalNewsletterTarget(req?.target_url)
     const source = readerBookmarkUuid(req?.target_url, [ctx.env.FRONT_END_URL])
-    if (source)
-      return {
-        kind: 'completed' as const,
-        ...(await (callback === callbackType.NOT_CALLBACK
-          ? this.forkService.admit(ctx, source, req.snapshot_save === true && !req.import_only)
-          : this.forkService.fork(ctx, source)))
-      }
+    if (source) {
+      const result =
+        callback === callbackType.NOT_CALLBACK
+          ? await this.forkService.admit(ctx, source, req.snapshot_save === true && !req.import_only)
+          : await this.forkService.fork(ctx, source)
+      // 自己已保存的书签 / 已 fork 过的书签（disposition=already_saved）也要能补打标签
+      await this.attachUserTags(ctx, result.bookmark_id, req.tags, 'mine')
+      return { kind: 'completed' as const, ...result }
+    }
     // Covers /add_url, Telegram and the CLI; the extension and iOS share go through addBookmark
     await this.labService.assertUrlAllowed(ctx, req.target_url)
     try {
