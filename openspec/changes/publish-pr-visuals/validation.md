@@ -10,7 +10,7 @@ Date: 2027-01-01.
 
 An author with push access to `slax-lab/slax-reader` publishes key visuals into the managed region of a pull request with one command, and the command reports success only when a reviewer can see every group.
 
-Result: **partial**. Verified in the sandbox repository, which has the same Actions and repository settings as `slax-lab/slax-reader`. The publish to a `slax-lab/slax-reader` pull request (task 3.3) is not done yet. Fork publishing is out of scope; the command refuses it.
+Result: **verified** for authors with push access: in the sandbox, and once on this change's own pull request in `slax-lab/slax-reader` (section 2). Fork publishing is out of scope; the command refuses it.
 
 ### Commands
 
@@ -42,17 +42,10 @@ The first live attempt found a bug the unit tests missed: the gh-backed dependen
 ### Substituted dependencies
 
 - Media files are synthetic.
-- The target repository is the sandbox, not `slax-lab/slax-reader`.
+- Most runs target the sandbox; one targets `slax-lab/slax-reader` (section 2).
 - Unit tests replace GitHub and the anonymous reader with a fake that reproduces the recorded shapes: canonical upload URL, `private-user-images` rendering, one 302 to the S3 media host.
 
 ### Verification gaps
-
-**Publish to a `slax-lab/slax-reader` pull request (task 3.3).**
-- Not verified: a real publish to a pull request in the production repository.
-- Obstacle: it uploads public attachments that cannot be deleted and edits a pull request body in `slax-lab/slax-reader`, which the handoff rules reserve for the change requester's approval.
-- Attempted: the same command, account type and template against the sandbox, whose settings match (validation of `preview-pr-visuals`, section 1).
-- Asked: the change requester was told on 2027-01-01 that this step needs approval of this change's own draft pull request as the target; no answer yet.
-- Closes it: after approval, one `--publish` to this change's draft pull request, recorded here.
 
 **Read-back failure paths against real GitHub.**
 - Not verified: a delayed 404 beyond the retry window, a redirect to another host, a non-media response and a content mismatch, served by GitHub itself.
@@ -73,6 +66,22 @@ An independent reviewer agent ran the three `REVIEW.md` passes on the uncommitte
 | Tests did not pin the real `gh` arguments | Bugs | Nit | Test with a fake `exec` pins every call |
 | Design said "size" where the code checks SHA-256; the spec said only verified uploads are reused | Compliance | Nit | Design and spec aligned with the code |
 | Removed groups were not reported | Bugs | Nit | The report lists `add`, `replace` and `remove`; test and live check added |
+
+## 2. Publish to slax-reader (task 3.3)
+
+Date: 2027-01-01. The change requester approved one publish of synthetic media to this change's draft pull request on 2027-01-01.
+
+| Check | Result |
+| --- | --- |
+| Target | [#1002](https://github.com/slax-lab/slax-reader/pull/1002), draft, head `6ff5909e`, body from the PR template with an empty managed region |
+| Preview first | `region: replace`, no write |
+| `pnpm pr:visuals --pr 1002 --manifest visuals.json --publish` | exit 0 in 17 s; 3 uploads; groups `probe-colour` and `probe-motion` `add`; status `published` |
+| Body, read separately with `gh pr view` | the text before and after the region is byte-identical to the body before publishing; 2 group markers |
+| Rendered HTML, read separately | two `<img>` and one `<video>` on `private-user-images.githubusercontent.com` |
+| Anonymous `curl -L` of each attachment URL | 200 `image/png`, 200 `image/png`, 200 `video/mp4` |
+| Side effects | still a draft; 0 review requests |
+
+The media are the synthetic fixtures used in the sandbox: a red and a green 64×64 block and a 2-second test pattern. The uploaded attachments cannot be deleted; they hold no product or personal data.
 
 ### Package versions
 

@@ -19,5 +19,5 @@
 
 - [x] 3.1 Run `pnpm test:ci`, `openspec validate --all --strict` and `git diff --check`.
 - [x] 3.2 Publish to a sandbox pull request: two image groups and one recording render in the region, outside text unchanged, anonymous reads pass, a rerun reuses uploads. Run once as the outsider account and record the refusal.
-- [ ] 3.3 With the change requester's approval, publish once to this change's own draft pull request in `slax-lab/slax-reader` and record the result.
+- [x] 3.3 With the change requester's approval, publish once to this change's own draft pull request in `slax-lab/slax-reader` and record the result.
 - [x] 3.4 Run the local pre-push review from `REVIEW.md` and record it.
