@@ -59,6 +59,8 @@ export interface RssEntryRow {
 export interface RssSaveJob {
   bookmark_id: number
   user_id: number
+  private_user: number
+  email: string
   target_url: string
   lang: string
   status: string
@@ -408,7 +410,7 @@ export class RssRepo {
     })
   }
   async saveJobs(userId?: number): Promise<RssSaveJob[]> {
-    return this.prismaPg().$queryRaw`SELECT j.bookmark_id,j.user_id,b.target_url,u.lang,b.status FROM sr_rss_save_job j
+    return this.prismaPg().$queryRaw`SELECT j.bookmark_id,j.user_id,b.private_user,u.email,b.target_url,u.lang,b.status FROM sr_rss_save_job j
       JOIN sr_user u ON u.id=j.user_id AND u.deleted_at IS NULL JOIN sr_bookmark b ON b.id=j.bookmark_id
       JOIN sr_user_bookmark ub ON ub.bookmark_id=b.id AND ub.user_id=j.user_id AND ub.deleted_at IS NULL
       WHERE (${userId || null}::integer IS NULL OR j.user_id=${userId || null}) ORDER BY j.created_at LIMIT 100`

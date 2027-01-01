@@ -75,7 +75,7 @@ beforeAll(async () => {
     serializers: { 1114: value => (value instanceof Date ? value.toISOString().replace('T', ' ').replace('Z', '') : String(value)) }
   })
   await db.exec(`
-    CREATE TABLE sr_user(id INT PRIMARY KEY, deleted_at TIMESTAMP, lang TEXT DEFAULT 'en');
+    CREATE TABLE sr_user(id INT PRIMARY KEY, deleted_at TIMESTAMP, lang TEXT DEFAULT 'en', email TEXT);
     CREATE TABLE sr_user_lab_feature(user_id INT, feature TEXT, enabled BOOLEAN, UNIQUE(user_id,feature));
     CREATE TABLE sr_bookmark(id SERIAL PRIMARY KEY,target_url TEXT,private_user INT,host_url TEXT,title TEXT,description TEXT,created_at TIMESTAMP,updated_at TIMESTAMP,published_at TIMESTAMP,status TEXT,UNIQUE(target_url,private_user));
     CREATE TABLE sr_user_bookmark(id SERIAL PRIMARY KEY,uuid TEXT DEFAULT gen_random_uuid()::text,user_id INT,bookmark_id INT,updated_at TIMESTAMP,deleted_at TIMESTAMP,archive_status INT DEFAULT 0,archived_at TIMESTAMP,UNIQUE(user_id,bookmark_id));
@@ -201,7 +201,8 @@ describe('RSS PostgreSQL repository', () => {
     const restored = await repo.save(1, entry.id, entry.article_url!)
     expect(restored).toMatchObject({ result: 'restored', bookmark_user_uuid: first.bookmark_user_uuid })
     expect((await db.query<{ archive_status: number }>('SELECT archive_status FROM sr_user_bookmark')).rows[0].archive_status).toBe(0)
-    expect(await repo.saveJobs(1)).toHaveLength(1)
+    await db.query("UPDATE sr_user SET email='beta@example.org' WHERE id=1")
+    expect(await repo.saveJobs(1)).toMatchObject([{ user_id: 1, private_user: 1, email: 'beta@example.org' }])
     await repo.remove(1, sub.id)
     expect(await repo.entries(1, null, null, 20)).toHaveLength(0)
     expect(await repo.saveJobs(1)).toHaveLength(1)

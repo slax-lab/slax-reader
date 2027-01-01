@@ -32,18 +32,19 @@ const setDocumentUri = (document: Document, url: string) => {
 }
 
 export class ContentParser {
-  public static async parse(options: { url: URL; content: string; title?: string }): Promise<Preparse> {
-    const content = this.getCleanHtml(options.content)
+  public static async parse(options: { url: URL; content: string; title?: string }, extract?: (url: URL, document: Document) => Promise<RawParseResult>): Promise<Preparse> {
+    const content = extract ? options.content : this.getCleanHtml(options.content)
 
     console.log(`Start parsing content for URL: ${options.url.toString()}, content length: ${content.length}`)
 
     let rawDocument = this.getDocument(content)
     // 设置 documentURI，让 Readability 能识别微信域名
     setDocumentUri(rawDocument, options.url.toString())
-    let rawTitle = rawDocument.title
+    const rawTitle = rawDocument.documentElement ? rawDocument.title : ''
 
     // 预处理hook
     await PreparserHandle(options.url, rawDocument)
+    if (extract) return this.finalizeParse(options, rawDocument, rawTitle, await extract(options.url, rawDocument))
 
     // Readability内容解析
     let res = await slaxReadability(options.url, rawDocument)

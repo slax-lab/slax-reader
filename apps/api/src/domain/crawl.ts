@@ -34,8 +34,10 @@ import {
 import { renderPodcastText } from '@/utils/podcastArticle'
 import { parseHTML } from 'linkedom'
 import { sanitizeArticleBody } from '@/utils/articleBody'
+import { isWhiteEmail } from '@/utils/internalEmail'
 import { Imager } from '../utils/imager'
 import { ContentParser } from '../utils/parser'
+import { webxtractParse } from '@/utils/parserUtils/webxtract'
 import { ZyteTimeoutError } from '../const/err'
 import { fetchResult } from '../utils/browser'
 import { BucketClient } from '../infra/repository/bucketClient'
@@ -217,6 +219,8 @@ export class CrawlService {
     }
     params = {
       ...params,
+      useWebxtract:
+        params.importTaskId == null && raw.private_user === params.userId && trackingContext?.getUserId() === params.userId && isWhiteEmail(env, trackingContext.getUserEmail()),
       captureRevision: params.captureRevision ?? raw.updated_at.toISOString()
     }
     if (trackingContext?.get(EVENT_CONTEXT_KEY))
@@ -939,7 +943,10 @@ export class CrawlService {
         throw new JavaScriptNoticeError('Unresolved JavaScript shell', [...normalizeAccessNotice(frame.notices[0])].length, false)
       }
       if (frame?.kind === 'shell') throw new JavaScriptNoticeError('Missing primary frame article', 0)
-      const selected = await this.createBestParseRes(ctx, frame?.kind === 'article' || frame?.kind === 'parent' ? { ...fetchRes, content: frame.content } : fetchRes)
+      const page = frame?.kind === 'article' || frame?.kind === 'parent' ? { ...fetchRes, content: frame.content } : fetchRes
+      const selected = ctx.get('useWebxtract')
+        ? { parseRes: await this.createParseRes(ctx, page, webxtractParse), qualityReview: undefined }
+        : await this.createBestParseRes(ctx, page)
       if (frame?.kind === 'article' && selected.parseRes.textContent.trim().length < MIN_FRAME_PROSE) throw new JavaScriptNoticeError('Empty primary frame article', 0)
       rejectAccessNotice(fetchRes.url, selected.parseRes.textContent, selected.parseRes.contentDocument, !!jsNoticeCheck)
       if (
@@ -1056,9 +1063,9 @@ export class CrawlService {
     return { parseRes: winner.parseRes!, qualityReview }
   }
 
-  protected async createParseRes(ctx: ContextManager, fetchRes: fetchResult) {
+  protected async createParseRes(ctx: ContextManager, fetchRes: fetchResult, extract?: typeof webxtractParse) {
     const uUrl = new URL(fetchRes.url)
-    const parseRes = await ContentParser.parse({ url: uUrl, content: fetchRes.content, title: fetchRes.title })
+    const parseRes = await ContentParser.parse({ url: uUrl, content: fetchRes.content, title: fetchRes.title }, extract)
     await new Imager(ctx.env).batchReplaceImage(uUrl, parseRes.contentDocument)
 
     return parseRes
