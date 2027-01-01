@@ -1,11 +1,12 @@
 #!/usr/bin/env node
-// pnpm pr:visuals: preview the Key visuals region of a pull request from a local
-// manifest (OpenSpec change preview-pr-visuals). Preview only: this module has no
-// code path that writes to GitHub. Publishing arrives with publish-pr-visuals.
+// pnpm pr:visuals: preview or publish the Key visuals region of a pull request
+// from a local manifest (OpenSpec changes preview-pr-visuals, publish-pr-visuals).
+// This module only reads GitHub; every write lives in pr-visuals-publish.mjs.
 //
-//   pnpm pr:visuals --pr <n> --manifest <file.json> [--repo <owner/name>]
+//   pnpm pr:visuals --pr <n> --manifest <file.json> [--repo <owner/name>]            preview
+//   pnpm pr:visuals --pr <n> --manifest <file.json> [--repo <owner/name>] --publish  upload, edit, read back
 //
-// GitHub is read through the author's own `gh` session; no token is read or printed.
+// GitHub is reached through the author's own `gh` session; no token is read or printed.
 import { execFile } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import * as nodeFs from 'node:fs'
@@ -13,6 +14,7 @@ import { dirname, isAbsolute, relative, resolve, sep } from 'node:path'
 import { parseArgs, promisify } from 'node:util'
 import { pathToFileURL } from 'node:url'
 import { ID, KINDS, isKind, captionProblem, planBody, readRegion, renderRegion, lineBreak } from './pr-visuals-format.mjs'
+import { githubDeps, publish, sanitize } from './pr-visuals-publish.mjs'
 
 export const DEFAULT_REPO = 'slax-lab/slax-reader'
 export const MAX_BYTES = 10 * 1024 * 1024
@@ -94,7 +96,7 @@ function checkFile(name, root, fs) {
   const bytes = fs.readFileSync(real)
   const kind = sniff(bytes)
   if (!kind) return { error: 'is not a supported image or MP4 file: ' + name }
-  return { rel: name, bytes: st.size, ...kind, sha256: createHash('sha256').update(bytes).digest('hex') }
+  return { rel: name, abs: real, bytes: st.size, ...kind, sha256: createHash('sha256').update(bytes).digest('hex') }
 }
 
 /** A stand-in attachment id derived from the file hash; never a real upload. */
@@ -144,14 +146,24 @@ export async function preview({ repo, pr, manifestPath }, deps) {
         ...existing.groups.filter(g => !after.has(g.id)).map(g => ({ id: g.id, kind: g.kind, change: 'remove' })),
       ],
       files: v.groups.flatMap(g => Object.entries(g.files).map(([role, f]) => ({ group: g.id, role, file: f.rel, type: f.type, bytes: f.bytes }))),
-      note: 'Preview only: nothing was uploaded or edited. Attachment ids in the region are placeholders.',
+      note: 'Preview only: nothing was uploaded or edited. Attachment ids in the region are placeholders. Rerun with --publish to write.',
       regionText: region,
     },
   }
 }
 
-function fail(errors) {
-  return { exitCode: 1, report: { mode: 'preview', status: 'refused', errors } }
+/** Validate the manifest, then publish. Nothing reaches GitHub for an invalid manifest. */
+export async function publishFromManifest({ repo, pr, manifestPath }, deps) {
+  const fs = deps.fs ?? nodeFs
+  let manifest
+  try { manifest = JSON.parse(fs.readFileSync(manifestPath, 'utf8')) } catch (e) { return fail(['manifest: cannot read ' + manifestPath + ': ' + e.message], 'publish') }
+  const v = validateManifest(manifest, manifestPath, fs)
+  if (v.errors.length) return fail(v.errors, 'publish')
+  return publish({ repo, pr, groups: v.groups }, deps)
+}
+
+function fail(errors, mode = 'preview') {
+  return { exitCode: 1, report: { mode, status: 'refused', errors } }
 }
 
 /** Read-only GitHub access through gh. Only GET requests to repos/... are possible. */
@@ -171,18 +183,17 @@ export const github = {
 
 export function parseCli(argv) {
   const { values } = parseArgs({ args: argv, options: { pr: { type: 'string' }, manifest: { type: 'string' }, repo: { type: 'string' }, publish: { type: 'boolean' } }, strict: true })
-  if (values.publish) return { error: '--publish is not available yet; this command only previews. Publish with gh --attach until it ships.' }
   if (!/^[1-9][0-9]*$/.test(values.pr ?? '') || !values.manifest) return { error: 'usage: pnpm pr:visuals --pr <number> --manifest <file.json> [--repo <owner/name>]' }
   const repo = values.repo ?? DEFAULT_REPO
   if (!/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(repo) || repo.split('/').some(p => /^\.+$/.test(p))) return { error: '--repo must be <owner/name>' }
-  return { repo, pr: Number(values.pr), manifestPath: values.manifest }
+  return { repo, pr: Number(values.pr), manifestPath: values.manifest, publish: values.publish === true }
 }
 
 async function main() {
   let opts
   try { opts = parseCli(process.argv.slice(2)) } catch (e) { opts = { error: e.message } }
   if (opts.error) { console.error(opts.error); process.exit(2) }
-  const { exitCode, report } = await preview(opts, { readPull: github.readPull })
+  const { exitCode, report } = opts.publish ? await publishFromManifest(opts, githubDeps(promisify(execFile))) : await preview(opts, { readPull: github.readPull })
   const { regionText, ...summary } = report
   console.log(JSON.stringify(summary, null, 2))
   if (regionText) console.log('\n' + regionText)
@@ -190,5 +201,5 @@ async function main() {
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
-  main().catch(e => { console.error('pr:visuals failed: ' + String(e.message).split('\n')[0]); process.exit(1) })
+  main().catch(e => { console.error('pr:visuals failed: ' + sanitize(e.message)); process.exit(1) })
 }
