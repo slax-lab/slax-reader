@@ -72,12 +72,13 @@ export async function probeAsset({ assetId, media, sha256 }, fetchImpl) {
   return 'ok'
 }
 
-/** Retry only while the asset is missing or the network failed. */
+/** Retry while the asset is missing, the network failed, or a server answered 429 or 5xx. */
 export async function probeWithRetry(asset, { fetch: fetchImpl, sleep, delays = PROBE_DELAYS }) {
   for (let i = 0; ; i++) {
     let result
     try { result = await probeAsset(asset, fetchImpl) } catch { result = 'network error' }
-    if (result === 'ok' || (result !== 'missing' && result !== 'network error') || i >= delays.length) return result
+    const transient = result === 'missing' || result === 'network error' || /^unexpected status (429|5[0-9][0-9])$/.test(result)
+    if (result === 'ok' || !transient || i >= delays.length) return result
     await sleep(delays[i])
   }
 }
@@ -171,7 +172,10 @@ export async function publish({ repo, pr, groups }, deps) {
   }
 
   // Re-read just before the edit, so a concurrent change is not overwritten.
-  const latest = await deps.readPull(repo, pr)
+  let latest
+  try { latest = await deps.readPull(repo, pr) } catch (err) {
+    return failed('reread', 'reading the pull request before the edit failed: ' + err.message, { next: 'The body was not edited. Rerun the same command; finished uploads are reused.' })
+  }
   const stale = latest.state !== 'open' ? 'the pull request is ' + latest.state
     : latest.headSha !== pull.headSha ? 'the pull request head moved during publishing'
     : latest.body !== pull.body ? 'the pull request body changed during publishing' : ''

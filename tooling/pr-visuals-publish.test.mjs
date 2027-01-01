@@ -372,3 +372,26 @@ test('a failed read-back after the edit reports and keeps the next-step guidance
   assert.match(r.report.message, /HTTP 502/)
   assert.match(r.report.next, /Do not request review/)
 })
+
+test('a transient 5xx or 429 is retried; a 4xx other than 404 is not', async () => {
+  for (const [status, expected, tries] of [[503, 'ok', 2], [429, 'ok', 2], [400, 'unexpected status 400', 1]]) {
+    let n = 0
+    const f = async url => {
+      if (url.includes('github.com/user-attachments')) { n++; return n === 1 ? new Response('', { status }) : new Response(null, { status: 302, headers: { location: 'https://' + MEDIA_HOST + '/1/x.png' } }) }
+      return new Response(PNG(1), { status: 200, headers: { 'content-type': 'image/png' } })
+    }
+    const r = await probeWithRetry({ assetId: '00000000-0000-4000-8000-000000000001', media: 'image', sha256: sha(PNG(1)) }, { fetch: f, sleep: async () => {}, delays: [1, 1] })
+    assert.equal(r, expected, String(status))
+    assert.equal(n, tries, String(status))
+  }
+})
+
+test('a failed re-read before the edit reports without editing', async () => {
+  const s = setup()
+  const gh = fakeGithub()
+  let reads = 0
+  const r = await run(s, { ...gh, readPull: async (...a) => { if (++reads === 2) throw new Error('Command failed: gh api x\ngh: HTTP 502'); return gh.readPull(...a) } })
+  assert.equal(r.report.stage, 'reread')
+  assert.match(r.report.next, /body was not edited/)
+  assert.equal(gh.calls.some(c => c[0] === 'patch'), false)
+})

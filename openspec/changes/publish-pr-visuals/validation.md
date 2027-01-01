@@ -119,3 +119,13 @@ Head `77c3524`: no Important findings; `PR review gate` passed.
 | The publish report left out each group's kind, unlike preview | Bugs | Nit | Both modes report `{ id, kind, change }` |
 | The role-to-media map was defined twice | Bugs | Nit | One owner, `ROLE_MEDIA` in `tooling/pr-visuals-format.mjs` |
 | `validation.md` ended with a blank line | Style | Nit | Trimmed; `git diff --check origin/dev` clean |
+
+## 6. Automated PR review, round 4
+
+Head `eb4e76c`: no Important findings; `PR review gate` passed.
+
+| Finding | Pass | Class | Resolution |
+| --- | --- | --- | --- |
+| A transient 5xx or 429 during read-back failed without using the retry window | Bugs | Nit | 429 and 5xx are retried like a missing asset; other statuses still fail at once; test added |
+| The re-read before the edit was unguarded | Bugs | Nit | It fails as stage `reread` with "The body was not edited"; test added |
+
