@@ -96,13 +96,15 @@ export function scan(body) {
   const groups = []
   for (let i = 0; i < lines.length; i++) {
     const l = lines[i]
-    // Indented code and deeply nested list content hold only examples.
-    if (l.inert || INDENTED.test(l.text) || !l.text.includes('pr-visuals:')) continue
+    // A marker is a line that starts with a pr-visuals comment. Indented code
+    // holds only examples, and a mention in prose or inline code is text.
+    if (l.inert || INDENTED.test(l.text)) continue
     const t = l.text.trim()
+    if (!t.startsWith('<!-- pr-visuals:')) continue
     if (t === START) starts.push(i)
     else if (t === END) ends.push(i)
     else if (t.startsWith(GROUP_PREFIX)) groups.push(i)
-    else errors.push('line ' + l.n + ': a pr-visuals marker must stand alone on its line')
+    else errors.push('line ' + l.n + ': unknown or malformed pr-visuals marker')
   }
   const inSection = i => i > heading && i < sectionEnd
   if (starts.length > 1) errors.push('the region start marker appears ' + starts.length + ' times (lines ' + starts.map(i => i + 1).join(', ') + ')')

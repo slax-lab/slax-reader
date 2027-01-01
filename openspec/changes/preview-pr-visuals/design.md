@@ -32,7 +32,7 @@ After the manifest passes, the command reads the pull request with `gh api` and 
 
 ### 6. Markdown the reader must not be fooled by
 
-The region is found with the rules GitHub uses to render Markdown, so text that only looks like a marker is never taken for one. Fenced code (backtick or tilde, with the CommonMark rule that a backtick info string has no backtick), indented code and the lines of a multi-line HTML comment are inert: markers and headings there are examples. A marker must start its line. A group marker is read through an own-property table, so a kind such as `constructor` is an error, not a crash.
+The region is found with the rules GitHub uses to render Markdown, so text that only looks like a marker is never taken for one. Fenced code (backtick or tilde, with the CommonMark rule that a backtick info string has no backtick), indented code and the lines of a multi-line HTML comment are inert: markers and headings there are examples. A marker is a line that starts with a `<!-- pr-visuals:` comment; a mention of the marker text in prose or inline code is ordinary text. A group marker is read through an own-property table, so a kind such as `constructor` is an error, not a crash.
 
 `planBody` scans its own output before returning it. If the new body would not read back as exactly the planned region, it returns an error instead of a body. The publisher therefore never writes a body the reader refuses.
 

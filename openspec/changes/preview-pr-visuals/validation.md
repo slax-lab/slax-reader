@@ -93,7 +93,7 @@ An author can check a key visuals manifest against a real pull request and see t
 
 ### Commands
 
-- `pnpm test:ci` → 175 tests, 175 pass. It now includes `tooling/pr-visuals-format.test.mjs` and `tooling/pr-visuals.test.mjs` (63 tests together).
+- `pnpm test:ci` → 176 tests, 176 pass. It now includes `tooling/pr-visuals-format.test.mjs` and `tooling/pr-visuals.test.mjs` (64 tests together).
 - `pnpm api -- test test/script/rootCommands.test.ts` → 8 pass; the root script contract lists `pr:visuals`.
 - `pnpm exec openspec validate --all --strict` → 234 passed, 0 failed.
 - `git diff --check` → clean.
@@ -155,3 +155,11 @@ After the fixes, the reviewer's own probe scripts were rerun: every Important ca
 | `--repo ../..` passed argument checks | Security | Nit | Dot-only owner or name segments refused; test added |
 | Inline code `<!--` opened a comment | Bugs | Nit | Comment detection ignores inline code spans; test added |
 | A caption containing `pr-visuals:` passed validation and failed later | Bugs | Nit | Caption fields reject that text; test added |
+### Automated PR review, round 2
+
+[PR Review run 53094306630](https://github.com/slax-lab/slax-reader/actions/runs/53094306630) on head `440a264`: no Important findings; `PR review gate` passed.
+
+| Finding | Pass | Class | Resolution |
+| --- | --- | --- | --- |
+| A body that mentions a marker in prose, inline code or a 2-space nested list was refused | Bugs | Nit | Only lines that start with a `<!-- pr-visuals:` comment are markers; design §6 updated; test added. Preview of #999's own body, which mentions both markers in inline code, now plans `create` with `updated_at` unchanged |
+| Caption text `pr-visuals:` | Bugs | Nit | Already fixed in round 1; the comment was carried over from the earlier head |

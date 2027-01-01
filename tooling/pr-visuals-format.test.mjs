@@ -76,7 +76,7 @@ const broken = {
   'two regions': template.replace('## OpenSpec change', `${START}\n${END}\n${START}\n${END}\n\n## OpenSpec change`),
   'reversed': template.replace('## OpenSpec change', `${END}\n${START}\n\n## OpenSpec change`),
   'outside section': template.replace('Intro the author wrote.', `${START}\n${END}`),
-  'marker inline': template.replace('## OpenSpec change', `text ${START}\n${END}\n\n## OpenSpec change`),
+  'unknown marker': template.replace('## OpenSpec change', '<!-- pr-visuals:other -->\n\n## OpenSpec change'),
   'group outside region': template.replace('Intro the author wrote.', '<!-- pr-visuals:group id=x kind=added head=' + head + ' after=' + id(1) + ' -->'),
 }
 for (const [name, body] of Object.entries(broken)) {
@@ -183,4 +183,9 @@ test('an inline code span holding a comment opener does not start a comment', ()
 
 test('captions may not carry the reserved marker text', () => {
   assert.ok(captionProblem('Compare pr-visuals: preview'))
+})
+test('a body that mentions the markers in prose or inline code still previews', () => {
+  const body = template.replace('Intro the author wrote.', 'The region sits between `' + START + '` and `' + END + '`.\n\n- list\n  - nested mention of ' + START)
+  assert.deepEqual(scan(body).errors, [])
+  assert.equal(planBody(body, renderRegion([changed], head)).action, 'create')
 })
