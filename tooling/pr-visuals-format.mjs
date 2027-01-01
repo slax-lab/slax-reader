@@ -11,6 +11,8 @@ export const START = '<!-- pr-visuals:start -->'
 export const END = '<!-- pr-visuals:end -->'
 /** The media roles each group kind carries, in marker order. No prototype, so a kind named "constructor" never matches. */
 export const KINDS = Object.freeze(Object.assign(Object.create(null), { changed: ['before', 'after'], added: ['after'], removed: ['before'], motion: ['recording'] }))
+/** The media type each role carries. */
+export const ROLE_MEDIA = Object.freeze({ before: 'image', after: 'image', recording: 'video' })
 /** Whether a value names a group kind. */
 export const isKind = kind => typeof kind === 'string' && Object.hasOwn(KINDS, kind)
 export const ID = /^[a-z0-9](?:[a-z0-9-]{0,38}[a-z0-9])?$/

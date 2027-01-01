@@ -106,8 +106,9 @@ the readable-article outcome `partial`.
   live there. Pull request bodies follow `.github/PULL_REQUEST_TEMPLATE.md`, never free text.
   A change without an OpenSpec proposal has no change directory; its Test plan entry is the
   record.
-- Upload screenshots and recordings with `gh --attach` (requires gh v2.99.0+); never commit
-  media to git. The text record must stand alone without the media — the automated review
+- Publish key visuals with `pnpm pr:visuals` (see UI-visible evidence below) and upload other
+  screenshots and recordings with `gh --attach` (requires gh v2.99.0+); never commit media to
+  git. The text record must stand alone without the media — the automated review
   evaluates text only, and attachment links rot.
 
 ## UI-visible evidence
@@ -125,6 +126,38 @@ the readable-article outcome `partial`.
   naming its source when it is not the target branch. The groups present the evidence above
   without extending or replacing it, and a later push that changes what a group shows replaces
   that group in the same push.
+- An author who can push to this repository publishes the groups with
+  `pnpm pr:visuals --pr <n> --manifest <file.json> --publish`. The manifest lists each group's id,
+  kind (`changed`, `added`, `removed`, `motion`), caption fields and local files; run it without
+  `--publish` first to preview. The command replaces only the managed region of Key visuals and
+  succeeds only after every group renders and every file loads for an anonymous reader; on
+  failure, do not request review and rerun it. It never requests review. An author without push
+  access states in Key visuals that fork publishing is not supported yet; the captions and the
+  Test plan still stand alone.
+
+  Example manifest, with paths relative to the manifest file (kinds: `changed` needs `before` and
+  `after`, `added` needs `after`, `removed` needs `before`, `motion` needs `recording`; more than
+  three groups need `extraGroupsReason`; `caption.beforeSource` names a before image that is not
+  from the target branch):
+
+  ```json
+  {
+    "groups": [
+      {
+        "id": "inbox-empty",
+        "kind": "changed",
+        "caption": { "surface": "Inbox", "state": "empty", "theme": "light", "width": "1280px", "change": "Adds an empty state." },
+        "files": { "before": "before.png", "after": "after.png" }
+      },
+      {
+        "id": "card-drag",
+        "kind": "motion",
+        "caption": { "surface": "Inbox card", "state": "dragging", "theme": "dark", "width": "390px", "change": "Watch the card follow the pointer." },
+        "files": { "recording": "drag.mp4" }
+      }
+    ]
+  }
+  ```
 - The evidence records the acceptance required by `DESIGN.md` §10.2: who accepted, the date,
   and what was adjusted.
 - The acceptance procedure and its no-declared-gap rule are owned by `DESIGN.md` §10.2.

@@ -139,14 +139,14 @@ for (const [name, pull, pattern] of [
   })
 }
 
-test('--publish is refused and arguments are checked', () => {
-  assert.match(parseCli(['--pr', '1', '--manifest', 'm.json', '--publish']).error, /not available yet/)
+test('--publish selects publishing and arguments are checked', () => {
+  assert.equal(parseCli(['--pr', '1', '--manifest', 'm.json', '--publish']).publish, true)
   assert.match(parseCli(['--pr', 'x', '--manifest', 'm.json']).error, /usage/)
   assert.match(parseCli(['--pr', '1', '--manifest', 'm.json', '--repo', 'bad']).error, /owner\/name/)
-  assert.deepEqual(parseCli(['--pr', '12', '--manifest', 'm.json']), { repo: 'slax-lab/slax-reader', pr: 12, manifestPath: 'm.json' })
+  assert.deepEqual(parseCli(['--pr', '12', '--manifest', 'm.json']), { repo: 'slax-lab/slax-reader', pr: 12, manifestPath: 'm.json', publish: false })
 })
 
-test('the only GitHub call is a plain GET of one pull request', () => {
+test('the command module itself only reads: every write lives in pr-visuals-publish.mjs', () => {
   assert.deepEqual(ghArgs('repos/o/r/pulls/3'), ['api', 'repos/o/r/pulls/3'])
   for (const bad of ['repos/o/r/pulls/3/comments', 'repos/o/r/issues/3', 'graphql', 'repos/o/r/pulls/3?x=1', 'repos/o/r/pulls/3 -X PATCH']) assert.throws(() => ghArgs(bad), bad)
   const src = readFileSync(new URL('./pr-visuals.mjs', import.meta.url), 'utf8')
